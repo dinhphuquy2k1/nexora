@@ -187,7 +187,7 @@ COMPLETED/VERIFIED refers to the delivered technical reconciliation verification
 Backend fee projection, not unexecuted external acceptance. Remaining runtime fee
 readback, repeated FULL/identity, cross-page/source/omission and three-parcel warehouse
 gates, Stage4 qualified baseline/natural hide-restore and Stage5 AUTO acceptance
-transfer to PLANNED [NEXORA-070](../active/NEXORA-070-uniship-automatic-sync-acceptance.md).
+transfer to PLANNED [NEXORA-070](NEXORA-070-uniship-automatic-sync-acceptance.md).
 No missing external criterion becomes PASS. Test account retained; primary account,
 cleanup, production HTTPS and backup/restore work remain outside this closure.
 

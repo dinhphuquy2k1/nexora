@@ -1,6 +1,6 @@
 # NEXORA-070 — Uniship Automatic Sync Readiness & Acceptance
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -10,7 +10,7 @@ Existing sync capability acceptance plus owner-expanded CI infrastructure optimi
 close069 first, audit/reuse current scheduler,
 admission/execution/fences, fee projection and tests. No production code without a
 concrete defect. Transfer remaining external acceptance from
-[069](../completed/NEXORA-069-uniship-reconciliation-acceptance.md), retaining its
+[069](NEXORA-069-uniship-reconciliation-acceptance.md), retaining its
 historical limitations. Canonical058 runbook remains the only operational sequence.
 
 Read-only owner runtime/Backend fee readback, exactly one separately authorized
@@ -334,14 +334,36 @@ this task's dependency metadata command was removed to restore original disk hea
 Hosted exact-source mandatory checks remain pending; historical291f683 receipts are
 not final v3 proof. No extra stress or warm benchmark campaign is authorized here.
 
-| Claim                                      | Evidence                                                                                                                                                                                                               | Date       | Result |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Final local static checks                  | format:check, lint, test:lint, contracts:check, docs:check, preflight:check, test:docs, test:preflight PASS on Node24.19.0/pnpm10.34.6; actionlint1.7.7 PASS                                                           | 2026-11-29 | PASS   |
-| Script discovery and complete script tests | check-test-discovery PASS; node --test scripts/\*_/_.test.mjs335/335 PASS; /tmp/nexora070-v3-scripts.log                                                                                                               | 2026-11-29 | PASS   |
-| Cleanup lint correction                    | Initial no-unsafe-finally lint failure corrected by explicit primary/result capture outside finally; image tests20/20 and lint GREEN, no exit semantics change                                                         | 2026-11-29 | PASS   |
-| Independent read-only review               | delivery_review: no concrete P1/P2/P3 in trigger closure, status/provenance, graph/selection, semantic contracts, diagnostic privacy/cleanup; follow-up cleanup review also no finding; reviewer did not execute tests | 2026-11-29 | PASS   |
+| Claim                                      | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Date       | Result |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Final local static checks                  | format:check, lint, test:lint, contracts:check, docs:check, preflight:check, test:docs, test:preflight PASS on Node24.19.0/pnpm10.34.6; actionlint1.7.7 PASS                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 2026-11-29 | PASS   |
+| Script discovery and complete script tests | check-test-discovery PASS; node --test scripts/\*_/_.test.mjs335/335 PASS; /tmp/nexora070-v3-scripts.log                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | 2026-11-29 | PASS   |
+| Cleanup lint correction                    | Initial no-unsafe-finally lint failure corrected by explicit primary/result capture outside finally; image tests20/20 and lint GREEN, no exit semantics change                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 2026-11-29 | PASS   |
+| Independent read-only review               | delivery_review: no concrete P1/P2/P3 in trigger closure, status/provenance, graph/selection, semantic contracts, diagnostic privacy/cleanup; follow-up cleanup review also no finding; reviewer did not execute tests                                                                                                                                                                                                                                                                                                                                                                                                          | 2026-11-29 | PASS   |
+| PR #70 merge and hosted CI receipts        | Merged PR #70 (`ab1a3be8b245fa2569be9d0a217aa99a79c55b61` -> `7491e61f1064325d741185fd16146bf4a96f9608` on 2026-11-29T11:46:17Z, PR merge checkout `408b1c6`); `Preflight` `46255429510` (`141322841284`), `Sync V1 targeted` `46255429523` (`141322841166`), `Public HTTPS` `46255429480`, and `Foundation` `46255429487` (`development-quality` `141322841282`, `release-operations` `141322841471`, `fast-static` `141322841567`, `docker-foundation` `141327219098`, `sequential-foundation` skipped) PASS; post-merge `main` `Preflight` `46258877954` PASS (`Foundation` `46258878016` observed `in_progress` at closure) | 2026-11-29 | PASS   |
 
 Independent final_review first attempt was unavailable due usage limit; a separate
 read-only delivery_review reviewer completed the actual review. No self-review is
 represented as independent. Local source implementation is ready for exact-source
 hosted verification; external operational acceptance remains pending unchanged.
+
+## Closure by NEXORA-071 — 2026-11-29
+
+`COMPLETED` (`Verification: PARTIALLY VERIFIED`) closes the merged technical scheduler/policy
+readiness and CI hardening scope delivered by PR #70 (`7491e61f1064325d741185fd16146bf4a96f9608`).
+All unexecuted live/external acceptance items — current owner runtime inspection, Backend fee
+readback on live runtime, one separately authorized repeated `MANUAL` `FULL` sync with stable
+canonical identity/idempotency checks, live cross-page/completeness/omission gates, mandatory
+3-parcel warehouse milestone (`UTC+7 -> UTC -> Asia/Ho_Chi_Minh`) comparison, Stage 4
+authorized Reconciliation activation & trusted baseline, Stage 5 authorized `AUTOMATIC`
+activation & 60-minute completion-based observation, and incident/stop safety verification —
+transfer at `PLANNED` status to [NEXORA-071](../active/NEXORA-071-uniship-live-automatic-sync-acceptance.md).
+No unverified external criterion is marked `PASS`, and all historical `FAIL` rows and immutable
+`v1`–`v3` design snapshots remain preserved.
+
+Retained defensive CI backlog (PR #70 advisory P3 observations; out of scope for `NEXORA-071`,
+tracked in [testing](../../operations/testing.md#review-hardening-contract--nexora-070-v3) and
+[CI baseline and ownership](../evidence/NEXORA-070/ci-baseline-and-ownership.md)):
+
+1. Foundation native gate (`docker-foundation`) self-verifying its own checkout SHA directly.
+2. Image receipt verifying the full generated image tag set.
