@@ -1,6 +1,6 @@
 # NEXORA-069 — Uniship Reconciliation Acceptance
 
-Status: VERIFICATION PENDING
+Status: IN PROGRESS
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -35,10 +35,29 @@ Owner-confirmed scope decisions (2026-11-29):
 
 Task ID: NEXORA-069
 Classification: SIGNIFICANT
-Plan revision: rev-2026-11-29-reconciliation-acceptance-v1
-Reviewed baseline: 4f08de7b047463858edba0cf2f41d73caa99f274
-Design Snapshot: docs/tasks/design-reviews/NEXORA-069-rev-2026-11-29-reconciliation-acceptance-v1.md
-Design SHA-256: 25406d1d5601295306791e3ec491996a8dc563742305940a9ae4c303eace5103
+Plan revision: rev-2026-11-29-service-fee-projection-v2
+Reviewed baseline: 2be467701b3efa3ff225e71cefe61ea0cd013e79
+Design Snapshot: docs/tasks/design-reviews/NEXORA-069-rev-2026-11-29-service-fee-projection-v2.md
+Design SHA-256: 94dad93ed88cdcd3fab2d526e7b4158428ccf3636d8e96e515caffc9502d7d1b
+
+Prior immutable `v1` snapshot: `docs/tasks/design-reviews/NEXORA-069-rev-2026-11-29-reconciliation-acceptance-v1.md` (`SHA-256: 25406d1d5601295306791e3ec491996a8dc563742305940a9ae4c303eace5103`).
+
+### Material revision — `v2` (2026-11-29): Extend Shipment service fee read projection (Backend + Contracts/SDK only)
+
+Added scope (owner request, 2026-11-29): expose exact amount summaries (`insurance`, `counting`, `woodPacking`, `bubbleWrap`) using existing `ShipmentAmountSummary` inside `ShipmentChargeSummary` on Shipment Summary (`GET /api/shipments`) and Shipment Detail (`GET /api/shipments/:id`), plus regenerated OpenAPI (`apps/api/openapi/openapi.json`) and `@nexora/sdk` (`packages/sdk/src/generated/api.ts`). No Web application code (`apps/web/features/**`, `apps/web/app/**`, `packages/ui/**`), CSS, Retail UI, `uniship-normalizer.ts`, persistence, or SQL queries change. Compatibility assessment: `apps/web/features/retail-packages/response.ts` already tolerates additive fields, while strictly typed synthetic test fixture `apps/web/test/fixtures/retail-packages.ts` (`REFERENCE_DETAILS: ShipmentDetail[]`, never imported by production) requires populating those four `ShipmentAmountSummary` keys in alignment with its existing synthetic `charges` array once `ShipmentChargeSummaryDto` adds required properties.
+
+| Field                    | ShipmentReadPort Extension                                                          | Adapter `chargeSummary()` Projection                                                      | DTO & OpenAPI/SDK Contract                                                                     | Backend Regression Tests                                                                                                   | Typed Synthetic Test Fixture                                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Component                | Add `insurance`, `counting`, `woodPacking`, `bubbleWrap` to `ShipmentChargeSummary` | Return 4 `amount(C.*)` fields in existing `chargeSummary()`                               | Extend `ShipmentChargeSummaryDto` + `pnpm contracts:generate`                                  | Extend `read.test.cjs`, `services-read.test.cjs`, `contracts.test.cjs`                                                     | Populate 4 `chargeSummary` fields in `retail-packages.ts` fixture                                                     |
+| Existing implementations | `apps/api/src/shipment/application/shipment-read.port.ts` (`ShipmentAmountSummary`) | `apps/api/src/shipment/infrastructure/shipment.adapter.ts` (`chargeSummary`, grouped SQL) | `apps/api/src/shipment/presentation/shipment.dto.ts`, `packages/sdk/src/generated/api.ts`      | `apps/api/test/shipment/{read,services-read,contracts}.test.cjs`                                                           | `apps/web/test/fixtures/retail-packages.ts`                                                                           |
+| Domain owner             | Shipment application read port                                                      | Shipment read adapter                                                                     | Shipment presentation & generated SDK                                                          | Shipment unit/contract tests                                                                                               | Web Retail fixture test-only helper                                                                                   |
+| Reuse alternatives       | New summary interface, new endpoint, or query split                                 | New SQL query, second adapter, or aggregate hydration                                     | Make fields optional or hand-edit SDK                                                          | Create new test files                                                                                                      | Modify Web application code or weaken DTO                                                                             |
+| Selected approach        | Reuse `ShipmentAmountSummary` on existing `ShipmentChargeSummary`                   | Reuse existing `amount(code)` and existing SQL queries in `list()`/`get()`                | Add 4 `@ApiProperty({ type: () => ShipmentAmountSummaryDto })` fields and regenerate contracts | Extend existing 3 suites test-first (RED -> GREEN) + assert exact SQL call counts                                          | Update synthetic fixture helper (`retail-packages.ts`) only to satisfy regenerated `ShipmentDetail` type              |
+| Rationale                | Preserves contract uniformity & backward compatibility                              | Zero new queries, zero N+1, identical list/detail semantics                               | Canonical OpenAPI/SDK workflow; additive required properties                                   | Verifies all 4 charge codes, `NONE`/`SINGLE` zero & nonzero/`MULTIPLE`, service independence, query count, auth/visibility | Preserves strict TypeScript safety without modifying Web production/UI code                                           |
+| Risks                    | Breaking typed synthetic fixtures expecting exact 6-key `ShipmentChargeSummary`     | Accidentally coupling fee amount to `serviceSummary` or altering SQL                      | Contract drift if SDK isn't regenerated cleanly                                                | Mock SQL in unit tests masking integration behavior (mitigated by hosted `Sync Targeted` / `Foundation`)                   | Inconsistency between synthetic `charges` and `chargeSummary` in fixture                                              |
+| Verification             | `pnpm typecheck`, `contracts.test.cjs`                                              | `read.test.cjs`, `services-read.test.cjs` (incl. `calls.length` query count)              | `pnpm contracts:generate` + `pnpm contracts:check`                                             | `node --test apps/api/test/shipment/{read,services-read,contracts}.test.cjs` + `@nexora/api test`                          | `NODE_ENV=production API_INTERNAL_URL=http://api:4000 pnpm typecheck` + `node --test apps/web/test/retail-*.test.mjs` |
+
+### Historical `v1` Reuse Audit (Reconciliation acceptance)
 
 | Field                    | Approved Policy Unit Boundary Tests                                                                     | Runtime Config Threshold Parsing                                                                                | PostgreSQL Lifecycle & Atomicity Verification                                                                                     | Retail Visibility, Refresh & Pagination                                                                        | External & Stage 4 Checkpoint                                                                                    |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -63,6 +82,10 @@ migration is modified or added.
 4. Perform read-only inspection of current Development Mode B runtime, external ID/query/source gates, and warehouse milestone status without running new Sync Jobs or mutating `.env`/DB.
 5. Synchronize `docs/operations/configuration.md`, `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`, `docs/operations/testing.md`, and this task record (`Documentation Impact: REQUIRED`).
 6. Run pinned unit/static/contract/governance verification, perform read-only code review (or record reviewer limitation), open PR bound to `NEXORA-069`, verify hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) on exact final HEAD, and stop at Stage 4 external/authorization checkpoint without merging.
+7. (`v2`) Record Design Snapshot `v2` (`rev-2026-11-29-service-fee-projection-v2`, SHA-256 `94dad93ed88cdcd3fab2d526e7b4158428ccf3636d8e96e515caffc9502d7d1b`) and add test-first RED assertions in `apps/api/test/shipment/{read,services-read,contracts}.test.cjs`.
+8. (`v2`) Extend `ShipmentChargeSummary` (`shipment-read.port.ts`), `chargeSummary()` (`shipment.adapter.ts`), and `ShipmentChargeSummaryDto` (`shipment.dto.ts`); build `@nexora/api`, run `pnpm contracts:generate`, update strictly typed test-only fixture `apps/web/test/fixtures/retail-packages.ts` (`no` Web application/UI edits), and verify targeted GREEN + `pnpm contracts:check`.
+9. (`v2`) Synchronize `docs/domains/shipments.md`, `docs/architecture/api-contract.md`, `docs/operations/testing.md`, and this task record.
+10. (`v2`) Run full pinned verification (`@nexora/api test`, `retail-*.test.mjs`, `format:check`, `lint`, `test:lint`, `typecheck`, `contracts:check`, `docs:check`, `preflight:check`, `boundaries`, `git diff --check`), run independent read-only review, push to PR #69, verify hosted CI, and update PR #69 receipts without a self-referential commit.
 
 ## Acceptance
 
@@ -84,11 +107,26 @@ migration is modified or added.
 - [ ] External ID stability over repeated `FULL`, live cross-page consistency, external omission semantics, and mandatory 3-parcel warehouse milestone comparison (`NOT RUN / NOT VERIFIED` due to missing repeat `FULL`, >100 parcels, and `0` live `shipment_milestones`).
 - [x] Stage 4 live activation remains OFF (`UNISHIP_RECONCILIATION_POLICY_JSON=` blank) until external gates and explicit operational authorization are satisfied; no trusted baseline established on live owner DB; zero `AUTO` jobs; test account preserved; primary account untouched.
 
+### Service fee read projection (`v2`)
+
+- [ ] Shipment list (`GET /api/shipments`) returns all four service fee summaries (`insurance`, `counting`, `woodPacking`, `bubbleWrap`).
+- [ ] Shipment detail (`GET /api/shipments/:id`) returns identical four service fee summaries via `chargeSummary()`.
+- [ ] Reuses existing `ShipmentAmountSummary` and `chargeSummary()` (`NONE`/`SINGLE`/`MULTIPLE`).
+- [ ] Query count unchanged (no N+1, no SQL edits, empty page runs 0 child queries).
+- [ ] Missing/null fee (`NONE`/`null`/`null`) distinct from explicit `"0.00"` (`SINGLE`/`"0.00"`/currency).
+- [ ] `MULTIPLE` never sums amounts or picks a single line.
+- [ ] Service state (`serviceSummary`) remains independent of fee amount (`true`+`NONE`, `false`+actual fee, `null`+actual fee).
+- [ ] Legacy `hasInsurance`, `hasCounting`, `hasWoodPacking`, `hasBubbleWrap` semantics preserved (`deprecated: true`).
+- [ ] OpenAPI (`apps/api/openapi/openapi.json`) and SDK (`packages/sdk/src/generated/api.ts`) regenerated & `contracts:check` PASS.
+- [ ] Backend regression tests (`read.test.cjs`, `services-read.test.cjs`, `contracts.test.cjs`) PASS test-first (RED -> GREEN).
+- [ ] Existing consumer compatibility verified (`pnpm typecheck` + Web tests PASS, synthetic fixture aligned without weakening types or editing Web application code).
+- [ ] No Frontend application code or UI changes (`RetailPackageTable.tsx`, `row.ts`, `response.ts`, CSS untouched).
+
 ### Delivery
 
-- [x] Canonical docs synchronized (`configuration.md`, `external-gates-and-runbook.md`, `testing.md`, `NEXORA-069`).
-- [ ] Required local targeted/static checks PASS; hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) pending push on exact final HEAD (receipts recorded in PR description).
-- [x] Read-only review performed & owner merge review preserved; zero out-of-scope changes; zero backup/restore; no auto-merge.
+- [x] Canonical docs synchronized (`configuration.md`, `external-gates-and-runbook.md`, `testing.md`, `NEXORA-069` for `v1`; `v2` updates for `shipments.md`, `api-contract.md`, `testing.md` pending).
+- [ ] Required local targeted/static checks PASS; hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) PASS on exact final HEAD (receipts recorded in PR description).
+- [ ] Independent `v2` read-only review performed & owner merge review preserved; zero out-of-scope changes; zero runtime/DB edits; zero backup/restore; no auto-merge.
 
 ## Documentation Impact
 
@@ -96,17 +134,21 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-- Record owner-approved Uniship reconciliation threshold values (`maxNewlyMissing=20`, `maxMissingRatioBps=500`, `maxObservedDropRatioBps=1000`) as operational settings (not implicit production defaults and not yet activated on live Dev Mode B runtime) in `docs/operations/configuration.md` and canonical Stage 4 of `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`.
-- Document the added approved-threshold boundary and single-guard isolation assertions in `docs/operations/testing.md`.
-- Close `NEXORA-068` into `docs/tasks/completed/` (with relative link updates in `NEXORA-066` and `NEXORA-067`) and record `NEXORA-069` reuse audit, read-only Dev Mode B state, technical PASS receipts, and remaining external limitations here.
+- (`v1`) Record owner-approved Uniship reconciliation threshold values (`maxNewlyMissing=20`, `maxMissingRatioBps=500`, `maxObservedDropRatioBps=1000`) as operational settings (not implicit production defaults and not yet activated on live Dev Mode B runtime) in `docs/operations/configuration.md` and canonical Stage 4 of `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`.
+- (`v1`) Document the added approved-threshold boundary and single-guard isolation assertions in `docs/operations/testing.md`.
+- (`v1`) Close `NEXORA-068` into `docs/tasks/completed/` (with relative link updates in `NEXORA-066` and `NEXORA-067`) and record `NEXORA-069` reuse audit, read-only Dev Mode B state, technical PASS receipts, and remaining external limitations here.
+- (`v2`) Extend `ShipmentChargeSummary` / `ShipmentChargeSummaryDto` on Shipment Summary and Detail APIs with `insurance`, `counting`, `woodPacking`, and `bubbleWrap` (`ShipmentAmountSummary`, preserving `NONE`/`SINGLE`/`MULTIPLE`, legacy `has*` booleans, and `serviceSummary` independence) in `docs/domains/shipments.md`, `docs/architecture/api-contract.md`, regenerated `openapi.json`/`@nexora/sdk`, and `docs/operations/testing.md` (`no` Frontend/UI changes).
 
 ### Canonical owners
 
 - `docs/operations/configuration.md`
 - `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`
 - `docs/operations/testing.md`
+- `docs/domains/shipments.md`
+- `docs/architecture/api-contract.md`
 - `docs/tasks/completed/NEXORA-068-uniship-owner-runtime-and-data-acceptance.md`
 - `docs/tasks/design-reviews/NEXORA-069-rev-2026-11-29-reconciliation-acceptance-v1.md`
+- `docs/tasks/design-reviews/NEXORA-069-rev-2026-11-29-service-fee-projection-v2.md`
 - `docs/tasks/active/NEXORA-069-uniship-reconciliation-acceptance.md`
 
 ### Documentation verification
