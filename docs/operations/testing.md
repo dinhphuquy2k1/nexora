@@ -1598,8 +1598,17 @@ fixed categories escape. No production debug endpoint or SYS_PTRACE capability i
 allocated nondefault loopback browser port, stops `sync-worker` alongside `api web` before
 rebuilding `dependencies`, verifies `postgres`/`dependencies`/`migrate`/`db-runtime`
 readiness via `verifyDevSmokeDependenciesReady` (`scripts/smoke-checks.mjs`) before running
-`compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 180 api` (preventing
-shared `dist` volume churn while watchers run), uses `waitForDevelopmentEnvironment` in
+both API restart recovery and explicit-Origin recreation. Restart keeps actual
+`compose restart api` then API-only `compose up -d --no-deps --no-build --wait
+--wait-timeout 180 api`; recreate separately keeps `--no-deps --force-recreate`.
+This prevents the restart wait from launching dependency rebuild writers against
+shared dist while watchers run. The unchanged prerequisite helper is called through
+one local shell function before either action. Fixture-only ID/StartedAt comparisons
+emit `DEV_SMOKE_RESTART_VERIFICATION` booleans: same API container/new start,
+unchanged dependency/PostgreSQL/Worker starts; no raw IDs, ENV or credentials logged.
+Source-order regressions and synthetic marker tests prove orchestration/verification
+logic, not elimination of every possible watcher race. Actual Docker evidence is
+required separately. The script uses `waitForDevelopmentEnvironment` in
 `probe_runtime`, emits sanitized `DEV_SMOKE_DIAGNOSTIC` failure telemetry (`formatDevSmokeFailure` /
 `summarizeComposeServices`) without raw logs or fixtures, and retains every058 Uniship/Sync/Carrier
 assertion. `mfa-enrollment-tty-smoke.py --development <private-fixture>` selects only
@@ -1664,3 +1673,30 @@ gate-open **GREEN** (`UNISHIP_LIVE_CONTRACT_VERIFIED=true`, `61/61` targeted and
 cleanly with production diff limited to `UNISHIP_LIVE_CONTRACT_VERIFIED = true`). Mock
 `globalThis.fetch` and PostgreSQL fixtures remain mock/fixture verification and do not
 execute real network requests to `https://kh.uniship.vn`.
+
+## NEXORA-068 Carrier Lifecycle UI Verification
+
+`apps/web/test/carrier-sync-api.test.mjs` and
+`apps/web/test/carrier-connections.test.mjs` cover live Carrier lifecycle SDK
+transport (`connect`, `reconnect`, `rename`, `remove`) with code-aware safe
+error extraction, optional callback activation versus callback-less draft-only
+parity, trimmed metadata with raw password submission and post-success clearing,
+concurrent submit fencing, and tolerant `CarrierConnectionsLive` `syncByConnection`
+hydration using synthetic `"88001"` / `"synthetic"` fixtures (zero private
+owner identifiers).
+
+PR68 review v2 executes actual Live/Page/Drawer callbacks with synthetic generated-SDK
+responses via the existing componentHarness (optional named-export selection only).
+The prior ad-hoc Drawer test now uses that same helper. Coverage includes actual
+POST payload and refresh/close admission; Rename-only, Reconnect-only and ordered
+combined edit; Reconnect rejection forbidding Rename; confirmed Reconnect plus
+failed Rename clearing password before a second submit; unknown503/network/malformed
+and committed-but-response-lost outcomes; GET-only recovery after failed read;
+authoritative selected-row baseline; explicit session401 versus credential400;
+new-password opt-in; create/edit/disconnect double-submit; stale unmounted reads;
+and callback-less draft behavior. Assertions inspect password/name/open state and
+actual SDK call counts/order, not just error text or callback presence.
+
+Causal RED and GREEN, complete Web and project-gate results are recorded in task068
+and exact-source hosted receipts in PR68. All new I/O is synthetic; no real Carrier
+Connect/Reconnect/Disconnect, provider calls, extra Sync Job or owner-runtime changes.
