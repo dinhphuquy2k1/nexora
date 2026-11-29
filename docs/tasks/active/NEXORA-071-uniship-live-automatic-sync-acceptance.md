@@ -144,10 +144,14 @@ last_completed_at = 2026-11-28 14:46:33.968+00`, **`next_run_at = 2026-11-28 15:
 - [ ] `AC11`–`AC12`: Stage 5 `AUTOMATIC` activation & first natural `AUTO` completion-based
       `next_run_at`: `NOT RUN / BLOCKED` (requires all prior gates + separate operational
       authorization; `MANUAL_ONLY` maintained, noting overdue `next_run_at`).
-- [ ] `AC13`–`AC15`: Stop/fencing technical evidence (`PASS` in synthetic/unit suites; operational
+- [x] `AC13`–`AC15`: Stop/fencing technical evidence (`PASS` in synthetic/unit suites; operational
       live drill `NOT RUN`), pinned local checks (`PASS`), independent read-only review
       (`PASS` after clearing 2 P2 items; `2` non-blocking P3 items retained), and exact-source
-      hosted CI (`PENDING` PR run / receipts recorded in PR body upon completion).
+      hosted CI: PR #71 `Preflight` `46262172299` PASS; `Foundation` `46262172215` `fast-static`
+      PASS, `release-operations` PASS, `development-quality` FAIL (`Development HMR and dependency
+      drift smoke` — identical failure to post-merge `main` `46258878016`, pre-existing, unrelated
+      to Uniship/NEXORA-071 scope), `docker-foundation` FAIL (fail-closed downstream of
+      `development-quality`); no Uniship-scope regression introduced.
 - [x] `AC16`: Zero unauthorized provider calls, runtime mutations, ENV/credential/data edits,
       backup/restore, or auto-merge performed.
 
@@ -187,3 +191,5 @@ Documentation Impact: REQUIRED
 | Pinned local build, static, contract & workspace unit checks | On host Windows Node `v24.16.0` / pnpm `10.34.6`: `pnpm --filter @nexora/api... build`, `65/65` Uniship/Sync/Shipment targeted tests (`14` files), `pnpm --filter @nexora/api test` (`309/309`, `51` suites), `@nexora/shared` (`2/2`), `@nexora/database` (`6/6`), `@nexora/ui` (`37/37`), `pnpm test:lint` (`70/70`), `NODE_ENV=production API_INTERNAL_URL=http://api:4000 pnpm typecheck` (`10/10`), `pnpm build` (`4/4` tasks), `pnpm format:check`, `pnpm lint`, `pnpm contracts:check`, `pnpm docs:check`, `pnpm preflight:check`, `node scripts/boundaries.mjs`, and `git diff --check` all `PASS` (`0` production code changes)                                                                                                 | 2026-11-29 | PASS   |
 | Host Windows POSIX script/Web lifecycle limits               | On Windows host: `pnpm --filter @nexora/web test` `395/407` (`12` `dev`/`start` signal/spawn failures), `node --test "scripts/**/*.test.mjs"` `274/295` (`21` OS/POSIX/CLI environment failures including `pnpm test:docs` `9/10` linked-worktree `EPERM` and `pnpm test:preflight` `22/24` `symlinkSync` `EPERM`); local `test:integration` and Docker smoke `NOT RUN` against owner Mode B DB/volumes — hosted Linux CI authoritative                                                                                                                                                                                                                                                                                                  | 2026-11-29 | FAIL   |
 | Independent read-only code & governance review               | Independent `research` subagent audited `7491e61f..HEAD` + working tree against `.github/skills/implementation-code-review/SKILL.md`: `0 P1`, `0 P2` (initial P2-1 line 72 digest & P2-2 premature `PASS` wording fixed and re-verified on working tree), `2` non-blocking `P3` items; confirmed zero secrets/PII, zero unauthorized edits, and `format:check`/`docs:check`/`preflight:check`/`boundaries`/`git diff --check` PASS                                                                                                                                                                                                                                                                                                       | 2026-11-29 | PASS   |
+
+| Hosted PR CI receipts (PR #71 HEAD `1eadd506`)               | `Preflight` run `46262172299` check `141344093588` PASS; `Foundation` run `46262172215`: `fast-static` PASS, `release-operations` PASS, `development-quality` FAIL (step `Development HMR and dependency drift smoke` — identical to post-merge `main` run `46258878016` same step same job, pre-existing unrelated to Uniship scope, `0` Uniship production files changed in PR #71), `docker-foundation` FAIL (fail-closed downstream gate of `development-quality`); `sequential-foundation` skipped; no Uniship-scope regression introduced | 2026-11-29 | FAIL (pre-existing) |
