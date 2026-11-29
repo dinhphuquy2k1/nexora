@@ -140,3 +140,200 @@ test("Shipment list batches all child summaries within its locked transaction", 
     lineCount: 2,
   });
 });
+
+test("Shipment chargeSummary projects all four service fees identically in list and detail without N+1 queries", async () => {
+  const {
+    ShipmentAdapter,
+  } = require("../../dist/shipment/infrastructure/shipment.adapter");
+  const { Prisma } = require("@nexora/database");
+  const owner = "00000000-0000-4000-8000-000000000002";
+  const idA = "00000000-0000-4000-8000-000000000011";
+  const idB = "00000000-0000-4000-8000-000000000012";
+  const rootA = {
+    id: idA,
+    logisticsStage: "TO_ORIGIN_WAREHOUSE",
+    provider: "uniship",
+    providerAttributes: null,
+  };
+  const rootB = {
+    id: idB,
+    logisticsStage: "AT_ORIGIN_WAREHOUSE",
+    provider: "uniship",
+    providerAttributes: null,
+  };
+
+  let mode = "two";
+  let calls = [];
+  const adapter = new ShipmentAdapter("unused");
+  adapter.instance = {
+    $transaction: async (fn) =>
+      fn({
+        $queryRaw: async (first, ...values) => {
+          const sql =
+            Array.isArray(first) && Object.hasOwn(first, "raw")
+              ? Prisma.sql(first, ...values)
+              : first;
+          const text = sql.sql;
+          calls.push(text);
+          if (text.includes("FROM users")) {
+            return [
+              { status: mode === "unauthorized" ? "DISABLED" : "ACTIVE" },
+            ];
+          }
+          if (text.includes("GROUP BY s.logistics_stage")) {
+            return mode === "empty"
+              ? []
+              : [
+                  { stage: "TO_ORIGIN_WAREHOUSE", count: 1 },
+                  { stage: "AT_ORIGIN_WAREHOUSE", count: 1 },
+                ];
+          }
+          if (text.includes("FROM shipments s")) {
+            assert.match(text, /sync_hidden_at IS NULL/);
+            assert.match(text, /owner_user_id/);
+            if (mode === "empty" || mode === "hiddenOrForeign") return [];
+            return text.includes("s.id =") ? [rootA] : [rootA, rootB];
+          }
+          if (text.includes("shipment_charges")) {
+            const grouped = [
+              {
+                shipmentId: idA,
+                chargeCode: "INSURANCE",
+                count: 1,
+                amount: "0.00",
+                currency: "VND",
+              },
+              {
+                shipmentId: idA,
+                chargeCode: "COUNTING",
+                count: 1,
+                amount: "50000.00",
+                currency: "VND",
+              },
+              {
+                shipmentId: idA,
+                chargeCode: "WOOD_PACKING",
+                count: 2,
+                amount: null,
+                currency: null,
+              },
+              {
+                shipmentId: idB,
+                chargeCode: "BUBBLE_WRAP",
+                count: 1,
+                amount: "15000.00",
+                currency: "VND",
+              },
+            ];
+            if (text.includes("ANY(")) return grouped;
+            return [
+              {
+                id: "00000000-0000-4000-8000-000000000101",
+                lineNo: 1,
+                chargeCode: "INSURANCE",
+                amount: "0.00",
+                currency: "VND",
+                providerLabel: null,
+                count: 1,
+              },
+              {
+                id: "00000000-0000-4000-8000-000000000102",
+                lineNo: 2,
+                chargeCode: "COUNTING",
+                amount: "50000.00",
+                currency: "VND",
+                providerLabel: null,
+                count: 1,
+              },
+              {
+                id: "00000000-0000-4000-8000-000000000103",
+                lineNo: 3,
+                chargeCode: "WOOD_PACKING",
+                amount: "20000.00",
+                currency: "VND",
+                providerLabel: "Gỗ 1",
+                count: 2,
+              },
+              {
+                id: "00000000-0000-4000-8000-000000000104",
+                lineNo: 4,
+                chargeCode: "WOOD_PACKING",
+                amount: "30000.00",
+                currency: "VND",
+                providerLabel: "Gỗ 2",
+                count: 2,
+              },
+            ];
+          }
+          if (
+            text.includes("shipment_services") ||
+            text.includes("shipment_milestones") ||
+            text.includes("shipment_items")
+          )
+            return [];
+          throw Error("Unexpected SQL: " + text);
+        },
+      }),
+  };
+
+  const list = await adapter.list(owner, { page: 1, pageSize: 20 });
+  assert.equal(list.shipments.length, 2);
+  assert.equal(calls.length, 7);
+  assert.equal(calls.filter((s) => s.includes("ANY(")).length, 4);
+
+  const expectedA = {
+    unitPrice: { state: "NONE", amount: null, currency: null },
+    domesticShipping: { state: "NONE", amount: null, currency: null },
+    insurance: { state: "SINGLE", amount: "0.00", currency: "VND" },
+    counting: { state: "SINGLE", amount: "50000.00", currency: "VND" },
+    woodPacking: { state: "MULTIPLE", amount: null, currency: null },
+    bubbleWrap: { state: "NONE", amount: null, currency: null },
+    hasInsurance: true,
+    hasCounting: true,
+    hasWoodPacking: true,
+    hasBubbleWrap: false,
+  };
+  const expectedB = {
+    unitPrice: { state: "NONE", amount: null, currency: null },
+    domesticShipping: { state: "NONE", amount: null, currency: null },
+    insurance: { state: "NONE", amount: null, currency: null },
+    counting: { state: "NONE", amount: null, currency: null },
+    woodPacking: { state: "NONE", amount: null, currency: null },
+    bubbleWrap: { state: "SINGLE", amount: "15000.00", currency: "VND" },
+    hasInsurance: false,
+    hasCounting: false,
+    hasWoodPacking: false,
+    hasBubbleWrap: true,
+  };
+  assert.deepEqual(list.shipments[0].chargeSummary, expectedA);
+  assert.deepEqual(list.shipments[1].chargeSummary, expectedB);
+
+  calls = [];
+  const detailA = await adapter.get(owner, idA);
+  assert.deepEqual(detailA.chargeSummary, expectedA);
+  assert.equal(calls.length, 6);
+
+  calls = [];
+  mode = "empty";
+  await adapter.list(owner, { page: 1, pageSize: 20 });
+  assert.equal(
+    calls.some((s) => /shipment_(charges|milestones|items|services)/.test(s)),
+    false,
+  );
+
+  calls = [];
+  mode = "hiddenOrForeign";
+  await assert.rejects(adapter.get(owner, idA), (e) => e.code === "NOT_FOUND");
+  assert.equal(
+    calls.some((s) => s.includes("shipment_charges")),
+    false,
+  );
+
+  calls = [];
+  mode = "unauthorized";
+  await assert.rejects(
+    adapter.list(owner, { page: 1, pageSize: 20 }),
+    (e) => e.code === "UNAUTHORIZED",
+  );
+  assert.equal(calls.length, 1);
+});

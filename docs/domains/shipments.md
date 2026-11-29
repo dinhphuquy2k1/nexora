@@ -429,10 +429,14 @@ Shipment API reads lock the owner's users row FOR UPDATE. The Sync worker locks 
 
 Each summary adds nullable originWarehouse, exact-string weightKg, packageCount,
 itemCount, exact-string declaredValue and declaredCurrency. chargeSummary contains
-unitPrice/domesticShipping state NONE/SINGLE/MULTIPLE:0 lines means NONE with NULL
-amount/currency;1 means SINGLE with exact amount::text/currency;2+ means MULTIPLE
-with NULL values. Never add amounts or currencies. Four flags indicate existence
-of INSURANCE, COUNTING, WOOD_PACKING and BUBBLE_WRAP rows, provisionally.
+unitPrice, domesticShipping, insurance, counting, woodPacking and bubbleWrap with
+state NONE/SINGLE/MULTIPLE: 0 lines means NONE with NULL amount/currency; 1 means
+SINGLE with exact amount::text/currency (preserving explicit "0.00"); 2+ means
+MULTIPLE with NULL values. Never add amounts, pick a single line when multiple exist,
+convert currencies, or derive fees from service enabled flags. Four legacy flags
+(`hasInsurance`, `hasCounting`, `hasWoodPacking`, `hasBubbleWrap`, deprecated in OpenAPI)
+indicate existence of INSURANCE, COUNTING, WOOD_PACKING and BUBBLE_WRAP rows, provisionally,
+and remain independent of `serviceSummary`.
 
 milestoneSummary has originReceivedAt, originDispatchedAt, destReceivedAt and
 destDispatchedAt nullable ISO times; destWarehouse is only DEST_RECEIVED.location_name.

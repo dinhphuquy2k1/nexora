@@ -308,7 +308,7 @@ f06db70e9dae50d95d724ce03f03a593315876fa at2026-11-28T10:27:57Z.
 Pre-live documentation/CI-harness deliverable is complete, not live activation.
 All prior statements/checklists/results above are historical. Existing external
 owner/runtime/data acceptance transfers to PLANNED
-[068](../active/NEXORA-068-uniship-owner-runtime-and-data-acceptance.md);
+[068](NEXORA-068-uniship-owner-runtime-and-data-acceptance.md);
 public host prerequisites stay[046](../active/NEXORA-046-production-https-acceptance.md).
 The existing empty-policy issue belongs to [067](NEXORA-067-controlled-uniship-live-activation.md).
 No external acceptance is marked PASS. No backup requirement or task is transferred.

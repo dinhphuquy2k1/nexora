@@ -2642,6 +2642,18 @@
           "domesticShipping": {
             "$ref": "#/components/schemas/ShipmentAmountSummaryDto"
           },
+          "insurance": {
+            "$ref": "#/components/schemas/ShipmentAmountSummaryDto"
+          },
+          "counting": {
+            "$ref": "#/components/schemas/ShipmentAmountSummaryDto"
+          },
+          "woodPacking": {
+            "$ref": "#/components/schemas/ShipmentAmountSummaryDto"
+          },
+          "bubbleWrap": {
+            "$ref": "#/components/schemas/ShipmentAmountSummaryDto"
+          },
           "hasInsurance": {
             "type": "boolean",
             "deprecated": true,
@@ -2666,6 +2678,10 @@
         "required": [
           "unitPrice",
           "domesticShipping",
+          "insurance",
+          "counting",
+          "woodPacking",
+          "bubbleWrap",
           "hasInsurance",
           "hasCounting",
           "hasWoodPacking",

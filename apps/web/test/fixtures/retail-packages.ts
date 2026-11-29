@@ -136,6 +136,26 @@ export const REFERENCE_DETAILS: ShipmentDetail[] = SYNTHETIC_PACKAGES.map(
           amount: p.domesticShipCNY > 0 ? p.domesticShipCNY.toFixed(2) : null,
           currency: p.domesticShipCNY > 0 ? "CNY" : null,
         },
+        insurance: {
+          state: p.hasInsurance ? "SINGLE" : "NONE",
+          amount: p.hasInsurance ? "0.00" : null,
+          currency: p.hasInsurance ? "CNY" : null,
+        },
+        counting: {
+          state: p.hasInspection ? "SINGLE" : "NONE",
+          amount: p.hasInspection ? "0.00" : null,
+          currency: p.hasInspection ? "CNY" : null,
+        },
+        woodPacking: {
+          state: p.hasWoodenCrate ? "SINGLE" : "NONE",
+          amount: p.hasWoodenCrate ? "0.00" : null,
+          currency: p.hasWoodenCrate ? "CNY" : null,
+        },
+        bubbleWrap: {
+          state: p.hasBubbleWrap ? "SINGLE" : "NONE",
+          amount: p.hasBubbleWrap ? "0.00" : null,
+          currency: p.hasBubbleWrap ? "CNY" : null,
+        },
         hasInsurance: p.hasInsurance,
         hasCounting: p.hasInspection,
         hasWoodPacking: p.hasWoodenCrate,

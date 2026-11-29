@@ -144,6 +144,16 @@ no hide/restore; nonempty invalid JSON is a startup error, never silent fallback
 Owner supplies thresholds only after separate gates. API and Worker use the same
 parsers and require homogeneous values/Carrier key versions before restart.
 
+Owner-approved reconciliation operational settings (2026-11-29, `NEXORA-069`):
+`{"maxNewlyMissing":20,"maxMissingRatioBps":500,"maxObservedDropRatioBps":1000}`
+(at most 20 newly missing parcels, 5% missing ratio against `currentlyVisible`, 10%
+observed drop against `baseline.observed`). These are owner-approved operational settings
+for future controlled activation, **not** implicit production defaults in parser code or
+`.env.example` (which keep blank `UNISHIP_RECONCILIATION_POLICY_JSON=` = disabled).
+Actual live activation on Development Mode B remains **OFF** (blank) until external
+source/ID/query/warehouse gates and explicit operational authorization are completed.
+Never invent alternate relaxed test-account thresholds (such as `1/5000/5000`).
+
 Compose/release Worker receives UNISHIP_API_URL, UNISHIP_LIVE_AUTHORIZED, Carrier
 keyring/version and both JSON settings, but no Identity keys/storage/admin mount.
 Under the 2026-11-28 ADR-007 amendment (`NEXORA-067` v2), `UNISHIP_LIVE_CONTRACT_VERIFIED`

@@ -1013,6 +1013,18 @@ Retail guards verify tri-state facts and independent legacy fee flags. Canonical
 Docker quality and exact-head hosted gates remain required; native PostgreSQL
 results are recorded separately and never presented as Docker acceptance.
 
+### Service fee read projection regressions — NEXORA-069 v2
+
+`apps/api/test/shipment/read.test.cjs`, `services-read.test.cjs`, and `contracts.test.cjs`
+verify the additive `insurance`, `counting`, `woodPacking`, and `bubbleWrap` amount summaries
+on `ShipmentChargeSummary` / `ShipmentChargeSummaryDto` (`NONE` null/null, explicit `"0.00"`
+`SINGLE`, nonzero `SINGLE`, `MULTIPLE` null/null without summing, list/detail parity, zero N+1
+using the existing `7` list / `6` detail query counts and empty-page zero child queries, owner/visibility
+guards, preserved legacy `has*` booleans, independent `serviceSummary` `true`/`false`/`null` states,
+and regenerated `openapi.json`/`@nexora/sdk`). Synthetic test-only fixture `apps/web/test/fixtures/retail-packages.ts`
+populates the four required properties consistently with its synthetic `charges` lines without
+modifying Web application source or UI.
+
 ### Detail service response contract regressions — NEXORA-055
 
 `node --test apps/web/test/retail-service-response.test.mjs` executes actual
@@ -1453,7 +1465,18 @@ Keep previous measurements as historical; new evidence states HEAD/method/enviro
 
 ## FULL missing reconciliation verification — NEXORA-062
 
-Ordinary policy tests are apps/api/test/shipment/reconciliation.test.cjs. Genuine
+Ordinary policy tests are `apps/api/test/shipment/reconciliation.test.cjs` and runtime
+configuration parsing tests are `apps/api/test/uniship-runtime-config.test.cjs`. For
+`NEXORA-069` (2026-11-29), `reconciliation.test.cjs` additionally exercises the synthetic
+test fixture `{ maxNewlyMissing: 20, maxMissingRatioBps: 500, maxObservedDropRatioBps: 1000 }`
+across all seven required boundary scenarios (`400->400/399/380/379/200`, `observed=0`
+`ZERO_RESULT_ANOMALY`, and `2->1` small-account protection), independent single-guard
+isolation (each guard breached individually while the other two pass, exact equality vs
+smallest +1 overshoot, and `currentlyVisible` vs `baseline.observed` denominators), and
+zero partial visibility counts on `SKIPPED`; `uniship-runtime-config.test.cjs` confirms
+parsing/freezing that exact JSON while blank remains `undefined`. These remain technical
+unit assertions on policy/config logic and do not certify live provider snapshot semantics,
+Stage 3 warehouse milestones, or live Stage 4 activation. Genuine
 observation integration reuses its owned migrated DB, exact source identities,
 fenced repos and approved signed roles, loading sync-observation-reconciliation
 fixtures. Existing discovery/Sync Targeted/signed shipment-worker paths include them;

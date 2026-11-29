@@ -76,6 +76,10 @@ export interface ShipmentAmountSummary {
 export interface ShipmentChargeSummary {
   unitPrice: ShipmentAmountSummary;
   domesticShipping: ShipmentAmountSummary;
+  insurance: ShipmentAmountSummary;
+  counting: ShipmentAmountSummary;
+  woodPacking: ShipmentAmountSummary;
+  bubbleWrap: ShipmentAmountSummary;
   hasInsurance: boolean;
   hasCounting: boolean;
   hasWoodPacking: boolean;
