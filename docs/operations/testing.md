@@ -1822,3 +1822,10 @@ Use native step durations and CI phase JSON to separate install/build/quality/
 integration/migration/runtime/browser/cache/upload/cleanup. Historical samples are
 baselines, never final-source proof; do not infer percentile or10–14-minute target
 without adequate hosted samples. Coverage always takes priority over latency.
+
+When the existing HMR propagation assertion fails,
+`DEV_HMR_PROPAGATION_DIAGNOSTIC` reports bounded login/workspace attempt counts,
+HTTP statuses and cookie/shared-marker/page-marker/transport-error booleans only.
+It does not retain page text, URLs, headers, credentials or raw errors. This is
+failure observation, not additional retry or relaxed HMR acceptance. Existing
+iteration/deadline/security and F06 isolation semantics are unchanged.

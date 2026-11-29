@@ -148,32 +148,40 @@ compose exec -T postgres psql -U nexora -d nexora -v ON_ERROR_STOP=1 -c "UPDATE 
 compose run --rm --no-deps -T api node -e "const f=require('fs');const p='packages/shared/src/index.ts';f.writeFileSync(p,f.readFileSync(p,'utf8').replace('Nexora','Nexora workspace propagation'));const q='apps/web/app/(workspace)/page.tsx';f.writeFileSync(q,f.readFileSync(q,'utf8').replace('Quản lý vận đơn,','HMR source verified,'));"
 compose exec -T -e DEV_SMOKE_ORIGIN="$dev_origin" web node <<'JS'
 (async()=>{
+  const {formatDevHmrObservation}=await import('/workspace/scripts/smoke-checks.mjs');
+  const observation={loginAttempts:0,workspaceAttempts:0,cookiePresent:false,sharedMarkerPresent:false,pageMarkerPresent:false,transportError:false};
   let cookie = '';
   for(let i=0;i<30;i++){
+    observation.loginAttempts=i+1;
     try{
       const lr=await fetch('http://127.0.0.1:3000/api/auth/login',{
         method:'POST',
         headers:{'content-type':'application/json',origin:process.env.DEV_SMOKE_ORIGIN},
         body:JSON.stringify({username:'dev_smoke_user',password:'DevSmokePass123!'})
       });
+      observation.loginStatus=lr.status;
       if(lr.ok){
         cookie=lr.headers.get('set-cookie')?.split(';')[0]||'';
         if(/^nexora_session=[a-f0-9]{64}$/.test(cookie))break;
       }
-    }catch{}
+    }catch{observation.transportError=true;}
     await new Promise(r=>setTimeout(r,1000));
   }
+  observation.cookiePresent=/^nexora_session=[a-f0-9]{64}$/.test(cookie);
   for(let i=0;i<60;i++){
+    observation.workspaceAttempts=i+1;
     try{
       const r=await fetch('http://127.0.0.1:3000',{headers:{cookie}});
       const s=await r.text();
+      Object.assign(observation,{workspaceStatus:r.status,cookiePresent:/^nexora_session=[a-f0-9]{64}$/.test(cookie),sharedMarkerPresent:s.includes('Nexora workspace propagation'),pageMarkerPresent:s.includes('HMR source verified')});
       if(r.ok&&s.includes('Nexora workspace propagation')&&s.includes('HMR source verified')){
         console.log('Web HMR + shared workspace propagation PASS');
         return;
       }
-    }catch{}
+    }catch{observation.transportError=true;}
     await new Promise(r=>setTimeout(r,1000));
   }
+  console.error('DEV_HMR_PROPAGATION_DIAGNOSTIC',JSON.stringify(formatDevHmrObservation(observation)));
   process.exitCode=1;
 })();
 JS

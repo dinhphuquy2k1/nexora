@@ -8,10 +8,56 @@ import { createServer } from "node:http";
 import {
   createSmokeChecks,
   formatDevSmokeFailure,
+  formatDevHmrObservation,
   summarizeComposeServices,
   untrustedHostStatus,
   verifyDevSmokeDependenciesReady,
 } from "./smoke-checks.mjs";
+
+test("HMR observation identifies missing conditions without raw page/cookie/URL/error data", () => {
+  const observation = formatDevHmrObservation({
+    loginStatus: 200,
+    workspaceStatus: 500,
+    loginAttempts: 2,
+    workspaceAttempts: 60,
+    cookiePresent: true,
+    sharedMarkerPresent: true,
+    pageMarkerPresent: false,
+    transportError: true,
+    cookie: "private-cookie",
+    page: "private-body",
+    url: "private-url",
+    error: "private-error",
+  });
+  assert.deepEqual(observation, {
+    loginStatus: 200,
+    workspaceStatus: 500,
+    loginAttempts: 2,
+    workspaceAttempts: 60,
+    cookiePresent: true,
+    sharedMarkerPresent: true,
+    pageMarkerPresent: false,
+    transportError: true,
+  });
+  assert.ok(!JSON.stringify(observation).includes("private"));
+  assert.deepEqual(
+    formatDevHmrObservation({
+      loginStatus: "private",
+      loginAttempts: 999,
+      cookiePresent: "private",
+    }),
+    {
+      loginStatus: null,
+      workspaceStatus: null,
+      loginAttempts: null,
+      workspaceAttempts: null,
+      cookiePresent: null,
+      sharedMarkerPresent: null,
+      pageMarkerPresent: null,
+      transportError: null,
+    },
+  );
+});
 
 test("Host-negative transport sends the actual forged Host through HTTP ingress", async () => {
   let observed;

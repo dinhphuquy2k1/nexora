@@ -53,7 +53,7 @@ Pinned docs/preflight checks and immutable design binding before technical check
 Task ID: NEXORA-070
 Classification: SIGNIFICANT
 Plan revision: rev-2026-11-29-automatic-sync-and-ci-optimization-v2
-Reviewed baseline: 7aff36c8bb61a1860c6438537b8e52029fe127a0
+Reviewed baseline: c82b22e0d903772426eb5dc2b33083378deb50d2
 Design Snapshot: docs/tasks/design-reviews/NEXORA-070-rev-2026-11-29-automatic-sync-and-ci-optimization-v2.md
 Design SHA-256: 58902c5c91d8b5b02df39852d122b2afca6ddd964d3b1ff58c3c2b43d3bb08f1
 
@@ -249,3 +249,33 @@ preparation failure is not a comparable full-pipeline performance sample.
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
 | First v2 candidate Foundation      | 46230894729 attempt1 on9908c78/merge4367a285: image preparation entitlement failure; actual native aggregate141246400732 rejects failed mandatory lanes | 2026-11-29 | FAIL   |
 | Owned cache entitlement regression | Test-first RED then node --test scripts/ci-\*.test.mjs26/26 GREEN; only bounded runner-private cache read/write grants                                  | 2026-11-29 | PASS   |
+
+## CI v2 cold run — HMR observation checkpoint
+
+Sourced1f6868662caf1728c17c5d78901b6a95f5ac5b6, merge
+8b701a6cbd7c5f0e7d889e802c1074e591786b56, Foundation46231092659 attempt1:
+release141246827490 and static141246827178 PASS; development141246827426
+FAIL at HMR_PROPAGATION (phaseElapsedMs70000), aggregate141250626794 FAIL.
+Image preparation now PASS (development111.8s, release129.3s); actual cache miss
+0/5 and0/7 before build, release cache saved2093580415bytes. Quality569.8s,
+Pager43.8s, development226.7s FAIL; release fixtures3.8/runtime309.3/HTTPS97.5/
+persistence56.8s PASS. These timings include a failed mandatory test; no full-green
+performance claim or warm rerun. Sync46231092668/job141246912333 PASS, signed
+fixtures executed/no unsigned-skip and checkout verified from raw job log.
+
+MFA restart and explicit Origin checks passed; this is not the historical200/500 or
+403/500 assertion. Cleanup observed apiListenerPresent=false but live/ready200,
+database/storage true at separate sampling moments. Missing HMR condition is
+unclassified; do not infer session/Origin/compiler root cause. Add only fixed
+DEV_HMR_PROPAGATION_DIAGNOSTIC with two status codes, bounded attempt counts,
+cookie-present/shared-marker/page-marker and transport-error booleans. No raw
+page, header, cookie, URL, error message or new observer. Existing30/60 iterations,
+one-second cadence, assertion and F06 isolation unchanged. Purpose of next source
+run is observation of actual failing condition, not retrying to flip status.
+
+| Claim                             | Evidence                                                                                                                                             | Date       | Result |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Cold full candidate mandatory HMR | Foundation46231092659 attempt1 on d1f6868/8b701a6: HMR_PROPAGATION FAIL, native aggregate rejects; all release/quality/integration/Pager checks PASS | 2026-11-29 | FAIL   |
+| HMR diagnostic test first         | New smoke-checks test RED before formatter export; no behavior/assertion/deadline change                                                             | 2026-11-29 | FAIL   |
+
+| Fixed HMR observation GREEN | smoke-checks and CI suites40/40 PASS, formatter strips all raw/private fields; independent review found no blocker, P3 cookie flag timing corrected before workspace requests | 2026-11-29 | PASS |
