@@ -2,30 +2,29 @@ name: Sync V1 targeted PostgreSQL verification
 on:
   pull_request:
     paths:
-      - "apps/api/src/sync/**"
-      - "apps/api/src/app.module.ts"
-      - "apps/api/src/carrier/application/carrier-*.ts"
-      - "apps/api/src/carrier/infrastructure/**"
+      - ".github/actions/ci-host-setup/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - "apps/*/package.json"
+      - "packages/*/package.json"
+      - ".npmrc"
+      - "tsconfig.base.json"
+      - "apps/api/tsconfig.json"
+      - "packages/database/tsconfig.json"
+      - "packages/shared/tsconfig.json"
+      - "apps/api/src/**"
+      - "packages/database/src/**"
+      - "packages/shared/src/**"
+      - "packages/sdk/src/**"
+      - "packages/database/prisma.config.ts"
+      - "apps/api/integration/fixtures/**"
       - "apps/api/test/uniship-runtime-*.test.cjs"
       - "apps/api/test/uniship-rate-admission.test.cjs"
       - "apps/api/integration/uniship-runtime-integration.test.cjs"
-      - "apps/api/integration/fixtures/uniship-runtime-*.cjs"
-      - "apps/api/src/worker/**"
-      - "apps/api/src/shipment/application/shipment-sync.port.ts"
-      - "apps/api/src/shipment/application/shipment-sync.processor.ts"
-      - "apps/api/src/shipment/domain/shipment.ts"
-      - "apps/api/src/shipment/domain/shipment-reconciliation.ts"
-      - "apps/api/src/shipment/infrastructure/shipment-reconciliation.ts"
       - "apps/api/test/shipment/reconciliation.test.cjs"
-      - "apps/api/src/shipment/infrastructure/shipment-sync-domain.binding.ts"
-      - "apps/api/src/shipment/infrastructure/uniship/**"
-      - "apps/api/src/carrier/infrastructure/uniship/uniship-http.client.ts"
-      - "apps/api/src/carrier/infrastructure/uniship/uniship-routes.ts"
-      - "apps/api/src/customer/application/customer-sync.port.ts"
-      - "apps/api/src/customer/infrastructure/customer-sync-domain.binding.ts"
       - "apps/api/integration/sync-integration.test.cjs"
       - "apps/api/integration/sync-observation-integration.test.cjs"
-      - "apps/api/integration/fixtures/sync-observation-*.cjs"
       - "apps/api/test/sync/**"
       - "packages/database/scripts/provision-runtime.mjs"
       - "packages/database/test/shipment-worker.mjs"
@@ -33,13 +32,11 @@ on:
       - "apps/api/test/helpers/uniship-fixture.cjs"
       - "apps/api/test/fixtures/uniship/**"
       - "apps/api/integration/uniship-shipment-integration.test.cjs"
-      - "apps/api/integration/fixtures/sync-status-contract.cjs"
-      - "apps/api/integration/fixtures/sync-extension.cjs"
-      - "apps/api/integration/fixtures/sync-capabilities.cjs"
-      - "packages/shared/src/sync-status.ts"
-      - "packages/shared/src/shipment/**"
       - "packages/database/prisma/**"
       - ".github/workflows/sync-targeted.yml"
+concurrency:
+  group: sync-targeted-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name != 'pull_request' && github.run_id || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -62,8 +59,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.19.0
-      - name: Install pinned package manager and frozen graph
-        run: npm install --global pnpm@10.34.6 && pnpm install --frozen-lockfile
+      - uses: ./.github/actions/ci-host-setup
       - name: Genuine Prisma generation and prerequisite build
         run: pnpm --filter @nexora/api... build
       - name: Sync and Shipment reconciliation policy unit tests
@@ -74,11 +70,11 @@ jobs:
         working-directory: apps/api
         run: node --test integration/sync-integration.test.cjs
         env:
-          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/sync_ci
+          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/sync_ci
       - name: Uniship real disposable PostgreSQL regression
         working-directory: apps/api
         env:
-          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/sync_ci
+          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/sync_ci
         run: |
           fixture_dir=$(mktemp -d "$RUNNER_TEMP/uniship-runtime.XXXXXX")
           cleanup() { rm -rf "$fixture_dir/storage"; rm -f "$fixture_dir/runtime-password" && rmdir "$fixture_dir" && echo "Temporary Uniship runtime-password fixture removed."; }

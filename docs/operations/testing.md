@@ -11,7 +11,11 @@ sh scripts/dev-smoke.sh
 
 Runtime smoke creates its own disposable project and checks real proxy health/errors, non-root runtime, DB outage, repeated migration, and the complete authentication lifecycle (Host header filtering, untrusted Origin rejection, unauthenticated route rejection, safe malformed cookie parsing, login credential verification, session cookie issuance, session validation, and post-logout revocation). Data smoke stores a real catalog row + file, verifies down/up and service restart persistence in distinct disposable volumes, then removes ONLY those volumes. Dev smoke verifies HMR/shared propagation and frozen dependency failure without resetting DB. Stop unrelated web occupying port 3001 first.
 Host `pnpm quality` is optional and needs working engine downloads; it is not a substitute for Docker runtime verification. Contracts can generate without DB or engine; built web consumes existing generated output.
-CI `.github/workflows/foundation.yml` runs Docker quality/runtime/data/dev smoke on Linux. A created workflow is NOT VERIFIED until a hosted run exists. See the task ledger for actual commands, counts and limitations.
+CI `.github/workflows/foundation.yml` runs full verification on every PR and main
+push. Ordinary runs use independent `fast-static`, `development-quality` and
+`release-operations` runners; `docker-foundation` is the fail-closed aggregate.
+A created workflow is NOT VERIFIED until a hosted run exists. See the task ledger
+and exact-source PR receipts for actual commands, counts and limitations.
 
 Cloud-only overrides may be supplied as `NEXORA_COMPOSE_OVERRIDE=/absolute/path/platform.yml`. Set `NEXORA_QUALITY_NO_BUILD=1` only when matching dev/migration images were already built and verified; the default builds images. Neither option skips quality or integration checks.
 
@@ -1463,6 +1467,14 @@ sample, not driver latency; warm-cache synthetic timings are not a production SL
 No raw predicates/URLs/credentials are exported and no timing threshold weakens CI.
 Keep previous measurements as historical; new evidence states HEAD/method/environment.
 
+## Uniship admission and execution regression — NEXORA-070
+
+`apps/api/test/uniship-runtime-config.test.cjs` directly exercises the existing
+runtime policy with synthetic transaction results. Disabled/future scheduling facts
+block AUTO admission but do not cancel already admitted execution; mode and scope
+are still rechecked at execution. This unit test makes no provider calls and does
+not replace signed lease/integration coverage or actual automatic-sync acceptance.
+
 ## FULL missing reconciliation verification — NEXORA-062
 
 Ordinary policy tests are `apps/api/test/shipment/reconciliation.test.cjs` and runtime
@@ -1723,3 +1735,144 @@ actual SDK call counts/order, not just error text or callback presence.
 Causal RED and GREEN, complete Web and project-gate results are recorded in task068
 and exact-source hosted receipts in PR68. All new I/O is synthetic; no real Carrier
 Connect/Reconnect/Disconnect, provider calls, extra Sync Job or owner-runtime changes.
+
+## Foundation execution and cache contract — NEXORA-070 v3
+
+Ordinary PR/main runs keep full coverage. Fast static checks (format, lint/boundaries,
+lint tests, docs and docs/preflight tests) start independently. The advisory plan
+uses the complete merge-base-to-PR-head diff, both rename paths and workspace
+consumer closure; missing history, invalid graph or unknown input selects full.
+It never skips mandatory Foundation, including documentation-only PRs. No merge
+queue or selective-verification permission is assumed.
+
+| Obligation                                                                  | Execution owner and prerequisites                                                                                                      |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Standalone quality, typecheck, unit/discovery/contracts/build               | Development lane; canonical `package.json` quality sequence, timed by `ci-quality.mjs`                                                 |
+| Genuine integration, restricted roles, migration upgrade/repeat/drift       | Development lane, unchanged quality/provision/cleanup and signed fixture launchers                                                     |
+| Retail/Carrier/Pager fixture build and Pager browser acceptance             | Development lane; all three fixtures built before Pager                                                                                |
+| Development HMR, Turbo ENV, dependency drift, ADMIN MFA/Origin/Host/restart | Development lane, after stopping its owned quality stack; original assertions/isolation retained                                       |
+| Release image build, packaged CLI, TTY, login/MFA/browser                   | Release lane; canonical base graph and independent frozen host Retail/Carrier fixture preparation (shared prerequisite compiled first) |
+| HTTPS/ingress, projected diagnostics and disposable persistence fixture     | Release lane, reusing its verified release images                                                                                      |
+| DB/storage restart/down-up persistence                                      | Release lane, unchanged owned disposable project                                                                                       |
+| Fast signed Sync/Shipment/Uniship PostgreSQL and public Prisma toolchain    | Separate Sync Targeted workflow; audited install/build/suite dependency path closure                                                   |
+| Governance and design binding                                               | Independent lightweight Preflight, plus normal quality checks                                                                          |
+| Full sequential HTTPS experiment E3                                         | Optional workflow_call with `sequential: true`; same-runner quality → Pager → down → runtime → HTTPS → data → development              |
+
+`docker-foundation` uses actual native `needs` conclusions, not uploaded summaries.
+Every selected mandatory lane must succeed and emit the current actual checkout
+SHA. Failure, cancellation, mandatory skip, missing/unknown result or stale source
+cannot pass. Non-selected sequential/parallel jobs may skip. Preflight and Sync are
+separate contexts, not implicitly aggregated cross-workflow. Branch protection API
+access was403 during implementation; preserve the check name and have owner verify
+settings before merge. This is not authorization to change repository rules.
+
+### Build and cache ownership
+
+`ci-images.mjs` derives Bake JSON from **Compose build --print**, retaining canonical
+Dockerfiles, target/context links, args and local image tags. Buildx `--load` puts
+results into that runner's Docker engine. No runner depends on another runner's
+images or files. Before no-build quality/runtime, a private receipt checks current
+checkout and image IDs. Local smoke defaults remain unchanged. Release images are
+built once per lane, then runtime/HTTPS/data reuse them; development's intentional
+HMR/dependency rebuilds remain. Independent fixture compilation in both runners is
+required isolation work, not claimed eliminated duplication.
+
+Pinned public pnpm store caching uses OS/architecture/Node24.19.0/pnpm10.34.6 and
+resolution-input hashes; every hit and miss still runs frozen install. BuildKit
+local input/output directories are separate per lane/target outside checkout, with
+pinned Actions cache transport and toolchain/recipe/source keys. A miss is a normal
+full build. Content graph dependencies invalidate source, Prisma schema, shared
+packages and build args. Raw Compose/Bake JSON can include substituted environment:
+keep it private in runner temp, never upload it. Generated artifacts are excluded
+from Docker context. Credentials, volumes, ENV/key/session/MFA/TLS files, owner data
+and node_modules are not cache payloads.
+
+Turbo retains existing within-run behavior, global/pass-through ENV, uncached test
+and database build. Cross-run Turbo/Next output persistence is deliberately not
+enabled: runtime-sensitive ENV/output custody needs stronger evidence. A restored
+build layer is never evidence that a test executed. Sync Targeted's separate host
+PostgreSQL purpose and standalone `pnpm quality` remain intact.
+
+### Concurrency, timing and diagnostics
+
+Ordinary PR updates cancel obsolete runs within each workflow/PR, without cancelling
+main or another PR. Foundation trial suffix plus run ID isolates reusable/matrix
+experiments; no stress label/dispatch is enabled by this refactor. Existing
+`artifact_suffix` callers also select sequential mode for backwards compatibility.
+E3 does not silently become the parallel experiment.
+
+`ci-run.mjs` records stable phase label/start/elapsed/exit/result without command
+arguments. Inner quality phases retain the canonical command order. Lane Job
+Summaries report exact source/base/checkout/run/attempt, native outcomes, actual
+observed cache state and timings. Missing phase/test counts stay unavailable;
+artifact presence is not PASS. CI timing/advisory JSON uses lane-unique14-day
+artifacts. Runtime owns M1/Customer/Retail/Account/Carrier evidence, development owns
+Pager, release owns HTTPS7-day failure diagnostics, Sync owns public Prisma toolchain.
+Existing missing-file policies and browser14-day retention remain unchanged.
+
+Do not upload raw ENV, fixtures, private logs or Docker graph metadata. Existing
+fixed sanitized failure diagnostics remain authoritative. A current restart500
+requires actual categorization; do not assume a historical cause, retry security
+assertions, weaken timeout/isolation or blind-rerun. After three unresolved attempts,
+stop and re-plan under the implementation workflow.
+
+For benchmarks compare exact source/merge/run/job/attempt, runner/toolchain, scope,
+cache hit/miss, queue, wall-clock, sum of job execution times and critical path.
+Use native step durations and CI phase JSON to separate install/build/quality/
+integration/migration/runtime/browser/cache/upload/cleanup. Historical samples are
+baselines, never final-source proof; do not infer percentile or10–14-minute target
+without adequate hosted samples. Coverage always takes priority over latency.
+
+When the existing HMR propagation assertion fails,
+`DEV_HMR_PROPAGATION_DIAGNOSTIC` reports bounded login/workspace attempt counts,
+HTTP statuses and cookie/shared-marker/page-marker/transport-error booleans only.
+It does not retain page text, URLs, headers, credentials or raw errors. This is
+failure observation, not additional retry or relaxed HMR acceptance. Existing
+iteration/deadline/security and F06 isolation semantics are unchanged.
+
+### Review hardening contract — NEXORA-070 v3
+
+Sync Targeted reads the actual frozen workspace installation and API filtered build
+inputs: root resolution files, all workspace manifests, optional `.npmrc`, host setup
+composite, API/database/shared sources and tsconfigs, database Prisma configuration,
+SDK sources imported by integration tests, and integration fixture helpers. Existing
+selected test and provisioning triggers remain. `.nvmrc` and `turbo.json` do not drive
+this lane (pinned setup-node and direct filtered package builds); Web CSS, unrelated
+UI sources and docs stay outside its triggers. The legacy shipment-worker test path
+remains a trigger, without claiming that the selected Sync suites execute it.
+
+The advisory planner separates directly touched scopes from affected workspace
+packages. Reverse consumer closure also contributes selected suites: API→backend,
+Web/UI→frontend, database→database, SDK→contracts, shared→full. Security scope adds
+backend, frontend, release-operations and development-runtime owners. It validates
+all dependency/devDependency/peerDependency/optionalDependency edges, missing or
+duplicate names, cycles and malformed diff records. Uncertainty selects full;
+`advisory` and `mandatoryFull` stay true. This output never controls mandatory jobs.
+
+Ordinary lane steps have stable IDs, including checkout, dependencies, Buildx,
+images, cleanup and uploads. Summaries consume native job status and step outcomes:
+failure/cancellation cannot become success because a failed step has no timing
+record; unknown status is unavailable, and contradictory success/failure is explicit.
+Actual checkout requires successful checkout plus approved provenance or captured
+Git HEAD; the expected GitHub SHA alone is insufficient. A summary is a snapshot
+at generation time, before later uploads and action post steps. GitHub's final
+conclusion and native aggregate gate remain authoritative. Missing/malformed timing
+or step records are unavailable; raw payloads and arbitrary outcomes are not printed.
+
+Tests use root-pinned, test-only js-yaml4.3.2 to parse actual workflow maps under
+YAML1.2 CORE semantics. Limited path matching supports literals, segment `*` and
+whole-segment `**`; unsupported grammar fails explicitly. Approved condition and
+concurrency expressions have finite event-matrix checks, not a general Actions
+expression engine. Mutation tests reject removed/disabled/masked mandatory tests,
+changed gate needs/command, E3 order/suffix loss, advisory job skipping and missing
+composite trigger coverage. Actionlint and hosted native execution remain independent
+checks. The production planner and aggregate gate have no YAML dependency.
+
+Image failures emit `CI_IMAGES_FAILED` JSON with fixed category, operation, mode
+and optional numeric exitStatus. Boundaries distinguish request/source/worktree,
+Compose graph, cache preparation/promotion, BuildKit, image inspection, receipt
+read/write, provenance/ID mismatch and cleanup; unrecognized errors are UNCLASSIFIED.
+Captured output, exception messages, command arguments and filesystem paths are not
+reported. Native BuildKit progress remains streamed. Secondary private-temp cleanup
+failure cannot replace the primary failure. No build, cache, receipt or native
+nonzero-exit check is relaxed by diagnostic classification.

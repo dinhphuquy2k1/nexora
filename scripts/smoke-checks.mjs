@@ -243,3 +243,22 @@ export function formatDevSmokeFailure({
       typeof readyChecks?.storage === "boolean" ? readyChecks.storage : null,
   };
 }
+
+/** Fixed HMR conditions only; never retain page text, URL, headers or credentials. */
+export function formatDevHmrObservation(input = {}) {
+  const status = (value) =>
+    Number.isInteger(value) && value >= 100 && value <= 599 ? value : null;
+  const count = (value, max) =>
+    Number.isInteger(value) && value >= 0 && value <= max ? value : null;
+  const flag = (value) => (typeof value === "boolean" ? value : null);
+  return {
+    loginStatus: status(input.loginStatus),
+    workspaceStatus: status(input.workspaceStatus),
+    loginAttempts: count(input.loginAttempts, 30),
+    workspaceAttempts: count(input.workspaceAttempts, 60),
+    cookiePresent: flag(input.cookiePresent),
+    sharedMarkerPresent: flag(input.sharedMarkerPresent),
+    pageMarkerPresent: flag(input.pageMarkerPresent),
+    transportError: flag(input.transportError),
+  };
+}

@@ -7,6 +7,7 @@ backups
 .data
 .env*
 attachments
+artifacts
 **/.contracts/
 **/*.tsbuildinfo
 **/next-env.d.ts

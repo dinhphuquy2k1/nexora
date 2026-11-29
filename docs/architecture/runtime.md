@@ -226,3 +226,16 @@ process restart/container recreation; never reset enrollment or key material.
 ## Operational scope — owner decision2026-11-28
 
 [Backup/restore requires a specific owner request](../ai/PROJECT_RULES.md#explicit-owner-authorization-for-backup-and-restore) across all environments/assets. It is not a deployment, migration or production prerequisite. Preserve current volumes/data/credentials/key versions; no implicit copies, snapshots, clones or drills. Existing automated fixtures remain unchanged.
+
+## CI-only build preparation and cache
+
+Foundation CI derives its development/release build plans from the canonical
+Compose files via `docker compose build --print`, then loads Buildx results into
+each runner's local engine. Named contexts, Dockerfile ownership, build args and
+image tags stay Compose-owned. Runner-private BuildKit layer caches are transported
+by pinned Actions cache with lane/target/toolchain/recipe/source isolation; they
+never contain runtime volumes or credentials. Source-sensitive content graph
+invalidation still applies. Cross-run Turbo/Next output caching is not enabled.
+Local Compose remains the canonical build interface and needs no Actions cache.
+See [testing](../operations/testing.md#foundation-execution-and-cache-contract--nexora-070-v2)
+for lane dependencies, verification and no-build provenance.

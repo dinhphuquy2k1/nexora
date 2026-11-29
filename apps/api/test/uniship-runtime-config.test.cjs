@@ -144,3 +144,52 @@ test("Reconciliation JSON delegates existing strict int32/BPS policy, has no def
       (e) => /configuration/i.test(e.message) && !e.message.includes("private"),
     );
 });
+
+test("admitted AUTO execution does not reinterpret disabled or future schedule admission facts but still rechecks mode and scope", async () => {
+  const {
+    createUnishipRuntimePolicy,
+  } = require("../dist/sync/infrastructure/uniship-runtime-policy");
+  const automatic = { ...policy, mode: "AUTOMATIC", connectionId: connection };
+  const runtime = createUnishipRuntimePolicy(automatic, true);
+  const c = {
+    id: connection,
+    user_id: owner,
+    provider: "uniship",
+    external_account_id: "123",
+  };
+  const facts = {
+    login_identifier: "synthetic",
+    interval_minutes: 60,
+    enabled: false,
+    due: false,
+  };
+  const tx = { $queryRaw: async () => [facts] };
+  assert.equal(
+    await runtime.accepts(tx, c, "SHIPMENT", "AUTO", "admit"),
+    false,
+  );
+  assert.equal(
+    await runtime.accepts(tx, c, "SHIPMENT", "AUTO", "execute"),
+    true,
+    "disabling schedule is not cancellation of admitted work",
+  );
+  assert.equal(
+    await createUnishipRuntimePolicy(
+      { ...automatic, mode: "MANUAL_ONLY" },
+      true,
+    ).accepts(tx, c, "SHIPMENT", "AUTO", "execute"),
+    false,
+    "mode revocation still fences execution",
+  );
+  assert.equal(
+    await runtime.accepts(
+      tx,
+      { ...c, external_account_id: "124" },
+      "SHIPMENT",
+      "AUTO",
+      "execute",
+    ),
+    false,
+    "scope revocation still fences execution",
+  );
+});

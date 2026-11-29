@@ -1,8 +1,8 @@
 # NEXORA-069 — Uniship Reconciliation Acceptance
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Origin and scope
 
@@ -27,7 +27,7 @@ Owner-confirmed scope decisions (2026-11-29):
   `UNISHIP_RECONCILIATION_POLICY_JSON` remains disabled (`POLICY_NOT_CONFIGURED`).
 - Stage 5 `AUTOMATIC` scheduling remains off and deferred; `STANDARD`/`PUBLIC_HTTPS`
   deployment and production host/TLS/DNS/firewall/NTP acceptance remain in
-  [NEXORA-046](NEXORA-046-production-https-acceptance.md).
+  [NEXORA-046](../active/NEXORA-046-production-https-acceptance.md).
 - Canonical [explicit-owner backup/restore policy](../../ai/PROJECT_RULES.md#explicit-owner-authorization-for-backup-and-restore)
   applies; no backup, export, snapshot, or recovery drill is created or executed.
 
@@ -99,7 +99,7 @@ migration is modified or added.
 
 - [x] Approved thresholds `20 / 500 / 1000` verified in `reconciliation.test.cjs` & `uniship-runtime-config.test.cjs`.
 - [x] Independent single-guard boundary tests verified for absolute count (`>20`), missing ratio (`>500 bps` using `currentlyVisible`), and observed drop (`>1000 bps` using `baseline.observed`).
-- [ ] First qualified `FULL` (`BASELINE_ESTABLISHED`), missing (`SUSPECTED_MISSING`), repeated missing (`CONFIRMED_MISSING`, int32 overflow protection), reappearance restore, no hard delete, mass-hide/zero-result guardrails, scope/fingerprint/version protections, atomicity/restricted roles, and Retail visibility/refresh/pagination verified in existing source/unit suites; hosted `Sync Targeted` & `Foundation` signed PostgreSQL + browser runs pending push.
+- [x] Technical synthetic/disposable verification of first qualified `FULL` (`BASELINE_ESTABLISHED`), missing (`SUSPECTED_MISSING`), repeated missing (`CONFIRMED_MISSING`, int32 overflow protection), reappearance restore, no hard delete, mass-hide/zero-result guardrails, scope/fingerprint/version protections, atomicity/restricted roles, and Retail visibility/refresh/pagination verified in existing source/unit suites; hosted PR69 Sync Targeted signed PostgreSQL and Foundation browser receipts verified below; no live baseline claimed.
 
 ### Actual Development acceptance
 
@@ -125,7 +125,7 @@ migration is modified or added.
 ### Delivery
 
 - [x] Canonical docs synchronized (`configuration.md`, `external-gates-and-runbook.md`, `testing.md`, `shipments.md`, `api-contract.md`, `NEXORA-069`).
-- [ ] Required local targeted/static checks PASS; hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) PASS on exact final HEAD (receipts recorded in PR description).
+- [x] Required local targeted/static checks PASS; hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) PASS on exact final HEAD (receipts recorded in PR description).
 - [x] Independent `v2` read-only review performed & owner merge review preserved; zero out-of-scope changes; zero runtime/DB edits; zero backup/restore; no auto-merge.
 
 ## Documentation Impact
@@ -180,3 +180,35 @@ Note on local integration & Docker smoke: local `test:integration` (`sync-observ
 - **Mandatory 3-parcel warehouse milestone timestamp comparison (`UTC+7 -> UTC -> Asia/Ho_Chi_Minh`)**: `NOT RUN / NOT VERIFIED` (`0` rows in `shipment_milestones` across the `2` live `Status=1` parcels).
 - **Actual Stage 4 activation, live trusted baseline establishment, and natural live hide/restore**: `NOT RUN / NOT VERIFIED` (`UNISHIP_RECONCILIATION_POLICY_JSON` stays blank pending external gates and explicit operational authorization; `0` live baseline jobs; on a 2-parcel population, 1 missing = 50%/5000bps would legitimately trigger `SKIPPED / MASS_HIDE_THRESHOLD_EXCEEDED`).
 - **Stage 5 `AUTOMATIC` scheduling**: `DEFERRED` (kept `MANUAL_ONLY`, `0` `AUTO` jobs).
+
+## Closure by NEXORA-070 — 2026-11-29
+
+COMPLETED/VERIFIED refers to the delivered technical reconciliation verification and
+Backend fee projection, not unexecuted external acceptance. Remaining runtime fee
+readback, repeated FULL/identity, cross-page/source/omission and three-parcel warehouse
+gates, Stage4 qualified baseline/natural hide-restore and Stage5 AUTO acceptance
+transfer to PLANNED [NEXORA-070](../active/NEXORA-070-uniship-automatic-sync-acceptance.md).
+No missing external criterion becomes PASS. Test account retained; primary account,
+cleanup, production HTTPS and backup/restore work remain outside this closure.
+
+PR69 sourcee5baf1b012f50b86b0a79f646116e713f847c6bc merged at2026-11-29T04:30:41Z,
+main7aff36c8bb61a1860c6438537b8e52029fe127a0. Actual PR checkout094f502e3301d3a94a7c1168aeb0c8a6f26fb968 observed in raw Sync/Foundation logs. All attempt1:
+Preflight46223036534/job141221798515 PASS; Sync46223036557/job141221798656 PASS
+(no unsigned skip, actual scoped AUTO and Nest API/Worker cases executed);
+Foundation46223036515/job141221798487 PASS04:02:42Z–04:23:45Z, all required steps.
+Post-merge main Preflight46225117958 PASS; Foundation46225117949 was still running
+at closure inspection, no main PASS inferred from PR receipts.
+
+Historical HTTP500 clarification: main-after68 run46215903756/job141199853356
+failed RESTART_EXISTING_MFA_SESSION (expected200/actual500); PR69v1
+run46219861987/job141211930987 failed EXPLICIT_ORIGIN_REPLACEMENT
+(expected403/actual500). These are distinct assertions, not one repeated failure.
+Final69 Foundation passed restart/session/assurance/replay at04:22:31.066Z and
+explicit-Origin/Host negatives at04:22:47.396Z; this does not establish that all
+intermittent HTTP500 causes are fixed. Old FAIL rows/snapshots/limitations remain.
+
+| Claim                               | Evidence                                                                                                                                                                                                                       | Date       | Result |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Merged technical deliverable closed | PR69 merged7aff36c at04:30:41Z; sourcee5baf1b; verified exact-source Preflight46223036534, signed Sync46223036557 and Foundation46223036515 attempt1 PASS on checkout094f502e; external gates transferred070 without execution | 2026-11-29 | PASS   |
+| Historical restart-session HTTP500  | Main-after68 Foundation46215903756/job141199853356; RESTART_EXISTING_MFA_SESSION expected200/actual500; not replaced by final69 success                                                                                        | 2026-11-29 | FAIL   |
+| Historical explicit-Origin HTTP500  | PR69v1 Foundation46219861987/job141211930987; EXPLICIT_ORIGIN_REPLACEMENT expected403/actual500; exact exception cause not inferred                                                                                            | 2026-11-29 | FAIL   |

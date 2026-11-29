@@ -139,3 +139,16 @@ isolated `!this.activationConfigured` mutation checks are executed under mocked 
 boundaries (`globalThis.fetch`) without live network calls. Target-host Stage 0/Stage 1
 runtime readiness and actual live UI/Sync acceptance remain outside `NEXORA-067` under
 `NEXORA-068` (and `NEXORA-046` for `PUBLIC_HTTPS`).
+
+## Acceptance ownership after PR69 — NEXORA-070 (2026-11-29)
+
+Merged069 technical reconciliation/fee-projection scope is closed; remaining current
+runtime fee readback, repeated authorized FULL identity/idempotency, external source/
+cross-page/omission and three-parcel warehouse observations, qualified Stage4 baseline
+and Stage5 AUTO acceptance are tracked in
+[NEXORA-070](../../active/NEXORA-070-uniship-automatic-sync-acceptance.md).
+No new live observation or operational activation is established by that transfer.
+Existing test-account scope, interval60, approved20/500/1000 and blank reconciliation
+until gates/authorization remain unchanged. Technical scheduler tests do not waive
+source completeness or warehouse gates. This remains the sole runbook; no repeated
+FULL or AUTO execution is authorized by its documentation update.
