@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cacheGraph } from "./ci-images.mjs";
+import { cacheGraph, bakeArguments } from "./ci-images.mjs";
+test("Bake grants write only to the owned cache export, retaining entitlement enforcement", () => {
+  const args = bakeArguments(
+    "/tmp/private/bake.json",
+    "/tmp/owned-cache",
+    "/tmp/owned-cache-new",
+  );
+  assert.ok(args.includes("--allow=fs.write=/tmp/owned-cache-new"));
+  assert.ok(
+    !args.includes("--allow=fs.write=*") &&
+      !args.includes("--allow=fs.write=/"),
+  );
+  assert.ok(args.includes("--load"));
+});
 test("Compose image aliases preserve both targets but do not export duplicate layer stores", () => {
   const graph = {
     target: { api: { tags: ["api:1"] }, worker: { tags: ["api:1"] } },

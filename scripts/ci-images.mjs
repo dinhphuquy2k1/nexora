@@ -29,6 +29,19 @@ export function cacheGraph(graph, input, output, present) {
   }
   return copy;
 }
+export function bakeArguments(path, input, output) {
+  return [
+    "buildx",
+    "bake",
+    `--allow=fs.read=${input}`,
+    `--allow=fs.write=${output}`,
+    "-f",
+    path,
+    "--load",
+    "--progress",
+    "plain",
+  ];
+}
 const run = (command, args, capture = false) =>
   execFileSync(command, args, {
     encoding: "utf8",
@@ -90,18 +103,13 @@ function main() {
       ),
     );
     const cached = cacheGraph(graph, input, output, present);
+    // Buildx filesystem entitlements stay enforced; grant only this owned export.
+    mkdirSync(input, { recursive: true });
+    mkdirSync(output, { recursive: true });
     const path = join(privateDir, "bake.json");
     writeFileSync(path, JSON.stringify(cached), { mode: 0o600 });
     // Compose, not a hand-maintained CI Dockerfile, owns contexts/targets/args/tags.
-    run("docker", [
-      "buildx",
-      "bake",
-      "-f",
-      path,
-      "--load",
-      "--progress",
-      "plain",
-    ]);
+    run("docker", bakeArguments(path, input, output));
     const tags = [
       ...new Set(
         Object.values(graph.target).flatMap((target) => target.tags ?? []),

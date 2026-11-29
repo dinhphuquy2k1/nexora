@@ -226,3 +226,26 @@ unavailable403. No branch rule changed, no stress trial triggered.
 | Duplicate Compose alias cache regression RED     | ci-images.test.mjs initially exported two stores for shared image tag; /tmp/nexora070-cache-alias-red.log                         | 2026-11-29 | FAIL   |
 
 | Alias cache regression GREEN and final CI units | node --test scripts/ci-\*.test.mjs25/25 PASS; shared-tag aliases retain targets but export once; final actionlint/format/lint/docs/preflight/diff PASS | 2026-11-29 | PASS |
+
+## CI v2 first candidate — bounded correction1
+
+Source9908c786bff8730e5554969332c82f56ea97254d, merge
+4367a28580a336e3d08d997befe93825f8a7dc10: Foundation46230894729 attempt1
+failed image preparation in both development job141246208717 and release
+job141246208893. Buildx0.31 required explicit filesystem write entitlement for
+runner-temp cache export; no product/DB assertion ran in these lanes. Fast static
+job141246208817 PASS. Native aggregate job141246400732 correctly FAIL, not green
+from skipped prerequisites. Missing downstream browser artifacts remain failures,
+not downgraded missing-file policies. Preflight46230894716 PASS.
+
+Correction: create owned cache directories and grant only runner-private cache
+input read/output write in Bake, retaining filesystem entitlement enforcement. No
+wildcard/root grant or security-test retry. Targeted regression RED before export
+helper, GREEN26/26 after fix; local actionlint/format/lint/docs/preflight rerun.
+This is task-added infrastructure defect correction, not a blind rerun. This
+preparation failure is not a comparable full-pipeline performance sample.
+
+| Claim                              | Evidence                                                                                                                                                | Date       | Result |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| First v2 candidate Foundation      | 46230894729 attempt1 on9908c78/merge4367a285: image preparation entitlement failure; actual native aggregate141246400732 rejects failed mandatory lanes | 2026-11-29 | FAIL   |
+| Owned cache entitlement regression | Test-first RED then node --test scripts/ci-\*.test.mjs26/26 GREEN; only bounded runner-private cache read/write grants                                  | 2026-11-29 | PASS   |
