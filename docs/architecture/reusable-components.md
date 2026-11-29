@@ -313,7 +313,7 @@ This registry catalogues canonical, reusable technical components and shared voc
        - `"default"`: Segmented pill container with white raised button on selected item, subtle border and shadow.
        - `"text-actions"`: Flat action container with decorative `|` separators, hoverable transparent buttons without raised selected pill/shadow, designed for fast action presets.
     2. `mode: "multiple", layout: "stacked"`: Composes `@nexora/ui` `Checkbox` with native `input[type=checkbox]`, full-row clickability, custom trailing content support via `renderOption`. Concrete `appearance` values are rejected (`appearance?: never`); appearance is single/segmented-only. The compiler uses inherited strict mode without exactOptionalPropertyTypes, so explicit undefined retains standard optional-property behavior. Stacked items render muted slate for unselected rows and primary navy with muted background for selected rows.
-  - Retail-specific unselected text uses `--color-colpicker-option-unselected-text`; shared muted-text defaults and other consumers are unchanged. Its clear search action reuses ghost icon Button and TextInput native ref, with feature positioning only.
+  - Retail-specific unselected text uses `--color-colpicker-option-unselected-text`; shared muted-text defaults and other consumers are unchanged. Its search now uses the shared SearchInput composition, including native ref and consumer-owned clear/focus behavior (NEXORA-072).
   - Invariant: Toggling multiple stacked options preserves selected values outside the current filtered `options` list.
   - Zero external dependencies: no PrimeVue, PrimeReact, Radix, React Aria, Base UI, or shadcn.
 - **Explicit Non-Goals**:
@@ -450,3 +450,20 @@ prototype policy; numeric URL filters retain their separate bounds/coercion poli
 `ShipmentWeightUnit.KILOGRAM` and `ShipmentWeightUnitCode` in the existing Shipment leaf
 own the single wire value `kg`, consumed by Domain, mapping, reads, Swagger and Web.
 There is no unit conversion layer; independent wire tests retain literal `kg` expectations.
+
+## Shared SearchInput — NEXORA-072
+
+Owner: packages/ui/src/SearchInput.tsx and Controls.module.css; Tier A native
+composition exported from @nexora/ui. Retail list, Retail column picker and Customer
+filters consume it. It reuses TextInput, ghost icon Button and ControlSize without
+query state, debounce, filtering or new dependencies. Consumers own controlled value,
+onChange and optional clearAction { label, onClick, icon }; leadingIcon is ReactNode.
+Native input props, id/name/ARIA, maxLength, event objects and input ref pass through.
+Clear is type=button and appears only for nonempty writable enabled values; consumers
+choose refocus. Native search cancel is hidden only when custom clear is configured.
+
+Standard and compact density reserve token-derived leading clearance of space2/space1
+(8/4px). Size mappings, focus/hover/disabled/readOnly and typography remain owned by
+Controls. The scoped wrapper/input selector wins over a later plain TextInput rule;
+there is no important override. Inline SVG dimensions follow the active icon token.
+Feature modules retain outer layout only; no copied search state/padding/accessory CSS.

@@ -1,0 +1,357 @@
+{
+  "retailDirect": {
+    "padding": "36px",
+    "border": "1px",
+    "iconWidth": 16,
+    "clearance": 9,
+    "selectors": [
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".retail-packages_searchInput__NPKXR",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": "calc(var(--space-3) + var(--icon-control-default) + var(--space-2))"
+      }
+    ],
+    "sheets": [
+      "/_next/static/css/440c514bb545d91a.css",
+      "/_next/static/css/0cc62415f9bbc3f8.css",
+      "/_next/static/css/6244ef6cf28de426.css",
+      "/_next/static/css/9cf168907d612851.css"
+    ]
+  },
+  "retailSharedLate": {
+    "padding": "12px",
+    "border": "1px",
+    "iconWidth": 16,
+    "clearance": -15,
+    "selectors": [
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".retail-packages_searchInput__NPKXR",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": "calc(var(--space-3) + var(--icon-control-default) + var(--space-2))"
+      },
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      }
+    ],
+    "sheets": [
+      "/_next/static/css/440c514bb545d91a.css",
+      "/_next/static/css/0cc62415f9bbc3f8.css",
+      "/_next/static/css/6244ef6cf28de426.css",
+      "/_next/static/css/9cf168907d612851.css",
+      "inline"
+    ]
+  },
+  "picker": {
+    "padding": "28px",
+    "icon": 16,
+    "clearance": 5
+  },
+  "pickerSharedLate": {
+    "padding": "12px",
+    "clearance": -11
+  },
+  "sticky": [
+    {
+      "viewport": 1440,
+      "indexWidth": 40,
+      "indexPosition": "static",
+      "trackingLeft": 0,
+      "scrollLeft": 200,
+      "max": 796
+    },
+    {
+      "viewport": 1280,
+      "indexWidth": 40,
+      "indexPosition": "static",
+      "trackingLeft": 0,
+      "scrollLeft": 200,
+      "max": 956
+    },
+    {
+      "viewport": 1024,
+      "indexWidth": 40,
+      "indexPosition": "static",
+      "trackingLeft": 0,
+      "scrollLeft": 200,
+      "max": 1209
+    },
+    {
+      "viewport": 768,
+      "indexWidth": 40,
+      "indexPosition": "static",
+      "trackingLeft": 0,
+      "scrollLeft": 200,
+      "max": 1212
+    }
+  ],
+  "hover": {
+    "hovered": true,
+    "row": "rgb(241, 245, 249)",
+    "tracking": "rgb(255, 255, 255)"
+  },
+  "presetWidths": [
+    {
+      "preset": "Cơ bản",
+      "viewport": 1440,
+      "indexWidth": 50,
+      "overflow": false,
+      "max": 0
+    },
+    {
+      "preset": "Cơ bản",
+      "viewport": 1280,
+      "indexWidth": 43.015625,
+      "overflow": false,
+      "max": 0
+    },
+    {
+      "preset": "Cơ bản",
+      "viewport": 1024,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 187
+    },
+    {
+      "preset": "Cơ bản",
+      "viewport": 768,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 187
+    },
+    {
+      "preset": "Tất cả",
+      "viewport": 1440,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 966
+    },
+    {
+      "preset": "Tất cả",
+      "viewport": 1280,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 1126
+    },
+    {
+      "preset": "Tất cả",
+      "viewport": 1024,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 1382
+    },
+    {
+      "preset": "Tất cả",
+      "viewport": 768,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 1382
+    },
+    {
+      "preset": "Mặc định",
+      "viewport": 1440,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 796
+    },
+    {
+      "preset": "Mặc định",
+      "viewport": 1280,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 956
+    },
+    {
+      "preset": "Mặc định",
+      "viewport": 1024,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 1212
+    },
+    {
+      "preset": "Mặc định",
+      "viewport": 768,
+      "indexWidth": 40,
+      "overflow": true,
+      "max": 1212
+    }
+  ],
+  "customerNavigation": {
+    "padding": "36px",
+    "border": "1px",
+    "iconWidth": 16,
+    "clearance": 9,
+    "selectors": [
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".customers_searchInput__GlXvF",
+        "padding": "",
+        "paddingLeft": "calc(var(--space-3) + var(--icon-control-default) + var(--space-2))",
+        "paddingInlineStart": ""
+      }
+    ],
+    "sheets": [
+      "/_next/static/css/440c514bb545d91a.css",
+      "/_next/static/css/0cc62415f9bbc3f8.css",
+      "/_next/static/css/6244ef6cf28de426.css",
+      "/_next/static/css/9cf168907d612851.css",
+      "/_next/static/css/cf954fddb8f84f58.css"
+    ]
+  },
+  "customerSharedLate": {
+    "padding": "12px",
+    "border": "1px",
+    "iconWidth": 16,
+    "clearance": -15,
+    "selectors": [
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".customers_searchInput__GlXvF",
+        "padding": "",
+        "paddingLeft": "calc(var(--space-3) + var(--icon-control-default) + var(--space-2))",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      }
+    ],
+    "sheets": [
+      "/_next/static/css/440c514bb545d91a.css",
+      "/_next/static/css/0cc62415f9bbc3f8.css",
+      "/_next/static/css/6244ef6cf28de426.css",
+      "/_next/static/css/9cf168907d612851.css",
+      "/_next/static/css/cf954fddb8f84f58.css",
+      "inline"
+    ]
+  },
+  "retailNavigation": {
+    "padding": "36px",
+    "border": "1px",
+    "iconWidth": 16,
+    "clearance": 9,
+    "selectors": [
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".retail-packages_searchInput__NPKXR",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": "calc(var(--space-3) + var(--icon-control-default) + var(--space-2))"
+      }
+    ],
+    "sheets": [
+      "/_next/static/css/440c514bb545d91a.css",
+      "/_next/static/css/0cc62415f9bbc3f8.css",
+      "/_next/static/css/6244ef6cf28de426.css",
+      "/_next/static/css/9cf168907d612851.css",
+      "/_next/static/css/cf954fddb8f84f58.css"
+    ]
+  },
+  "customerDirect": {
+    "padding": "36px",
+    "border": "1px",
+    "iconWidth": 16,
+    "clearance": 9,
+    "selectors": [
+      {
+        "selector": ".Controls_size__2st0x[data-size=\"default\"]",
+        "padding": "",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".Controls_input__uyvBG",
+        "padding": "0 var(--_control-padding-x)",
+        "paddingLeft": "",
+        "paddingInlineStart": ""
+      },
+      {
+        "selector": ".customers_searchInput__GlXvF",
+        "padding": "",
+        "paddingLeft": "calc(var(--space-3) + var(--icon-control-default) + var(--space-2))",
+        "paddingInlineStart": ""
+      }
+    ],
+    "sheets": [
+      "/_next/static/css/440c514bb545d91a.css",
+      "/_next/static/css/0cc62415f9bbc3f8.css",
+      "/_next/static/css/6244ef6cf28de426.css",
+      "/_next/static/css/cf954fddb8f84f58.css"
+    ]
+  }
+}

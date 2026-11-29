@@ -253,7 +253,6 @@ test("Customer colors use semantic tokens", async () => {
     ["tabDotInactive", "color-status-pending-dot"],
     ["chipDotActive", "color-status-success-dot"],
     ["chipDotInactive", "color-status-pending-dot"],
-    ["searchIcon", "color-search-icon"],
   ]) {
     const body = css.match(
       new RegExp("\\." + selector + "\\s*\\{([^}]*)\\}"),
@@ -261,10 +260,17 @@ test("Customer colors use semantic tokens", async () => {
     assert.ok(body, selector);
     assert.match(body, new RegExp("var\\(--" + role + "\\)"), selector);
   }
-  const search = css.match(/\.searchInput\s*\{([^}]*)\}/)?.[1];
-  assert.ok(search);
-  assert.match(search, /background-color:\s*var\(--control-bg\)/);
-  assert.match(search, /border-color:\s*var\(--control-border\)/);
+  const controls = await fs.readFile(
+    new URL("../../../packages/ui/src/Controls.module.css", import.meta.url),
+    "utf8",
+  );
+  const searchIcon = controls.match(/\.searchLeadingIcon\s*\{([^}]+)\}/)?.[1];
+  assert.ok(searchIcon);
+  assert.match(searchIcon, /color:\s*var\(--color-search-icon\)/);
+  const input = controls.match(/\.input\s*\{([^}]+)\}/)?.[1];
+  assert.ok(input);
+  assert.match(input, /background-color:\s*var\(--control-bg\)/);
+  assert.match(input, /border:\s*1px solid var\(--control-border\)/);
   for (const [role, foundation] of [
     ["color-status-success-dot", "emerald-500"],
     ["color-status-pending-dot", "gray-400"],

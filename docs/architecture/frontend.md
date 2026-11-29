@@ -535,3 +535,20 @@ UUID validation reuses the pure @nexora/shared/validation predicate without chan
 validation of unrelated DTO identifiers. RETAIL_SERVICE_CATALOG_PRESENTATION is a named NOT VERIFIED
 follow-up for owner-approved catalogue labels/columns/detail presentation; no page
 redesign or provider-specific interpretation is claimed here.
+
+## Retail display contexts and sticky columns — NEXORA-072
+
+formatWeight/formatMoney default to exact; toRetailRow accepts exact or integer mode.
+Retail list/mobile explicitly use integer; PackageDetailDrawer explicitly uses exact.
+Integer formatting drops the lexical fraction toward zero, normalizes negative zero
+and preserves arbitrary-length integer digits, grouping, currency/unit and null dash.
+No Number conversion, rounding or source DTO mutation is involved. This supersedes
+NEXORA-052's list precision policy only; exact detail/storage/transport remain intact.
+Freight keeps its typed per-unit suffix; unknown values never acquire a suffix.
+
+SearchInput is Tier A; Retail/Customer query and focus behavior remain Tier C. Sticky
+classes are shared across header, data and skeleton cells. Optional index stays left0,
+tracking follows its visible configured width; hidden index means offset0. An opaque
+row background synchronizes hover across both sticky cells. Header intersections
+remain above body cells; the tracking outer shadow and dialogs/pickers retain layers.
+No columns, widths, defaults, pagination, read retention or authorization change.

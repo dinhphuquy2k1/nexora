@@ -389,3 +389,119 @@ test("Retail shared decimal predicate preserves lexical-only acceptance and kilo
   Object.setPrototypeOf(p.shipments[0], { marker: true });
   assert.equal(readShipmentPage(p), p);
 });
+
+test("Retail integer display truncates lexical weights and currency amounts without losing unsafe precision", async () => {
+  const { formatWeight, formatMoney } = await feature("format");
+  for (const [value, integer, exact] of [
+    ["0.000", "0", "0.00"],
+    ["0.800", "0", "0.80"],
+    ["1", "1", "1.00"],
+    ["1.500", "1", "1.50"],
+    ["2.999", "2", "2.999"],
+    ["-2.999", "-2", "-2.999"],
+    ["-0.800", "0", "-0.80"],
+    ["-0.000", "0", "-0.00"],
+    [
+      "12345678901234567890.780",
+      "12345678901234567890",
+      "12345678901234567890.78",
+    ],
+    [null, "—", "—"],
+  ]) {
+    assert.equal(formatWeight(value, "integer"), integer);
+    assert.equal(formatWeight(value, "exact"), exact);
+    assert.equal(formatWeight(value), exact);
+  }
+  for (const [value, currency, integer, exact] of [
+    ["1000.00", "CNY", "¥1,000", "¥1,000.0"],
+    ["1000.50", "CNY", "¥1,000", "¥1,000.5"],
+    ["25000.50", "VND", "25.000đ", "25.000,5đ"],
+    ["1234.99", "USD", "1,234 USD", "1,234.99 USD"],
+    ["-1234.99", "USD", "-1,234 USD", "-1,234.99 USD"],
+    ["-0.99", "CNY", "¥0", "¥-0.99"],
+    ["0.00", "VND", "0đ", "0đ"],
+    [
+      "12345678901234567890.78",
+      "USD",
+      "12,345,678,901,234,567,890 USD",
+      "12,345,678,901,234,567,890.78 USD",
+    ],
+    [null, "CNY", "—", "—"],
+    ["1.25", null, "—", "—"],
+  ]) {
+    assert.equal(formatMoney(value, currency, "integer"), integer);
+    assert.equal(formatMoney(value, currency, "exact"), exact);
+    assert.equal(formatMoney(value, currency), exact);
+  }
+});
+
+test("Retail list projection threads integer context through every numeric field; exact detail and DTO stay intact", async () => {
+  const { toRetailRow } = await feature("row");
+  const dto = summary();
+  dto.weightKg = "0.800";
+  dto.declaredValue = "1000.50";
+  dto.declaredCurrency = "CNY";
+  dto.freightUnitPrice = { amount: "1250.99", currency: "CNY", unit: "kg" };
+  dto.chargeSummary.domesticShipping = {
+    state: "SINGLE",
+    amount: "22.98",
+    currency: "CNY",
+  };
+  const original = globalThis.structuredClone(dto);
+  const list = toRetailRow(dto, "integer"),
+    detail = toRetailRow(dto, "exact");
+  assert.equal(list.weightKg, "0");
+  assert.equal(list.freightUnitPrice, "¥1,250/kg");
+  assert.equal(list.domesticShipCNY, "¥22");
+  assert.equal(list.valueCNY, "¥1,000");
+  assert.equal(list.totalAmountVND, "1.234.567.890.123.456đ");
+  assert.equal(detail.weightKg, "0.80");
+  assert.equal(detail.freightUnitPrice, "¥1,250.99/kg");
+  assert.equal(detail.domesticShipCNY, "¥22.98");
+  assert.equal(detail.valueCNY, "¥1,000.5");
+  assert.equal(detail.totalAmountVND, "1.234.567.890.123.456,78đ");
+  assert.deepEqual(toRetailRow(dto), detail);
+  for (const key of Object.keys(list).filter(
+    (k) =>
+      ![
+        "weightKg",
+        "freightUnitPrice",
+        "domesticShipCNY",
+        "valueCNY",
+        "totalAmountVND",
+      ].includes(k),
+  ))
+    assert.deepEqual(list[key], detail[key]);
+  assert.deepEqual(dto, original);
+  dto.freightUnitPrice = null;
+  for (const [group, expected] of [
+    [{ state: "SINGLE", amount: "99.98", currency: "VND" }, "99đ"],
+    [{ state: "MULTIPLE", amount: null, currency: null }, "Nhiều dòng"],
+    [{ state: "NONE", amount: null, currency: null }, "—"],
+  ]) {
+    dto.chargeSummary.unitPrice = group;
+    assert.equal(toRetailRow(dto, "integer").freightUnitPrice, expected);
+  }
+  dto.freightUnitPrice = { amount: null, currency: null, unit: "kg" };
+  assert.equal(toRetailRow(dto, "integer").freightUnitPrice, "—");
+});
+
+test("Retail route contexts are explicit and never use a map callback's numeric index as display mode", () => {
+  const list = readFileSync(
+    new URL(
+      "../features/retail-packages/RetailPackageListPage.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const detail = readFileSync(
+    new URL(
+      "../features/retail-packages/PackageDetailDrawer.tsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.doesNotMatch(list, /\.map\(toRetailRow\)/);
+  assert.match(list, /toRetailRow\(shipment,\s*"integer"\)/);
+  assert.match(detail, /toRetailRow\(data\.shipment,\s*"exact"\)/);
+});

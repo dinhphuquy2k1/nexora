@@ -75,3 +75,10 @@ no PASS is inferred for any transferred criterion.
 | Claim                                    | Evidence                                                                                                                                                                                                                                                                     | Date       | Result |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
 | Baseline and planning identity inspected | git fetch origin/main6dbe536, PR71 merge/API receipts verified, clean initial tree, no open PR, IDs072/073 absent from active/completed/snapshots; branch fix/retail-display-and-search-controls created from main. Planning/transfer evidence only, no UI/live verification | 2026-11-29 | PASS   |
+
+## Domain Invariants and Tactical DDD boundaries
+
+No new business domain, Aggregate, Value Object, repository or domain service is
+introduced. Nexora Shipment ownership, exact transport/storage precision, API/SDK,
+Sync fences and operational authorization remain unchanged. This task is presentation
+or planning-only acceptance ownership; it cannot authorize provider/runtime mutation.

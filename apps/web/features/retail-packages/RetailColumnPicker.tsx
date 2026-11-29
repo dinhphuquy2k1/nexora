@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, SelectButton, TextInput } from "@nexora/ui";
+import { Button, SelectButton, SearchInput } from "@nexora/ui";
 import { RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { useDismissable } from "../../lib/hooks/use-dismissable.ts";
 import {
@@ -183,36 +183,25 @@ export function RetailColumnPicker({
             }}
           />
 
-          <div className={styles.colPickerSearchWrapper}>
-            <Search
-              size={12}
-              className={styles.colPickerSearchIcon}
-              aria-hidden="true"
-            />
-            <TextInput
-              ref={searchInputRef}
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Tìm tên cột"
-              placeholder="Tìm tên cột…"
-              className={styles.colPickerSearchInput}
-            />
-            {search && (
-              <Button
-                variant="ghost"
-                icon
-                aria-label="Xóa tìm kiếm"
-                onClick={() => {
-                  setSearch("");
-                  searchInputRef.current?.focus();
-                }}
-                className={styles.colPickerSearchClearBtn}
-              >
-                <X size={14} aria-hidden="true" />
-              </Button>
-            )}
-          </div>
+          <SearchInput
+            wrapperClassName={styles.colPickerSearchWrapper}
+            density="compact"
+            ref={searchInputRef}
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Tìm tên cột"
+            placeholder="Tìm tên cột…"
+            leadingIcon={<Search />}
+            clearAction={{
+              label: "Xóa tìm kiếm",
+              icon: <X />,
+              onClick: () => {
+                setSearch("");
+                searchInputRef.current?.focus();
+              },
+            }}
+          />
 
           <div className={styles.columnChoices}>
             <SelectButton

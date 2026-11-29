@@ -1,6 +1,8 @@
 // Isolated actual-component browser fixture; never imported by product routes.
-import { useState } from "react";
-import { SelectButton } from "@nexora/ui";
+import { useRef, useState } from "react";
+import { SearchInput, SelectButton, type ControlSize } from "@nexora/ui";
+import { Search, X } from "lucide-react";
+import { CustomerFilters } from "../../features/customers/CustomerFilters.tsx";
 import { createRoot } from "react-dom/client";
 import { CustomerPagination } from "../../features/customers/CustomerPagination.tsx";
 import { RetailPagination } from "../../features/retail-packages/RetailPagination.tsx";
@@ -176,4 +178,96 @@ function Fixture() {
     </main>
   );
 }
-createRoot(document.getElementById("fixture-root")!).render(<Fixture />);
+function SearchDemo({
+  id,
+  size = "default",
+  density = "standard",
+  custom = true,
+  disabled = false,
+  readOnly = false,
+}: {
+  id: string;
+  size?: ControlSize;
+  density?: "standard" | "compact";
+  custom?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
+}) {
+  const [value, setValue] = useState("Initial search"),
+    [events, setEvents] = useState(0),
+    [refVerified, setRefVerified] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  return (
+    <section
+      data-search-demo={id}
+      data-events={events}
+      data-ref-verified={refVerified}
+    >
+      <label htmlFor={id}>{id}</label>
+      <SearchInput
+        id={id}
+        name={id}
+        aria-label={id}
+        ref={ref}
+        size={size}
+        density={density}
+        value={value}
+        maxLength={200}
+        disabled={disabled}
+        readOnly={readOnly}
+        leadingIcon={<Search />}
+        onChange={(event) => {
+          setRefVerified(ref.current === event.currentTarget);
+          setEvents((n) => n + 1);
+          setValue(event.target.value);
+        }}
+        {...(custom
+          ? {
+              clearAction: {
+                label: `Clear ${id}`,
+                icon: <X />,
+                onClick: () => {
+                  setValue("");
+                  ref.current?.focus();
+                },
+              },
+            }
+          : {})}
+      />
+    </section>
+  );
+}
+function SearchControlsFixture() {
+  const [draft, setDraft] = useState("");
+  return (
+    <main
+      data-search-contract
+      style={{ maxWidth: 480, padding: "var(--space-4)" }}
+    >
+      {(["default", "medium", "large"] as const).flatMap((size) =>
+        (["standard", "compact"] as const).map((density) => (
+          <SearchDemo
+            key={size + density}
+            id={`search-${size}-${density}`}
+            size={size}
+            density={density}
+          />
+        )),
+      )}
+      <SearchDemo id="search-disabled" disabled />
+      <SearchDemo id="search-readonly" readOnly />
+      <SearchDemo id="search-native" custom={false} />
+      <CustomerFilters
+        query={{ page: 1, pageSize: 20 }}
+        draft={draft}
+        onSearch={setDraft}
+        onClear={() => setDraft("")}
+        onReload={() => {}}
+        onClearFilters={() => {}}
+      />
+    </main>
+  );
+}
+createRoot(document.getElementById("fixture-root")!).render(
+  params.has("searchControls") ? <SearchControlsFixture /> : <Fixture />,
+);

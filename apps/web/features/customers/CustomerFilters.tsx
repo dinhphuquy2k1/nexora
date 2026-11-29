@@ -1,4 +1,4 @@
-import { Button, TextInput } from "@nexora/ui";
+import { Button, SearchInput } from "@nexora/ui";
 import { Search, X, RefreshCw } from "lucide-react";
 import type { Query } from "./types.ts";
 import styles from "./customers.module.css";
@@ -27,31 +27,24 @@ export function CustomerFilters({
   return (
     <div className={styles.searchToolbar}>
       <div className={styles.searchBox}>
-        <Search size={14} className={styles.searchIcon} aria-hidden="true" />
         <label className={styles.srOnly} htmlFor="customer-search">
           Tìm mã khách hàng, họ tên, số điện thoại
         </label>
-        <TextInput
+        <SearchInput
           id="customer-search"
           name="q"
+          type="text"
           maxLength={200}
-          className={styles.searchInput}
           placeholder="Tìm mã khách hàng, họ tên, số điện thoại..."
           value={draft}
           onChange={(e) => onSearch(e.target.value)}
+          leadingIcon={<Search />}
+          clearAction={{
+            label: "Xóa từ khóa tìm kiếm",
+            icon: <X />,
+            onClick: onClear,
+          }}
         />
-        {draft && (
-          <Button
-            icon
-            variant="ghost"
-            className={styles.searchClear}
-            aria-label="Xóa từ khóa tìm kiếm"
-            title="Xóa từ khóa tìm kiếm"
-            onClick={onClear}
-          >
-            <X size={14} />
-          </Button>
-        )}
       </div>
       <div className={styles.toolbarActions}>
         {filtered && (

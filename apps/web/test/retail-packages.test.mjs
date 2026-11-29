@@ -778,7 +778,14 @@ it("column search clear retains shared Button state ownership", async () => {
     "utf8",
   );
   assert.doesNotMatch(css, /\.colPickerSearchClearBtn:hover/);
-  const rule = css.match(/button\.colPickerSearchClearBtn\s*\{([^}]+)\}/)[1];
+  assert.doesNotMatch(css, /colPickerSearchClearBtn/);
+  const shared = await (
+    await import("node:fs/promises")
+  ).readFile(
+    new URL("../../../packages/ui/src/Controls.module.css", import.meta.url),
+    "utf8",
+  );
+  const rule = shared.match(/\.searchClearAction\s*\{([^}]+)\}/)[1];
   assert.doesNotMatch(
     rule,
     /\b(color|background(?:-color)?|border(?:-color)?|height|width)\s*:/,

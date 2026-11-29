@@ -121,17 +121,6 @@
   max-width: 480px;
 }
 
-.searchIcon {
-  position: absolute;
-  left: var(--space-3);
-  top: 50%;
-  transform: translateY(-50%);
-  width: var(--icon-control-default);
-  height: var(--icon-control-default);
-  color: var(--color-search-icon);
-  pointer-events: none;
-}
-
 .toolbarRight {
   display: flex;
   align-items: center;
@@ -201,6 +190,7 @@
 }
 
 .table {
+  --_retail-tracking-offset: 0px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -235,7 +225,9 @@
 }
 
 .tableRow {
-  transition: background 0.1s;
+  --_retail-row-background: var(--color-surface);
+  background-color: var(--_retail-row-background);
+  transition: background-color 0.1s;
 }
 
 .tableRow:not(:last-child) td {
@@ -243,7 +235,7 @@
 }
 
 .tableRow:hover {
-  background: var(--color-surface-subtle);
+  --_retail-row-background: var(--color-surface-subtle);
 }
 
 .tableRow td {
@@ -675,44 +667,11 @@ button.colPickerCloseBtn:hover:not(:disabled) {
 
 /* Search wrapper inside column picker */
 .colPickerSearchWrapper {
+  --control-bg: var(--color-surface-muted);
   position: relative;
   width: 100%;
   display: flex;
   align-items: center;
-}
-
-.colPickerSearchIcon {
-  position: absolute;
-  left: var(--space-2);
-  width: var(--icon-control-default);
-  height: var(--icon-control-default);
-  color: var(--color-text-muted);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.colPickerSearchInput {
-  width: 100%;
-  padding-left: calc(
-    var(--space-2) + var(--icon-control-default) + var(--space-1)
-  );
-  padding-right: calc(var(--space-2) + var(--control-size-default));
-  background-color: var(--color-surface-muted);
-  border-color: var(--color-border);
-}
-
-.colPickerSearchInput:focus {
-  background-color: var(--color-surface);
-  border-color: var(--color-accent);
-}
-
-.colPickerSearchInput::-webkit-search-cancel-button {
-  display: none;
-}
-
-button.colPickerSearchClearBtn {
-  position: absolute;
-  right: 0;
 }
 
 .colOptionRow {
@@ -1263,12 +1222,6 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .statusTab {
   flex: 1 0 auto;
 }
-.searchInput {
-  width: 100%;
-  padding-inline-start: calc(
-    var(--space-3) + var(--icon-control-default) + var(--space-2)
-  );
-}
 /* The separate column picker still owns this feature anchor. */
 .popoverAnchor {
   position: relative;
@@ -1305,13 +1258,24 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   margin: 0;
   color: var(--color-text-muted);
 }
+.stickyIndex,
 .stickyTracking {
   position: sticky;
-  left: 0;
   z-index: 2;
-  background: var(--color-surface);
+}
+.stickyIndex {
+  left: 0;
+}
+.stickyTracking {
+  left: var(--_retail-tracking-offset);
   box-shadow: var(--shadow-sm);
 }
+.tableRow .stickyIndex,
+.tableRow .stickyTracking {
+  background-color: var(--_retail-row-background);
+  transition: background-color 0.1s;
+}
+.tableHead .stickyIndex,
 .tableHead .stickyTracking {
   z-index: 4;
   background: var(--color-primary);

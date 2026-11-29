@@ -1,4 +1,5 @@
-/** Exact lexical formatting: no floating point, monetary arithmetic or rounding. */
+export type NumericDisplayMode = "exact" | "integer";
+/** Lexical presentation only: no floating point, monetary arithmetic or rounding. */
 function parts(value: string) {
   const match = /^(-?)(0|[1-9]\d*)(?:\.(\d+))?$/.exec(value);
   if (!match) throw Error("INVALID_DECIMAL");
@@ -6,9 +7,13 @@ function parts(value: string) {
 }
 const grouped = (integer: string, separator: string) =>
   integer.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
-export function formatWeight(value: string | null): string {
+export function formatWeight(
+  value: string | null,
+  mode: NumericDisplayMode = "exact",
+): string {
   if (value === null) return "—";
   const p = parts(value);
+  if (mode === "integer") return (p.integer === "0" ? "" : p.sign) + p.integer;
   let fraction = p.fraction.replace(/0+$/, "");
   while (fraction.length < 2) fraction += "0";
   return p.sign + p.integer + "." + fraction;
@@ -16,9 +21,16 @@ export function formatWeight(value: string | null): string {
 export function formatMoney(
   value: string | null,
   currency: string | null,
+  mode: NumericDisplayMode = "exact",
 ): string {
   if (value === null || currency === null) return "—";
   const p = parts(value);
+  if (mode === "integer") {
+    const sign = p.integer === "0" ? "" : p.sign;
+    if (currency === "CNY") return "¥" + sign + grouped(p.integer, ",");
+    if (currency === "VND") return sign + grouped(p.integer, ".") + "đ";
+    return sign + grouped(p.integer, ",") + " " + currency;
+  }
   let fraction = p.fraction.replace(/0+$/, "");
   if (currency === "CNY") {
     if (!fraction) fraction = "0";

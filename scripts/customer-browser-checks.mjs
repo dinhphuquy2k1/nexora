@@ -1,3 +1,4 @@
+import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 // Extends the existing authenticated CDP session. Only owned disposable fixtures.
 import {
   verifyWorkspaceGeometry,
@@ -471,6 +472,11 @@ export async function verifyCustomerBrowser({
   try {
     step("LIST_NAVIGATE");
     await navigate("/customers");
+    await verifySearchInputGeometry({
+      evaluate,
+      selector: "#customer-search",
+      customClear: true,
+    });
     step("LIST_RENDER");
     await until(`${button("Thêm khách hàng")}`);
     assert.equal(

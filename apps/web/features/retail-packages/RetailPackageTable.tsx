@@ -1,10 +1,22 @@
 "use client";
 import { ShipmentWeightUnit } from "@nexora/shared/shipment";
-import { type ReactNode, useState, useRef, useEffect } from "react";
+import {
+  type ReactNode,
+  type CSSProperties,
+  useState,
+  useRef,
+  useEffect,
+} from "react";
 import { Button } from "@nexora/ui";
 import { Copy, Check, Eye, AlertTriangle } from "lucide-react";
 import type { RetailRow, ColumnConfig } from "./types.ts";
 import styles from "./retail-packages.module.css";
+function getStickyColumnClass(id: ColumnConfig["id"]): string | undefined {
+  if (id === "index") return styles.stickyIndex;
+  if (id === "trackingCode") return styles.stickyTracking;
+  return undefined;
+}
+
 function getStatusClass(status: string | null): string {
   switch (status) {
     case "to_origin":
@@ -111,6 +123,9 @@ export function RetailPackageTable({
       : "Chưa có kiện nào được đồng bộ.");
   const skeleton = loading && paginated.length === 0;
   const minTableWidth = visibleColumns.reduce((n, c) => n + c.width, 0);
+  // Colgroup widths are exact in measured overflow states; expansion has natural flow.
+  const configuredIndexWidth =
+    visibleColumns.find((column) => column.id === "index")?.width ?? 0;
   return (
     <>
       {loading && (
@@ -121,7 +136,13 @@ export function RetailPackageTable({
       {/* Desktop table */}
       <div className={styles.tableScroll}>
         <table
-          style={{ width: "100%", minWidth: minTableWidth }}
+          style={
+            {
+              width: "100%",
+              minWidth: minTableWidth,
+              "--_retail-tracking-offset": `${configuredIndexWidth}px`,
+            } as CSSProperties
+          }
           className={styles.table}
           aria-label="Danh sách kiện lẻ TMĐT"
           aria-busy={loading}
@@ -139,15 +160,13 @@ export function RetailPackageTable({
                   key={col.id}
                   data-column={col.id}
                   scope="col"
-                  className={
-                    col.id === "trackingCode"
-                      ? styles.stickyTracking
-                      : col.align === "right"
-                        ? styles.alignRight
-                        : col.align === "center"
-                          ? styles.alignCenter
-                          : undefined
-                  }
+                  className={[
+                    getStickyColumnClass(col.id),
+                    col.align === "right" ? styles.alignRight : undefined,
+                    col.align === "center" ? styles.alignCenter : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                 >
                   {col.label}
                 </th>
@@ -172,13 +191,14 @@ export function RetailPackageTable({
                     <td
                       key={col.id}
                       data-column={col.id}
-                      className={
-                        col.id === "trackingCode"
-                          ? styles.stickyTracking
-                          : col.id === "index"
-                            ? `${styles.indexCell} ${styles.alignCenter}`
-                            : undefined
-                      }
+                      className={[
+                        getStickyColumnClass(col.id),
+                        col.id === "index" ? styles.indexCell : undefined,
+                        col.align === "center" ? styles.alignCenter : undefined,
+                        col.align === "right" ? styles.alignRight : undefined,
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
                     >
                       <span
                         className={styles.skeletonCell}
@@ -219,7 +239,14 @@ export function RetailPackageTable({
                         return (
                           <td
                             key={col.id}
-                            className={`${styles.indexCell} ${styles.alignCenter}`}
+                            data-column={col.id}
+                            className={[
+                              styles.indexCell,
+                              styles.alignCenter,
+                              getStickyColumnClass(col.id),
+                            ]
+                              .filter(Boolean)
+                              .join(" ")}
                           >
                             <Button
                               icon
@@ -236,7 +263,7 @@ export function RetailPackageTable({
                           <td
                             key={col.id}
                             data-column={col.id}
-                            className={styles.stickyTracking}
+                            className={getStickyColumnClass(col.id)}
                           >
                             <div className={styles.trackingActions}>
                               <Button

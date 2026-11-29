@@ -44,8 +44,10 @@ test("CustomerFilters toolbar renders search and refresh without secondary phone
   assert.deepEqual(searches, ["Bob"]);
 
   // Verify clear search button works
+  assert.equal(searchInput.type.name, "SearchInput");
+  assert.equal(searchInput.props.type, "text");
   const clearBtn = find(
-    tree,
+    searchInput.type(searchInput.props),
     (n) => n.props?.["aria-label"] === "Xóa từ khóa tìm kiếm",
   );
   assert.ok(clearBtn, "clear search button exists when draft is present");

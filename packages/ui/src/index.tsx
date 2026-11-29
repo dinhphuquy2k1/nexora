@@ -37,3 +37,4 @@ export {
 } from "./SelectButton";
 
 export { Pager, type PagerProps } from "./Pager";
+export { SearchInput, type SearchInputProps } from "./SearchInput";

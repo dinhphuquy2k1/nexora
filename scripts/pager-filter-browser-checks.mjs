@@ -1,3 +1,4 @@
+import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 // Real Chromium acceptance over isolated actual TSX/CSS fixtures, no new packages.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -358,6 +359,10 @@ try {
         screen === "retail" ? "[data-retail-fixture]" : "[data-parity-stage]",
       );
       if (screen === "retail") {
+        await verifySearchInputGeometry({
+          evaluate,
+          selector: 'input[aria-label="Tìm kiếm kiện lẻ"]',
+        });
         await click('button[aria-label="Tùy chỉnh cột hiển thị"]');
         const presetStyles = await evaluate(`(()=>{
           const cs=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-size-default'));
@@ -377,6 +382,12 @@ try {
           );
           assert.equal(p.h, p.cs);
         }
+        await verifySearchInputGeometry({
+          evaluate,
+          selector: 'input[aria-label="Tìm tên cột"]',
+          density: "compact",
+          customClear: true,
+        });
         const pickerSearch = await evaluate(`(()=>{
           const input=document.querySelector('input[aria-label="Tìm tên cột"]');
           if(!input)return null;
@@ -673,6 +684,70 @@ try {
       true,
     );
   }
+  await visit("/components?searchControls");
+  for (const [index, size] of ["default", "medium", "large"].entries()) {
+    for (const density of ["standard", "compact"]) {
+      const selector = `#search-${size}-${density}`;
+      const metric = await verifySearchInputGeometry({
+        evaluate,
+        selector,
+        density,
+        customClear: true,
+      });
+      assert.equal(metric.baseline.height, [36, 40, 48][index]);
+      assert.equal(metric.baseline.font, ["14px", "14px", "16px"][index]);
+      assert.equal(
+        await evaluate(
+          `document.querySelector('label[for="${selector.slice(1)}"]').control===document.querySelector('${selector}')`,
+        ),
+        true,
+      );
+    }
+  }
+  for (const state of ["disabled", "readonly"]) {
+    await verifySearchInputGeometry({
+      evaluate,
+      selector: `#search-${state}`,
+      customClear: true,
+    });
+    assert.equal(
+      await evaluate(
+        `!!document.querySelector('[data-search-demo="search-${state}"] button')`,
+      ),
+      false,
+    );
+  }
+  await verifySearchInputGeometry({
+    evaluate,
+    selector: "#customer-search",
+    customClear: true,
+  });
+  await click("#search-default-standard");
+  await key("a", 65, 2);
+  await send("Input.insertText", { text: "x".repeat(250) });
+  await until(
+    "document.querySelector('#search-default-standard').value.length===200",
+  );
+  assert.equal(
+    await evaluate(
+      "document.querySelector('[data-search-demo=search-default-standard]').dataset.refVerified",
+    ),
+    "true",
+  );
+  await click('button[aria-label="Clear search-default-standard"]');
+  await until(
+    "document.querySelector('#search-default-standard').value===''&&document.activeElement===document.querySelector('#search-default-standard')",
+  );
+  assert.equal(
+    await evaluate(
+      `!!document.querySelector('button[aria-label="Clear search-default-standard"]')`,
+    ),
+    false,
+  );
+  await verifySearchInputGeometry({ evaluate, selector: "#search-native" });
+  await click("#search-native");
+  await key("Escape", 27);
+  await until("document.querySelector('#search-native').value===''");
   assert.deepEqual(errors, []);
   await writeFile(
     join(output, "manifest.json"),
