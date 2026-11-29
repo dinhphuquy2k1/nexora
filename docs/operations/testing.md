@@ -1453,7 +1453,18 @@ Keep previous measurements as historical; new evidence states HEAD/method/enviro
 
 ## FULL missing reconciliation verification — NEXORA-062
 
-Ordinary policy tests are apps/api/test/shipment/reconciliation.test.cjs. Genuine
+Ordinary policy tests are `apps/api/test/shipment/reconciliation.test.cjs` and runtime
+configuration parsing tests are `apps/api/test/uniship-runtime-config.test.cjs`. For
+`NEXORA-069` (2026-11-29), `reconciliation.test.cjs` additionally exercises the synthetic
+test fixture `{ maxNewlyMissing: 20, maxMissingRatioBps: 500, maxObservedDropRatioBps: 1000 }`
+across all seven required boundary scenarios (`400->400/399/380/379/200`, `observed=0`
+`ZERO_RESULT_ANOMALY`, and `2->1` small-account protection), independent single-guard
+isolation (each guard breached individually while the other two pass, exact equality vs
+smallest +1 overshoot, and `currentlyVisible` vs `baseline.observed` denominators), and
+zero partial visibility counts on `SKIPPED`; `uniship-runtime-config.test.cjs` confirms
+parsing/freezing that exact JSON while blank remains `undefined`. These remain technical
+unit assertions on policy/config logic and do not certify live provider snapshot semantics,
+Stage 3 warehouse milestones, or live Stage 4 activation. Genuine
 observation integration reuses its owned migrated DB, exact source identities,
 fenced repos and approved signed roles, loading sync-observation-reconciliation
 fixtures. Existing discovery/Sync Targeted/signed shipment-worker paths include them;

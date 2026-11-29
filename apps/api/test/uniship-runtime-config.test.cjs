@@ -116,6 +116,17 @@ test("Reconciliation JSON delegates existing strict int32/BPS policy, has no def
   }).reconciliation;
   assert.deepEqual(result, p);
   assert.equal(Object.isFrozen(result), true);
+  // Owner-approved settings shape (synthetic test fixture input; blank remains disabled).
+  const approved = {
+    maxNewlyMissing: 20,
+    maxMissingRatioBps: 500,
+    maxObservedDropRatioBps: 1000,
+  };
+  const parsedApproved = readUnishipSyncConfig({
+    UNISHIP_RECONCILIATION_POLICY_JSON: JSON.stringify(approved),
+  }).reconciliation;
+  assert.deepEqual(parsedApproved, approved);
+  assert.equal(Object.isFrozen(parsedApproved), true);
   for (const value of [
     "{private",
     "null",
