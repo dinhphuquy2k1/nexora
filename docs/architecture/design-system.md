@@ -352,3 +352,18 @@ the more specific bad-tone selector overrides only colors, preserving badge/cont
 geometry. Sandbox/Production belong to separate verified environment metadata and
 cannot replace the status label. Shared TabBar, Retail-aligned toolbar/footer/table
 and all shared control defaults remain unchanged by this corrective scope.
+
+## Search and Retail sticky composition — NEXORA-072
+
+SearchInput is a Tier A composition of existing native controls, not a new sizing
+scale. Default/medium/large reuse ControlSize private mappings and canonical tokens.
+Standard/compact use space2/space1 for icon-to-text clearance, including dynamic icon
+overrides. A private selector owns accessory padding independently of CSS load order.
+No shared token default, radius, button size or feature query behavior changes.
+
+Retail Tier C rows own one opaque background variable for ordinary/index/tracking
+cells; hover updates that source. Optional index is sticky at zero, tracking follows
+the visible configured index width (zero when hidden). Header intersections use the
+existing dark header surface above body sticky cells. Widths, order and presets stay
+unchanged. Every measured overflowing preset/sidebar state keeps index40px; expanded
+nonoverflow tables remain in natural flow. No observer or scroll listener is needed.

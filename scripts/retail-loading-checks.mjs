@@ -1,5 +1,6 @@
 // Extends the existing CDP session and synthetic DTO fixture; no new launcher.
 import assert from "node:assert/strict";
+import { inspectRetailStickyGeometry } from "./retail-table-checks.mjs";
 export async function verifyRetailLoading({
   send,
   evaluate,
@@ -76,6 +77,19 @@ export async function verifyRetailLoading({
     await until("document.querySelectorAll('tr[data-skeleton]').length===5");
     await evaluate("document.fonts.ready");
     const initial = await measure();
+    await inspectRetailStickyGeometry(evaluate);
+    if (width >= 768) {
+      await evaluate(
+        "document.querySelector('table').parentElement.scrollLeft=200;true",
+      );
+      await evaluate(
+        "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))",
+      );
+      await inspectRetailStickyGeometry(evaluate);
+      await evaluate(
+        "document.querySelector('table').parentElement.scrollLeft=0;true",
+      );
+    }
     if (width === viewports[0][0]) {
       await snapshot("v2-initial-loading");
       await send("Emulation.setDeviceMetricsOverride", {
@@ -145,12 +159,12 @@ export async function verifyRetailLoading({
     if (width >= 768) {
       for (const offset of [0, 180]) {
         const sticky = await evaluate(
-          `(()=>{const scroll=document.querySelector('[class*="tableScroll"]');scroll.scrollLeft=${offset};const th=scroll.querySelector('th[data-column="trackingCode"]'),body=scroll.querySelector('tr[data-package-id] td[data-column="trackingCode"]');return{left:th.getBoundingClientRect().left-scroll.getBoundingClientRect().left,position:getComputedStyle(th).position,shadow:getComputedStyle(th).boxShadow,bodyShadow:getComputedStyle(body).boxShadow}})()`,
+          `(()=>{const scroll=document.querySelector('[class*="tableScroll"]');scroll.scrollLeft=${offset};const th=scroll.querySelector('th[data-column="trackingCode"]'),body=scroll.querySelector('tr[data-package-id] td[data-column="trackingCode"]');return{indexWidth:scroll.querySelector('th[data-column="index"]')?.getBoundingClientRect().width??0,left:th.getBoundingClientRect().left-scroll.getBoundingClientRect().left,position:getComputedStyle(th).position,shadow:getComputedStyle(th).boxShadow,bodyShadow:getComputedStyle(body).boxShadow}})()`,
         );
         assert.equal(sticky.position, "sticky");
         assert.equal(sticky.shadow, "none");
         assert.notEqual(sticky.bodyShadow, "none");
-        if (offset) assert.ok(Math.abs(sticky.left) < 2);
+        if (offset) assert.ok(Math.abs(sticky.left - sticky.indexWidth) < 2);
       }
     }
   }

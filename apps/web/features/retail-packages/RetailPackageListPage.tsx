@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import {
   Button,
-  TextInput,
+  SearchInput,
   TabBar,
   TabCountBadge,
   type TabBarItem,
@@ -207,7 +207,11 @@ export function RetailPackageListPage({
     commitSearch(searchDraft);
     isSearchSessionActive.current = false;
   };
-  const rows = useMemo(() => data?.shipments.map(toRetailRow) ?? [], [data]);
+  const rows = useMemo(
+    () =>
+      data?.shipments.map((shipment) => toRetailRow(shipment, "integer")) ?? [],
+    [data],
+  );
   const page = data?.pagination.page ?? query.page;
   const counts = Object.fromEntries(
     STATUS_TABS.map((tab) => {
@@ -307,24 +311,18 @@ export function RetailPackageListPage({
               </Button>
             </div>
 
-            <div className={styles.searchWrapper}>
-              <Search
-                size={14}
-                className={styles.searchIcon}
-                aria-hidden="true"
-              />
-              <TextInput
-                type="search"
-                className={styles.searchInput}
-                placeholder="Tìm mã vận đơn, tên sản phẩm…"
-                aria-label="Tìm kiếm kiện lẻ"
-                maxLength={200}
-                value={searchDraft}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                onKeyDown={handleSearchKeyDown}
-                onBlur={handleSearchBlur}
-              />
-            </div>
+            <SearchInput
+              wrapperClassName={styles.searchWrapper}
+              leadingIcon={<Search />}
+              type="search"
+              placeholder="Tìm mã vận đơn, tên sản phẩm…"
+              aria-label="Tìm kiếm kiện lẻ"
+              maxLength={200}
+              value={searchDraft}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              onBlur={handleSearchBlur}
+            />
           </div>
           <div className={styles.toolbarRight}>
             <RetailColumnPicker

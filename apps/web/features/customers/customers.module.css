@@ -187,30 +187,6 @@
   max-width: 480px;
   flex-shrink: 0;
 }
-.searchIcon {
-  position: absolute;
-  top: 50%;
-  left: var(--space-3);
-  transform: translateY(-50%);
-  color: var(--color-search-icon);
-  pointer-events: none;
-  width: var(--icon-control-default);
-  height: var(--icon-control-default);
-}
-.searchInput {
-  padding-left: calc(
-    var(--space-3) + var(--icon-control-default) + var(--space-2)
-  );
-  padding-right: calc(var(--control-size-default) + var(--space-1));
-  background-color: var(--control-bg);
-  border-color: var(--control-border);
-}
-.searchClear {
-  position: absolute;
-  top: 50%;
-  right: 6px;
-  transform: translateY(-50%);
-}
 .toolbarActions {
   display: flex;
   align-items: center;

@@ -1876,3 +1876,27 @@ Captured output, exception messages, command arguments and filesystem paths are 
 reported. Native BuildKit progress remains streamed. Secondary private-temp cleanup
 failure cannot replace the primary failure. No build, cache, receipt or native
 nonzero-exit check is relaxed by diagnostic classification.
+
+## Retail numeric/search/sticky regression — NEXORA-072
+
+retail-shipment-model tests cover lexical exact/integer matrices, unsafe-sized digits,
+negative zero, currencies/null/unit and immutable source rows. UI SearchInput tests
+cover native props/events/ref and clear eligibility; existing control-size tests cover
+public types, tokens and consumer migrations. Sticky SSR tests cover optional index,
+configured offset, header/body/skeleton parity and empty/notice colspans.
+
+Existing Chromium/CDP runners import search-input-checks and retail-table-checks; no
+new launcher or generic framework is introduced. They measure actual compiled CSS
+under direct/client navigation, replay the actual shared input rule late, override
+icon tokens and restore exact inline value/priority. All size/density cases retain
+native keyboard/ref/clear coverage. Sticky checks cover presets, visibility, sidebar
+where the shell exists, horizontal/vertical scroll, real pointer hover, header layers,
+Eye/tracking detail and clipboard. Loading checks inspect actual skeleton geometry.
+
+The protected production Retail runner first retains genuine auth/empty-read proof,
+then intercepts shipment GET responses with existing synthetic DTO fixtures solely
+for presentation geometry; it never writes records or substitutes authorization.
+Interception is removed in finally and genuine empty reads are checked again. A
+fractional synthetic row compares integer list/mobile to exact detail. Local loopback
+API inspection is synthetic presentation evidence, never live/auth acceptance. Hosted
+canonical Foundation remains mandatory for genuine Nest/PostgreSQL/runtime proof.

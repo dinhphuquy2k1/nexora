@@ -304,3 +304,68 @@
     transition: none;
   }
 }
+
+/* Search accessories share the native TextInput's size/state owner. */
+.searchField {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  --_search-leading-inset: var(--_control-padding-x);
+  --_search-leading-gap: var(--space-2);
+}
+.searchField[data-density="compact"] {
+  --_search-leading-inset: var(--space-2);
+  --_search-leading-gap: var(--space-1);
+}
+.searchLeadingIcon {
+  position: absolute;
+  /* Align inside the existing one-pixel TextInput border. */
+  inset-inline-start: calc(var(--_search-leading-inset) + 1px);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--_control-icon);
+  height: var(--_control-icon);
+  color: var(--color-search-icon);
+  pointer-events: none;
+  z-index: 1;
+}
+.searchLeadingIcon > svg {
+  width: 100%;
+  height: 100%;
+}
+.searchField > .searchFieldInput {
+  width: 100%;
+  min-width: 0;
+  padding-inline-start: calc(
+    var(--_search-leading-inset) + var(--_control-icon) +
+      var(--_search-leading-gap)
+  );
+}
+.searchField[data-custom-clear="true"] > .searchFieldInput {
+  padding-inline-end: calc(var(--_control-height) + var(--space-2));
+}
+.searchClearAction {
+  position: absolute;
+  inset-inline-end: 1px;
+  top: 0;
+  bottom: 0;
+  margin-block: auto;
+}
+.searchClearAction > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.searchClearAction svg {
+  width: var(--_control-icon);
+  height: var(--_control-icon);
+}
+.searchField[data-custom-clear="true"]
+  > .searchFieldInput::-webkit-search-cancel-button {
+  display: none;
+}

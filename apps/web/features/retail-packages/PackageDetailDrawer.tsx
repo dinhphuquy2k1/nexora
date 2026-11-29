@@ -26,7 +26,7 @@ export function PackageDetailDrawer({
 }: PackageDetailDrawerProps) {
   const read = useShipmentDetail(id, api),
     data = read.data;
-  const row = data ? toRetailRow(data.shipment) : null;
+  const row = data ? toRetailRow(data.shipment, "exact") : null;
   return (
     <RetailPackageDialog
       label={

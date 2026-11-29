@@ -3,6 +3,7 @@ import {
   LogisticsStage,
   ShipmentChargeCode,
   ShipmentServiceCode,
+  ShipmentWeightUnit,
 } from "@nexora/shared/shipment";
 import type {
   ShipmentSummary,
@@ -303,6 +304,24 @@ export const FIXTURE_DETAILS: ShipmentDetail[] = Array.from(
         currency: "USD",
         providerLabel: null,
       });
+    }
+    if (i === 2) {
+      // Fractional synthetic source proves list truncation and unchanged exact detail.
+      d.weightKg = "2.999";
+      d.freightUnitPrice = {
+        amount: "1250.99",
+        currency: "CNY",
+        unit: ShipmentWeightUnit.KILOGRAM,
+      };
+      d.declaredValue = "1000.50";
+      d.declaredCurrency = "CNY";
+      d.totalAmount = "25000.50";
+      d.totalCurrency = "VND";
+      d.chargeSummary.domesticShipping = {
+        state: "SINGLE",
+        amount: "22.98",
+        currency: "CNY",
+      };
     }
     if (i === 1) {
       d.weightKg = null;

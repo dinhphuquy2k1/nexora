@@ -1,13 +1,33 @@
 import type { ShipmentSummary, RetailRow } from "./types.ts";
 import { providerLabel, stageLabel, stageToTab } from "./presentation.ts";
-import { formatWeight, formatMoney, formatDate } from "./format.ts";
-function fee(group: ShipmentSummary["chargeSummary"]["unitPrice"]): string {
+import {
+  formatWeight,
+  formatMoney,
+  formatDate,
+  type NumericDisplayMode,
+} from "./format.ts";
+function fee(
+  group: ShipmentSummary["chargeSummary"]["unitPrice"],
+  mode: NumericDisplayMode,
+): string {
   if (group.state === "MULTIPLE") return "Nhiều dòng";
   if (group.state === "SINGLE")
-    return formatMoney(group.amount, group.currency);
+    return formatMoney(group.amount, group.currency, mode);
   return "—";
 }
-export function toRetailRow(s: ShipmentSummary): RetailRow {
+function freightPrice(s: ShipmentSummary, mode: NumericDisplayMode): string {
+  if (s.freightUnitPrice === null) return fee(s.chargeSummary.unitPrice, mode);
+  const amount = formatMoney(
+    s.freightUnitPrice.amount,
+    s.freightUnitPrice.currency,
+    mode,
+  );
+  return amount === "—" ? "—" : `${amount}/${s.freightUnitPrice.unit}`;
+}
+export function toRetailRow(
+  s: ShipmentSummary,
+  mode: NumericDisplayMode = "exact",
+): RetailRow {
   return {
     id: s.id,
     trackingCode: s.trackingCode,
@@ -27,15 +47,12 @@ export function toRetailRow(s: ShipmentSummary): RetailRow {
     ),
     destWarehouseDate: formatDate(s.milestoneSummary.destReceivedAt),
     destWarehouseExportDate: formatDate(s.milestoneSummary.destDispatchedAt),
-    weightKg: formatWeight(s.weightKg),
-    freightUnitPrice:
-      s.freightUnitPrice === null
-        ? fee(s.chargeSummary.unitPrice)
-        : `${formatMoney(s.freightUnitPrice.amount, s.freightUnitPrice.currency)}/${s.freightUnitPrice.unit}`,
+    weightKg: formatWeight(s.weightKg, mode),
+    freightUnitPrice: freightPrice(s, mode),
     actualPackageCount:
       s.actualPackageCount === null ? "—" : String(s.actualPackageCount),
-    domesticShipCNY: fee(s.chargeSummary.domesticShipping),
-    valueCNY: formatMoney(s.declaredValue, s.declaredCurrency),
+    domesticShipCNY: fee(s.chargeSummary.domesticShipping, mode),
+    valueCNY: formatMoney(s.declaredValue, s.declaredCurrency, mode),
     hasInsurance: s.serviceSummary.insurance,
     hasInspection: s.serviceSummary.counting,
     hasWoodenCrate: s.serviceSummary.fragileGoods,
@@ -45,6 +62,6 @@ export function toRetailRow(s: ShipmentSummary): RetailRow {
     originWarehouseName: s.originWarehouse ?? "—",
     destWarehouseName:
       s.destinationWarehouse ?? s.milestoneSummary.destWarehouse ?? "—",
-    totalAmountVND: formatMoney(s.totalAmount, s.totalCurrency),
+    totalAmountVND: formatMoney(s.totalAmount, s.totalCurrency, mode),
   };
 }

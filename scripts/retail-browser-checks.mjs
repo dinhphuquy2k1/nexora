@@ -1,3 +1,9 @@
+import {
+  verifyRetailSticky,
+  verifyRetailNumeric,
+} from "./retail-table-checks.mjs";
+import { createRetailFixtureApi } from "../apps/web/test/fixtures/retail-packages.ts";
+import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 import { verifyRetailRefresh } from "./retail-refresh-checks.mjs";
 import { verifyRetailLoading } from "./retail-loading-checks.mjs";
 import { SYNTHETIC_PACKAGES } from "../apps/web/test/fixtures/retail-reference.ts";
@@ -274,6 +280,118 @@ export async function verifyRetailBrowser({
           "document.querySelectorAll('main [data-workspace-frame]').length>0||!!document.querySelector('header')",
         ),
         true,
+      );
+      await verifySearchInputGeometry({
+        evaluate,
+        selector: 'input[aria-label="Tìm kiếm kiện lẻ"]',
+      });
+      await click("Tùy chỉnh cột hiển thị");
+      await until(
+        `!!document.querySelector('input[aria-label="Tìm tên cột"]')`,
+      );
+      await verifySearchInputGeometry({
+        evaluate,
+        selector: 'input[aria-label="Tìm tên cột"]',
+        density: "compact",
+        customClear: true,
+      });
+      await click("Đóng tùy chỉnh cột");
+      // Actual Next client navigation loads another feature's stylesheet before returning.
+      await evaluate(
+        `document.querySelector('a[href="/customers"]').click();true`,
+      );
+      await until(
+        "location.pathname==='/customers'&&!!document.querySelector('#customer-search')",
+      );
+      await verifySearchInputGeometry({
+        evaluate,
+        selector: "#customer-search",
+        customClear: true,
+      });
+      await evaluate(
+        `document.querySelector('a[href="/shipments/retail"]').click();true`,
+      );
+      await until(
+        "location.pathname==='/shipments/retail'&&document.querySelector('[data-read-state]')?.dataset.readState==='ready'",
+      );
+      await verifySearchInputGeometry({
+        evaluate,
+        selector: 'input[aria-label="Tìm kiếm kiện lẻ"]',
+      });
+      checks.step("RETAIL_PRODUCTION_SYNTHETIC_PRESENTATION");
+      // Keep genuine auth/empty-read proof above. Intercept only shipment GETs for
+      // actual compiled production geometry; no product route or stored row is changed.
+      const fixtureApi = createRetailFixtureApi();
+      const pending = new Set();
+      const interceptionErrors = [];
+      const intercept = (event) => {
+        const message = JSON.parse(event.data);
+        if (message.method !== "Fetch.requestPaused") return;
+        const task = (async () => {
+          const { requestId, request } = message.params;
+          const u = new URL(request.url);
+          assert.equal(request.method, "GET");
+          const segments = u.pathname.split("/");
+          let data;
+          if (u.pathname === "/api/shipments")
+            data = await fixtureApi.list({
+              page: Number(u.searchParams.get("page") ?? 1),
+              pageSize: Number(u.searchParams.get("pageSize") ?? 20),
+              ...(u.searchParams.has("q")
+                ? { q: u.searchParams.get("q") }
+                : {}),
+              ...(u.searchParams.has("stage")
+                ? { stage: u.searchParams.get("stage") }
+                : {}),
+            });
+          else if (segments[4] === "history")
+            data = await fixtureApi.history(segments[3], {
+              page: 1,
+              pageSize: 100,
+            });
+          else data = { shipment: await fixtureApi.get(segments[3]) };
+          await send("Fetch.fulfillRequest", {
+            requestId,
+            responseCode: 200,
+            responseHeaders: [
+              { name: "content-type", value: "application/json" },
+            ],
+            body: Buffer.from(JSON.stringify(data)).toString("base64"),
+          });
+        })();
+        pending.add(task);
+        task
+          .catch(() => interceptionErrors.push("SHIPMENT_GET_FIXTURE_FAILED"))
+          .finally(() => pending.delete(task));
+      };
+      socket.addEventListener("message", intercept);
+      await send("Fetch.enable", {
+        patterns: [
+          { urlPattern: baseUrl + "/api/shipments*", requestStage: "Request" },
+        ],
+      });
+      try {
+        await navigate(baseUrl + "/shipments/retail");
+        await until("!!document.querySelector('tbody tr[data-package-id]')");
+        await verifyRetailSticky({
+          send,
+          evaluate,
+          until,
+          click,
+          key,
+          viewports,
+          origin: baseUrl,
+        });
+        await verifyRetailNumeric({ send, evaluate, until, key, click });
+        assert.deepEqual(interceptionErrors, []);
+      } finally {
+        await Promise.allSettled([...pending]);
+        await send("Fetch.disable");
+        socket.removeEventListener("message", intercept);
+      }
+      await navigate(baseUrl + "/shipments/retail");
+      await until(
+        "document.querySelector('[data-read-state]')?.dataset.readState==='ready'&&!document.querySelector('tbody tr[data-package-id]')",
       );
       await snapshot("production-empty");
     }
@@ -894,6 +1012,15 @@ export async function verifyRetailBrowser({
     );
 
     checks.step("RETAIL_COLUMNS_STICKY");
+    await verifyRetailSticky({
+      send,
+      evaluate,
+      until,
+      click,
+      key,
+      viewports,
+      origin: fixtureOrigin,
+    });
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1024,
       height: 768,
@@ -901,9 +1028,9 @@ export async function verifyRetailBrowser({
       mobile: false,
     });
     const sticky = await evaluate(
-      `(()=>{const viewport=document.querySelector('table').parentElement,cell=document.querySelector('tbody td[data-column=trackingCode]');viewport.scrollLeft=600;const r=cell.getBoundingClientRect(),v=viewport.getBoundingClientRect();return{left:r.left- v.left,width:r.width,opaque:getComputedStyle(cell).backgroundColor!=='rgba(0, 0, 0, 0)'};})()`,
+      `(()=>{const viewport=document.querySelector('table').parentElement,cell=document.querySelector('tbody td[data-column=trackingCode]');viewport.scrollLeft=600;const r=cell.getBoundingClientRect(),v=viewport.getBoundingClientRect();return{left:r.left- v.left,indexWidth:document.querySelector('tbody td[data-column=index]')?.getBoundingClientRect().width??0,width:r.width,opaque:getComputedStyle(cell).backgroundColor!=='rgba(0, 0, 0, 0)'};})()`,
     );
-    assert.ok(Math.abs(sticky.left) < 2);
+    assert.ok(Math.abs(sticky.left - sticky.indexWidth) < 2);
     assert.equal(sticky.width, 150);
     assert.equal(sticky.opaque, true);
     await snapshot("horizontal-scroll");
@@ -987,6 +1114,10 @@ export async function verifyRetailBrowser({
     await until(
       "document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
     );
+    await click("Tùy chỉnh cột hiển thị");
+    await click("Tất cả");
+    await click("Đã xong");
+    await verifyRetailNumeric({ send, evaluate, until, key, click });
     await evaluate(
       "(()=>{const b=document.querySelector('tbody button[aria-label^=\"Xem\"]');b.focus();b.click();return true;})()",
     );
@@ -1095,15 +1226,14 @@ export async function verifyRetailBrowser({
     );
     assert.equal(referenceCells.length, SYNTHETIC_PACKAGES.length);
     for (const [index, source] of SYNTHETIC_PACKAGES.entries()) {
-      const cny = (value) =>
-        `¥${value.toLocaleString("zh-CN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`;
+      const cny = (value) => `¥${Math.trunc(value).toLocaleString("zh-CN")}`;
       const expected = {
         productName: source.productName,
         originWarehouseDate: source.originWarehouseDate ?? "—",
         originWarehouseExportDate: source.originWarehouseExportDate ?? "—",
         destWarehouseDate: source.destWarehouseDate ?? "—",
         destWarehouseExportDate: source.destWarehouseExportDate ?? "—",
-        weightKg: source.weightKg.toFixed(2),
+        weightKg: String(Math.trunc(source.weightKg)),
         freightUnitPrice: cny(source.unitPriceCNY),
         domesticShipCNY:
           source.domesticShipCNY > 0 ? cny(source.domesticShipCNY) : "—",
@@ -1119,7 +1249,7 @@ export async function verifyRetailBrowser({
         totalAmountVND:
           source.totalAmountVND === undefined
             ? "—"
-            : source.totalAmountVND.toLocaleString("vi-VN") + "đ",
+            : Math.trunc(source.totalAmountVND).toLocaleString("vi-VN") + "đ",
       };
       for (const [key, value] of Object.entries(expected))
         assert.equal(

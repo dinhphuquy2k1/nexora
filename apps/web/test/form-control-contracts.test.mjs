@@ -644,6 +644,50 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
     const ownsControls =
       /(?:^|\/)packages\/ui\/src\/Controls\.module\.css$/.test(normPath);
     const localTokens = new Set();
+    // Component-private derived values, constrained to their owner and bindings.
+    const derived = ownsControls
+      ? [
+          [
+            ".searchField",
+            "--_search-leading-inset",
+            "var(--_control-padding-x)",
+          ],
+          [".searchField", "--_search-leading-gap", "var(--space-2)"],
+          [
+            '.searchField[data-density="compact"]',
+            "--_search-leading-inset",
+            "var(--space-2)",
+          ],
+          [
+            '.searchField[data-density="compact"]',
+            "--_search-leading-gap",
+            "var(--space-1)",
+          ],
+        ]
+      : /(?:^|\/)apps\/web\/features\/retail-packages\/retail-packages\.module\.css$/.test(
+            normPath,
+          )
+        ? [
+            [".table", "--_retail-tracking-offset", "0px"],
+            [".tableRow", "--_retail-row-background", "var(--color-surface)"],
+            [
+              ".tableRow:hover",
+              "--_retail-row-background",
+              "var(--color-surface-subtle)",
+            ],
+          ]
+        : [];
+    for (const [selector, property, value] of derived) {
+      if (
+        declarations.some(
+          (d) =>
+            d.selector.trim() === selector &&
+            d.property === property &&
+            d.value.trim() === value,
+        )
+      )
+        localTokens.add(property);
+    }
     if (ownsControls) {
       for (const [local, target] of privateMappings) {
         const valid = ["default", "medium", "large"].every((size) =>

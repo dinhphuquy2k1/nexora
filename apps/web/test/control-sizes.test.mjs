@@ -43,7 +43,14 @@ test("size and refs have a checked public TypeScript contract, rejecting native 
       import.meta.url,
     ),
   );
-  const source = `import {createRef} from 'react'; import {Button,TextInput,Select,Textarea,Checkbox} from './Controls';
+  const source = `import {createRef} from 'react'; import {SearchInput} from './SearchInput'; import {Button,TextInput,Select,Textarea,Checkbox} from './Controls';
+  const search=<SearchInput value="" leadingIcon={null} ref={createRef<HTMLInputElement>()} size="medium" type="text" id="search" name="q" maxLength={200} onChange={e=>{const input:HTMLInputElement=e.currentTarget;}}/>;
+  // @ts-expect-error native controlled value is required
+  const missing=<SearchInput leadingIcon={null}/>;
+  // @ts-expect-error defaultValue would create a second query owner
+  const uncontrolled=<SearchInput value="" defaultValue="x" leadingIcon={null}/>;
+  // @ts-expect-error size is a control variant, never native numeric size
+  const numericSearch=<SearchInput value="" leadingIcon={null} size={12}/>;
   const b=<Button size="medium" ref={createRef<HTMLButtonElement>()}/>;
   const i=<TextInput size="large" type="number" ref={createRef<HTMLInputElement>()}/>;
   const s=<Select size="default" ref={createRef<HTMLSelectElement>()}/>;
@@ -93,6 +100,14 @@ function readDesignSystemSources() {
   return {
     tokens: readRel("../styles/tokens.css"),
     controls: readRel("../../../packages/ui/src/Controls.module.css"),
+    searchSource: readRel("../../../packages/ui/src/SearchInput.tsx"),
+    customerSearchSource: readRel("../features/customers/CustomerFilters.tsx"),
+    retailSearchSource: readRel(
+      "../features/retail-packages/RetailPackageListPage.tsx",
+    ),
+    pickerSearchSource: readRel(
+      "../features/retail-packages/RetailColumnPicker.tsx",
+    ),
     selectButton: readRel("../../../packages/ui/src/SelectButton.module.css"),
     globals: readRel("../styles/globals.css"),
     customers: readRel("../features/customers/customers.module.css"),
@@ -225,17 +240,42 @@ function assertDesignSystemContracts(files) {
     );
   }
   assert.match(
-    files.retail,
-    /\.colPickerSearchIcon\s*\{[^}]*width:\s*var\(--icon-control-default\);[^}]*height:\s*var\(--icon-control-default\);/s,
+    files.controls,
+    /\.searchLeadingIcon\s*\{[^}]*width:\s*var\(--_control-icon\);[^}]*height:\s*var\(--_control-icon\);/s,
   );
-  const pickerInput = files.retail.match(
-    /\.colPickerSearchInput\s*\{([^}]+)\}/,
+  const searchInput = files.controls.match(
+    /\.searchField > \.searchFieldInput\s*\{([^}]+)\}/,
   );
-  assert.ok(pickerInput);
-  assert.doesNotMatch(pickerInput[1], /font-size\s*:/);
+  assert.ok(
+    searchInput,
+    "Parent/child specificity must beat plain .input in either order",
+  );
+  for (const token of [
+    "--_search-leading-inset",
+    "--_control-icon",
+    "--_search-leading-gap",
+  ])
+    assert.ok(searchInput[1].includes(token));
+  assert.doesNotMatch(searchInput[1], /font-size\s*:|height\s*:|!important/);
+  assert.match(files.controls, /--_search-leading-gap:\s*var\(--space-2\)/);
   assert.match(
-    pickerInput[1],
-    /padding-left:\s*calc\([^;]*--icon-control-default/s,
+    files.controls,
+    /\.searchField\[data-density="compact"\][^}]*--_search-leading-gap:\s*var\(--space-1\)/s,
+  );
+  assert.match(files.searchSource, /<TextInput/);
+  for (const source of [
+    files.customerSearchSource,
+    files.retailSearchSource,
+    files.pickerSearchSource,
+  ])
+    assert.match(source, /<SearchInput/);
+  assert.doesNotMatch(
+    files.retail,
+    /\.(colPickerSearchInput|colPickerSearchIcon|searchInput|searchIcon)\s*\{/,
+  );
+  assert.doesNotMatch(
+    files.customers,
+    /\.(searchInput|searchIcon|searchClear)\s*\{/,
   );
 
   const segmentedItemMatch = files.selectButton.match(
@@ -294,11 +334,6 @@ function assertDesignSystemContracts(files) {
     "Customer actionCell must use 4px block padding to preserve ~44.5px row density",
   );
   assert.match(
-    files.customers,
-    /\.searchInput\s*\{[^}]*padding-left:\s*calc\([^;]*--icon-control-default/s,
-    "Customer searchInput must derive padding-left from --icon-control-default",
-  );
-  assert.match(
     files.carrier,
     /\.search input\s*\{[^}]*padding-left:\s*calc\([^;]*--icon-control-default/s,
     "Carrier search input must derive padding-left from --icon-control-default",
@@ -354,6 +389,24 @@ test("mutation sensitivity: design system checks fail closed on token/cascade/ta
       customers: base.customers.replace(
         /padding-block:\s*var\(--space-1\);/,
         "",
+      ),
+    }),
+  );
+  assert.throws(() =>
+    assertDesignSystemContracts({
+      ...base,
+      controls: base.controls.replace(
+        ".searchField > .searchFieldInput {",
+        ".searchFieldInput {",
+      ),
+    }),
+  );
+  assert.throws(() =>
+    assertDesignSystemContracts({
+      ...base,
+      controls: base.controls.replace(
+        "--_search-leading-gap: var(--space-2)",
+        "--_search-leading-gap: 0px",
       ),
     }),
   );

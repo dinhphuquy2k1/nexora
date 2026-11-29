@@ -148,9 +148,16 @@ technical scheduler/CI hardening is closed in
 runtime fee readback, repeated authorized FULL identity/idempotency, external source/
 cross-page/omission and three-parcel warehouse observations, qualified Stage4 baseline
 and Stage5 AUTO acceptance are transferred to
-[NEXORA-071](../../active/NEXORA-071-uniship-live-automatic-sync-acceptance.md).
+[NEXORA-071](../../completed/NEXORA-071-uniship-live-automatic-sync-acceptance.md).
 No new live observation or operational activation is established by that transfer.
 Existing test-account scope, interval60, approved20/500/1000 and blank reconciliation
 until gates/authorization remain unchanged. Technical scheduler tests do not waive
 source completeness or warehouse gates. This remains the sole runbook; no repeated
 FULL or AUTO execution is authorized by its documentation update.
+
+## Acceptance ownership after PR71 — NEXORA-073 (2026-11-29)
+
+Merged071 audit/technical remediation is closed; all unexecuted external/live
+criteria now belong to [NEXORA-073](../../active/NEXORA-073-uniship-live-acceptance-follow-up.md),
+PLANNED. Historical071 observations are not current runtime proof; no activation,
+provider request, new criterion or operational sequence is introduced by transfer.

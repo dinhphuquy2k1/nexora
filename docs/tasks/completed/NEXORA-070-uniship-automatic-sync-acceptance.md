@@ -357,7 +357,7 @@ canonical identity/idempotency checks, live cross-page/completeness/omission gat
 3-parcel warehouse milestone (`UTC+7 -> UTC -> Asia/Ho_Chi_Minh`) comparison, Stage 4
 authorized Reconciliation activation & trusted baseline, Stage 5 authorized `AUTOMATIC`
 activation & 60-minute completion-based observation, and incident/stop safety verification —
-transfer at `PLANNED` status to [NEXORA-071](../active/NEXORA-071-uniship-live-automatic-sync-acceptance.md).
+transfer at `PLANNED` status to [NEXORA-071](../completed/NEXORA-071-uniship-live-automatic-sync-acceptance.md).
 No unverified external criterion is marked `PASS`, and all historical `FAIL` rows and immutable
 `v1`–`v3` design snapshots remain preserved.
 
