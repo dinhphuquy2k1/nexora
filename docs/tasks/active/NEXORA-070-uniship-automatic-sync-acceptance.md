@@ -6,7 +6,8 @@ Verification: PARTIALLY VERIFIED
 
 ## Scope
 
-Existing capability acceptance only; close069 first, audit/reuse current scheduler,
+Existing sync capability acceptance plus owner-expanded CI infrastructure optimization;
+close069 first, audit/reuse current scheduler,
 admission/execution/fences, fee projection and tests. No production code without a
 concrete defect. Transfer remaining external acceptance from
 [069](../completed/NEXORA-069-uniship-reconciliation-acceptance.md), retaining its
@@ -29,11 +30,13 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-069 closure and named owner for unresolved acceptance, technical readiness audit.
+069 closure and named owner for unresolved acceptance, technical readiness audit,
+parallel CI topology, conservative advisory planning, public caches and measured receipts.
 
 ### Canonical owners
 
-This task, completed069, existing058 canonical runbook if facts change.
+This task, completed069, existing058 canonical runbook if facts change; testing and
+runtime docs own CI/cache facts. Setup prerequisites and business contracts unchanged.
 
 ### Documentation verification
 
@@ -49,10 +52,10 @@ Pinned docs/preflight checks and immutable design binding before technical check
 
 Task ID: NEXORA-070
 Classification: SIGNIFICANT
-Plan revision: rev-2026-11-29-automatic-sync-acceptance-v1
+Plan revision: rev-2026-11-29-automatic-sync-and-ci-optimization-v2
 Reviewed baseline: 7aff36c8bb61a1860c6438537b8e52029fe127a0
-Design Snapshot: docs/tasks/design-reviews/NEXORA-070-rev-2026-11-29-automatic-sync-acceptance-v1.md
-Design SHA-256: 23054191401232c944fc85f604080dfa489a44be87505e7ae28158835ab5fa2a
+Design Snapshot: docs/tasks/design-reviews/NEXORA-070-rev-2026-11-29-automatic-sync-and-ci-optimization-v2.md
+Design SHA-256: 58902c5c91d8b5b02df39852d122b2afca6ddd964d3b1ff58c3c2b43d3bb08f1
 
 | Field                    | Existing technical capability and acceptance                                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -140,3 +143,86 @@ Live fee readback, repeat FULL, identity/source/warehouse, baseline and AUTO: NO
 | Independent review                                     | Read-only final_review: no P1/P2/P3; live acceptance remains pending                   | 2026-11-29 | PASS   |
 
 | Corrected local governance and regression checks | format:check, lint, test:lint, contracts:check, docs:check, preflight:check, test:docs, test:preflight and git diff --check | 2026-11-29 | PASS |
+
+## Owner-expanded CI optimization scope — v2
+
+Owner2026-11-29 expands CI infrastructure in the same PR70. The immutable v2
+snapshot records the pre-code inventory, eight-field reuse audit, alternatives,
+canonical graph, native fail-closed gate, sequential E3 compatibility, external
+layer/store cache custody, conservative advisory planning and RED/GREEN tests.
+All earlier live Uniship boundaries and historical Evidence rows remain applicable.
+Implementation status below is scoped to CI, never external acceptance.
+
+Read-only baseline: run46223036515/job141221798487 attempt1 PASS, sourcee5baf1b,
+1263s elapsed/1261s job, quality524/Pager41/stop5/release343/HTTPS94/data55/dev178s.
+Run46226413100/job141232378220 attempt1 FAIL on c82b22e, merge3250e8b,
+1301s elapsed/1299s job: quality580/Pager34/stop6/release360/HTTPS97/data59/dev133s.
+Latest failure: RESTART_EXISTING_MFA_SESSION expected200/actual500 at05:09:44Z;
+apiListenerPresent=false, liveStatus=readyStatus=500, all six isolation booleans true.
+Root cause unconfirmed; do not equate runtime/readiness with Identity/Origin defect.
+Rulesets list empty; branch protection GET403: settings NOT VERIFIED; retain
+`docker-foundation` required context, no rule change. Preflight/Sync remain separate.
+
+Recorded implementation sequence: timing/concurrency/store caching and summaries;
+parallel dev-quality/release-operations plus native gate, E3 sequential compatibility;
+advisory full-PR impact plan; regression/static/hosted verification and independent
+review. No selective mandatory skip, no remote Turbo/Next output cache, no stress
+trials or live provider operations. Rollback by normal source revert, never data
+mutation. Performance remains NOT VERIFIED until actual candidate measurements.
+
+## CI implementation and verification ledger — v2
+
+CI implementation: two independent lanes plus fast-static/advisory and native
+fail-closed `docker-foundation`. Explicit/suffix sequential mode preserves E3.
+Public store/layer caches reuse canonical graph; no remote Turbo/Next output cache.
+Release independently compiles shared and two browser fixtures before runtime;
+this closes the cross-runner dependency identified by read-only audit. All existing
+quality/signed integration/migration/browser/security and disposable fixture tests
+remain, including F06 and070 policy regression. No live operation performed.
+
+Baseline source/run timings are recorded above; inner phase install/build/Prisma/
+Next/unit/integration detail was not consistently separated historically (NOT
+OBSERVED), not guessed. Current hosted cache/performance results remain pending.
+Local root typecheck/test/build and Docker service execution remain NOT RUN due
+approximately63MiB free and missing app/tooling images; no cleanup of user assets.
+New helpers and workflow regressions use pinned host tooling; actionlint1.7.7 binary
+was checked against upstream release SHA256
+023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757.
+
+| Claim                                               | Evidence                                                                                                                              | Date       | Result |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Test-first CI behavior specification                | node --test scripts/ci-verification.test.mjs initially fails missing implementation (ERR_MODULE_NOT_FOUND); /tmp/nexora070-ci-red.log | 2026-11-29 | FAIL   |
+| Planner/gate/timing/cache helper initial regression | New CI tests GREEN22/22 before additional ownership/privacy cases; /tmp/nexora070-ci-tests.log                                        | 2026-11-29 | PASS   |
+| Workflow syntax/expression validation               | actionlint1.7.7 corrected fast-static absent-cache reference and legacy numeric port indexing, then PASS                              | 2026-11-29 | PASS   |
+
+Historical c82b22e hosted receipts are baseline only. Final source CI receipts and
+cache/performance observations belong in PR70 description, avoiding an evidence-only
+commit after CI. Live Uniship acceptance remains NOT RUN/NOT VERIFIED; no inference
+from green technical checks. Task must remain active after this delivery.
+
+## CI v2 local verification and independent review
+
+[Baseline and suite ownership](../evidence/NEXORA-070/ci-baseline-and-ownership.md)
+records exact historical samples and retained command/environment obligations.
+Local Node24.19.0/pnpm10.34.6: all script suites251/251 PASS, policy regression4/4
+PASS; targeted CI tests24/24 PASS before alias optimization regression. Alias
+cache-export test then RED (duplicate exporter) and GREEN after retaining both
+Compose targets while exporting shared-tag layers once. No test assertion removed.
+Compose→Bake print parity PASS for5dev/7release targets, including contexts/args/
+Dockerfiles/tags; no actual Docker build claimed. Retail/Carrier fixtures built
+successfully on pinned host after shared build. No local service/image test claimed.
+
+Independent read-only review (final_review, delivery_review) found no implementation
+P1/P2/P3 in reviewed scope; surfaced prerequisite/E3/cache-path/artifact ownership
+pitfalls were addressed in the design. Actual hosted cold/warm/cache invalidation,
+performance and aggregate execution remain pending. Required branch settings remain
+unavailable403. No branch rule changed, no stress trial triggered.
+
+| Claim                                            | Evidence                                                                                                                          | Date       | Result |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Canonical script discovery and policy regression | check-test-discovery31 suites; scripts251/251 and uniship-runtime-config4/4 on pinned Node24.19.0                                 | 2026-11-29 | PASS   |
+| Static quality                                   | format:check, lint, test:lint, contracts:check, docs:check, preflight:check, test:docs, test:preflight, boundaries and diff check | 2026-11-29 | PASS   |
+| Compose-derived Bake graph parity                | Docker Compose2.40.3/Buildx0.31.0 print-only checks preserve5dev/7release target contexts/tags/args/Dockerfile/target; no build   | 2026-11-29 | PASS   |
+| Duplicate Compose alias cache regression RED     | ci-images.test.mjs initially exported two stores for shared image tag; /tmp/nexora070-cache-alias-red.log                         | 2026-11-29 | FAIL   |
+
+| Alias cache regression GREEN and final CI units | node --test scripts/ci-\*.test.mjs25/25 PASS; shared-tag aliases retain targets but export once; final actionlint/format/lint/docs/preflight/diff PASS | 2026-11-29 | PASS |

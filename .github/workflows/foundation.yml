@@ -5,14 +5,274 @@ on:
   pull_request:
   workflow_call:
     inputs:
+      sequential:
+        type: boolean
+        required: false
+        default: false
       artifact_suffix:
         type: string
         required: false
         default: ""
+concurrency:
+  group: foundation-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.artifact_suffix || 'ordinary' }}-${{ (github.event_name != 'pull_request' || inputs.sequential || inputs.artifact_suffix != '') && github.run_id || 'ci' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && inputs.artifact_suffix == '' && !inputs.sequential }}
 permissions:
   contents: read
 jobs:
-  docker-foundation:
+  fast-static:
+    if: ${{ !(inputs.sequential || inputs.artifact_suffix != '') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      checkout: ${{ steps.provenance.outputs.checkout }}
+    env:
+      COMPOSE_PROJECT_NAME: nexora-ci
+      CI_SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      CI_TIMING_FILE: artifacts/ci/timing.jsonl
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.19.0
+      - id: provenance
+        run: echo "checkout=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/ci-host-setup
+      - name: Advisory full-PR verification plan
+        id: plan
+        run: mkdir -p artifacts/ci && node scripts/ci-verification.mjs plan artifacts/ci/verification-plan.json
+      - name: Fast static feedback
+        id: static
+        run: node scripts/ci-run.mjs static sh -c 'pnpm format:check && pnpm lint && pnpm test:lint && pnpm docs:check && pnpm test:docs && pnpm test:preflight'
+      - name: Structured lane summary
+        if: always()
+        env:
+          CI_STEPS: ${{ toJSON(steps) }}
+          CI_CACHE_STATE: Host-store result reported above
+        run: node scripts/ci-run.mjs summary
+      - name: Preserve public CI timing
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-fast-static${{ inputs.artifact_suffix }}
+          path: artifacts/ci
+          if-no-files-found: ignore
+          retention-days: 14
+  development-quality:
+    if: ${{ !(inputs.sequential || inputs.artifact_suffix != '') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      checkout: ${{ steps.provenance.outputs.checkout }}
+    env:
+      COMPOSE_PROJECT_NAME: nexora-ci
+      CI_SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      CI_TIMING_FILE: artifacts/ci/timing.jsonl
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.19.0
+      - id: provenance
+        run: echo "checkout=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+        with:
+          version: v0.31.0
+      - id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/nexora-build-development-quality
+          key: build-v1-${{ runner.os }}-${{ runner.arch }}-development-quality-node24.19.0-pnpm10.34.6-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'docker/Dockerfile.tools', 'apps/*/Dockerfile', 'compose*.yml', 'turbo.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: |
+            build-v1-${{ runner.os }}-${{ runner.arch }}-development-quality-node24.19.0-pnpm10.34.6-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'docker/Dockerfile.tools', 'apps/*/Dockerfile', 'compose*.yml', 'turbo.json', 'tsconfig.base.json') }}-
+      - name: Prepare canonical development-quality images
+        id: build
+        env:
+          CI_BUILD_CACHE: ${{ runner.temp }}/nexora-build-development-quality
+        run: node scripts/ci-run.mjs image-build node scripts/ci-images.mjs build development "$RUNNER_TEMP/images.json"
+      - name: Verify images before no-build quality
+        run: node scripts/ci-images.mjs verify development "$RUNNER_TEMP/images.json"
+      - name: Docker quality and migrated integration
+        id: quality
+        env:
+          NEXORA_QUALITY_NO_BUILD: "1"
+        run: node scripts/ci-run.mjs quality sh scripts/quality-docker.sh
+      - name: Shared Pager and filter browser acceptance
+        id: pager
+        run: node scripts/ci-run.mjs pager node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance
+      - name: Stop development before isolated HMR fixture
+        run: docker compose -f compose.yml -f compose.dev.yml down
+      - name: Development HMR and dependency drift smoke
+        id: development
+        run: node scripts/ci-run.mjs development sh scripts/dev-smoke.sh
+      - name: Preserve shared Pager and filter browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pager-filter-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/pager-filter
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Remove only CI-owned development volumes
+        if: always()
+        run: docker compose -f compose.yml -f compose.dev.yml down -v --remove-orphans
+      - name: Save public BuildKit layers
+        if: always() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/nexora-build-development-quality
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Structured lane summary
+        if: always()
+        env:
+          CI_STEPS: ${{ toJSON(steps) }}
+          CI_CACHE_STATE: ${{ steps.cache.outputs.cache-hit == 'true' && 'EXACT_HIT' || steps.cache.outputs.cache-matched-key != '' && 'PREFIX_RESTORE' || 'MISS' }}
+        run: node scripts/ci-run.mjs summary
+      - name: Preserve public CI timing
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-development-quality${{ inputs.artifact_suffix }}
+          path: artifacts/ci
+          if-no-files-found: ignore
+          retention-days: 14
+  release-operations:
+    if: ${{ !(inputs.sequential || inputs.artifact_suffix != '') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      checkout: ${{ steps.provenance.outputs.checkout }}
+    env:
+      COMPOSE_PROJECT_NAME: nexora-ci
+      CI_SOURCE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      CI_TIMING_FILE: artifacts/ci/timing.jsonl
+      M1_EVIDENCE_DIR: artifacts/m1
+      M2_EVIDENCE_DIR: artifacts/m2
+      M3_EVIDENCE_DIR: artifacts/m3
+      ACCOUNT_EVIDENCE_DIR: artifacts/account
+      CARRIER_EVIDENCE_DIR: artifacts/carrier
+      PUBLIC_HTTPS_DIAGNOSTICS_DIR: artifacts/public-https
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.19.0
+      - id: provenance
+        run: echo "checkout=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/ci-host-setup
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+        with:
+          version: v0.31.0
+      - id: cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/nexora-build-release-operations
+          key: build-v1-${{ runner.os }}-${{ runner.arch }}-release-operations-node24.19.0-pnpm10.34.6-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'docker/Dockerfile.tools', 'apps/*/Dockerfile', 'compose*.yml', 'turbo.json', 'tsconfig.base.json') }}-${{ github.sha }}
+          restore-keys: |
+            build-v1-${{ runner.os }}-${{ runner.arch }}-release-operations-node24.19.0-pnpm10.34.6-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'apps/*/package.json', 'packages/*/package.json', 'docker/Dockerfile.tools', 'apps/*/Dockerfile', 'compose*.yml', 'turbo.json', 'tsconfig.base.json') }}-
+      - name: Prepare canonical release-operations images
+        id: build
+        env:
+          CI_BUILD_CACHE: ${{ runner.temp }}/nexora-build-release-operations
+        run: node scripts/ci-run.mjs image-build node scripts/ci-images.mjs build release "$RUNNER_TEMP/images.json"
+      - name: Build independent Retail and Carrier browser fixtures
+        id: fixtures
+        run: |
+          pnpm --filter @nexora/shared build
+          node scripts/ci-run.mjs browser-fixtures sh -c 'node scripts/build-retail-fixture.mjs && node scripts/build-retail-fixture.mjs artifacts/carrier-fixture apps/web/test/fixtures/carrier-entry.tsx'
+      - name: Verify images before no-build runtime
+        run: node scripts/ci-images.mjs verify release "$RUNNER_TEMP/images.json"
+      - name: Local release runtime, provisioning, TTY and browser smoke
+        id: runtime
+        env:
+          NEXORA_SMOKE_NO_BUILD: "1"
+        run: node scripts/ci-run.mjs runtime sh scripts/runtime-smoke.sh
+      - name: Disposable public HTTPS, ingress and remote onboarding
+        id: https
+        run: node scripts/ci-run.mjs https sh scripts/public-https-smoke.sh
+      - name: DB and storage persistence smoke
+        id: persistence
+        run: node scripts/ci-run.mjs persistence sh scripts/data-smoke.sh
+      - name: Preserve M1 browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: m1-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/m1
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve Customer UI browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: customer-ui-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/m2
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve Retail M3 browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: retail-m3-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/m3
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve Account Menu browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: account-menu-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/account
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve Carrier UI browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: carrier-ui-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/carrier
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preserve public HTTPS diagnostics
+        if: failure() || inputs.artifact_suffix != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: public-https-diagnostics${{ inputs.artifact_suffix }}
+          path: artifacts/public-https
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Save public BuildKit layers
+        if: always() && steps.build.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          path: ${{ runner.temp }}/nexora-build-release-operations
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Structured lane summary
+        if: always()
+        env:
+          CI_STEPS: ${{ toJSON(steps) }}
+          CI_CACHE_STATE: ${{ steps.cache.outputs.cache-hit == 'true' && 'EXACT_HIT' || steps.cache.outputs.cache-matched-key != '' && 'PREFIX_RESTORE' || 'MISS' }}
+        run: node scripts/ci-run.mjs summary
+      - name: Preserve public CI timing
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ci-release-operations${{ inputs.artifact_suffix }}
+          path: artifacts/ci
+          if-no-files-found: ignore
+          retention-days: 14
+  sequential-foundation:
+    if: ${{ inputs.sequential || inputs.artifact_suffix != '' }}
+    outputs:
+      checkout: ${{ steps.provenance.outputs.checkout }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -29,6 +289,8 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.19.0
+      - id: provenance
+        run: echo "checkout=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Docker quality and migrated integration
         run: sh scripts/quality-docker.sh
       - name: Shared Pager and filter browser acceptance
@@ -107,3 +369,28 @@ jobs:
       - name: Remove only CI-owned volumes
         if: always()
         run: docker compose -f compose.yml -f compose.dev.yml down -v --remove-orphans
+  docker-foundation:
+    if: always()
+    needs:
+      [
+        fast-static,
+        development-quality,
+        release-operations,
+        sequential-foundation,
+      ]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.19.0
+      - id: provenance
+        run: echo "checkout=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Fail-closed mandatory Foundation gate
+        env:
+          CI_NEEDS: ${{ toJSON(needs) }}
+          CI_SEQUENTIAL: ${{ inputs.sequential || inputs.artifact_suffix != '' }}
+        run: node scripts/ci-verification.mjs gate

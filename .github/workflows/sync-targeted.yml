@@ -40,6 +40,9 @@ on:
       - "packages/shared/src/shipment/**"
       - "packages/database/prisma/**"
       - ".github/workflows/sync-targeted.yml"
+concurrency:
+  group: sync-targeted-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name != 'pull_request' && github.run_id || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -62,8 +65,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24.19.0
-      - name: Install pinned package manager and frozen graph
-        run: npm install --global pnpm@10.34.6 && pnpm install --frozen-lockfile
+      - uses: ./.github/actions/ci-host-setup
       - name: Genuine Prisma generation and prerequisite build
         run: pnpm --filter @nexora/api... build
       - name: Sync and Shipment reconciliation policy unit tests
@@ -74,11 +76,11 @@ jobs:
         working-directory: apps/api
         run: node --test integration/sync-integration.test.cjs
         env:
-          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/sync_ci
+          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/sync_ci
       - name: Uniship real disposable PostgreSQL regression
         working-directory: apps/api
         env:
-          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/sync_ci
+          DATABASE_URL: postgresql://nexora:isolated-ci-fixture-only@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/sync_ci
         run: |
           fixture_dir=$(mktemp -d "$RUNNER_TEMP/uniship-runtime.XXXXXX")
           cleanup() { rm -rf "$fixture_dir/storage"; rm -f "$fixture_dir/runtime-password" && rmdir "$fixture_dir" && echo "Temporary Uniship runtime-password fixture removed."; }

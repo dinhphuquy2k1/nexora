@@ -1,0 +1,26 @@
+name: Frozen host dependencies
+description: Pinned pnpm store cache; every restore still verifies the frozen installation.
+runs:
+  using: composite
+  steps:
+    - name: Install pinned pnpm
+      shell: bash
+      run: npm install --global pnpm@10.34.6
+    - name: Locate pnpm store
+      id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Restore public package store
+      id: cache
+      uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-v1-${{ runner.os }}-${{ runner.arch }}-node24.19.0-pnpm10.34.6-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'package.json', 'apps/*/package.json', 'packages/*/package.json', '.npmrc') }}
+    - name: Frozen installation on hit and miss
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Report actual store cache state
+      shell: bash
+      env:
+        STORE_CACHE_HIT: ${{ steps.cache.outputs.cache-hit || 'false' }}
+      run: echo "PNPM_STORE_CACHE_HIT=$STORE_CACHE_HIT" >> "$GITHUB_STEP_SUMMARY"

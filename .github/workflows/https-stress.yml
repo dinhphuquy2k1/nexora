@@ -120,3 +120,4 @@ jobs:
     uses: ./.github/workflows/foundation.yml
     with:
       artifact_suffix: -e3-${{ matrix.trial }}
+      sequential: true
