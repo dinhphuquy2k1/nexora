@@ -1,0 +1,136 @@
+# NEXORA-069 — Uniship Reconciliation Acceptance
+
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
+
+## Origin and scope
+
+Follow-up external acceptance transferred from closed
+[NEXORA-068](../completed/NEXORA-068-uniship-owner-runtime-and-data-acceptance.md)
+under [Task workflow §1.7](../../ai/TASK_WORKFLOW.md#17-closing-a-task-after-merge), plus
+acceptance verification of existing `NEXORA-062` Missing Reconciliation against the
+single owner-approved threshold set:
+
+- `maxNewlyMissing = 20`
+- `maxMissingRatioBps = 500` (5%)
+- `maxObservedDropRatioBps = 1000` (10%)
+
+Owner-confirmed scope decisions (2026-11-29):
+
+- Development Mode B continues using the existing Uniship test account (`MANUAL_ONLY`,
+  60-minute schedule intent, `SYNC_ENABLED=true`, `UNISHIP_LIVE_AUTHORIZED=true`); do not
+  connect the primary Uniship account (~400 parcels) or clean up the test account here.
+- Keep existing test account, credentials, connection, and synced parcels intact. Never
+  introduce test-account-specific thresholds (such as `1 / 5000 / 5000`), runtime
+  branches, ENV flags, or implicit production threshold defaults. Blank
+  `UNISHIP_RECONCILIATION_POLICY_JSON` remains disabled (`POLICY_NOT_CONFIGURED`).
+- Stage 5 `AUTOMATIC` scheduling remains off and deferred; `STANDARD`/`PUBLIC_HTTPS`
+  deployment and production host/TLS/DNS/firewall/NTP acceptance remain in
+  [NEXORA-046](NEXORA-046-production-https-acceptance.md).
+- Canonical [explicit-owner backup/restore policy](../../ai/PROJECT_RULES.md#explicit-owner-authorization-for-backup-and-restore)
+  applies; no backup, export, snapshot, or recovery drill is created or executed.
+
+## Design Review & Reuse Decision
+
+Task ID: NEXORA-069
+Classification: SIGNIFICANT
+Plan revision: rev-2026-11-29-reconciliation-acceptance-v1
+Reviewed baseline: 4f08de7b047463858edba0cf2f41d73caa99f274
+Design Snapshot: docs/tasks/design-reviews/NEXORA-069-rev-2026-11-29-reconciliation-acceptance-v1.md
+Design SHA-256: 25406d1d5601295306791e3ec491996a8dc563742305940a9ae4c303eace5103
+
+| Field                    | Approved Policy Unit Boundary Tests                                                                     | Runtime Config Threshold Parsing                                                                                | PostgreSQL Lifecycle & Atomicity Verification                                                                                     | Retail Visibility, Refresh & Pagination                                                                        | External & Stage 4 Checkpoint                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Component                | Table-driven tests in `reconciliation.test.cjs`                                                         | `uniship-runtime-config.test.cjs`                                                                               | Existing integration & schema fixtures                                                                                            | Existing Retail Web unit & CDP fixtures                                                                        | Canonical runbook Stages 2–4 & ENV guardrails                                                                    |
+| Existing implementations | `apps/api/test/shipment/reconciliation.test.cjs`                                                        | `apps/api/test/uniship-runtime-config.test.cjs`, `uniship-sync.config.ts`                                       | `sync-observation-integration.test.cjs`, `fixtures/sync-observation-reconciliation*.cjs`, `uniship-shipment-integration.test.cjs` | `apps/api/test/shipment/read.test.cjs`, `apps/web/test/retail-*.test.mjs`, `scripts/retail-refresh-checks.mjs` | `docs/operations/configuration.md`, `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`               |
+| Domain owner             | Shipment domain (`apps/api/src/shipment/domain/`)                                                       | Sync runtime config (`apps/api/src/sync/infrastructure/`)                                                       | Shipment & Sync integration (`apps/api/integration/`)                                                                             | Web Retail presentation (`apps/web/features/retail-packages/`)                                                 | Operations / external acceptance (`NEXORA-058` / `NEXORA-069`)                                                   |
+| Reuse alternatives       | Create a duplicate test suite or second policy engine                                                   | Hardcode production constants or new ENV var                                                                    | Re-run ad-hoc SQL or create parallel harness                                                                                      | Add hidden-read API or custom polling                                                                          | Force Stage 4 ON or loosen thresholds to 1/5000/5000                                                             |
+| Selected approach        | Extend `reconciliation.test.cjs` with `approvedPolicy` (test-fixture only) and isolated boundary matrix | Extend `uniship-runtime-config.test.cjs` to assert valid parse/freeze of `20/500/1000` JSON alongside blank=off | Reuse existing suites as-is without duplication or owner DB mutation                                                              | Reuse existing Retail tests & adapter checks as-is (zero defects found)                                        | Record approved `20/500/1000` settings in docs while keeping live runtime blank & stopping at Stage 4 checkpoint |
+| Rationale                | Proves exact policy boundaries & independent guard isolation without touching production code           | Confirms parser accepts approved config cleanly without creating implicit defaults                              | Already proves baseline, 1st/2nd missing, restore, scope/conflict, concurrency, ACLs                                              | Already enforces `sync_hidden_at IS NULL`, 404 detail/history, manual refresh, and pagination recovery         | Preserves canonical Stage 4 external gates, operational authorization boundary, and zero unverified claims       |
+| Risks                    | Conflating fixture policy with production default; multi-guard breach masking single-guard proof        | Treating approved settings as active production rollout                                                         | Running signed tests on owner DB                                                                                                  | Claiming immediate push refresh                                                                                | Prematurely ticking unverified external/live Stage 4 acceptance items                                            |
+| Verification             | `node --test apps/api/test/shipment/reconciliation.test.cjs`                                            | `node --test apps/api/test/uniship-runtime-config.test.cjs`                                                     | Hosted `Sync Targeted` PostgreSQL regression (`sync-observation`, `uniship-shipment`, `uniship-runtime`)                          | `pnpm --filter @nexora/web test` + hosted `Foundation`                                                         | Read-only Dev Mode B evidence + explicit `NOT VERIFIED` documentation                                            |
+
+Zero production code defects were discovered during read-only inspection; no Tactical DDD
+Aggregate, Value Object, application port, API endpoint, SDK contract, schema, or
+migration is modified or added.
+
+## Plan
+
+1. Commit 1: Close merged `NEXORA-068` (`4f08de7b047463858edba0cf2f41d73caa99f274`) via `git mv` to `completed/` and transfer unexecuted external criteria to `PLANNED` `NEXORA-069`.
+2. Record `NEXORA-069` plan & Design Snapshot `v1` (`rev-2026-11-29-reconciliation-acceptance-v1`, SHA-256 `25406d1d5601295306791e3ec491996a8dc563742305940a9ae4c303eace5103`).
+3. Extend `apps/api/test/shipment/reconciliation.test.cjs` and `apps/api/test/uniship-runtime-config.test.cjs` with approved threshold (`20/500/1000`) boundary scenarios, independent single-guard isolation tests, and `currentlyVisible` vs `baseline.observed` denominator checks.
+4. Perform read-only inspection of current Development Mode B runtime, external ID/query/source gates, and warehouse milestone status without running new Sync Jobs or mutating `.env`/DB.
+5. Synchronize `docs/operations/configuration.md`, `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`, `docs/operations/testing.md`, and this task record (`Documentation Impact: REQUIRED`).
+6. Run pinned unit/static/contract/governance verification, perform read-only code review (or record reviewer limitation), open PR bound to `NEXORA-069`, verify hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) on exact final HEAD, and stop at Stage 4 external/authorization checkpoint without merging.
+
+## Acceptance
+
+### Governance
+
+- [x] `NEXORA-068` closed in Commit 1 (`fa620a7`) per `TASK_WORKFLOW §1.7` without altering immutable snapshots or historical `FAIL` rows.
+- [x] Remaining external acceptance criteria transferred cleanly without synthetic PASS claims.
+- [x] `NEXORA-069` plan and immutable `v1` design snapshot (`SHA-256: 25406d1d5601295306791e3ec491996a8dc563742305940a9ae4c303eace5103`) bound before test/doc edits.
+
+### Technical reconciliation
+
+- [x] Approved thresholds `20 / 500 / 1000` verified in `reconciliation.test.cjs` & `uniship-runtime-config.test.cjs`.
+- [x] Independent single-guard boundary tests verified for absolute count (`>20`), missing ratio (`>500 bps` using `currentlyVisible`), and observed drop (`>1000 bps` using `baseline.observed`).
+- [ ] First qualified `FULL` (`BASELINE_ESTABLISHED`), missing (`SUSPECTED_MISSING`), repeated missing (`CONFIRMED_MISSING`, int32 overflow protection), reappearance restore, no hard delete, mass-hide/zero-result guardrails, scope/fingerprint/version protections, atomicity/restricted roles, and Retail visibility/refresh/pagination verified in existing source/unit suites; hosted `Sync Targeted` & `Foundation` signed PostgreSQL + browser runs pending push.
+
+### Actual Development acceptance
+
+- [x] Read-only Development Mode B runtime readiness checked and documented.
+- [ ] External ID stability over repeated `FULL`, live cross-page consistency, external omission semantics, and mandatory 3-parcel warehouse milestone comparison (`NOT RUN / NOT VERIFIED` due to missing repeat `FULL`, >100 parcels, and `0` live `shipment_milestones`).
+- [x] Stage 4 live activation remains OFF (`UNISHIP_RECONCILIATION_POLICY_JSON=` blank) until external gates and explicit operational authorization are satisfied; no trusted baseline established on live owner DB; zero `AUTO` jobs; test account preserved; primary account untouched.
+
+### Delivery
+
+- [x] Canonical docs synchronized (`configuration.md`, `external-gates-and-runbook.md`, `testing.md`, `NEXORA-069`).
+- [ ] Required local targeted/static checks PASS; hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) pending push on exact final HEAD (receipts recorded in PR description).
+- [x] Read-only review performed & owner merge review preserved; zero out-of-scope changes; zero backup/restore; no auto-merge.
+
+## Documentation Impact
+
+Documentation Impact: REQUIRED
+
+### Changed facts
+
+- Record owner-approved Uniship reconciliation threshold values (`maxNewlyMissing=20`, `maxMissingRatioBps=500`, `maxObservedDropRatioBps=1000`) as operational settings (not implicit production defaults and not yet activated on live Dev Mode B runtime) in `docs/operations/configuration.md` and canonical Stage 4 of `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`.
+- Document the added approved-threshold boundary and single-guard isolation assertions in `docs/operations/testing.md`.
+- Close `NEXORA-068` into `docs/tasks/completed/` (with relative link updates in `NEXORA-066` and `NEXORA-067`) and record `NEXORA-069` reuse audit, read-only Dev Mode B state, technical PASS receipts, and remaining external limitations here.
+
+### Canonical owners
+
+- `docs/operations/configuration.md`
+- `docs/tasks/evidence/NEXORA-058/external-gates-and-runbook.md`
+- `docs/operations/testing.md`
+- `docs/tasks/completed/NEXORA-068-uniship-owner-runtime-and-data-acceptance.md`
+- `docs/tasks/design-reviews/NEXORA-069-rev-2026-11-29-reconciliation-acceptance-v1.md`
+- `docs/tasks/active/NEXORA-069-uniship-reconciliation-acceptance.md`
+
+### Documentation verification
+
+`pnpm format:check`, `pnpm docs:check`, `pnpm preflight:check`, `pnpm test:docs`, `pnpm test:preflight`, and hosted `Preflight` + `Foundation`.
+
+## Evidence
+
+| Claim                                                                                           | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Date       | Result |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| NEXORA-068 closure and link synchronization                                                     | Commit `fa620a7` moved `NEXORA-068` to `completed/`, updated `NEXORA-066`/`NEXORA-067` links, recorded PR #68 merge (`4f08de7b`) & CI receipts, preserved main `Foundation` `46215903756` failure, and seeded `NEXORA-069`; `docs:check` & `preflight:check` PASS                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 2026-11-29 | PASS   |
+| Read-only Dev Mode B runtime inspection                                                         | Containers (`api`, `sync-worker`, `postgres`, `web`) healthy; `21/21` migrations; homogeneous `api`/`sync-worker` effective ENV (`SYNC_ENABLED=true`, `UNISHIP_LIVE_AUTHORIZED=true`, `MANUAL_ONLY`, policy SHA-256 `4dc98f7849b7`, `reconciliationBlank=true`); `1` `CONNECTED` connection, `1` 60m schedule, `1` `MANUAL` `FULL` `SUCCEEDED` job (`3a63d4ff-0cfd-437b-b4b1-685c314dcba2`, `fetched=2`, `applied=2`, `rejected=0`, `scan_observed_count=2`, `VALIDATED`, `SKIPPED / POLICY_NOT_CONFIGURED`), `0` `AUTO` jobs, `2` distinct `uniship-parcel-v1` identities, `2` visible `TO_ORIGIN_WAREHOUSE` shipments, `0` `shipment_milestones`, `nexora_sync` column-only visibility grants                     | 2026-11-29 | PASS   |
+| Approved threshold & single-guard unit verification                                             | `node --test apps/api/test/shipment/reconciliation.test.cjs apps/api/test/uniship-runtime-config.test.cjs` `6/6` PASS: verified `approvedPolicy` (`20/500/1000`) across all 7 matrix scenarios (`400->400/399/380/379/200`, `observed=0` `ZERO_RESULT_ANOMALY`, `2->1` `SKIPPED`), isolated single-guard proofs (`500/20->APPLIED` vs `500/21->SKIPPED`, `200/10->APPLIED` vs `200/11->SKIPPED`, `380 visible / baseline 400 / missing 20->SKIPPED` vs `420/400/20->APPLIED`, `400/360/1->APPLIED` vs `400/359/1->SKIPPED`, observed increase clamped to 0), zero partial counts on `SKIPPED`, and strict JSON parse/freeze (`undefined` when blank); `pnpm --filter @nexora/api test` `305/305` (`51` suites) PASS | 2026-11-29 | PASS   |
+| Canonical docs synchronized (`configuration.md`, `external-gates-and-runbook.md`, `testing.md`) | Recorded `2026-11-29` owner-approved `20/500/1000` operational settings (`not` implicit defaults, `UNISHIP_RECONCILIATION_POLICY_JSON` stays blank pending external gates & Stage 4 operational authorization) and `reconciliation.test.cjs` / `uniship-runtime-config.test.cjs` boundary coverage                                                                                                                                                                                                                                                                                                                                                                                                                  | 2026-11-29 | PASS   |
+| Local static, contract, Retail & governance checks                                              | `format:check`, `lint`, `test:lint` (`70/70`), `typecheck` (`10/10` with `NODE_ENV=production API_INTERNAL_URL=http://api:4000`), `contracts:check`, `docs:check`, `preflight:check`, `node scripts/boundaries.mjs`, `git diff --check`, and `7` `retail-*.test.mjs` suites (`162/162`) all PASS on host Node `v24.16.0` / pnpm `10.34.6`                                                                                                                                                                                                                                                                                                                                                                           | 2026-11-29 | PASS   |
+| Host Windows POSIX test environment errors (`test:docs` / `test:preflight`)                     | `pnpm test:docs` `9/10` (`1` Windows `EPERM` on temp linked-worktree `.git` write) and `pnpm test:preflight` `22/24` (`2` Windows `EPERM` on `symlinkSync`); test harness untouched; Linux hosted `Preflight` & `Foundation` authoritative                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 2026-11-29 | FAIL   |
+
+Note on local integration & Docker smoke: local `test:integration` (`sync-observation-integration.test.cjs`, `uniship-shipment-integration.test.cjs`, `uniship-runtime-integration.test.cjs`) and local Docker smoke scripts were `NOT RUN` against the host Dev Mode B stack to preserve owner runtime/volumes; hosted Linux `Sync V1 targeted PostgreSQL verification` and `Nexora foundation` execute these suites against isolated disposable CI containers.
+
+## Remaining external verification limitations (outside Evidence table)
+
+- **Live `uniship-parcel-v1` identity stability across repeated `FULL`**: `NOT VERIFIED` (only 1 live `FULL` job `3a63d4ff-0cfd-437b-b4b1-685c314dcba2` has run; no repeat `FULL` authorized or executed here).
+- **Live cross-page consistency (>100 parcels)**: `NOT VERIFIED` (live test account currently contains `2` parcels on page 1 of `rowsPerPage=100`).
+- **External omission/deletion & snapshot completeness semantics**: `NOT VERIFIED`.
+- **Mandatory 3-parcel warehouse milestone timestamp comparison (`UTC+7 -> UTC -> Asia/Ho_Chi_Minh`)**: `NOT RUN / NOT VERIFIED` (`0` rows in `shipment_milestones` across the `2` live `Status=1` parcels).
+- **Actual Stage 4 activation, live trusted baseline establishment, and natural live hide/restore**: `NOT RUN / NOT VERIFIED` (`UNISHIP_RECONCILIATION_POLICY_JSON` stays blank pending external gates and explicit operational authorization; `0` live baseline jobs; on a 2-parcel population, 1 missing = 50%/5000bps would legitimately trigger `SKIPPED / MASS_HIDE_THRESHOLD_EXCEEDED`).
+- **Stage 5 `AUTOMATIC` scheduling**: `DEFERRED` (kept `MANUAL_ONLY`, `0` `AUTO` jobs).

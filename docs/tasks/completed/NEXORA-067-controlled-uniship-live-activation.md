@@ -58,7 +58,7 @@ No new Tactical DDD `Aggregate`, `Value Object`, or application port is added (`
 
 Historical `v1` baseline notes (`2026-11-28` earlier review): ADR007 point6 confirms owner-scoped authorization2026-11-15; exact live expiry/rejection confidence, historical exposure invalidation, and explicit permission were then open and held `UNISHIP_LIVE_CONTRACT_VERIFIED=false`.
 
-Updated **2026-11-28 Owner Decision (v2 — Authorized Gate Opening)**: Owner confirmed 1-year token lifetime (retaining nullable `tokenExpiry` without fixed TTL/refresh), supplied observed `POST /client/api-token-verify/` invalid-token `HTTP 400` (`{"non_field_errors":["Error decoding signature."]}`), waived exact natural expiry as a blocking pre-gate (`NOT VERIFIED`, validate post-activation), accepted historical token/cookie exposure risk solely for the approved test account, and explicitly authorized setting `UNISHIP_LIVE_CONTRACT_VERIFIED = true`. Actual owner runtime configuration, live Carrier UI connection, and manual FULL/Sync acceptance remain in [NEXORA-068](../active/NEXORA-068-uniship-owner-runtime-and-data-acceptance.md) and public host gates in [NEXORA-046](../active/NEXORA-046-production-https-acceptance.md).
+Updated **2026-11-28 Owner Decision (v2 — Authorized Gate Opening)**: Owner confirmed 1-year token lifetime (retaining nullable `tokenExpiry` without fixed TTL/refresh), supplied observed `POST /client/api-token-verify/` invalid-token `HTTP 400` (`{"non_field_errors":["Error decoding signature."]}`), waived exact natural expiry as a blocking pre-gate (`NOT VERIFIED`, validate post-activation), accepted historical token/cookie exposure risk solely for the approved test account, and explicitly authorized setting `UNISHIP_LIVE_CONTRACT_VERIFIED = true`. Actual owner runtime configuration, live Carrier UI connection, and manual FULL/Sync acceptance remain in [NEXORA-068](NEXORA-068-uniship-owner-runtime-and-data-acceptance.md) and public host gates in [NEXORA-046](../active/NEXORA-046-production-https-acceptance.md).
 
 ## Documentation Impact
 
@@ -241,7 +241,7 @@ checkout `a728ea124fadc072cf1d80191831f47cf44a5f2b`). The source-level Live Gate
 (`UNISHIP_LIVE_CONTRACT_VERIFIED = true`) is open and existing account-scoped activation
 protection is verified. Actual owner Development runtime upgrade, live Uniship UI Connect,
 Manual FULL Sync execution, and Retail/timezone data acceptance remain in
-[NEXORA-068](../active/NEXORA-068-uniship-owner-runtime-and-data-acceptance.md) (never
+[NEXORA-068](NEXORA-068-uniship-owner-runtime-and-data-acceptance.md) (never
 claimed PASS in `NEXORA-067`); public host acceptance stays in
 [NEXORA-046](../active/NEXORA-046-production-https-acceptance.md). Historical evidence,
 FAIL rows, and immutable `v1`/`v2` design snapshots remain unchanged.
