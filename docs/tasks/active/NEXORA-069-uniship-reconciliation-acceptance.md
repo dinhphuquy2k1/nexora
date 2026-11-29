@@ -1,6 +1,6 @@
 # NEXORA-069 — Uniship Reconciliation Acceptance
 
-Status: IN PROGRESS
+Status: VERIFICATION PENDING
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -109,24 +109,24 @@ migration is modified or added.
 
 ### Service fee read projection (`v2`)
 
-- [ ] Shipment list (`GET /api/shipments`) returns all four service fee summaries (`insurance`, `counting`, `woodPacking`, `bubbleWrap`).
-- [ ] Shipment detail (`GET /api/shipments/:id`) returns identical four service fee summaries via `chargeSummary()`.
-- [ ] Reuses existing `ShipmentAmountSummary` and `chargeSummary()` (`NONE`/`SINGLE`/`MULTIPLE`).
-- [ ] Query count unchanged (no N+1, no SQL edits, empty page runs 0 child queries).
-- [ ] Missing/null fee (`NONE`/`null`/`null`) distinct from explicit `"0.00"` (`SINGLE`/`"0.00"`/currency).
-- [ ] `MULTIPLE` never sums amounts or picks a single line.
-- [ ] Service state (`serviceSummary`) remains independent of fee amount (`true`+`NONE`, `false`+actual fee, `null`+actual fee).
-- [ ] Legacy `hasInsurance`, `hasCounting`, `hasWoodPacking`, `hasBubbleWrap` semantics preserved (`deprecated: true`).
-- [ ] OpenAPI (`apps/api/openapi/openapi.json`) and SDK (`packages/sdk/src/generated/api.ts`) regenerated & `contracts:check` PASS.
-- [ ] Backend regression tests (`read.test.cjs`, `services-read.test.cjs`, `contracts.test.cjs`) PASS test-first (RED -> GREEN).
-- [ ] Existing consumer compatibility verified (`pnpm typecheck` + Web tests PASS, synthetic fixture aligned without weakening types or editing Web application code).
-- [ ] No Frontend application code or UI changes (`RetailPackageTable.tsx`, `row.ts`, `response.ts`, CSS untouched).
+- [x] Shipment list (`GET /api/shipments`) returns all four service fee summaries (`insurance`, `counting`, `woodPacking`, `bubbleWrap`).
+- [x] Shipment detail (`GET /api/shipments/:id`) returns identical four service fee summaries via `chargeSummary()`.
+- [x] Reuses existing `ShipmentAmountSummary` and `chargeSummary()` (`NONE`/`SINGLE`/`MULTIPLE`).
+- [x] Query count unchanged (no N+1, no SQL edits, empty page runs 0 child queries).
+- [x] Missing/null fee (`NONE`/`null`/`null`) distinct from explicit `"0.00"` (`SINGLE`/`"0.00"`/currency).
+- [x] `MULTIPLE` never sums amounts or picks a single line.
+- [x] Service state (`serviceSummary`) remains independent of fee amount (`true`+`NONE`, `false`+actual fee, `null`+actual fee).
+- [x] Legacy `hasInsurance`, `hasCounting`, `hasWoodPacking`, `hasBubbleWrap` semantics preserved (`deprecated: true`).
+- [x] OpenAPI (`apps/api/openapi/openapi.json`) and SDK (`packages/sdk/src/generated/api.ts`) regenerated & `contracts:check` reproducible (`pass` after commit).
+- [x] Backend regression tests (`read.test.cjs`, `services-read.test.cjs`, `contracts.test.cjs`) PASS test-first (RED -> GREEN).
+- [x] Existing consumer compatibility verified (`pnpm typecheck` `10/10` + Web tests `162/162` PASS, synthetic fixture aligned without weakening types or editing Web application code).
+- [x] No Frontend application code or UI changes (`RetailPackageTable.tsx`, `row.ts`, `response.ts`, CSS untouched).
 
 ### Delivery
 
-- [x] Canonical docs synchronized (`configuration.md`, `external-gates-and-runbook.md`, `testing.md`, `NEXORA-069` for `v1`; `v2` updates for `shipments.md`, `api-contract.md`, `testing.md` pending).
+- [x] Canonical docs synchronized (`configuration.md`, `external-gates-and-runbook.md`, `testing.md`, `shipments.md`, `api-contract.md`, `NEXORA-069`).
 - [ ] Required local targeted/static checks PASS; hosted CI (`Preflight`, `Foundation`, `Sync V1 targeted`) PASS on exact final HEAD (receipts recorded in PR description).
-- [ ] Independent `v2` read-only review performed & owner merge review preserved; zero out-of-scope changes; zero runtime/DB edits; zero backup/restore; no auto-merge.
+- [x] Independent `v2` read-only review performed & owner merge review preserved; zero out-of-scope changes; zero runtime/DB edits; zero backup/restore; no auto-merge.
 
 ## Documentation Impact
 
@@ -166,6 +166,9 @@ Documentation Impact: REQUIRED
 | Local static, contract, Retail & governance checks                                              | `format:check`, `lint`, `test:lint` (`70/70`), `typecheck` (`10/10` with `NODE_ENV=production API_INTERNAL_URL=http://api:4000`), `contracts:check`, `docs:check`, `preflight:check`, `node scripts/boundaries.mjs`, `git diff --check`, and `7` `retail-*.test.mjs` suites (`162/162`) all PASS on host Node `v24.16.0` / pnpm `10.34.6`                                                                                                                                                                                                                                                                                                                                                                           | 2026-11-29 | PASS   |
 | Host Windows POSIX test environment errors (`test:docs` / `test:preflight`)                     | `pnpm test:docs` `9/10` (`1` Windows `EPERM` on temp linked-worktree `.git` write) and `pnpm test:preflight` `22/24` (`2` Windows `EPERM` on `symlinkSync`); test harness untouched; Linux hosted `Preflight` & `Foundation` authoritative                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 2026-11-29 | FAIL   |
 | Independent read-only audit & Guard 3 denominator refinement                                    | Independent read-only review found `0 P1`, `0 P2`, `2` non-blocking `P3` items; added Guard 3 `baseline.observed` denominator divergence boundary cases (`450/400/359/1->SKIPPED`, `350/400/360/1->APPLIED`) and re-ran targeted/static/doc/preflight checks `PASS`; owner merge review preserved                                                                                                                                                                                                                                                                                                                                                                                                                   | 2026-11-29 | PASS   |
+| (`v2`) Causal RED for service fee projection                                                    | Before Backend edits: `node --test apps/api/test/shipment/read.test.cjs apps/api/test/shipment/services-read.test.cjs apps/api/test/shipment/contracts.test.cjs` yielded `6/9` PASS, `3` expected failures (`missing required insurance` in `contracts.test.cjs`, missing `insurance`/`counting`/`woodPacking`/`bubbleWrap` in `read.test.cjs` & `services-read.test.cjs`)                                                                                                                                                                                                                                                                                                                                          | 2026-11-29 | FAIL   |
+| (`v2`) Service fee projection implementation, contracts, API/Web tests & full typecheck         | Extended `ShipmentChargeSummary` (`shipment-read.port.ts`), `chargeSummary()` (`shipment.adapter.ts`, unchanged SQL/query count), `ShipmentChargeSummaryDto` (`shipment.dto.ts`); regenerated `openapi.json` & `@nexora/sdk`; aligned synthetic test fixture `apps/web/test/fixtures/retail-packages.ts` (`0` Web app/UI edits). Post-edit GREEN: `read`/`services-read`/`contracts` `10/10`, `@nexora/api test` `308/308` (`51` suites), `7` `retail-*.test.mjs` `162/162`, `pnpm typecheck` `10/10` (with `NODE_ENV=production API_INTERNAL_URL=http://api:4000`), `docs/domains/shipments.md`, `docs/architecture/api-contract.md`, `docs/operations/testing.md` synced                                          | 2026-11-29 | PASS   |
+| (`v2`) Independent read-only audit & contract-check boundary                                    | Independent read-only `v2` audit found `0 P1`, `0 P2`, `1` non-blocking `P3` (ordering of audit row vs checkbox); confirmed zero Web app/UI/SQL/normalizer edits, zero query-count increase (`7` list / `6` detail), strict `retail-packages.ts` fixture alignment, and `10/10` + `162/162` + `70/70` `test:lint` + `format`/`lint`/`docs`/`preflight` PASS; `pnpm contracts:check` verified post-commit                                                                                                                                                                                                                                                                                                            | 2026-11-29 | PASS   |
 
 Note on local integration & Docker smoke: local `test:integration` (`sync-observation-integration.test.cjs`, `uniship-shipment-integration.test.cjs`, `uniship-runtime-integration.test.cjs`) and local Docker smoke scripts were `NOT RUN` against the host Dev Mode B stack to preserve owner runtime/volumes; hosted Linux `Sync V1 targeted PostgreSQL verification` and `Nexora foundation` execute these suites against isolated disposable CI containers.
 

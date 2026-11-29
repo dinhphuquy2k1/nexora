@@ -222,10 +222,14 @@ empty; these contracts provide no external API authorization.
 ## Shipment list extensions — NEXORA-051
 
 List and detail include nullable originWarehouse, exact-string weightKg and declaredValue,
-packageCount, itemCount and declaredCurrency. chargeSummary contains unitPrice and
-domesticShipping with state NONE/SINGLE/MULTIPLE; only SINGLE returns exact amount
-and currency. Existence flags cover insurance, counting, wood packing and bubble wrap;
-no monetary aggregation or conversion occurs. milestoneSummary exposes four nullable
+packageCount, itemCount and declaredCurrency. chargeSummary contains unitPrice,
+domesticShipping, and additive service-fee summaries (`insurance`, `counting`,
+`woodPacking`, `bubbleWrap`, `NEXORA-069` v2) sharing `ShipmentAmountSummary` with
+state NONE/SINGLE/MULTIPLE; only SINGLE returns exact decimal-string amount (including
+explicit `"0.00"`) and currency without summing MULTIPLE lines, converting currency,
+or depending on `serviceSummary`. Legacy deprecated existence flags (`hasInsurance`,
+`hasCounting`, `hasWoodPacking`, `hasBubbleWrap`) remain unchanged; no monetary
+aggregation or conversion occurs. milestoneSummary exposes four nullable
 reported times and destWarehouse from DEST_RECEIVED only. itemSummary is firstName
 (lowest lineNo) and lineCount, without product prices.
 

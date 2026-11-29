@@ -90,3 +90,40 @@ test("Shipment service contract is additive, nullable and separate from legacy f
     assert.equal(s.ShipmentChargeSummaryDto.properties[key].type, "boolean");
   }
 });
+
+test("ShipmentChargeSummary contract exposes required amount summaries for all four service fees", () => {
+  const s = api.components.schemas;
+  const chargeSummary = s.ShipmentChargeSummaryDto;
+  for (const key of [
+    "unitPrice",
+    "domesticShipping",
+    "insurance",
+    "counting",
+    "woodPacking",
+    "bubbleWrap",
+  ]) {
+    assert.ok(chargeSummary.required.includes(key), `missing required ${key}`);
+    assert.equal(
+      chargeSummary.properties[key].$ref,
+      "#/components/schemas/ShipmentAmountSummaryDto",
+    );
+  }
+  assert.deepEqual(s.ShipmentAmountSummaryDto.properties.state.enum, [
+    "NONE",
+    "SINGLE",
+    "MULTIPLE",
+  ]);
+  assert.equal(s.ShipmentAmountSummaryDto.properties.amount.type, "string");
+  assert.equal(s.ShipmentAmountSummaryDto.properties.amount.nullable, true);
+  assert.equal(s.ShipmentAmountSummaryDto.properties.currency.type, "string");
+  assert.equal(s.ShipmentAmountSummaryDto.properties.currency.nullable, true);
+
+  const sdk = fs.readFileSync(
+    path.resolve(__dirname, "../../../../packages/sdk/src/generated/api.ts"),
+    "utf8",
+  );
+  const block = sdk.match(/ShipmentChargeSummaryDto:\s*\{[\s\S]*?\n\s*\};/);
+  assert.ok(block, "ShipmentChargeSummaryDto block missing from generated SDK");
+  for (const key of ["insurance", "counting", "woodPacking", "bubbleWrap"])
+    assert.match(block[0], new RegExp(`\\b${key}:`));
+});

@@ -122,6 +122,10 @@ function chargeSummary(
   return {
     unitPrice: amount(C.UNIT_PRICE),
     domesticShipping: amount(C.DOMESTIC_SHIPPING),
+    insurance: amount(C.INSURANCE),
+    counting: amount(C.COUNTING),
+    woodPacking: amount(C.WOOD_PACKING),
+    bubbleWrap: amount(C.BUBBLE_WRAP),
     hasInsurance: has(C.INSURANCE),
     hasCounting: has(C.COUNTING),
     hasWoodPacking: has(C.WOOD_PACKING),

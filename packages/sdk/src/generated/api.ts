@@ -477,6 +477,10 @@ export interface components {
         ShipmentChargeSummaryDto: {
             unitPrice: components["schemas"]["ShipmentAmountSummaryDto"];
             domesticShipping: components["schemas"]["ShipmentAmountSummaryDto"];
+            insurance: components["schemas"]["ShipmentAmountSummaryDto"];
+            counting: components["schemas"]["ShipmentAmountSummaryDto"];
+            woodPacking: components["schemas"]["ShipmentAmountSummaryDto"];
+            bubbleWrap: components["schemas"]["ShipmentAmountSummaryDto"];
             /**
              * @deprecated
              * @description Legacy fee-presence indicator only; serviceSummary is authoritative for service state.

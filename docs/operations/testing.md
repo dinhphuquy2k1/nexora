@@ -1013,6 +1013,18 @@ Retail guards verify tri-state facts and independent legacy fee flags. Canonical
 Docker quality and exact-head hosted gates remain required; native PostgreSQL
 results are recorded separately and never presented as Docker acceptance.
 
+### Service fee read projection regressions — NEXORA-069 v2
+
+`apps/api/test/shipment/read.test.cjs`, `services-read.test.cjs`, and `contracts.test.cjs`
+verify the additive `insurance`, `counting`, `woodPacking`, and `bubbleWrap` amount summaries
+on `ShipmentChargeSummary` / `ShipmentChargeSummaryDto` (`NONE` null/null, explicit `"0.00"`
+`SINGLE`, nonzero `SINGLE`, `MULTIPLE` null/null without summing, list/detail parity, zero N+1
+using the existing `7` list / `6` detail query counts and empty-page zero child queries, owner/visibility
+guards, preserved legacy `has*` booleans, independent `serviceSummary` `true`/`false`/`null` states,
+and regenerated `openapi.json`/`@nexora/sdk`). Synthetic test-only fixture `apps/web/test/fixtures/retail-packages.ts`
+populates the four required properties consistently with its synthetic `charges` lines without
+modifying Web application source or UI.
+
 ### Detail service response contract regressions — NEXORA-055
 
 `node --test apps/web/test/retail-service-response.test.mjs` executes actual

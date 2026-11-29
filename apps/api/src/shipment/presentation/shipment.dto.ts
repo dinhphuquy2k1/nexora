@@ -67,6 +67,14 @@ export class ShipmentChargeSummaryDto {
   unitPrice!: ShipmentAmountSummaryDto;
   @ApiProperty({ type: () => ShipmentAmountSummaryDto })
   domesticShipping!: ShipmentAmountSummaryDto;
+  @ApiProperty({ type: () => ShipmentAmountSummaryDto })
+  insurance!: ShipmentAmountSummaryDto;
+  @ApiProperty({ type: () => ShipmentAmountSummaryDto })
+  counting!: ShipmentAmountSummaryDto;
+  @ApiProperty({ type: () => ShipmentAmountSummaryDto })
+  woodPacking!: ShipmentAmountSummaryDto;
+  @ApiProperty({ type: () => ShipmentAmountSummaryDto })
+  bubbleWrap!: ShipmentAmountSummaryDto;
   @ApiProperty({
     type: Boolean,
     deprecated: true,

@@ -90,11 +90,32 @@ test("service facts remain tri-state and independent of fees in list and detail;
   assert.deepEqual(list.shipments[0].serviceSummary, expected);
   assert.equal(list.shipments[0].chargeSummary.hasCounting, true);
   assert.equal(list.shipments[0].chargeSummary.hasInsurance, false);
+  assert.deepEqual(list.shipments[0].chargeSummary.insurance, {
+    state: "NONE",
+    amount: null,
+    currency: null,
+  });
+  assert.deepEqual(list.shipments[0].chargeSummary.counting, {
+    state: "SINGLE",
+    amount: "0.00",
+    currency: "CNY",
+  });
+  assert.deepEqual(list.shipments[0].chargeSummary.woodPacking, {
+    state: "NONE",
+    amount: null,
+    currency: null,
+  });
+  assert.deepEqual(list.shipments[0].chargeSummary.bubbleWrap, {
+    state: "NONE",
+    amount: null,
+    currency: null,
+  });
   assert.equal(calls.filter((s) => s.includes("ANY(")).length, 4);
   assert.equal(calls.filter((s) => s.includes("shipment_services")).length, 1);
   calls = [];
   const detail = await adapter.get(owner, id);
   assert.deepEqual(detail.serviceSummary, expected);
+  assert.deepEqual(detail.chargeSummary, list.shipments[0].chargeSummary);
   assert.deepEqual(detail.services, [
     { id: owner, serviceCode: "INSURANCE", enabled: false },
     { id, serviceCode: "FOAM", enabled: true },
@@ -114,4 +135,99 @@ test("service facts remain tri-state and independent of fees in list and detail;
     calls.some((s) => s.includes("shipment_services")),
     false,
   );
+});
+
+test("service=false and service=null preserve nonzero service fee amounts independently in list and detail", async () => {
+  const owner = "00000000-0000-4000-8000-000000000001",
+    id = "00000000-0000-4000-8000-000000000009";
+  const adapter = new ShipmentAdapter("unused");
+  const services = [
+    { id, shipmentId: id, serviceCode: "INSURANCE", enabled: false },
+    { id: owner, shipmentId: id, serviceCode: "FRAGILE_GOODS", enabled: true },
+  ];
+  adapter.instance = {
+    $transaction: async (fn) =>
+      fn({
+        $queryRaw: async (first, ...values) => {
+          const sql =
+            Array.isArray(first) && Object.hasOwn(first, "raw")
+              ? Prisma.sql(first, ...values)
+              : first;
+          const text = sql.sql;
+          if (text.includes("FROM users")) return [{ status: "ACTIVE" }];
+          if (text.includes("GROUP BY s.logistics_stage")) return [];
+          if (text.includes("FROM shipments s"))
+            return [
+              {
+                id,
+                logisticsStage: "TO_ORIGIN_WAREHOUSE",
+                provider: "uniship",
+                providerAttributes: null,
+              },
+            ];
+          if (text.includes("shipment_services"))
+            return text.includes("ANY(")
+              ? services
+              : services.map(({ id, serviceCode, enabled }) => ({
+                  id,
+                  serviceCode,
+                  enabled,
+                }));
+          if (text.includes("shipment_charges"))
+            return [
+              {
+                id,
+                shipmentId: id,
+                lineNo: 1,
+                chargeCode: "INSURANCE",
+                amount: "25000.00",
+                currency: "VND",
+                count: 1,
+                providerLabel: null,
+              },
+              {
+                id: owner,
+                shipmentId: id,
+                lineNo: 2,
+                chargeCode: "COUNTING",
+                amount: "10000.00",
+                currency: "VND",
+                count: 1,
+                providerLabel: null,
+              },
+            ];
+          if (
+            text.includes("shipment_milestones") ||
+            text.includes("shipment_items")
+          )
+            return [];
+          throw Error("Unexpected SQL " + text);
+        },
+      }),
+  };
+
+  const list = await adapter.list(owner, { page: 1, pageSize: 20 });
+  const detail = await adapter.get(owner, id);
+  const expectedServices = {
+    insurance: false,
+    counting: null,
+    fragileGoods: true,
+    foam: null,
+  };
+  const expectedCharges = {
+    unitPrice: { state: "NONE", amount: null, currency: null },
+    domesticShipping: { state: "NONE", amount: null, currency: null },
+    insurance: { state: "SINGLE", amount: "25000.00", currency: "VND" },
+    counting: { state: "SINGLE", amount: "10000.00", currency: "VND" },
+    woodPacking: { state: "NONE", amount: null, currency: null },
+    bubbleWrap: { state: "NONE", amount: null, currency: null },
+    hasInsurance: true,
+    hasCounting: true,
+    hasWoodPacking: false,
+    hasBubbleWrap: false,
+  };
+  assert.deepEqual(list.shipments[0].serviceSummary, expectedServices);
+  assert.deepEqual(list.shipments[0].chargeSummary, expectedCharges);
+  assert.deepEqual(detail.serviceSummary, expectedServices);
+  assert.deepEqual(detail.chargeSummary, expectedCharges);
 });
