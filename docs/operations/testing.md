@@ -1598,8 +1598,17 @@ fixed categories escape. No production debug endpoint or SYS_PTRACE capability i
 allocated nondefault loopback browser port, stops `sync-worker` alongside `api web` before
 rebuilding `dependencies`, verifies `postgres`/`dependencies`/`migrate`/`db-runtime`
 readiness via `verifyDevSmokeDependenciesReady` (`scripts/smoke-checks.mjs`) before running
-`compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 180 api` (preventing
-shared `dist` volume churn while watchers run), uses `waitForDevelopmentEnvironment` in
+both API restart recovery and explicit-Origin recreation. Restart keeps actual
+`compose restart api` then API-only `compose up -d --no-deps --no-build --wait
+--wait-timeout 180 api`; recreate separately keeps `--no-deps --force-recreate`.
+This prevents the restart wait from launching dependency rebuild writers against
+shared dist while watchers run. The unchanged prerequisite helper is called through
+one local shell function before either action. Fixture-only ID/StartedAt comparisons
+emit `DEV_SMOKE_RESTART_VERIFICATION` booleans: same API container/new start,
+unchanged dependency/PostgreSQL/Worker starts; no raw IDs, ENV or credentials logged.
+Source-order regressions and synthetic marker tests prove orchestration/verification
+logic, not elimination of every possible watcher race. Actual Docker evidence is
+required separately. The script uses `waitForDevelopmentEnvironment` in
 `probe_runtime`, emits sanitized `DEV_SMOKE_DIAGNOSTIC` failure telemetry (`formatDevSmokeFailure` /
 `summarizeComposeServices`) without raw logs or fixtures, and retains every058 Uniship/Sync/Carrier
 assertion. `mfa-enrollment-tty-smoke.py --development <private-fixture>` selects only

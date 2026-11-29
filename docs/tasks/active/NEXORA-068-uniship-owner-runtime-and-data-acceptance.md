@@ -35,10 +35,10 @@ auto-hide thresholds/baseline) and Stage 5 (`AUTOMATIC` scheduling) stay deferre
 
 Task ID: NEXORA-068
 Classification: SIGNIFICANT
-Plan revision: rev-2026-11-28-live-manual-sync-v2
-Reviewed baseline: ea0c639e02d96d21a22916edb296390859e28bef
-Design Snapshot: docs/tasks/design-reviews/NEXORA-068-rev-2026-11-28-live-manual-sync-v2.md
-Design SHA-256: 98e76ea6da82a3e60cadc88574a00ff8a87435bbb2489112aa90e5146c580be4
+Plan revision: rev-2026-11-29-live-manual-sync-v3
+Reviewed baseline: 076972d614db9c6f3c1a9d541157cc10458cac57
+Design Snapshot: docs/tasks/design-reviews/NEXORA-068-rev-2026-11-29-live-manual-sync-v3.md
+Design SHA-256: b14329ba0826718ff208ab5d4ea8a231a762c7c2fe30c467ad960944f78ce877
 
 | Field                    | UI Connection Lifecycle Wiring                                                                                                       | Live Table Sync Summary & Refresh                                                           | Fixture Parity Compatibility                                                              | Development Mode B Upgrade & Live Acceptance                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -193,3 +193,100 @@ RED and minimal response validation resolved it. Final review/CI receipts will b
 recorded in PR68; this task remains VERIFICATION PENDING/PARTIALLY VERIFIED because
 the mandatory warehouse milestone comparison is still unavailable. No extra live
 request, job, credential operation, owner restart, backup or merge was performed.
+
+## F06 investigation and v3 plan — 2026-11-29
+
+Reviewed076972d614db9c6f3c1a9d541157cc10458cac57, clean working tree. Only F06;
+F01–F05 stay resolved. Documentation Impact remains REQUIRED for existing testing
+operations, this task and v3 snapshot. Immutable v1/v2 retain their raw digests.
+The v3 recorded reuse audit selects the same prerequisite helper and API-only
+no-deps pattern already used for explicit-Origin recreation, before code/tests.
+
+### Actual logs and confidence
+
+Runtime/smoke files named by the owner (13 paths including Compose, Turbo,
+entrypoints, probes, package and Foundation workflow) have no base-to-candidate diff.
+Existing failed candidate versus historical main comparison (UTC2026-11-28):
+
+| Observation                                   | Main f6219f2                     | Candidate076972d                                         |
+| --------------------------------------------- | -------------------------------- | -------------------------------------------------------- |
+| Foundation                                    | 46150741263/job140996630176 PASS | 46162656341/job141033229315 attempt1 FAIL                |
+| API restarted/started                         | 13:59:31.181 /13:59:36.334       | 16:18:01.128 /16:18:06.288                               |
+| Dependencies started/exited after API restart | 13:59:37.768 /13:59:49.774       | 16:18:07.726 /16:18:19.728                               |
+| Outcome                                       | Full Dev Smoke PASS              | Compose health wait failed before probe/post-restart MFA |
+
+Candidate builder/init/migrate/db-runtime also restarted after API was already
+running; final one-shot exit codes0. This directly proves unwanted dependency
+startup exists in the shared sequence, including main, not that UI caused failure.
+Dependencies runs frozen install and API dependency builds with the same writable
+api_dist/database_dist/shared_dist/root_deps/turbo_cache mounts as active watchers.
+Exact file modification/child exit/health-transition timeline is unavailable.
+Race is a supported mechanism hypothesis; do not claim its exact process cause
+fully confirmed or call this an MFA assertion failure. Sequential listener/live/
+ready measurements may differ; later HTTP200 does not prove prior API health.
+
+Failure diagnostic2026-11-28T16:19:48.8442027Z: RESTART_RECOVERY107000ms,
+apiListenerPresent=false, api running/unhealthy, postgres/worker/web healthy;
+liveStatus200, readyStatus200, databaseReady/storageReady true. Complete safe fixed
+diagnostic is retained in PR68 along with actual merge8132deeb28323d0eb71260107865d9d9098529b8.
+
+### Local reproduction limitations
+
+Controlled local base/candidate Docker comparison and canonical Dev Smoke NOT RUN:
+Docker29.9.2/Compose2.40.3 available, only postgres17.11 image,74MiB free. No tools/app
+images or required disk; no owner assets deleted/build/runtime created for a PASS.
+Historical main PASS is not a controlled new baseline reproduction, and the failed
+candidate run is not proof of deterministic failure. No additional provider calls.
+
+### Implementation/verification plan
+
+Extract unchanged inline verifyDevSmokeDependenciesReady invocation into one local
+shell function. Before actual restart, fail-closed precheck and fixture-only start
+markers; add --no-deps to the existing wait, keeping180seconds and real restart.
+Compare only ID/StartedAt markers: same API container/new start, unchanged other
+starts; emit fixed booleans only. Keep separately guarded force-recreate, runtime
+probes, old-session/fresh-TOTP/admin/replay/Origin checks, HMR/drift/data and cleanup.
+Extend existing helper-negative/phase-order tests before script edits. Structure
+RED/GREEN proves orchestration, not actual Docker-race elimination. Required hosted
+Foundation must supply actual marker/probe/MFA and all later-phase receipts.
+
+| Claim                                                      | Evidence                                                                                                                                                                                                                    | Date       | Result |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Historical F06 Foundation failure                          | 46162656341/job141033229315 attempt1, source076972d614db9c6f3c1a9d541157cc10458cac57, merge8132deeb28323d0eb71260107865d9d9098529b8; RESTART_RECOVERY API unhealthy107s, steps4–9 and cleanup PASS; no post-restart MFA ran | 2026-11-28 | FAIL   |
+| Shared orchestration defect established from existing logs | Base46150741263/job140996630176 and candidate46162656341/job141033229315 both restart dependencies after API starts; identical relevant runtime source; exact child/file cause unresolved                                   | 2026-11-29 | PASS   |
+
+### F06 implementation and local verification
+
+Only five paths change from076972d: dev-smoke.sh, existing smoke-checks tests,
+testing documentation, this task and immutable v3. Same prerequisite invocation is
+extracted and reused before actual API restart and separate recreate. Restart wait
+adds --no-deps; real restart,180s, all probes/security/HMR/drift/data assertions remain.
+Fixture-only before/after ID+StartedAt assertions print only six booleans. No process,
+ENV or credential capture; no new readiness framework or runtime/helper algorithm.
+
+Verification-first structure RED11/13: two expected failures for missing phase-local
+precheck/API-only wait and missing marker verifier. GREEN requested three suites27/27
+and sh-n PASS. The inline verifier is executed against synthetic marker files for
+actual restart, no restart, accidental recreation, dependency/postgres/Worker restart
+and missing service. Existing prerequisite negatives cover every missing/failed
+one-shot and unhealthy postgres. This is unit/source-structure evidence, not a local
+Docker race reproduction. Pinned Node24.19.0/pnpm10.34.6; post-commit exact-source
+receipts and hosted marker/probe/MFA results will be recorded in PR68.
+
+Local root typecheck NOT RUN for v3: known74MiB disk constraint and previous076972d
+root Web ENOSPC retained above; no TypeScript/application change, use hosted canonical
+quality. Local base/candidate Docker smoke NOT RUN for prerequisites stated above.
+No owner asset, environment or container was modified to obtain verification.
+
+| Claim                                 | Evidence                                                                                                                                                                                                      | Date       | Result |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| F06 structure RED                     | node --test scripts/smoke-checks.test.mjs before script edits:11/13 PASS,2 expected order/marker failures; base076972d plus frozen v3 plan/tests                                                              | 2026-11-29 | FAIL   |
+| F06 targeted GREEN and shell syntax   | node --test scripts/smoke-checks.test.mjs scripts/dev-runtime-environment-probe.test.mjs scripts/runtime-environment.test.mjs27/27; sh-n dev-smoke.sh PASS on v3 working code; unit marker outcomes sanitized | 2026-11-29 | PASS   |
+| F06 local static/contracts/governance | Pinned format/lint/testlint70/contracts/docs/preflight/testdocs10/testpreflight24, boundaries and diff check PASS; no workflow/timeout/assertion weakening                                                    | 2026-11-29 | PASS   |
+| F06 independent read-only review      | No P1/P2/P3 in v3 script/tests/docs; restart semantics, no-deps/precheck, boolean privacy and retained later phases checked; final hosted evidence pending                                                    | 2026-11-29 | PASS   |
+
+Working-source SHA-256 receipts (before commit; final commit recorded in PR):
+
+- scripts/dev-smoke.sh: ab7f21558d4286382fe42388c634d82c6c648d4fc1c384c3cef4d316101f92b0
+
+- scripts/smoke-checks.test.mjs: 2d09e078c303a831565906236954e59fb54b3b6a33ad6918753a5f29a5ab0d81

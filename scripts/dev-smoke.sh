@@ -19,6 +19,21 @@ compose(){
   docker compose -f compose.yml -f compose.dev.yml "$@"
  fi
 }
+verify_runtime_dependencies_ready(){
+  compose ps -a --format json | node --input-type=module -e 'import {readFileSync} from "node:fs"; import {verifyDevSmokeDependenciesReady} from "./scripts/smoke-checks.mjs"; const res = verifyDevSmokeDependenciesReady(readFileSync(0, "utf8")); if (!res.ready) { console.error("DEV_SMOKE_DEPENDENCY_PRECHECK_FAILED", JSON.stringify(res)); process.exit(1); }'
+}
+# Keep only fixture container identity/start metadata; never inspect ENV or cmdlines.
+capture_runtime_starts(){
+  for marker_service in api postgres sync-worker builder init dependencies migrate db-runtime; do
+    marker_container=$(compose ps -a -q "$marker_service")
+    if [ -z "$marker_container" ]; then
+      echo DEV_SMOKE_RESTART_MARKERS_UNAVAILABLE >&2
+      return 1
+    fi
+    printf '%s ' "$marker_service"
+    docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$marker_container"
+  done
+}
 cleanup(){
   status=$?
   trap - EXIT HUP INT TERM
@@ -87,14 +102,40 @@ python3 scripts/mfa-enrollment-tty-smoke.py --development "$work/fixture.json"
 node scripts/dev-mfa-http-smoke.mjs "$work/fixture.json" --origin-derived
 node scripts/dev-mfa-http-smoke.mjs "$work/fixture.json"
 set_phase "RESTART_RECOVERY"
+# Dependencies rebuild shared dist: verify existing prerequisites, then recover API only.
+verify_runtime_dependencies_ready
+capture_runtime_starts > "$work/restart-before"
 compose restart api
-compose up -d --no-build --wait --wait-timeout 180 api
+compose up -d --no-deps --no-build --wait --wait-timeout 180 api
+capture_runtime_starts > "$work/restart-after"
+node --input-type=module - "$work/restart-before" "$work/restart-after" <<'RESTART_VERIFY'
+import { readFileSync } from "node:fs";
+const names = ["api", "postgres", "sync-worker", "builder", "init", "dependencies", "migrate", "db-runtime"];
+const read = (file) => new Map(readFileSync(file, "utf8").trim().split("\n").map(line => {
+  const [service, id, startedAt, extra] = line.trim().split(/\s+/);
+  return [service, { id, startedAt, valid: !extra && /^[a-f0-9]{64}$/.test(id ?? "") && Number.isFinite(Date.parse(startedAt)) }];
+}));
+const before = read(process.argv[2]), after = read(process.argv[3]);
+const allServicesPresent = before.size === names.length && after.size === names.length && names.every(name => before.get(name)?.valid && after.get(name)?.valid);
+const same = (name) => allServicesPresent && before.get(name).id === after.get(name).id && before.get(name).startedAt === after.get(name).startedAt;
+const apiSameContainer = allServicesPresent && before.get("api").id === after.get("api").id;
+const verification = {
+  allServicesPresent,
+  apiSameContainer,
+  apiRestarted: apiSameContainer && before.get("api").startedAt !== after.get("api").startedAt,
+  dependenciesUnchanged: names.slice(3).every(same),
+  postgresUnchanged: same("postgres"),
+  workerUnchanged: same("sync-worker"),
+};
+console.log("DEV_SMOKE_RESTART_VERIFICATION", JSON.stringify(verification));
+if (!Object.values(verification).every(Boolean)) process.exitCode = 1;
+RESTART_VERIFY
 probe_runtime
 node scripts/dev-mfa-http-smoke.mjs "$work/fixture.json" --after-restart
 # Compose ENV changes require recreation; verify prerequisites once then recreate only api with --no-deps so shared dist is not rewritten mid-watch.
 export ALLOWED_ORIGINS="$dev_origin"
 set_phase "RECREATE_API_PRECHECK"
-compose ps -a --format json | node --input-type=module -e 'import {readFileSync} from "node:fs"; import {verifyDevSmokeDependenciesReady} from "./scripts/smoke-checks.mjs"; const res = verifyDevSmokeDependenciesReady(readFileSync(0, "utf8")); if (!res.ready) { console.error("DEV_SMOKE_DEPENDENCY_PRECHECK_FAILED", JSON.stringify(res)); process.exit(1); }'
+verify_runtime_dependencies_ready
 set_phase "RECREATE_API_WITH_EXPLICIT_ORIGIN"
 compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 180 api
 set_phase "RECREATE_API_RUNTIME_PROBE"

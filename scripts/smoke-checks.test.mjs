@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer } from "node:http";
 import {
   createSmokeChecks,
@@ -249,6 +252,27 @@ test("verifyDevSmokeDependenciesReady fails closed when dependencies or postgres
   );
   assert.equal(failedDepsRes.ready, false);
   assert.ok(failedDepsRes.failedServices.includes("dependencies"));
+  const entries = readyPs.split("\n").map((line) => JSON.parse(line));
+  for (const service of ["dependencies", "migrate", "db-runtime"]) {
+    for (const mode of ["missing", "failed", "running"]) {
+      const changed = entries
+        .filter((entry) => mode !== "missing" || entry.Service !== service)
+        .map((entry) =>
+          entry.Service !== service
+            ? entry
+            : {
+                ...entry,
+                ExitCode: mode === "failed" ? 1 : 0,
+                State: mode === "running" ? "running" : entry.State,
+              },
+        );
+      const result = verifyDevSmokeDependenciesReady(
+        changed.map((entry) => JSON.stringify(entry)).join("\n"),
+      );
+      assert.equal(result.ready, false, `${service} ${mode}`);
+      assert.ok(result.failedServices.includes(service));
+    }
+  }
 });
 
 test("formatDevSmokeFailure emits bounded sanitized telemetry without raw logs or credentials", () => {
@@ -288,7 +312,7 @@ test("formatDevSmokeFailure emits bounded sanitized telemetry without raw logs o
   assert.equal(valid.phase, "RECREATE_API_WITH_EXPLICIT_ORIGIN");
 });
 
-test("dev-smoke.sh recreates api with --no-deps after prerequisite verification and checks sync-worker stop around dependencies rebuild", async () => {
+test("dev-smoke.sh guards API-only restart and separate recreation without dependency rebuild churn", async () => {
   const script = await readFile(
     new URL("./dev-smoke.sh", import.meta.url),
     "utf8",
@@ -301,4 +325,112 @@ test("dev-smoke.sh recreates api with --no-deps after prerequisite verification 
   );
   assert.match(script, /waitForDevelopmentEnvironment/);
   assert.match(script, /formatDevSmokeFailure/);
+  assert.match(
+    script,
+    /verify_runtime_dependencies_ready\(\)\s*\{[\s\S]*?verifyDevSmokeDependenciesReady/,
+  );
+  const restart = script
+    .split('set_phase "RESTART_RECOVERY"')[1]
+    .split('set_phase "RECREATE_API_PRECHECK"')[0];
+  const sequence = [
+    "verify_runtime_dependencies_ready",
+    "capture_runtime_starts",
+    "compose restart api",
+    "compose up -d --no-deps --no-build --wait --wait-timeout 180 api",
+    "DEV_SMOKE_RESTART_VERIFICATION",
+    "probe_runtime",
+    "--after-restart",
+  ];
+  let previous = -1;
+  for (const command of sequence) {
+    const index = restart.indexOf(command);
+    assert.ok(
+      index > previous,
+      `${command} must execute in restart phase order`,
+    );
+    previous = index;
+  }
+  assert.doesNotMatch(restart, /--force-recreate/);
+  const recreate = script
+    .split('set_phase "RECREATE_API_PRECHECK"')[1]
+    .split('set_phase "HMR_PROPAGATION"')[0];
+  assert.ok(
+    recreate.indexOf("verify_runtime_dependencies_ready") <
+      recreate.indexOf("--force-recreate"),
+  );
+  assert.match(
+    recreate,
+    /--no-deps --no-build --force-recreate --wait --wait-timeout 180 api/,
+  );
+  assert.match(
+    recreate,
+    /RECREATE_API_RUNTIME_PROBE[\s\S]*probe_runtime[\s\S]*--origin-explicit/,
+  );
+});
+
+test("dev smoke restart marker assertions fail closed without exposing fixture identities", async () => {
+  const script = await readFile(
+    new URL("./dev-smoke.sh", import.meta.url),
+    "utf8",
+  );
+  const verifier = script.match(
+    /<<'RESTART_VERIFY'\n([\s\S]*?)\nRESTART_VERIFY/,
+  );
+  assert.ok(
+    verifier,
+    "execute the actual inline verifier against synthetic markers",
+  );
+  const dir = await mkdtemp(join(tmpdir(), "nexora-restart-markers-"));
+  try {
+    const before = join(dir, "before"),
+      after = join(dir, "after");
+    const names = [
+      "api",
+      "postgres",
+      "sync-worker",
+      "builder",
+      "init",
+      "dependencies",
+      "migrate",
+      "db-runtime",
+    ];
+    const original = names.map(
+      (name, i) => `${name} ${String(i).repeat(64)} 2026-11-29T00:00:00Z`,
+    );
+    await writeFile(before, original.join("\n") + "\n");
+    for (const scenario of [
+      "restart",
+      "no-restart",
+      "recreated",
+      "dependencies",
+      "postgres",
+      "sync-worker",
+      "missing",
+    ]) {
+      const current = [...original];
+      if (scenario !== "no-restart")
+        current[0] = current[0].replace("00:00:00Z", "00:00:01Z");
+      if (scenario === "recreated")
+        current[0] = current[0].replace("0".repeat(64), "f".repeat(64));
+      if (["dependencies", "postgres", "sync-worker"].includes(scenario)) {
+        const i = names.indexOf(scenario);
+        current[i] = current[i].replace("00:00:00Z", "00:00:01Z");
+      }
+      if (scenario === "missing") current.pop();
+      await writeFile(after, current.join("\n") + "\n");
+      const result = spawnSync(
+        process.execPath,
+        ["--input-type=module", "-", before, after],
+        { input: verifier[1], encoding: "utf8" },
+      );
+      assert.equal(result.status === 0, scenario === "restart", scenario);
+      assert.match(result.stdout, /DEV_SMOKE_RESTART_VERIFICATION/);
+      assert.doesNotMatch(
+        result.stdout + result.stderr,
+        /[0-9a-f]{64}|2026-11-29T/,
+      );
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
