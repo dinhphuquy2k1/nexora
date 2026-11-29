@@ -1463,6 +1463,14 @@ sample, not driver latency; warm-cache synthetic timings are not a production SL
 No raw predicates/URLs/credentials are exported and no timing threshold weakens CI.
 Keep previous measurements as historical; new evidence states HEAD/method/environment.
 
+## Uniship admission and execution regression — NEXORA-070
+
+`apps/api/test/uniship-runtime-config.test.cjs` directly exercises the existing
+runtime policy with synthetic transaction results. Disabled/future scheduling facts
+block AUTO admission but do not cancel already admitted execution; mode and scope
+are still rechecked at execution. This unit test makes no provider calls and does
+not replace signed lease/integration coverage or actual automatic-sync acceptance.
+
 ## FULL missing reconciliation verification — NEXORA-062
 
 Ordinary policy tests are `apps/api/test/shipment/reconciliation.test.cjs` and runtime
