@@ -10,13 +10,13 @@ const safePath = (value) =>
   !value.startsWith("/") &&
   !value.split("/").includes("..");
 export function parseChanges(raw) {
+  if (typeof raw !== "string") throw Error("Incomplete changed-file data");
   const fields = raw.split("\0");
   if (fields.pop() !== "") throw Error("Incomplete changed-file data");
   const changes = [];
   while (fields.length) {
     const status = fields.shift();
-    if (!/^(A|M|D|T|R\d+|C\d+)$/.test(status))
-      throw Error("Unknown file status");
+    if (!validStatus(status)) throw Error("Unknown file status");
     const oldPath = /^[RC]/.test(status) ? fields.shift() : undefined;
     const path = fields.shift();
     if (!path || (oldPath !== undefined && !oldPath))
@@ -29,45 +29,110 @@ export function parseChanges(raw) {
   }
   return changes;
 }
-export function verificationPlan(input) {
-  const scopes = new Set(["governance"]),
-    affected = new Set(),
-    reasons = [],
-    fallback = [];
-  if (![input.base, input.head, input.checkout].every(isSha))
-    fallback.push("Missing source identity");
-  if (!input.complete) fallback.push("Incomplete changed-file data");
-  const graph = input.graph ?? {};
+const record = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const validStatus = (value) =>
+  typeof value === "string" &&
+  (/^[AMDT]$/.test(value) ||
+    (/^[RC]\d{1,3}$/.test(value) && Number(value.slice(1)) <= 100));
+const packageSuites = Object.freeze({
+  api: ["backend"],
+  web: ["frontend"],
+  database: ["database"],
+  sdk: ["contracts"],
+  ui: ["frontend"],
+  shared: ["full"],
+});
+function validGraph(graph) {
+  if (!record(graph) || !Object.keys(graph).length) return false;
   const names = Object.keys(graph);
   if (
-    !names.length ||
     names.some(
       (name) =>
+        !/^[a-z][a-z0-9-]*$/.test(name) ||
         !Array.isArray(graph[name]) ||
-        graph[name].some((d) => !names.includes(d)),
+        graph[name].some(
+          (d) => typeof d !== "string" || !Object.hasOwn(graph, d),
+        ),
     )
   )
-    fallback.push("Invalid workspace graph");
-  // A cycle cannot provide a trustworthy downstream impact closure.
-  function visit(name, stack = new Set()) {
-    if (stack.has(name)) return false;
-    return graph[name].every((dep) => visit(dep, new Set([...stack, name])));
+    return false;
+  const visiting = new Set(),
+    visited = new Set();
+  function visit(name) {
+    if (visiting.has(name)) return false;
+    if (visited.has(name)) return true;
+    visiting.add(name);
+    if (!graph[name].every(visit)) return false;
+    visiting.delete(name);
+    visited.add(name);
+    return true;
   }
-  if (
-    !fallback.includes("Invalid workspace graph") &&
-    names.some((name) => !visit(name))
-  )
-    fallback.push("Invalid workspace graph");
-  for (const change of input.changes ?? []) {
-    if (!/^(A|M|D|T|R\d+|C\d+)$/.test(change.status))
-      fallback.push("Unknown file status");
+  return names.every(visit);
+}
+export function workspaceGraphFromManifests(manifests) {
+  if (!Array.isArray(manifests) || !manifests.length)
+    throw Error("Invalid workspace manifests");
+  const graph = {};
+  for (const manifest of manifests) {
+    if (
+      !record(manifest) ||
+      typeof manifest.name !== "string" ||
+      !/^@nexora\/[a-z][a-z0-9-]*$/.test(manifest.name)
+    )
+      throw Error("Invalid workspace name");
+    const name = manifest.name.slice("@nexora/".length);
+    if (Object.hasOwn(graph, name)) throw Error("Duplicate workspace name");
+    const dependencies = new Set();
+    for (const section of [
+      "dependencies",
+      "devDependencies",
+      "peerDependencies",
+      "optionalDependencies",
+    ]) {
+      if (manifest[section] === undefined) continue;
+      if (!record(manifest[section])) throw Error("Invalid dependency section");
+      for (const [dependency, version] of Object.entries(manifest[section])) {
+        if (typeof version !== "string")
+          throw Error("Invalid dependency version");
+        if (dependency.startsWith("@nexora/"))
+          dependencies.add(dependency.slice("@nexora/".length));
+        else if (version.startsWith("workspace:"))
+          throw Error("Unknown workspace dependency");
+      }
+    }
+    graph[name] = [...dependencies].sort();
+  }
+  if (!validGraph(graph)) throw Error("Invalid workspace graph");
+  return graph;
+}
+export function verificationPlan(rawInput) {
+  const input = record(rawInput) ? rawInput : {};
+  const scopes = new Set(["governance"]),
+    affected = new Set(),
+    reasons = new Set(),
+    fallback = new Set();
+  if (![input.base, input.head, input.checkout].every(isSha))
+    fallback.add("Missing source identity");
+  if (!input.complete) fallback.add("Incomplete changed-file data");
+  const graph = validGraph(input.graph) ? input.graph : null;
+  if (!graph) fallback.add("Invalid workspace graph");
+  if (!Array.isArray(input.changes) || !input.changes.length)
+    fallback.add("Empty or invalid changed-file data");
+  for (const change of Array.isArray(input.changes) ? input.changes : []) {
+    if (
+      !record(change) ||
+      !validStatus(change.status) ||
+      !safePath(change.path) ||
+      (/^[RC]/.test(change.status) && !safePath(change.oldPath)) ||
+      (!/^[RC]/.test(change.status) && change.oldPath !== undefined)
+    ) {
+      fallback.add("Malformed changed-file record");
+      continue;
+    }
     for (const path of [change.oldPath, change.path].filter(
       (p) => p !== undefined,
     )) {
-      if (!safePath(path)) {
-        fallback.push("Invalid file path");
-        continue;
-      }
       let scope;
       if (/^docs\/.*\.md$/.test(path) || /^(README|AGENTS)\.md$/.test(path))
         scope = "documentation";
@@ -77,10 +142,11 @@ export function verificationPlan(input) {
       else if (/^packages\/(sdk|ui)\//.test(path)) scope = "frontend";
       else scope = "full";
       scopes.add(scope);
+      reasons.add(`${scope}: ${path}`);
       const match = path.match(/^(?:apps|packages)\/([^/]+)\//);
       if (match) {
-        if (names.includes(match[1])) affected.add(match[1]);
-        else fallback.push("Unknown workspace");
+        if (graph && Object.hasOwn(graph, match[1])) affected.add(match[1]);
+        else fallback.add("Unknown workspace");
       }
       if (/identity|mfa|security|\.env/.test(path)) scopes.add("security");
       if (/sync|carrier|uniship|shipment/.test(path))
@@ -93,28 +159,49 @@ export function verificationPlan(input) {
       if (/contract|openapi|sdk/.test(path)) scopes.add("contracts");
       if (
         /(^|\/)Dockerfile[^/]*$/.test(path) ||
-        /^apps\/web\/(next\.config|middleware|proxy)/.test(path)
+        /^apps\/web\/(next\.config|middleware|proxy)/.test(path) ||
+        /package\.json$/.test(path) ||
+        /^packages\/shared\//.test(path)
       )
         scopes.add("full");
-      if (/package\.json$/.test(path) || /^packages\/shared\//.test(path))
-        scopes.add("full");
-      reasons.push(`${scope}: ${path}`);
     }
   }
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for (const name of names)
-      if (
-        !affected.has(name) &&
-        Array.isArray(graph[name]) &&
-        graph[name].some((d) => affected.has(d))
-      ) {
-        affected.add(name);
-        changed = true;
-      }
+  if (graph) {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [name, deps] of Object.entries(graph))
+        if (!affected.has(name) && deps.some((d) => affected.has(d))) {
+          affected.add(name);
+          changed = true;
+        }
+    }
   }
-  if (fallback.length) scopes.add("full");
+  const selected = new Set(scopes);
+  for (const name of affected) {
+    if (!Object.hasOwn(packageSuites, name)) {
+      fallback.add("Unmapped workspace");
+      continue;
+    }
+    for (const suite of packageSuites[name]) {
+      selected.add(suite);
+      reasons.add(`${suite}: affected package ${name}`);
+    }
+  }
+  if (scopes.has("security"))
+    for (const suite of [
+      "backend",
+      "frontend",
+      "release-operations",
+      "development-runtime",
+    ]) {
+      selected.add(suite);
+      reasons.add(`${suite}: security scope`);
+    }
+  if (fallback.size) {
+    scopes.add("full");
+    selected.add("full");
+  }
   return {
     mode: "advisory",
     mandatoryFull: true,
@@ -127,9 +214,9 @@ export function verificationPlan(input) {
     },
     scopes: [...scopes].sort(),
     affectedPackages: [...affected].sort(),
-    selectedSuites: scopes.has("full") ? ["full"] : [...scopes].sort(),
-    reasons,
-    fallbackReasons: [...new Set(fallback)],
+    selectedSuites: selected.has("full") ? ["full"] : [...selected].sort(),
+    reasons: [...reasons].sort(),
+    fallbackReasons: [...fallback].sort(),
     requiredChecks: [
       "docker-foundation",
       "Preflight Governance & Duplication Check",
@@ -160,14 +247,7 @@ async function workspaceGraph() {
         ),
       );
     }
-  return Object.fromEntries(
-    manifests.map((m) => [
-      m.name.replace("@nexora/", ""),
-      Object.keys({ ...m.dependencies, ...m.devDependencies })
-        .filter((d) => d.startsWith("@nexora/"))
-        .map((d) => d.replace("@nexora/", "")),
-    ]),
-  );
+  return workspaceGraphFromManifests(manifests);
 }
 async function main() {
   if (process.argv[2] === "gate") {

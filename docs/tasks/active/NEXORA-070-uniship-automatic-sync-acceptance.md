@@ -52,10 +52,10 @@ Pinned docs/preflight checks and immutable design binding before technical check
 
 Task ID: NEXORA-070
 Classification: SIGNIFICANT
-Plan revision: rev-2026-11-29-automatic-sync-and-ci-optimization-v2
-Reviewed baseline: c82b22e0d903772426eb5dc2b33083378deb50d2
-Design Snapshot: docs/tasks/design-reviews/NEXORA-070-rev-2026-11-29-automatic-sync-and-ci-optimization-v2.md
-Design SHA-256: 58902c5c91d8b5b02df39852d122b2afca6ddd964d3b1ff58c3c2b43d3bb08f1
+Plan revision: rev-2026-11-29-automatic-sync-and-ci-hardening-v3
+Reviewed baseline: 291f6830a423e44052322ec485207c43088a9e7f
+Design Snapshot: docs/tasks/design-reviews/NEXORA-070-rev-2026-11-29-automatic-sync-and-ci-hardening-v3.md
+Design SHA-256: 76410d734bee9fc90590ceb79a796cef4aa59da067aed6f12e993db2d776143a
 
 | Field                    | Existing technical capability and acceptance                                                                                                                                                                 |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -279,3 +279,69 @@ run is observation of actual failing condition, not retrying to flip status.
 | HMR diagnostic test first         | New smoke-checks test RED before formatter export; no behavior/assertion/deadline change                                                             | 2026-11-29 | FAIL   |
 
 | Fixed HMR observation GREEN | smoke-checks and CI suites40/40 PASS, formatter strips all raw/private fields; independent review found no blocker, P3 cookie flag timing corrected before workspace requests | 2026-11-29 | PASS |
+
+## Review correction plan — v3, before implementation
+
+Owner requests five exact findings on reviewed291f683 (latest remote HEAD verified
+unchanged, clean tree before plan). F1 actual Sync closure misses composite/resolution/
+API-build/shared/database/SDK and fixture inputs. F2 summary lacks native job status,
+important step IDs and actual checkout. F3 selected suites omit downstream packages.
+F4 string-only tests miss disabled/masked execution. F5 image failures lack boundary
+categories and cleanup may hide primary failure.
+
+Reuse existing planner/summary/images and tests; no topology/business/activation
+change. v3 is material due direct test-only YAML dependency and executable semantic
+verification contract. Pin already-locked js-yaml4.3.2 directly at root, no transitive
+imports or handwritten YAML parser. Production CI gate/planner stay Node-only.
+Semantic tests parse actual workflow maps, limited current glob grammar, approved
+condition/concurrency contracts and mutations; actionlint/hosted evidence still
+required, no full Actions interpreter claim. Existing v1/v2 snapshots/history kept.
+
+Sequence: RED five findings; extend trigger closure and IDs/native summary; canonical
+package-suite closure/graph uncertainty; semantic mutation suite; scoped fixed image
+categories with primary/secondary cleanup preservation; GREEN/static/docs and
+independent review; one final-source required hosted run, no stress/warm experiment.
+Testing docs own changed policy; runtime architecture/setup unchanged. Local disk
+about59MiB and app images absent: service/root build limits remain explicit, use
+hosted canonical suites without owner cleanup. Required settings remain403 unless
+later readable, no rule edits. Historical HMR cause remains unclassified.
+
+## Review hardening v3 — local implementation evidence
+
+All five findings are implemented within the recorded v3 plan. F1 trigger closure
+was independently audited against frozen install, API tsc/Prisma build and actual
+selected-suite imports: SDK source plus provider-length-contract and shipment-child-
+batch helpers are real dependencies. Web CSS/docs/UI, .nvmrc and Turbo configuration
+are excluded with reasons in testing.md. Existing trigger positives remain.
+F2 uses native status, stable IDs, actual provenance and snapshot wording. F3 adds
+consumer-derived suites with conservative malformed-graph/diff fallback. F4 parses
+actual YAML using direct pinned test-only js-yaml4.3.2 and mutation-sensitive finite
+contracts. F5 emits boundary categories and preserves primary cleanup failure.
+No product/API/schema/runtime activation or E3 topology/sequence changes.
+
+| Claim                          | Evidence                                                                                                                                                                                                                         | Date       | Result |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Trigger/status RED             | Actual YAML suite20/41 PASS,21 FAIL before workflow fixes; native-summary regression failed on reviewed source; /tmp/nexora070-v3-workflow-red.log and ci-run-red.log                                                            | 2026-11-29 | FAIL   |
+| Downstream planner RED         | Existing database source change omitted backend selection; /tmp/nexora070-v3-planner-behavior-red.log                                                                                                                            | 2026-11-29 | FAIL   |
+| Image classification RED       | Reviewed CLI emitted generic CI_IMAGES_FAILED without required category JSON; /tmp/nexora070-v3-image-behavior-red.log                                                                                                           | 2026-11-29 | FAIL   |
+| New behavior GREEN             | node --test scripts/ci-\*.test.mjs107/107 on Node24.19.0; /tmp/nexora070-v3-all-green.log; covers native unknown/cancel/inconsistency, actual checkout, dependency uncertainty, YAML mutations, image boundaries/privacy/cleanup | 2026-11-29 | PASS   |
+| Pinned dependency installation | pnpm install --frozen-lockfile --offline --store-dir existing pnpm store PASS; only direct js-yaml4.3.2 importer added, no version changes; initial default-store attempt ENOSPC documented separately                           | 2026-11-29 | PASS   |
+
+Local canonical service/root build/typecheck remain NOT RUN because app/tooling
+images are absent and workspace has about59MiB free. No owner data, Docker volumes
+or preexisting cache were deleted. Only public registry metadata created during
+this task's dependency metadata command was removed to restore original disk headroom.
+Hosted exact-source mandatory checks remain pending; historical291f683 receipts are
+not final v3 proof. No extra stress or warm benchmark campaign is authorized here.
+
+| Claim                                      | Evidence                                                                                                                                                                                                               | Date       | Result |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Final local static checks                  | format:check, lint, test:lint, contracts:check, docs:check, preflight:check, test:docs, test:preflight PASS on Node24.19.0/pnpm10.34.6; actionlint1.7.7 PASS                                                           | 2026-11-29 | PASS   |
+| Script discovery and complete script tests | check-test-discovery PASS; node --test scripts/\*_/_.test.mjs335/335 PASS; /tmp/nexora070-v3-scripts.log                                                                                                               | 2026-11-29 | PASS   |
+| Cleanup lint correction                    | Initial no-unsafe-finally lint failure corrected by explicit primary/result capture outside finally; image tests20/20 and lint GREEN, no exit semantics change                                                         | 2026-11-29 | PASS   |
+| Independent read-only review               | delivery_review: no concrete P1/P2/P3 in trigger closure, status/provenance, graph/selection, semantic contracts, diagnostic privacy/cleanup; follow-up cleanup review also no finding; reviewer did not execute tests | 2026-11-29 | PASS   |
+
+Independent final_review first attempt was unavailable due usage limit; a separate
+read-only delivery_review reviewer completed the actual review. No self-review is
+represented as independent. Local source implementation is ready for exact-source
+hosted verification; external operational acceptance remains pending unchanged.

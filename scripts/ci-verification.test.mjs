@@ -5,6 +5,7 @@ import {
   verificationPlan,
   gateAccepted,
   parseChanges,
+  workspaceGraphFromManifests,
 } from "./ci-verification.mjs";
 
 const sha = "a".repeat(40);
@@ -24,6 +25,109 @@ const input = (changes) => ({
   complete: true,
   graph,
   changes,
+});
+
+for (const [path, suites] of [
+  ["packages/database/src/client.ts", ["database", "backend"]],
+  ["packages/sdk/src/client.ts", ["contracts", "frontend"]],
+  ["packages/ui/src/index.tsx", ["frontend"]],
+  [
+    "apps/api/src/identity/session.ts",
+    [
+      "security",
+      "backend",
+      "frontend",
+      "release-operations",
+      "development-runtime",
+    ],
+  ],
+])
+  test(`downstream verification suites: ${path}`, () => {
+    const plan = verificationPlan(input([{ status: "M", path }]));
+    for (const suite of suites)
+      assert.ok(plan.selectedSuites.includes(suite), suite);
+    assert.equal(plan.mandatoryFull, true);
+  });
+test("multi-hop, renamed and deleted package sources select downstream suites deterministically", () => {
+  const actual = verificationPlan({
+    ...input([
+      {
+        status: "R100",
+        oldPath: "packages/sdk/src/x.ts",
+        path: "packages/database/src/y.ts",
+      },
+      { status: "D", path: "apps/web/old.ts" },
+    ]),
+    graph: { ...graph, ui: ["sdk"] },
+  });
+  for (const suite of ["contracts", "frontend", "database", "backend"])
+    assert.ok(actual.selectedSuites.includes(suite));
+  assert.deepEqual(
+    actual.selectedSuites,
+    [...new Set(actual.selectedSuites)].sort(),
+  );
+});
+for (const changes of [
+  [{ status: "R100", path: "apps/web/x.ts" }],
+  [{ status: "R100", oldPath: "apps/web/x.ts" }],
+  null,
+  [null],
+  [],
+]) {
+  test(`unusable or empty diff is conservative: ${JSON.stringify(changes)}`, () => {
+    const plan = verificationPlan({ ...input([]), changes });
+    assert.deepEqual(plan.selectedSuites, ["full"]);
+    assert.equal(plan.mode, "advisory");
+    assert.equal(plan.mandatoryFull, true);
+  });
+}
+test("invalid/missing/cyclic/unmapped graph is expected uncertainty, not an uncaught error", () => {
+  for (const g of [
+    { api: ["absent"] },
+    { api: ["web"], web: ["api"] },
+    { api: null },
+    [],
+    { future: [] },
+  ]) {
+    const p = verificationPlan({
+      ...input([{ status: "M", path: "apps/future/src/x.ts" }]),
+      graph: g,
+    });
+    assert.deepEqual(p.selectedSuites, ["full"]);
+    assert.ok(p.fallbackReasons.length);
+  }
+});
+test("manifest graph includes all internal dependency sections and rejects duplicates/unknown refs/cycles", () => {
+  const manifests = [
+    { name: "@nexora/api", dependencies: { "@nexora/shared": "workspace:*" } },
+    { name: "@nexora/shared" },
+    {
+      name: "@nexora/web",
+      peerDependencies: { "@nexora/ui": "workspace:*" },
+      optionalDependencies: { "@nexora/sdk": "workspace:*" },
+    },
+    {
+      name: "@nexora/ui",
+      devDependencies: { "@nexora/shared": "workspace:*" },
+    },
+    { name: "@nexora/sdk" },
+  ];
+  const g = workspaceGraphFromManifests(manifests);
+  assert.deepEqual(g.web, ["sdk", "ui"]);
+  assert.deepEqual(g.ui, ["shared"]);
+  for (const invalid of [
+    [...manifests, manifests[0]],
+    [
+      {
+        name: "@nexora/api",
+        dependencies: { "@nexora/absent": "workspace:*" },
+      },
+    ],
+    [{ name: "invalid" }],
+    [null],
+    [{ name: "@nexora/api", dependencies: [] }],
+  ])
+    assert.throws(() => workspaceGraphFromManifests(invalid));
 });
 for (const [path, scope] of [
   ["docs/example.md", "documentation"],

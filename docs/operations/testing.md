@@ -1736,7 +1736,7 @@ Causal RED and GREEN, complete Web and project-gate results are recorded in task
 and exact-source hosted receipts in PR68. All new I/O is synthetic; no real Carrier
 Connect/Reconnect/Disconnect, provider calls, extra Sync Job or owner-runtime changes.
 
-## Foundation execution and cache contract — NEXORA-070 v2
+## Foundation execution and cache contract — NEXORA-070 v3
 
 Ordinary PR/main runs keep full coverage. Fast static checks (format, lint/boundaries,
 lint tests, docs and docs/preflight tests) start independently. The advisory plan
@@ -1754,7 +1754,7 @@ queue or selective-verification permission is assumed.
 | Release image build, packaged CLI, TTY, login/MFA/browser                   | Release lane; canonical base graph and independent frozen host Retail/Carrier fixture preparation (shared prerequisite compiled first) |
 | HTTPS/ingress, projected diagnostics and disposable persistence fixture     | Release lane, reusing its verified release images                                                                                      |
 | DB/storage restart/down-up persistence                                      | Release lane, unchanged owned disposable project                                                                                       |
-| Fast signed Sync/Shipment/Uniship PostgreSQL and public Prisma toolchain    | Separate Sync Targeted workflow, retained existing path triggers                                                                       |
+| Fast signed Sync/Shipment/Uniship PostgreSQL and public Prisma toolchain    | Separate Sync Targeted workflow; audited install/build/suite dependency path closure                                                   |
 | Governance and design binding                                               | Independent lightweight Preflight, plus normal quality checks                                                                          |
 | Full sequential HTTPS experiment E3                                         | Optional workflow_call with `sequential: true`; same-runner quality → Pager → down → runtime → HTTPS → data → development              |
 
@@ -1829,3 +1829,50 @@ HTTP statuses and cookie/shared-marker/page-marker/transport-error booleans only
 It does not retain page text, URLs, headers, credentials or raw errors. This is
 failure observation, not additional retry or relaxed HMR acceptance. Existing
 iteration/deadline/security and F06 isolation semantics are unchanged.
+
+### Review hardening contract — NEXORA-070 v3
+
+Sync Targeted reads the actual frozen workspace installation and API filtered build
+inputs: root resolution files, all workspace manifests, optional `.npmrc`, host setup
+composite, API/database/shared sources and tsconfigs, database Prisma configuration,
+SDK sources imported by integration tests, and integration fixture helpers. Existing
+selected test and provisioning triggers remain. `.nvmrc` and `turbo.json` do not drive
+this lane (pinned setup-node and direct filtered package builds); Web CSS, unrelated
+UI sources and docs stay outside its triggers. The legacy shipment-worker test path
+remains a trigger, without claiming that the selected Sync suites execute it.
+
+The advisory planner separates directly touched scopes from affected workspace
+packages. Reverse consumer closure also contributes selected suites: API→backend,
+Web/UI→frontend, database→database, SDK→contracts, shared→full. Security scope adds
+backend, frontend, release-operations and development-runtime owners. It validates
+all dependency/devDependency/peerDependency/optionalDependency edges, missing or
+duplicate names, cycles and malformed diff records. Uncertainty selects full;
+`advisory` and `mandatoryFull` stay true. This output never controls mandatory jobs.
+
+Ordinary lane steps have stable IDs, including checkout, dependencies, Buildx,
+images, cleanup and uploads. Summaries consume native job status and step outcomes:
+failure/cancellation cannot become success because a failed step has no timing
+record; unknown status is unavailable, and contradictory success/failure is explicit.
+Actual checkout requires successful checkout plus approved provenance or captured
+Git HEAD; the expected GitHub SHA alone is insufficient. A summary is a snapshot
+at generation time, before later uploads and action post steps. GitHub's final
+conclusion and native aggregate gate remain authoritative. Missing/malformed timing
+or step records are unavailable; raw payloads and arbitrary outcomes are not printed.
+
+Tests use root-pinned, test-only js-yaml4.3.2 to parse actual workflow maps under
+YAML1.2 CORE semantics. Limited path matching supports literals, segment `*` and
+whole-segment `**`; unsupported grammar fails explicitly. Approved condition and
+concurrency expressions have finite event-matrix checks, not a general Actions
+expression engine. Mutation tests reject removed/disabled/masked mandatory tests,
+changed gate needs/command, E3 order/suffix loss, advisory job skipping and missing
+composite trigger coverage. Actionlint and hosted native execution remain independent
+checks. The production planner and aggregate gate have no YAML dependency.
+
+Image failures emit `CI_IMAGES_FAILED` JSON with fixed category, operation, mode
+and optional numeric exitStatus. Boundaries distinguish request/source/worktree,
+Compose graph, cache preparation/promotion, BuildKit, image inspection, receipt
+read/write, provenance/ID mismatch and cleanup; unrecognized errors are UNCLASSIFIED.
+Captured output, exception messages, command arguments and filesystem paths are not
+reported. Native BuildKit progress remains streamed. Secondary private-temp cleanup
+failure cannot replace the primary failure. No build, cache, receipt or native
+nonzero-exit check is relaxed by diagnostic classification.
