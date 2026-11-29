@@ -1,6 +1,6 @@
 # NEXORA-071 — Uniship Live Acceptance & Automatic Sync Activation
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -23,7 +23,7 @@ scheduler, UI screen, threshold formula, or migration:
   implicit production defaults and no custom small-account threshold), retain test
   credentials/data, no backup/restore/export/clone without explicit owner request, and
   keep `PUBLIC_HTTPS` acceptance in
-  [NEXORA-046](NEXORA-046-production-https-acceptance.md) and CI optimizations out of scope.
+  [NEXORA-046](../active/NEXORA-046-production-https-acceptance.md) and CI optimizations out of scope.
 - Operational runbook ownership stays solely in
   [NEXORA-058](../evidence/NEXORA-058/external-gates-and-runbook.md). No provider request,
   runtime restart/upgrade, ENV edit, Reconciliation activation, live baseline mutation, or
@@ -339,3 +339,23 @@ partial lanes cannot satisfy it, even if failure also occurred on main. Final
 HEAD/base/actual merge/run/job/attempt/outcomes and AC14 post-CI disposition will
 be published in PR71 description without an additional receipt-only commit.
 No operational gate is satisfied by documentation remediation or a passing CI sample.
+
+## Closure under Task workflow1.7 — NEXORA-072
+
+Merged PR71 at2026-11-29T13:30:43Z as6dbe5364b3ceee967c4701801c2464fcf1c28655;
+source5a5b458d96110547c21573c9c40afc9770081a8b. Closed audit/governance/technical
+remediation deliverable, retaining historical ledger checkpoints, FAIL outcomes and
+immutable v1. Mandatory technical verification was completed after its documentation
+checkpoint and is recorded below; no restart root-cause fix is claimed.
+
+Unexecuted owner-runtime compatibility, fee API readback, repeated authorized FULL,
+identity/idempotency, external source/cross-page/omission, three-parcel warehouse,
+stop/fencing drill, qualified trusted baseline and Stage4/5 activation move to named
+[NEXORA-073](../active/NEXORA-073-uniship-live-acceptance-follow-up.md), PLANNED.
+These criteria are transferred, not PASS. Original test-account scope, MANUAL_ONLY,
+blank reconciliation, interval60,20/500/1000 and separate operational authorization
+remain unchanged. Sole runbook remains058. No operational action is performed.
+
+| Claim                               | Evidence                                                                                                                                                                                                                                                                                                                                                                                              | Date       | Result |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Merged technical remediation closed | PR71 merge6dbe536 at13:30:43Z; source5a5b458; Preflight46265700581/job141355056429 and Foundation46265700632 attempt1 PASS on actual mergeee105d4d97dc34cb83680bdd3ab67cd259602fd4. Jobs141355056840/141355056949/141355056644/141358992430 PASS, sequential skipped; Sync not triggered by docs. Restart/HMR passed as a sample, not causal fix. Local Git verified merged tree equals tested source | 2026-11-29 | PASS   |
