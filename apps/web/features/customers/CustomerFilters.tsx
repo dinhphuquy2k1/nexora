@@ -1,6 +1,7 @@
+import { RefreshButton } from "../../components/list/RefreshButton.tsx";
 import { ListToolbar } from "../../components/list/ListToolbar.tsx";
-import { Button, SearchInput } from "@nexora/ui";
-import { Search, X, RefreshCw } from "lucide-react";
+import { SearchInput } from "@nexora/ui";
+import { Search, X } from "lucide-react";
 import type { Query } from "./types.ts";
 import styles from "./customers.module.css";
 export function CustomerFilters({
@@ -72,20 +73,11 @@ export function CustomerFilters({
               </button>
             </div>
           )}
-          <Button
-            variant="secondary"
+          <RefreshButton
+            refreshing={reloading}
             onClick={onReload}
-            disabled={reloading}
-            aria-busy={reloading}
-            aria-label="Làm mới"
-          >
-            <RefreshCw
-              size={16}
-              className={reloading ? styles.spin : undefined}
-              aria-hidden="true"
-            />
-            <span>Làm mới</span>
-          </Button>
+            ariaLabel="Làm mới"
+          />
         </div>
       }
     />

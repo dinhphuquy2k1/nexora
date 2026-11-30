@@ -15,10 +15,10 @@ domain/auth/ENV/dependency/CI-routing/live operation or072 numeric/search rework
 
 Task ID: NEXORA-074
 Classification: SIGNIFICANT
-Plan revision: rev-2026-11-30-shared-list-ui-v1
+Plan revision: rev-2026-11-30-list-refresh-v2
 Reviewed baseline: 7c2f3bc05e0754ea5ae067246b8892163ecca45d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-074-rev-2026-11-30-shared-list-ui-v1.md
-Design SHA-256: 73f00e821a3a226b31aaa63aa8b485ecf2d7366ae74a3cb5c248f0d66932ca62
+Design Snapshot: docs/tasks/design-reviews/NEXORA-074-rev-2026-11-30-list-refresh-v2.md
+Design SHA-256: e32a840709fb3fe686b3b504efdcba1b34a0c80a60ebd5623041ddb33dcc8575
 
 Twelve-section pre-code review and complete per-component reuse matrix are frozen
 above (Prettier before raw SHA). No implementation/test edits before this checkpoint.
@@ -237,3 +237,26 @@ read-only final review no P1/P2/P3. RA01–RA06/RA08–RA11 locally verified; fi
 canonical consumer/F01–F20 evidence and mandatory RA15 are pending hosted Foundation.
 R01 remains an explicit open PLAN ISSUE with read-only diagnosis and separate-hotfix
 plan; no implementation or causal runtime fix claimed. Do not close074 before merge.
+
+## Owner loading/refresh delta — v2 before code
+
+Material behavior revision on reviewed e7c26ce; frozen v2 above formatted before raw
+SHA. V1 and historical F01–F20/R02/R03 evidence remain unchanged. Selected interfaces,
+8-field reuse matrix and event ordering are in v2. Only skeleton/manual icon, initial
+URL/layout and removal of stage All CTA; no layout redesign. Runtime workstream is
+now authorized separately from main, not in PR73. New runtime task ID must be unused.
+
+### V2 inspection correction before cleanup
+
+Power icon in CustomerTable also consumes styles.spin; preserve the existing feature
+spin/keyframes for Power unchanged. The frozen v2 inventory assertion of no other
+spin consumer was incorrect; no duplicate public refresh owner is created. Shared
+RefreshButton owns only manual-refresh animation. Initial build also exposed an
+import placed before RetailPackageTable's use-client directive; restore directive
+first. Neither build/setup error is claimed as product RED.
+
+V2 local implementation/checkpoint: all434 Web tests and root quality PASS; Customer
+initial/manual/history/error browser and Retail manual/error/corrected-page/detail
+browser PASS; R02/R03/four Pager runner PASS. Independent UI source review no P1/P2/P3.
+Keep verification pending for committed review/exact-source CI and separately
+authorized runtime hotfix merge dependency; no task closure or merge.

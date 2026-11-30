@@ -197,6 +197,10 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
             {},
             { get: (_, key) => (key === "__esModule" ? false : String(key)) },
           );
+        if (name === "../../components/list/list-loading.ts")
+          return loadComponent(
+            new URL("../components/list/list-loading.ts", import.meta.url),
+          );
         if (name === "./columns.ts") return columns;
         if (name === "./Feedback.tsx")
           return loadComponent(

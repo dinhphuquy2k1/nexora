@@ -17,7 +17,7 @@ test("Retail state classification uses authoritative current response, never ret
     data: { ...data, stats: { ...data.stats, total: 30 } },
   };
   assert.equal(retailListState(stage).kind, "stage");
-  assert.equal(retailListState(stage).action, "all");
+  assert.equal(retailListState(stage).action, undefined);
   assert.equal(
     retailListState({
       ...stage,

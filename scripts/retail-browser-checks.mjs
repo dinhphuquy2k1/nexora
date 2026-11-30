@@ -1245,6 +1245,25 @@ export async function verifyRetailBrowser({
       await until(
         `document.querySelector('[data-empty-state] h2')?.textContent===${JSON.stringify(title)}`,
       );
+      if (title === "Không có kiện hàng ở trạng thái này") {
+        assert.equal(
+          await evaluate(
+            "document.querySelectorAll('[data-empty-state] button,[data-empty-state] a').length",
+          ),
+          0,
+          "stage empty has no replacement action",
+        );
+        assert.equal(
+          await evaluate(
+            "document.querySelector('[role=tab][aria-selected=true]').id",
+          ),
+          "retail-tab-delivered",
+        );
+        assert.equal(
+          await evaluate("new URLSearchParams(location.search).get('status')"),
+          "delivered",
+        );
+      }
       for (const [width, height] of viewports) {
         await send("Emulation.setDeviceMetricsOverride", {
           width,

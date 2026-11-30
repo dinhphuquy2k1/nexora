@@ -502,3 +502,26 @@ component. Customer/Retail compose it with feature layout/columns/shapes/actions
 Its private row-surface mapping is consumed only by these composed feature sticky
 cells, not a public theme override. Other consumers retain their own table geometry.
 Do not import feature vocabulary or transport into these components/styles.
+
+## List loading/refresh and URL subscription — NEXORA-074 v2
+
+Tier B owners: apps/web/components/list/RefreshButton.tsx, RefreshButton.module.css
+and list-loading.ts. RefreshButtonProps {refreshing:boolean,disabled?:boolean,
+onClick:()=>void,ariaLabel?:string,className?:string}; wraps existing secondary Button
+and Web lucide RefreshCw16 with unchanged Vietnamese text. Existing Customer/Retail
+accessible names are retained; disabled is disabled||refreshing, aria-busy follows
+refreshing, icon-only rotation honors reduced motion. Carrier/history controls are
+not migrated. Customer Power retains its existing feature animation.
+
+shouldShowListSkeleton({loading,manualRefreshing,hasRows}) returns manualRefreshing
+||(loading&&!hasRows). It is presentation policy only; both native tables consume it
+with optional manualRefreshing=false. It neither clears data nor owns requests,
+errors, mutations, query interpretation or responsive shapes.
+
+Neutral Web navigation owner apps/web/lib/navigation/useLocationSearch.ts exports
+useLocationSearch(initialSearch:string):string and notifyLocationSearchChanged().
+It reads raw browser search with a server snapshot and owns popstate/custom-event
+subscribe/unsubscribe. Native pop notification is queued after synchronous feature
+listeners; pending callbacks are suppressed after cleanup. Customer/Retail callers
+retain parsers/history mutations/cancellation and notify after writes once. No
+domain vocabulary, router/API call, cache or history monkey patch is owned here.

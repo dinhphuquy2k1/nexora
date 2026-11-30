@@ -164,3 +164,49 @@ once stable. Selected/focused tab visibility checked after End.
 Final independent read-only remediation review: no P1/P2/P3 findings. Reviewer read
 production/harness/docs/evidence but did not run browser/quality or certify hosted CI.
 Source bound final CI receipts belong in PR description after push; RA15 is still open.
+
+## Owner loading/refresh v2 checkpoint — before hosted verification
+
+Reviewed e7c26ce1059db78f27e27cf07e89704c09a393e8. New material plan
+rev-2026-11-30-list-refresh-v2 formatted before raw digest
+e32a840709fb3fe686b3b504efdcba1b34a0c80a60ebd5623041ddb33dcc8575.
+V1 remains immutable. No claim that earlier CI verifies this new source.
+
+| Claim                                                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                 | Date       | Result |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Manual loading/route/stage baseline RED              | node --test apps/web/test/list-refresh.test.mjs apps/web/test/retail-list-state.test.mjs; actual existing tables rendered real rows/empty under manual intent, Customer text fallback remained, stage action all remained; /tmp/nexora074-loading-red.log                                                                                                                                                                | 2026-11-30 | FAIL   |
+| Manual intent and URL targeted GREEN                 | Actual tables, boolean matrix, RefreshButton SSR/CSS, real location subscription ordering/cleanup and Retail before-effect revision/late/error/snapshot regression; targeted28 PASS /tmp/nexora074-loading-targeted2.log                                                                                                                                                                                                 | 2026-11-30 | PASS   |
+| Existing Web regressions GREEN                       | pnpm --filter @nexora/web test:434 PASS/0 fail/skip, /tmp/nexora074-loading-web-test2.log                                                                                                                                                                                                                                                                                                                                | 2026-11-30 | PASS   |
+| Customer initial/manual/history/errors browser GREEN | Actual compiled protected route with owned loopback synthetic API/GET payloads; pending direct/query/hard reload/client navigation, invalid/repeated params, first-paint fallback observer, manual populated/empty desktop/mobile, duplicate suppression, draft commit, same/changed-key history, supersession and ordinary/transport/malformed/denied recovery; /tmp/nexora074-loading-customer-browser2.log            | 2026-11-30 | PASS   |
+| Retail manual/correction/detail browser GREEN        | Full existing production/fixture runner; four populated/empty desktop/mobile cases, five rows/cards, no visible rows/empty,36px icon-only animation/busy/disabled, reduced motion, unchanged badge text/styles, duplicate suppression; four error kinds and Retry;5→4/1/empty exact2 reads/one replace, observer rejects premature manual settlement, detail404 exact2 reads; /tmp/nexora074-loading-retail-browser2.log | 2026-11-30 | PASS   |
+
+Local loopback execution is presentation evidence, not genuine auth/server acceptance;
+fresh canonical hosted Foundation remains required. Generated media/logs remain in
+ignored SHM output. No new operational backup, dependency or runtime implementation
+in PR73. Customer mobile remains its actual native table; no card redesign invented.
+
+Preserved corrections: first build FAIL from import before use-client (not product
+RED); initial test-tree walker did not traverse the new RefreshButton and the actual
+layout-effect VM lacked its new plain helper import. Updated actual-owner resolution,
+retaining all assertions. New Retail denied Retry selector initially targeted the
+hidden alert instead of its existing visible EmptyState button; corrected selector,
+then full runner passed. Power icon also uses feature spin: original CSS restored
+unchanged, and the v2 inventory mistake is recorded in task, not rewritten snapshot.
+
+Scope audit versus e7c26ce: only manual skeleton/icon, persistent Customer initial
+layout/URL subscription and removal of stage All CTA are visual/behavior deltas.
+No Table/TabBar/Pager/SearchInput/Drawer/AppShell geometry/style owner changed.
+Retry/Reset/recovery/clear actions retain their existing safe handlers; stage All
+has no replacement CTA. Customer mutation-policy/PowerFlight/read-state unchanged;
+Retail accepted snapshots and badgeStats fences remain. Independent UI source review
+reported no P1/P2/P3; reviewer did not run tests or certify future CI. Final committed
+review/quality/source receipts remain pending, and runtime075 is a separate workstream.
+
+Final local v2 quality: pinned frozen source, root pnpm quality PASS exit0
+(/tmp/nexora074-loading-quality2.log),434 Web/43 UI/335 script/309 API/6 DB/2 shared
+tests, types/contracts/builds and static checks. First quality failed missing Node
+global declarations in the new subscription test; fixed test bindings, no lint-policy
+change. Final four-Pager/R02/R03 compiled browser runner PASS16captures at current
+source (/tmp/nexora074-loading-pager-browser.log). Owned Web stopped and original
+.next restored; local API is synthetic presentation only. No canonical local Docker
+claim. Final hosted receipts remain source-bound in PR description.

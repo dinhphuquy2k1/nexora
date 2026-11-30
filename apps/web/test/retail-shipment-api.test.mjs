@@ -652,3 +652,46 @@ test("Badge retention fences API/session/invalid/disabled/error and retry withou
     h.unmount();
   }
 });
+
+test("refresh exposes monotonic intent revision before effect while preserving compatible snapshot and fencing superseded reads", async () => {
+  const calls = [];
+  const api = {
+    list: (query, signal) =>
+      new Promise((resolve, reject) =>
+        calls.push({ query, signal, resolve, reject }),
+      ),
+  };
+  const h = await hookHarness(api);
+  const q = { status: "all", search: "", page: 1, pageSize: 10, filters: [] };
+  h.render(q);
+  const data = {
+    shipments: [],
+    pagination: { page: 1, pageSize: 10, total: 0, totalPages: 0 },
+    stats: { total: 0, byStage: {}, claims: null },
+  };
+  calls[0].resolve(data);
+  await new Promise(setImmediate);
+  const ready = h.render(q);
+  assert.equal(ready.status, "ready");
+  const revision = ready.refresh();
+  const beforeEffect = h.render(q);
+  assert.equal(typeof revision, "number");
+  assert.equal(beforeEffect.revision, revision);
+  assert.equal(beforeEffect.status, "loading");
+  assert.equal(beforeEffect.data, data);
+  assert.equal(calls.length, 2);
+  const newer = beforeEffect.refresh();
+  assert.ok(newer > revision);
+  h.render(q);
+  assert.equal(calls[1].signal.aborted, true);
+  calls[1].resolve({ ...data, stale: true });
+  calls[2].reject(Error("controlled"));
+  await new Promise(setImmediate);
+  const failed = h.render(q);
+  assert.equal(failed.status, "error");
+  assert.equal(failed.revision, newer);
+  assert.equal(failed.data, data);
+  h.render({ ...q, page: 2 });
+  assert.equal(h.render({ ...q, page: 2 }).data, undefined);
+  h.unmount();
+});

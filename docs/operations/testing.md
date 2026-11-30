@@ -1968,3 +1968,34 @@ investigation evidence. Historical listener/health/HTTP observations are sequent
 probe success does not prove future process stability. Initial compiler/watch race
 remains a hypothesis without correlated generation/emit data. No runtime/auth fix,
 security-assertion retry, timeout increase or workflow bypass is part of UI remediation.
+
+### NEXORA-074 v2 list loading and refresh verification
+
+list-refresh tests execute actual tables for populated/empty and pre-loading manual
+intent, five skeleton rows/Retail cards, hidden real rows and busy state; neutral
+boolean matrix preserves background retention. Shared RefreshButton SSR/CSS checks
+retain name/text/secondary/disabled and reduced motion. Existing hook scheduler
+checks monotonic revision before effects, accepted snapshot retention and late/error
+fences; existing Customer request/mutation/statistics suites remain. Location-search
+tests exercise real subscription code, repeated server params, synchronous native
+cancellation before queued notification, custom notification once and cleanup.
+
+Existing Retail refresh browser fixture holds list responses during actual toolbar
+clicks at desktop/mobile, asserting skeletons/no cards or old empty panel, icon-only
+animation/busy/disabled/36px, unchanged badges, duplicate suppression, reduced motion
+and settlement. Controlled transport/ordinary/denied/malformed reads preserve safe
+Retry and correct snapshot retention. Existing page5→4/1/empty request/history counts
+remain, with a mutation observer rejecting manual-cycle settlement before corrected
+page completion; list/detail/history refresh counts stay separate.
+
+Customer's existing authenticated compiled-route browser helper intercepts only
+owned list GET payloads for presentation: initial direct/query/hard reload/client
+navigation pending layout, invalid/repeated params, native Back/Forward and same-key
+reread, pending draft refresh, supersession and errors. A new-document DOM observer
+records any visible text-only filter fallback, rather than relying on final captures.
+Held responses prove populated/empty manual skeleton and shared control lifecycle;
+existing genuine auth/CRUD/Power/reconciliation tests are retained. Local loopback
+API execution remains synthetic presentation evidence; canonical hosted auth/runtime
+is required. Source/component captures and actual assertions/manual review are
+reported separately. Scope audit permits only the requested four visual deltas,
+retains token/viewport/sticky tests and original R02/R03/Pager coverage.

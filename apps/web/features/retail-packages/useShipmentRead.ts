@@ -8,6 +8,7 @@ import type { ShipmentApi } from "./api.ts";
 type State<T> = {
   key: string;
   api: ShipmentApi;
+  revision: number;
   status: "loading" | "ready" | "error" | "idle";
   data?: T;
   error?: ReturnType<typeof shipmentError>;
@@ -26,18 +27,25 @@ function useShipmentRead<T>(
   currentKey.current = key;
   const generation = useRef(0);
   const [revision, setRevision] = useState(0);
+  const nextRevision = useRef(0);
   const [state, setState] = useState<State<T>>({
     key,
     api,
+    revision: 0,
     status: enabled ? "loading" : "idle",
   });
-  const refresh = useCallback(() => setRevision((n) => n + 1), []);
+  const refresh = useCallback(() => {
+    const next = ++nextRevision.current;
+    setRevision(next);
+    return next;
+  }, []);
   useEffect(() => {
     const controller = new AbortController(),
       id = ++generation.current;
     setState((previous) => ({
       key,
       api,
+      revision,
       status: enabled ? "loading" : "idle",
       data:
         enabled &&
@@ -57,7 +65,7 @@ function useShipmentRead<T>(
             id === generation.current &&
             key === currentKey.current
           )
-            setState({ key, api, status: "ready", data });
+            setState({ key, api, revision, status: "ready", data });
         })
         .catch((error) => {
           if (
@@ -70,6 +78,7 @@ function useShipmentRead<T>(
           setState((previous) => ({
             key,
             api,
+            revision,
             status: "error",
             error: safe,
             denied: safe.denied || previous.denied,
@@ -82,11 +91,16 @@ function useShipmentRead<T>(
     return () => controller.abort();
   }, [key, revision, enabled, api]);
   const visible: State<T> =
-    state.key === key && state.api === api
+    state.key === key && state.api === api && state.revision === revision
       ? state
       : {
           key,
           api,
+          revision,
+          data:
+            enabled && state.key === key && state.api === api && !state.denied
+              ? state.data
+              : undefined,
           status: enabled ? ("loading" as const) : ("idle" as const),
         };
   return {

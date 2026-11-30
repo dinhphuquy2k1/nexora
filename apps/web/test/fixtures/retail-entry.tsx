@@ -1,5 +1,6 @@
 // Actual-component synthetic GET adapter; never imported by production.
 import { createRoot } from "react-dom/client";
+import { readShipmentPage } from "../../features/retail-packages/response.ts";
 import { ShipmentApiError } from "../../features/retail-packages/errors.ts";
 import { ToastProvider } from "@nexora/ui";
 import { RetailPackageListPage } from "../../features/retail-packages/RetailPackageListPage.tsx";
@@ -26,7 +27,7 @@ const reviewDetails = Array.from({ length: 100 }, (_, i) => ({
   trackingCode: `REFRESH-${String(i + 1).padStart(3, "0")}`,
 }));
 const population = [...reviewDetails];
-let failure = false;
+let failure: boolean | "transport" | "denied" | "malformed" = false;
 const events: { method: string; query?: unknown; aborted?: boolean }[] = [];
 let held = mode === "held";
 const releases = new Set<() => void>();
@@ -37,7 +38,7 @@ Object.assign(window, {
     replaceCount: (count: number) => {
       population.splice(0, population.length, ...reviewDetails.slice(0, count));
     },
-    fail: (value: boolean) => {
+    fail: (value: boolean | "transport" | "denied" | "malformed") => {
       failure = value;
     },
     hold: () => {
@@ -64,6 +65,10 @@ const api = {
   list: async (...args: Parameters<typeof fixtureApi.list>) => {
     const response = await fixtureApi.list(...args);
     if (held) await new Promise<void>((resolve) => releases.add(resolve));
+    if (failure === "transport") throw new TypeError("CONTROLLED_TRANSPORT");
+    if (failure === "denied")
+      throw new ShipmentApiError(403, { code: "FORBIDDEN" });
+    if (failure === "malformed") return readShipmentPage({ bad: true });
     if (failure) throw new ShipmentApiError(500, { code: "INTERNAL_ERROR" });
     return response;
   },

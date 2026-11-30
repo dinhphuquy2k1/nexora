@@ -1,3 +1,4 @@
+import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import listTable from "../../components/list/ListTable.module.css";
 import Link from "next/link";
@@ -61,6 +62,7 @@ export function CustomerTable({
   togglingId,
   powerUnavailable = false,
   loading,
+  manualRefreshing = false,
   pendingFilter = false,
   error,
   filtered,
@@ -75,6 +77,7 @@ export function CustomerTable({
   togglingId?: string | null;
   powerUnavailable?: boolean;
   loading: boolean;
+  manualRefreshing?: boolean;
   pendingFilter?: boolean;
   error?: ReturnType<typeof customerError>;
   filtered: boolean;
@@ -146,8 +149,13 @@ export function CustomerTable({
     observer?.observe(cell);
     return () => observer?.disconnect();
   }, []);
-  const skeleton = loading && !rows.length;
-  const empty = !loading && !rows.length;
+  const busy = loading || manualRefreshing;
+  const skeleton = shouldShowListSkeleton({
+    loading,
+    manualRefreshing,
+    hasRows: rows.length > 0,
+  });
+  const empty = !busy && !rows.length;
   return (
     <div
       className={styles.tableViewport}
@@ -155,7 +163,7 @@ export function CustomerTable({
       role="region"
       aria-label="Bảng khách hàng có thể cuộn"
     >
-      {(loading || pendingFilter) && (
+      {(busy || pendingFilter) && (
         <span role="status" className={styles.srOnly}>
           Đang tải khách hàng…
         </span>
@@ -178,7 +186,7 @@ export function CustomerTable({
         }
         data-stale={rows.length > 0 && (loading || !!error)}
         className={`${listTable.table} ${styles.table} ${empty ? styles.tableEmpty : ""}`}
-        aria-busy={loading}
+        aria-busy={busy}
       >
         <caption className={styles.srOnly}>Danh sách khách hàng</caption>
         <colgroup>

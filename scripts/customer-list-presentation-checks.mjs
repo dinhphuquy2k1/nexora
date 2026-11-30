@@ -86,15 +86,26 @@ export async function verifyCustomerListPresentation({
             ...(u.searchParams.has("q") ? { q: u.searchParams.get("q") } : {}),
           })
         : customerDetailFixture(path.split("/")[3]);
+    if (mode === "transport") {
+      await send("Fetch.failRequest", {
+        requestId,
+        errorReason: "ConnectionReset",
+      });
+      return;
+    }
     await send("Fetch.fulfillRequest", {
       requestId,
-      responseCode: mode === "error" ? 500 : 200,
+      responseCode: mode === "denied" ? 403 : mode === "error" ? 500 : 200,
       responseHeaders: [{ name: "content-type", value: "application/json" }],
       body: Buffer.from(
         JSON.stringify(
           mode === "error"
             ? { code: "INTERNAL_ERROR", message: "Controlled read failure" }
-            : data,
+            : mode === "denied"
+              ? { code: "FORBIDDEN", message: "Controlled denied" }
+              : mode === "malformed"
+                ? { bad: true }
+                : data,
         ),
       ).toString("base64"),
     });
@@ -142,6 +153,12 @@ export async function verifyCustomerListPresentation({
       { urlPattern: baseUrl + "/api/customers*", requestStage: "Request" },
     ],
   });
+  const { identifier: loadingProbeScript } = await send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    {
+      source: `window.customerLoadingProbe={fallbackSeen:false};new MutationObserver(()=>{if(document.body?.innerText.includes('Đang tải bộ lọc'))window.customerLoadingProbe.fallbackSeen=true;}).observe(document,{childList:true,subtree:true});`,
+    },
+  );
   try {
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1024,
@@ -149,6 +166,231 @@ export async function verifyCustomerListPresentation({
       deviceScaleFactor: 1,
       mobile: false,
     });
+    const pendingLayout = async (manual) => {
+      await until("document.querySelectorAll('tr[data-skeleton]').length===5");
+      const m = await evaluate(
+        `(()=>{const b=document.querySelector('button[aria-label="Làm mới"]'),svg=b.querySelector('svg');return {fallback:window.customerLoadingProbe?.fallbackSeen??false,title:!!document.querySelector('#customer-heading'),tabs:!!document.querySelector('[role=tablist]'),toolbar:!!document.querySelector('[data-list-toolbar]'),search:!!document.querySelector('#customer-search'),header:!!document.querySelector('thead'),pager:!!document.querySelector('[data-list-pagination-footer]'),rows:document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length,empty:!!document.querySelector('[data-empty-state]'),busy:b.getAttribute('aria-busy'),disabled:b.disabled,animation:getComputedStyle(svg).animationName,height:b.getBoundingClientRect().height,text:b.textContent}})()`,
+      );
+      assert.equal(m.fallback, false);
+      assert.ok(
+        m.title && m.tabs && m.toolbar && m.search && m.header && m.pager,
+      );
+      assert.equal(m.rows, 0);
+      assert.equal(m.empty, false);
+      assert.equal(m.height, 36);
+      assert.equal(m.text, "Làm mới");
+      assert.equal(m.busy, String(manual));
+      if (manual) {
+        assert.equal(m.disabled, true);
+        assert.notEqual(m.animation, "none");
+      } else assert.equal(m.animation, "none");
+      return m;
+    };
+    const waitHeld = async () => {
+      for (let i = 0; i < 150 && held.length === 0; i++)
+        await new Promise((r) => setTimeout(r, 100));
+      assert.ok(held.length > 0, "controlled GET must actually be held");
+    };
+    const releaseHeld = async () => {
+      mode = "ready";
+      for (const p of held.splice(0)) await fulfill(p.requestId, p.request);
+      await until("!document.querySelector('[data-skeleton]')");
+    };
+    const initialReceipts = [];
+    for (const path of [
+      "/customers",
+      "/customers?q=Synthetic&status=ACTIVE&phone=%2B84900000001&page=1&pageSize=10",
+    ]) {
+      mode = "hold";
+      const before = events.length;
+      await navigate(path);
+      await waitHeld();
+      const m = await pendingLayout(false);
+      assert.equal(events.length, before + 1);
+      await releaseHeld();
+      initialReceipts.push({ path, layout: m });
+    }
+    mode = "hold";
+    const reloadBefore = events.length;
+    await send("Page.reload", { ignoreCache: true });
+    await until("!!document.querySelector('#customer-heading')");
+    await waitHeld();
+    await pendingLayout(false);
+    assert.equal(events.length, reloadBefore + 1);
+    await releaseHeld();
+    for (const path of ["/customers?page=bad", "/customers?q=one&q=two"]) {
+      mode = "ready";
+      const before = events.length;
+      await navigate(path);
+      await until(
+        "document.querySelector('[role=alert]')?.textContent.includes('Bộ lọc URL không hợp lệ')",
+      );
+      await listFrames(evaluate);
+      assert.equal(events.length, before);
+      assert.equal(
+        await evaluate("window.customerLoadingProbe.fallbackSeen"),
+        false,
+      );
+    }
+    await send("Page.navigate", { url: baseUrl + "/shipments/retail" });
+    await until("!!document.querySelector('#retail-packages-heading')");
+    mode = "hold";
+    const clientBefore = events.length;
+    await pickerPointer(send, evaluate, 'a[href="/customers"]');
+    await until("!!document.querySelector('#customer-heading')");
+    await waitHeld();
+    await pendingLayout(false);
+    assert.equal(events.length, clientBefore + 1);
+    await releaseHeld();
+    const manualReceipts = [];
+    for (const width of [1440, 390])
+      for (const empty of [false, true]) {
+        await send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 844,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        mode = "ready";
+        await navigate(empty ? "/customers?q=missing-074" : "/customers");
+        await until("!document.querySelector('[data-skeleton]')");
+        mode = "hold";
+        const before = events.length;
+        await pickerPointer(send, evaluate, 'button[aria-label="Làm mới"]');
+        await waitHeld();
+        const layout = await pendingLayout(true);
+        await evaluate(
+          "document.querySelector('button[aria-label=\"Làm mới\"]').click();true",
+        );
+        assert.equal(events.length, before + 1);
+        await releaseHeld();
+        await until(
+          "document.querySelector('button[aria-label=\"Làm mới\"]').getAttribute('aria-busy')==='false'",
+        );
+        assert.equal(
+          await evaluate(
+            "getComputedStyle(document.querySelector('button[aria-label=\"Làm mới\"] svg')).animationName",
+          ),
+          "none",
+        );
+        manualReceipts.push({ width, empty, layout });
+      }
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1024,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    mode = "ready";
+    await navigate("/customers?page=2");
+    await ready();
+    // A genuine same-key history event rereads once, without becoming a manual cycle.
+    await evaluate("history.pushState(null,'',location.href);true");
+    mode = "hold";
+    const sameBefore = events.length;
+    await evaluate("history.back();true");
+    await waitHeld();
+    assert.equal(events.length, sameBefore + 1);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('button[aria-label=\"Làm mới\"]').getAttribute('aria-busy')",
+      ),
+      "false",
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length",
+      ),
+      20,
+    );
+    await releaseHeld();
+    // Pending draft is committed by toolbar refresh, once, without the debounce firing again.
+    mode = "hold";
+    const draftBefore = events.length;
+    await listInput(send, evaluate, "#customer-search", "  Synthetic  ");
+    await pickerPointer(send, evaluate, 'button[aria-label="Làm mới"]');
+    await waitHeld();
+    await pendingLayout(true);
+    assert.equal(
+      await evaluate("new URLSearchParams(location.search).get('q')"),
+      "Synthetic",
+    );
+    assert.equal(events.length, draftBefore + 1);
+    await releaseHeld();
+    // Query supersession stops the manual icon; the aborted old request cannot restore rows.
+    mode = "ready";
+    await navigate("/customers");
+    await ready();
+    mode = "hold";
+    await pickerPointer(send, evaluate, 'button[aria-label="Làm mới"]');
+    await waitHeld();
+    await pendingLayout(true);
+    const abandoned = held.splice(0);
+    mode = "ready";
+    const changeBefore = events.length;
+    await pickerPointer(send, evaluate, "#customer-tab-ACTIVE");
+    await ready();
+    await until(
+      "document.querySelector('button[aria-label=\"Làm mới\"]').getAttribute('aria-busy')==='false'",
+    );
+    assert.equal(events.length, changeBefore + 1);
+    for (const p of abandoned)
+      await send("Fetch.continueRequest", { requestId: p.requestId }).catch(
+        () => {},
+      );
+    const backBefore = events.length;
+    await evaluate("history.back();true");
+    await until("!new URLSearchParams(location.search).has('status')");
+    await ready();
+    assert.equal(events.length, backBefore + 1);
+    const forwardBefore = events.length;
+    await evaluate("history.forward();true");
+    await until(
+      "new URLSearchParams(location.search).get('status')==='ACTIVE'",
+    );
+    await ready();
+    assert.equal(events.length, forwardBefore + 1);
+    for (const kind of ["error", "transport", "malformed", "denied"]) {
+      mode = "ready";
+      await navigate("/customers");
+      await ready();
+      mode = "hold";
+      await pickerPointer(send, evaluate, 'button[aria-label="Làm mới"]');
+      await waitHeld();
+      await pendingLayout(true);
+      mode = kind;
+      for (const p of held.splice(0)) await fulfill(p.requestId, p.request);
+      await until(
+        "document.querySelector('button[aria-label=\"Làm mới\"]').getAttribute('aria-busy')==='false'&&!document.querySelector('[data-skeleton]')",
+      );
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length",
+        ),
+        kind === "denied" ? 0 : 20,
+      );
+      mode = "ready";
+      await pickerPointer(
+        send,
+        evaluate,
+        kind === "denied"
+          ? "[data-empty-state] button"
+          : "[class*=staleFeedback] button",
+      );
+      await ready();
+    }
+    console.log(
+      "CUSTOMER_LOADING_REFRESH_PASS",
+      JSON.stringify({
+        initialReceipts,
+        manualReceipts,
+        sameKeyReread: true,
+        changedKeyHistory: true,
+        draftCommit: true,
+        superseded: true,
+      }),
+    );
+    mode = "hold";
     await navigate("/customers?page=2");
     await until(
       "document.querySelectorAll('tbody tr[data-skeleton]').length===5",
@@ -387,6 +629,9 @@ export async function verifyCustomerListPresentation({
       }),
     );
   } finally {
+    await send("Page.removeScriptToEvaluateOnNewDocument", {
+      identifier: loadingProbeScript,
+    });
     for (const p of held.splice(0))
       await send("Fetch.continueRequest", { requestId: p.requestId }).catch(
         () => {},

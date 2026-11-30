@@ -13,7 +13,7 @@ type RetailListState = {
     | "page";
   title: string;
   description: string;
-  action?: "clearSearch" | "all" | "retry" | "reset";
+  action?: "clearSearch" | "retry" | "reset";
 };
 
 /** Current-query presentation only. Retained badge statistics are never an input. */
@@ -87,7 +87,6 @@ export function retailListState({
       kind: "stage",
       title: "Không có kiện hàng ở trạng thái này",
       description: "Các kiện hàng phù hợp sẽ hiển thị tại đây.",
-      action: "all",
     };
   return {
     kind: "unavailable",

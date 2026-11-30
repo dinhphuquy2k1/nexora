@@ -1,31 +1,22 @@
 "use client";
-import { useCallback, useMemo, useSyncExternalStore, useState } from "react";
+import {
+  useLocationSearch,
+  notifyLocationSearchChanged,
+} from "../../lib/navigation/useLocationSearch.ts";
+import { useCallback, useMemo, useState } from "react";
 import {
   DEFAULT_RETAIL_QUERY,
   parseRetailQuery,
   tryRetailQueryString,
 } from "./query.ts";
 import type { RetailQuery } from "./types.ts";
-const event = "nexora:retail-query";
-function subscribe(notify: () => void) {
-  window.addEventListener("popstate", notify);
-  window.addEventListener(event, notify);
-  return () => {
-    window.removeEventListener("popstate", notify);
-    window.removeEventListener(event, notify);
-  };
-}
 export type RetailQueryChangeOptions =
   | { reset?: boolean; replace?: boolean }
   | boolean;
 
 export function useRetailQuery(initialSearch: string) {
   const [navigationError, setNavigationError] = useState("");
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => window.location.search,
-    () => initialSearch,
-  );
+  const raw = useLocationSearch(initialSearch);
   const state = useMemo(() => {
     try {
       return {
@@ -62,7 +53,7 @@ export function useRetailQuery(initialSearch: string) {
         } else {
           window.history.pushState(null, "", nextUrl);
         }
-        window.dispatchEvent(new Event(event));
+        notifyLocationSearchChanged();
       }
       return true;
     },

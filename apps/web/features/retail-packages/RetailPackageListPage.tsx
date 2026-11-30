@@ -1,12 +1,13 @@
 "use client";
 import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
+import { RefreshButton } from "../../components/list/RefreshButton.tsx";
+import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { ListToolbar } from "../../components/list/ListToolbar.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Package,
   Search,
   Plus,
-  RefreshCw,
   FileSpreadsheet,
   X,
   Layers,
@@ -104,30 +105,71 @@ export function RetailPackageListPage({
     setDetailRevision((revision) => revision + 1);
   }, [refresh]);
 
-  // The read hook exposes ready data only for the current query/API/session.
-  // Retained loading/error totals and an uncommitted search cannot move the URL.
-  useEffect(() => {
-    if (
-      invalid ||
-      read.status !== "ready" ||
-      !data ||
-      searchDraft !== query.search ||
-      data.pagination.page !== query.page ||
-      data.pagination.pageSize !== query.pageSize
-    )
+  const identity = JSON.stringify([getCurrentSessionEpoch(), query]);
+  const [manualIntent, setManualIntent] = useState<{
+    identity: string;
+    api: ShipmentApi;
+    revision: number;
+  } | null>(null);
+  const manualLock = useRef(false);
+  const manualRefreshing =
+    manualIntent !== null &&
+    manualIntent.identity === identity &&
+    manualIntent.api === api &&
+    manualIntent.revision === read.revision &&
+    !invalid &&
+    read.status !== "idle";
+  const needsCorrection =
+    !invalid &&
+    read.status === "ready" &&
+    data !== undefined &&
+    searchDraft === query.search &&
+    data.pagination.page === query.page &&
+    data.pagination.pageSize === query.pageSize &&
+    query.page > Math.max(1, data.pagination.totalPages);
+  const handleManualRefresh = useCallback(() => {
+    if (manualLock.current || invalid || read.loading || read.status === "idle")
       return;
-    const lastPage = Math.max(1, data.pagination.totalPages);
-    if (query.page > lastPage) change({ page: lastPage }, { replace: true });
-  }, [
-    invalid,
-    read.status,
-    data,
-    searchDraft,
-    query.search,
-    query.page,
-    query.pageSize,
-    change,
-  ]);
+    manualLock.current = true;
+    const revision = refresh();
+    setManualIntent({ identity, api, revision });
+    setDetailRevision((n) => n + 1);
+  }, [invalid, read.loading, read.status, refresh, identity, api]);
+  useEffect(() => {
+    if (!manualIntent) return;
+    if (
+      !manualRefreshing ||
+      read.status === "error" ||
+      (read.status === "ready" && !needsCorrection)
+    ) {
+      manualLock.current = false;
+      setManualIntent(null);
+    }
+  }, [manualIntent, manualRefreshing, read.status, needsCorrection]);
+  useEffect(
+    () => () => {
+      manualLock.current = false;
+    },
+    [],
+  );
+  // Keep the same manual cycle across the existing corrected-page read.
+  useEffect(() => {
+    if (!needsCorrection || !data) return;
+    const page = Math.max(1, data.pagination.totalPages);
+    if (manualRefreshing)
+      setManualIntent((current) =>
+        current
+          ? {
+              ...current,
+              identity: JSON.stringify([
+                getCurrentSessionEpoch(),
+                { ...query, page },
+              ]),
+            }
+          : null,
+      );
+    change({ page }, { replace: true });
+  }, [needsCorrection, data, query, change, manualRefreshing]);
 
   const isSearchSessionActive = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -238,15 +280,6 @@ export function RetailPackageListPage({
     emptyAction = (
       <Button variant="secondary" onClick={() => handleSearchChange("")}>
         Xóa từ khóa tìm kiếm
-      </Button>
-    );
-  else if (empty.action === "all")
-    emptyAction = (
-      <Button
-        variant="secondary"
-        onClick={() => change({ status: "all", page: 1 })}
-      >
-        Về tất cả kiện hàng
       </Button>
     );
   else if (empty.action === "retry")
@@ -381,15 +414,12 @@ export function RetailPackageListPage({
                   onChange={setVisibility}
                 />
 
-                <Button
-                  variant="secondary"
+                <RefreshButton
+                  refreshing={manualRefreshing}
                   disabled={invalid || read.loading || read.status === "idle"}
-                  onClick={handleRefresh}
-                  aria-label="Làm mới dữ liệu"
-                >
-                  <RefreshCw size={16} />
-                  <span>Làm mới</span>
-                </Button>
+                  onClick={handleManualRefresh}
+                  ariaLabel="Làm mới dữ liệu"
+                />
               </>
             }
           />
@@ -468,6 +498,7 @@ export function RetailPackageListPage({
             )
           }
           loading={read.loading}
+          manualRefreshing={manualRefreshing}
           failed={!!read.error}
           emptyState={emptyPresentation}
         />

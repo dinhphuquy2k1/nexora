@@ -243,8 +243,10 @@ long text can expand. Customer detailLink stays26px. Five decorative skeletons k
 feature-owned column shapes/widths and match action/real-row geometry. Shared paint,
 pulse and reduced motion belong to ListTable CSS; no global loading framework.
 
-Header/colgroup stay mounted; same-query reload retains real rows, full-key changes
-clear incompatible rows, busy/hidden status remain. Customer state placement uses
+Header/colgroup stay mounted. Accepted same-query snapshots remain internally; manual
+toolbar refresh renders the existing five skeletons instead of real rows or confirmed
+empty. Background revalidation retains its existing visible-row behavior. Full-key
+changes clear incompatible rows; busy/hidden status remain. Customer state placement uses
 its visible scroll viewport, with a natural-height header. Customer sticky detail/
 code cells share header/data/skeleton identities and opaque row surface. Layout
 measures actual detail width because rounded min-width distributes fractional pixels;
@@ -380,3 +382,14 @@ not full table width. It does not expand the header or change native column widt
 Footer uses muted surface, top border,12/16 padding, tabular summary and responsive
 wrap. Customer/Retail use canonical emphasis/grouped/default-press/non-icon-number
 Pager with14px navigation icons; business models/default choices remain separate.
+
+### List manual refresh — NEXORA-074 v2
+
+Customer/Retail manual toolbar refresh uses the existing five native skeleton rows;
+Retail mobile uses its five existing skeleton cards, Customer mobile retains its
+scrollable native table. Shared RefreshButton rotates only the existing16px icon
+while manual intent is active and disables itself with aria-busy. Label, secondary
+colors,36px control size, padding/placement and all list geometry remain unchanged.
+Reduced motion disables rotation. Initial/query/background reads do not activate
+the manual icon. Badges never gain spinner/stale text or changed visual treatment.
+Stage-empty Retail retains its existing icon/title/description, without an All CTA.

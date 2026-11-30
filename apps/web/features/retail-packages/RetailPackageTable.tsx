@@ -1,4 +1,5 @@
 "use client";
+import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import listTable from "../../components/list/ListTable.module.css";
 import { EmptyState } from "@nexora/ui";
 import { ShipmentWeightUnit } from "@nexora/shared/shipment";
@@ -107,6 +108,7 @@ export function RetailPackageTable({
   emptyMessage: message,
   emptyState,
   loading = false,
+  manualRefreshing = false,
   failed = false,
   notice,
 }: {
@@ -117,6 +119,7 @@ export function RetailPackageTable({
   emptyMessage?: string;
   emptyState?: ReactNode;
   loading?: boolean;
+  manualRefreshing?: boolean;
   failed?: boolean;
   notice?: ReactNode;
 }) {
@@ -126,14 +129,19 @@ export function RetailPackageTable({
       ? "Dữ liệu kiện lẻ chưa khả dụng từ máy chủ."
       : "Chưa có kiện nào được đồng bộ.");
   const state = emptyState ?? <EmptyState title={emptyMessage} />;
-  const skeleton = loading && paginated.length === 0;
+  const busy = loading || manualRefreshing;
+  const skeleton = shouldShowListSkeleton({
+    loading,
+    manualRefreshing,
+    hasRows: paginated.length > 0,
+  });
   const minTableWidth = visibleColumns.reduce((n, c) => n + c.width, 0);
   // Colgroup widths are exact in measured overflow states; expansion has natural flow.
   const configuredIndexWidth =
     visibleColumns.find((column) => column.id === "index")?.width ?? 0;
   return (
     <>
-      {loading && (
+      {busy && (
         <span role="status" className={styles.srOnly}>
           Đang tải danh sách kiện lẻ…
         </span>
@@ -150,7 +158,7 @@ export function RetailPackageTable({
           }
           className={`${listTable.table} ${styles.table} ${!skeleton && paginated.length === 0 ? styles.tableEmpty : ""}`}
           aria-label="Danh sách kiện lẻ TMĐT"
-          aria-busy={loading}
+          aria-busy={busy}
           data-stale={paginated.length > 0 && (loading || failed)}
         >
           <colgroup>
@@ -547,7 +555,7 @@ export function RetailPackageTable({
       <div
         className={styles.mobileCards}
         aria-label="Danh sách kiện lẻ TMĐT (thẻ)"
-        aria-busy={loading}
+        aria-busy={busy}
         data-stale={paginated.length > 0 && (loading || failed)}
       >
         {notice}

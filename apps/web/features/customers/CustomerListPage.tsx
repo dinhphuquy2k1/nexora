@@ -1,7 +1,11 @@
 "use client";
+import {
+  useLocationSearch,
+  notifyLocationSearchChanged,
+} from "../../lib/navigation/useLocationSearch.ts";
 import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
 import { useEffect, useId, useRef, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Button, useToast } from "@nexora/ui";
 import {
   statisticsScope,
@@ -28,9 +32,15 @@ import { CustomerFilters } from "./CustomerFilters.tsx";
 import { CustomerTable } from "./CustomerTable.tsx";
 import { CustomerDrawer } from "./CustomerDrawers.tsx";
 import styles from "./customers.module.css";
-export function CustomerListPage({ ownerId }: { ownerId: string }) {
-  const params = useSearchParams();
-  const search = params.toString();
+export function CustomerListPage({
+  ownerId,
+  initialSearch,
+}: {
+  ownerId: string;
+  initialSearch: string;
+}) {
+  const raw = useLocationSearch(initialSearch);
+  const search = new URLSearchParams(raw).toString();
   let query: Query = {
       page: PaginationLimits.DEFAULT_PAGE,
       pageSize: PaginationLimits.DEFAULT_PAGE_SIZE,
@@ -186,14 +196,27 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
     setDraft(new URLSearchParams(search).get("q") ?? "");
     const pop = () => {
       cancel();
-      read.refresh();
+      setDraft(new URLSearchParams(location.search).get("q") ?? "");
+      manualReloadLock.current = false;
+      setManualReloadId(null);
+      let targetKey: string;
+      try {
+        targetKey = customerQueryString(
+          parseCustomerQuery(new URLSearchParams(location.search)),
+        );
+      } catch {
+        targetKey =
+          "invalid:" + new URLSearchParams(location.search).toString();
+      }
+      if (targetKey === key) read.refresh();
+      else read.invalidate();
     };
     window.addEventListener("popstate", pop);
     return () => {
       cancel();
       window.removeEventListener("popstate", pop);
     };
-  }, [search, read.invalidate, read.refresh]);
+  }, [search, key, read.invalidate, read.refresh]);
   function change(patch: Partial<Query>, replace = false) {
     let current: Query;
     try {
@@ -207,11 +230,17 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
     const next = { ...current, ...patch };
     const sameKey = customerQueryString(current) === customerQueryString(next);
     if (sameKey) return;
+    if (manualReloadId !== null) {
+      manualReloadLock.current = false;
+      setManualReloadId(null);
+    }
     cancel();
     const requestId = read.invalidate();
     const url = "/customers?" + customerQueryString(next);
-    if (url !== location.pathname + location.search)
+    if (url !== location.pathname + location.search) {
       window.history[replace ? "replaceState" : "pushState"](null, "", url);
+      notifyLocationSearchChanged();
+    }
     return requestId;
   }
   function searchChange(q: string) {
@@ -434,6 +463,9 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
                   cancel();
                   read.invalidate();
                   window.history.replaceState(null, "", "/customers");
+                  manualReloadLock.current = false;
+                  setManualReloadId(null);
+                  notifyLocationSearchChanged();
                 }}
               >
                 Đặt lại bộ lọc
@@ -453,6 +485,7 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
           <CustomerTable
             rows={rows ?? []}
             loading={read.loading}
+            manualRefreshing={manualReloadId !== null}
             pendingFilter={!compatible && !read.loading}
             error={
               read.error ??
