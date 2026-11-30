@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { Resolver } from "node:dns/promises";
+import { hostStatus } from "./smoke-checks.mjs";
 import { clearTimeout } from "node:timers";
 import { stripVTControlCharacters } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -490,9 +491,18 @@ async function run() {
                       clearTimeout(timer);
                     }
                   }
+                  if (target === "proxy")
+                    return {
+                      target,
+                      status: await hostStatus(
+                        endpoint + "/api/health/ready",
+                        new URL(origin).host,
+                        { signal: AbortSignal.timeout(700) },
+                      ),
+                      database: null,
+                      storage: null,
+                    };
                   const response = await fetch(endpoint + "/api/health/ready", {
-                    headers:
-                      target === "proxy" ? { host: new URL(origin).host } : {},
                     signal: AbortSignal.timeout(700),
                   });
                   const body = await response.json().catch(() => null);

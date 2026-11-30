@@ -81,9 +81,9 @@ export function createSmokeChecks(
 }
 
 /** Node fetch rewrites Host; use raw HTTP for the actual ingress-negative probe. */
-export function hostStatus(url, host) {
+export function hostStatus(url, host, { signal } = {}) {
   return new Promise((resolve, reject) => {
-    const request = get(url, { headers: { host } }, (response) => {
+    const request = get(url, { headers: { host }, signal }, (response) => {
       response.resume();
       response.once("end", () => resolve(response.statusCode));
       response.once("error", reject);

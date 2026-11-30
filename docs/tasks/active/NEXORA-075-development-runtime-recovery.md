@@ -92,3 +92,17 @@ instrumentation failures/corrections: evidence/NEXORA-075/README.md.
 
 Canonical exact-source CI and causal verification remain pending. Task remains
 IN PROGRESS, capability PLANNED for the causal recovery fix, not a completed fix.
+
+## First canonical correlation
+
+| Claim                         | Evidence                                                                                                                                                                         | Date       | Result |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Canonical diagnostic baseline | Foundation46418024782 attempt1, source0f2be8d / checkout0e0942118ccff1adf3c4620bb29f716760bbc74e; dev141845625944, release141845626243, static141845626272; Preflight46418024731 | 2026-11-30 | PASS   |
+
+See evidence/NEXORA-075/correlation-20261130-1237.md for original fixed diagnostics,
+initial compile/output/PID timeline, limitations and all ten root-cause decisions.
+Initial generation instability after direct ready200 is observed; a failed security
+assertion in that same correlated interval is not. Causal root remains UNCONFIRMED.
+Proxy400 diagnostic samples invalid because fetch rewrites Host; corrected using
+existing raw HTTP helper with optional diagnostic-only abort.37related tests PASS;
+no original security default/request/assertion change. Corrected-source CI pending.

@@ -44,3 +44,17 @@ Root cause: UNCONFIRMED. Runtime causal fix: NOT IMPLEMENTED.
 Verification: PENDING. Merge readiness: NOT READY.
 Compiler/write/PID/listener/HTTP timeline and alternatives remain open until hosted
 evidence is collected. Historical 500/unhealthy symptoms are not causal proof.
+
+## First canonical result and next diagnostic source
+
+Foundation46418024782 on0f2be8d PASS, including canonical dev-smoke and Docker
+quality. Actual merge0e0942118ccff1adf3c4620bb29f716760bbc74e. Timeline and ten
+required decisions: [first correlation](correlation-20261130-1237.md).
+
+Initial-emission serving-generation instability is observed after direct ready200;
+historical failed security request causality remains UNCONFIRMED. All proxy400
+observations were caused by diagnostic Host rewriting and are invalid availability
+evidence. Corrected probe reuses raw HTTP hostStatus with optional diagnostic-only
+abort; existing security default/requests unchanged. Related37 tests PASS, including
+new real HTTP Host/abort regression. This is an instrumentation correction, not a
+runtime causal fix. Fresh exact-source Foundation is required for the correction.

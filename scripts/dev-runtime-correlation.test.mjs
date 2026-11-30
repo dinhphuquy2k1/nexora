@@ -288,3 +288,37 @@ test("recreate attachment starts at replacement identity without waiting for hea
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("proxy diagnostic preserves synthetic Host and aborts a stalled response", async () => {
+  const { createServer } = await import("node:http");
+  const { hostStatus } = await import("./smoke-checks.mjs");
+  let host;
+  const server = createServer((request, response) => {
+    host = request.headers.host;
+    if (request.url === "/hang") {
+      response.writeHead(200).write("pending");
+      return;
+    }
+    response.writeHead(503).end("private response");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const url = `http://127.0.0.1:${server.address().port}`;
+    assert.equal(
+      await hostStatus(url, "fixture.invalid:3000", {
+        signal: globalThis.AbortSignal.timeout(700),
+      }),
+      503,
+    );
+    assert.equal(host, "fixture.invalid:3000");
+    await assert.rejects(
+      hostStatus(url + "/hang", "fixture.invalid:3000", {
+        signal: globalThis.AbortSignal.timeout(30),
+      }),
+      { name: "AbortError" },
+    );
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
