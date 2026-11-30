@@ -34,9 +34,62 @@ capture_runtime_starts(){
     docker inspect --format '{{.Id}} {{.State.StartedAt}}' "$marker_container"
   done
 }
+# Advisory collectors never change readiness or the one-shot security requests.
+trace_phase=""
+trace_log_pid=""
+trace_attach_pid=""
+start_runtime_trace(){
+  trace_phase="$1"
+  trace_since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  node scripts/dev-runtime-correlation.mjs logs "$work/$trace_phase-compiler.jsonl" "$trace_since" "$trace_phase" &
+  trace_log_pid=$!
+}
+start_runtime_sample(){
+  if ! compose exec -d -T api sh /workspace/scripts/dev-entrypoint.sh node scripts/dev-runtime-correlation.mjs sample "/tmp/nexora-runtime-$trace_phase.jsonl" "$dev_origin" "$trace_phase"; then
+    echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2
+  fi
+}
+start_recreate_sample(){
+  if ! trace_old_container=$(compose ps -a -q api); then
+    echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2
+    return
+  fi
+  node scripts/dev-runtime-correlation.mjs attach "/tmp/nexora-runtime-recreate.jsonl" "$dev_origin" recreate "$trace_old_container" > "$work/recreate-attach.log" 2>&1 &
+  trace_attach_pid=$!
+}
+collect_runtime_trace(){
+  if [ -z "$trace_phase" ]; then return; fi
+  if [ -n "$trace_log_pid" ]; then
+    if kill -0 "$trace_log_pid" 2>/dev/null; then
+      if ! kill -TERM "$trace_log_pid" 2>/dev/null; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+    fi
+    if ! wait "$trace_log_pid"; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+    trace_log_pid=""
+  fi
+  if [ -n "$trace_attach_pid" ]; then
+    if kill -0 "$trace_attach_pid" 2>/dev/null; then
+      if ! kill -TERM "$trace_attach_pid" 2>/dev/null; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+    fi
+    if ! wait "$trace_attach_pid"; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+    trace_attach_pid=""
+  fi
+  if ! compose exec -T api sh /workspace/scripts/dev-entrypoint.sh node scripts/dev-runtime-correlation.mjs stop "/tmp/nexora-runtime-$trace_phase.jsonl"; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+  if compose exec -T api sh /workspace/scripts/dev-entrypoint.sh node --input-type=module -e 'import {readFileSync} from "node:fs"; const phase=process.argv[1]; if(!["restart","recreate"].includes(phase))process.exit(1); process.stdout.write(readFileSync(`/tmp/nexora-runtime-${phase}.jsonl`));' "$trace_phase" > "$work/$trace_phase-process.jsonl" 2>/dev/null; then
+    if ! node scripts/dev-runtime-correlation.mjs report "$work/$trace_phase-process.jsonl"; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+  else
+    echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2
+  fi
+  if [ "$trace_phase" = "recreate" ]; then
+    if ! node scripts/dev-runtime-correlation.mjs logs "$work/recreate-final.jsonl" "$trace_since" recreate snapshot; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+    if ! node scripts/dev-runtime-correlation.mjs report "$work/recreate-final.jsonl"; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+  fi
+  if ! node scripts/dev-runtime-correlation.mjs report "$work/$trace_phase-compiler.jsonl"; then echo DEV_RUNTIME_TRACE_UNAVAILABLE >&2; fi
+  trace_phase=""
+}
 cleanup(){
   status=$?
   trap - EXIT HUP INT TERM
+  collect_runtime_trace
   if [ "$status" -ne 0 ]; then
     phase_elapsed_ms=$(( ($(date +%s) - smoke_phase_start) * 1000 ))
     echo 'DEV_SMOKE_FAILED (private fixture and raw service logs withheld)' >&2
@@ -105,7 +158,9 @@ set_phase "RESTART_RECOVERY"
 # Dependencies rebuild shared dist: verify existing prerequisites, then recover API only.
 verify_runtime_dependencies_ready
 capture_runtime_starts > "$work/restart-before"
+start_runtime_trace restart
 compose restart api
+start_runtime_sample
 compose up -d --no-deps --no-build --wait --wait-timeout 180 api
 capture_runtime_starts > "$work/restart-after"
 node --input-type=module - "$work/restart-before" "$work/restart-after" <<'RESTART_VERIFY'
@@ -132,15 +187,19 @@ if (!Object.values(verification).every(Boolean)) process.exitCode = 1;
 RESTART_VERIFY
 probe_runtime
 node scripts/dev-mfa-http-smoke.mjs "$work/fixture.json" --after-restart
+collect_runtime_trace
 # Compose ENV changes require recreation; verify prerequisites once then recreate only api with --no-deps so shared dist is not rewritten mid-watch.
 export ALLOWED_ORIGINS="$dev_origin"
 set_phase "RECREATE_API_PRECHECK"
 verify_runtime_dependencies_ready
 set_phase "RECREATE_API_WITH_EXPLICIT_ORIGIN"
+start_runtime_trace recreate
+start_recreate_sample
 compose up -d --no-deps --no-build --force-recreate --wait --wait-timeout 180 api
 set_phase "RECREATE_API_RUNTIME_PROBE"
 probe_runtime
 node scripts/dev-mfa-http-smoke.mjs "$work/fixture.json" --origin-explicit
+collect_runtime_trace
 set_phase "HMR_PROPAGATION"
 # Preserve the original OPERATOR HMR/workspace/drift/data fixture and assertions.
 compose exec -T postgres psql -U nexora -d nexora -v ON_ERROR_STOP=1 -c "UPDATE users SET role='OPERATOR' WHERE username='dev_smoke_user';" >/dev/null

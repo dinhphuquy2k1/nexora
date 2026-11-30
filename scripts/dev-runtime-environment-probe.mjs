@@ -394,3 +394,76 @@ export async function waitForDevelopmentEnvironment(
     }
   }
 }
+
+/** Allowlisted correlation only; not a readiness assertion and never reads environ. */
+export function observeDevelopmentRuntime(port = 4000, fsOps = defaultFsOps) {
+  const listeners = readSocketListeners(
+    Number(port).toString(16).toUpperCase().padStart(4, "0"),
+    fsOps,
+  );
+  const result = {
+    serving: [],
+    supervisors: [],
+    writers: [],
+    listenerCount: listeners.size,
+    unavailable: 0,
+    dropped: 0,
+  };
+  for (const pid of fsOps.readdirSync("/proc")) {
+    if (!/^[0-9]+$/.test(pid)) continue;
+    try {
+      const args = readProcessArgs(pid, fsOps),
+        bin = args[0]?.split("/").at(-1);
+      if (!bin?.startsWith("node")) continue;
+      const serving = isMatchingRuntimeProcess(args, "api");
+      const supervisor =
+        args.includes("--watch") &&
+        args.some(
+          (a) => a === "dist/main.js" || a.endsWith("/apps/api/dist/main.js"),
+        );
+      const compiler =
+        args.includes("--watch") &&
+        args.some((a) => /(?:^|\/)tsc(?:\.js)?$/.test(a));
+      if (!serving && !supervisor && !compiler) continue;
+      const stat = fsOps.readFileSync(`/proc/${pid}/stat`, "utf8");
+      const fields = stat
+        .slice(stat.lastIndexOf(")") + 2)
+        .trim()
+        .split(/\s+/);
+      const startTicks = fields[19];
+      if (!/^[0-9]+$/.test(startTicks ?? "")) {
+        result.unavailable++;
+        continue;
+      }
+      const identity = { pid: Number(pid), startTicks };
+      if (serving) {
+        if (result.serving.length < 4)
+          result.serving.push({
+            ...identity,
+            listener: pidOwnsAnyListener(pid, listeners, fsOps),
+          });
+        else result.dropped++;
+      } else if (supervisor) {
+        if (result.supervisors.length < 4) result.supervisors.push(identity);
+        else result.dropped++;
+      } else {
+        const cwd = fsOps.readlinkSync(`/proc/${pid}/cwd`);
+        const category = cwd.endsWith("/apps/api")
+          ? "api"
+          : cwd.endsWith("/packages/shared")
+            ? "shared"
+            : cwd.endsWith("/packages/database")
+              ? "database"
+              : "other";
+        if (result.writers.length < 8)
+          result.writers.push({ ...identity, category });
+        else result.dropped++;
+      }
+    } catch {
+      result.unavailable++;
+    }
+  }
+  for (const key of ["serving", "supervisors", "writers"])
+    result[key].sort((a, b) => a.pid - b.pid);
+  return result;
+}

@@ -1,0 +1,94 @@
+# NEXORA-075 — Development runtime recovery
+
+Status: IN PROGRESS
+Capability: PLANNED
+Verification: NOT VERIFIED
+
+## Scope
+
+Owner latest List Loading/Refresh directive authorizes independent runtime recovery
+investigation and causal fix from main. Diagnostic correlation first; no speculative
+watcher/auth/readiness change. No UI changes, provider/live operation, schema/API/SDK,
+new dependency, security retry/relaxation, owner backup/reset/prune or merge.
+
+## Design Review & Reuse Decision
+
+Task ID: NEXORA-075
+Classification: SIGNIFICANT
+Plan revision: rev-2026-11-30-runtime-correlation-v1
+Reviewed baseline: 7c2f3bc05e0754ea5ae067246b8892163ecca45d
+Design Snapshot: docs/tasks/design-reviews/NEXORA-075-rev-2026-11-30-runtime-correlation-v1.md
+Design SHA-256: e1798c918c395a8b2e9dade5b54f4fcb75619a0911f9ddffeb47b61ae801edab
+
+The frozen twelve-section review records actual scanner/entrypoint/Compose/Turbo/
+MFA/checks/teardown reuse, additive diagnostic interfaces, privacy/limits, alternatives
+and verification. No new Domain/aggregate/write contract. First existing da72a92
+closes merged072 identically to PR73; no UI implementation commits are included.
+Root cause is an open PLAN ISSUE; a causal revision is required after evidence.
+
+| Component                       | Existing implementations                                                                   | Domain owner                | Reuse alternatives                                | Selected approach                                             | Rationale                                                       | Risks                                    | Verification                                                 |
+| ------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| Process correlation             | dev-runtime-environment-probe.mjs socket/args helpers                                      | Test runtime infrastructure | Duplicate scanner or extend existing helpers      | Allowlisted observation export reusing helpers                | Preserve one actual-child/listener owner                        | PID reuse/partial samples/privacy        | Fake-proc and native bounded observations                    |
+| Compiler/output/HTTP collection | dev-smoke.sh phases/private fixture, dev-mfa-http-smoke.mjs requests, browser-teardown.mjs | Test infrastructure         | Raw logs/new workflow or bounded existing harness | Closed log/mtime/generation/HTTP classifier with caps/cleanup | Evidence before causal selection; security assertions unchanged | Timing effect/unavailable events/orphans | Parser/privacy/limit/cleanup tests plus canonical Foundation |
+
+## Domain Invariants and Tactical DDD boundaries
+
+Technical test diagnostics only: no business Domain feature, Aggregate, command,
+transaction, repository, schema or API/SDK contract. Preserve actual process ENV/role
+custody, API-only no-deps restart, Worker/PostgreSQL/prerequisites, single security
+assertions and data persistence. Diagnostics are never auth/readiness authority;
+no secret/environment/body/file content escapes. No causal change before proof.
+
+## Documentation Impact
+
+Documentation Impact: REQUIRED
+
+### Changed facts
+
+Bounded compiler/process/output/HTTP correlation in existing disposable dev smoke.
+No causal runtime lifecycle change is established yet.
+
+### Canonical owners
+
+Testing owns instrumentation/commands. Runtime/setup updated only for an actual
+causal lifecycle change. Configuration/auth ownership remains unchanged.
+
+### Documentation verification
+
+Pinned formatting, docs/preflight/static and existing process tests; canonical
+Foundation from fresh source, independent runtime review. No new workflow.
+
+## Evidence
+
+| Claim                                 | Evidence                                                                                                                                                                                                                     | Date       | Result |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Clean-main historical recovery failed | Foundation46258878016 attempt1/job141333722200 checkout7491e61f1064325d741185fd16146bf4a96f9608; expected200/500 existing MFA session after probes                                                                           | 2026-11-29 | FAIL   |
+| Latest UI source recovery failed      | Foundation46382279420 attempt1/job141723979247 sourcee7c26ce/checkout522476e2be2826fe8ba4f8d2c65d3cd087efb050; RESTART_PASSWORD_CHALLENGE_NO_SESSION expected200/500, API probe success then listener absent/later health200 | 2026-11-30 | FAIL   |
+
+## Recorded plan and acceptance ledger
+
+1. Verify main/task ID/branch, preserve closure/history and075 governance before code.
+2. Diagnostic unit/verification-first and additive bounded collection in existing
+   exact dev-smoke restart/recreate; no request/assertion behavior changes.
+3. Commit/push separate PR for existing canonical Foundation; collect safe evidence.
+4. Answer owner root-cause questions; select and freeze causal revision if confirmed.
+5. Relevant causal regression, minimal fix, full canonical smoke/quality and independent
+   review. No green-by-rerun claim. At three unsuccessful corrections re-plan.
+6. Owner merge only; PR73 integration remains blocked until hotfix merge/fresh CI.
+
+Root cause: UNCONFIRMED. Runtime causal fix: NOT IMPLEMENTED. Canonical local Docker
+NOT RUN: missing tools image/root43MiB; host-only tests are not canonical proof.
+Diagnostics, causal regression, actual recovery/HMR/drift/persistence, exact-source
+Foundation and independent review are pending.073 remains PLANNED.
+
+Diagnostic implementation checkpoint: bounded allowlisted compiler/output/PID/
+listener/HTTP observations added; no causal fix. Related tests36PASS, static/docs/
+preflight checks PASS; independent review no remaining P1/P2/P3. Details and initial
+instrumentation failures/corrections: evidence/NEXORA-075/README.md.
+
+| Claim                               | Evidence                                                                               | Date       | Result |
+| ----------------------------------- | -------------------------------------------------------------------------------------- | ---------- | ------ |
+| Diagnostic unit/static verification | 36related tests;format/lint/docs/preflight/docs-tests/preflight-tests; evidence README | 2026-11-30 | PASS   |
+
+Canonical exact-source CI and causal verification remain pending. Task remains
+IN PROGRESS, capability PLANNED for the causal recovery fix, not a completed fix.

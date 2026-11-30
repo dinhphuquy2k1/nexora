@@ -1,3 +1,4 @@
+import { classifyDevelopmentHttpFailure } from "./dev-runtime-correlation.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, writeFile, stat } from "node:fs/promises";
@@ -55,6 +56,17 @@ async function laterStep(previous) {
   }
   throw Error("DEV_MFA_NEXT_STEP_TIMEOUT");
 }
+async function reportDevelopmentFailure(response) {
+  if (response.status >= 500)
+    console.error(
+      "DEV_RUNTIME_HTTP_FAILURE",
+      JSON.stringify({
+        observedAt: new Date().toISOString(),
+        ...(await classifyDevelopmentHttpFailure(response)),
+      }),
+    );
+  return response;
+}
 function requests(baseUrl, origin) {
   return (path, body, credentials) =>
     fetch(baseUrl + path, {
@@ -67,7 +79,7 @@ function requests(baseUrl, origin) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(10000),
-    });
+    }).then(reportDevelopmentFailure);
 }
 export async function verifyDevelopmentMfa(
   fixture,
@@ -266,7 +278,7 @@ export async function verifyDevelopmentOriginHost({
       headers,
       body: JSON.stringify(credentials),
       signal: AbortSignal.timeout(10000),
-    });
+    }).then(reportDevelopmentFailure);
     checks.status(response.status, status);
     assert.ok(
       (await response.json()).code === code,

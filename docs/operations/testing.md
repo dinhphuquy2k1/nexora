@@ -1900,3 +1900,20 @@ Interception is removed in finally and genuine empty reads are checked again. A
 fractional synthetic row compares integer list/mobile to exact detail. Local loopback
 API inspection is synthetic presentation evidence, never live/auth acceptance. Hosted
 canonical Foundation remains mandatory for genuine Nest/PostgreSQL/runtime proof.
+
+### Development recovery correlation (NEXORA-075)
+
+The existing disposable `scripts/dev-smoke.sh` restart/recreate phases collect
+advisory, bounded diagnostics. They do not gate readiness, retry authentication,
+change assertion timeouts, or establish a runtime fix. `DEV_RUNTIME_CORRELATION`
+records closed compiler lifecycle categories, compiled-output modification counts,
+serving process PID/start ticks and listener ownership, and direct/proxy readiness
+status. `DEV_RUNTIME_HTTP_FAILURE` classifies a bounded clone of an existing 5xx
+response without emitting body, URL, headers, cookie, credentials or request ID.
+
+Compiler observers stop with the phase and use the shared bounded child teardown;
+process sampling ends after 45 seconds or owned-container teardown. Each collector
+retains at most 200 records plus a summary. Partial/unavailable observations are
+explicit and never replace the original smoke outcome. Only allowlisted fields
+are reserialized into CI logs; raw service logs and private fixtures stay withheld.
+Correlation is diagnostic evidence, not proof of a root cause by itself.
