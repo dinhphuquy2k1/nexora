@@ -81,13 +81,25 @@ export function createSmokeChecks(
 }
 
 /** Node fetch rewrites Host; use raw HTTP for the actual ingress-negative probe. */
-export function hostStatus(url, host, { signal } = {}) {
+export function hostStatus(
+  url,
+  host,
+  { signal, connectionClose = false } = {},
+) {
   return new Promise((resolve, reject) => {
-    const request = get(url, { headers: { host }, signal }, (response) => {
-      response.resume();
-      response.once("end", () => resolve(response.statusCode));
-      response.once("error", reject);
-    });
+    const request = get(
+      url,
+      {
+        headers: { host, ...(connectionClose ? { connection: "close" } : {}) },
+        ...(connectionClose ? { agent: false } : {}),
+        signal,
+      },
+      (response) => {
+        response.resume();
+        response.once("end", () => resolve(response.statusCode));
+        response.once("error", reject);
+      },
+    );
     request.setTimeout(10000, () =>
       request.destroy(
         Object.assign(new Error("Host probe timeout"), {

@@ -106,3 +106,16 @@ assertion in that same correlated interval is not. Causal root remains UNCONFIRM
 Proxy400 diagnostic samples invalid because fetch rewrites Host; corrected using
 existing raw HTTP helper with optional diagnostic-only abort.37related tests PASS;
 no original security default/request/assertion change. Corrected-source CI pending.
+
+## Observer-close control — 2026-12-01
+
+| Claim                         | Evidence                                                                                                                                                                                              | Date       | Result |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Correct-Host native baseline  | Foundation46421355175 attempt1/source3acadc7/checkoutfdc860ac368d897d8ff5c7d41be33daa9833080c; dev141857064089 API unhealthy before MFA; release/static/quality/Pager PASS; Preflight46421355131 PASS | 2026-11-30 | FAIL   |
+| Observer transport regression | Actual direct/proxy held-request tests RED keep-alive versus close, GREEN child exits; related39PASS, including11diagnostics; evidence observer-close study                                           | 2026-12-01 | PASS   |
+
+Evidence/NEXORA-075/correlation-20261201-observer-close.md separates native facts,
+exact-version local transport reproduction and possible observer perturbation.
+Only diagnostics corrected (close-after-request); existing security defaults and
+assertions unchanged. No product HTTP shutdown/watcher or causal fix implemented.
+Third bounded native control is pending; absent causal confirmation, stop/re-plan.

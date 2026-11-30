@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  observeDevelopmentHealth,
   parseDevelopmentCompilerLine,
   classifyDevelopmentHttpFailure,
   observeDevelopmentOutputs,
@@ -292,9 +293,10 @@ test("recreate attachment starts at replacement identity without waiting for hea
 test("proxy diagnostic preserves synthetic Host and aborts a stalled response", async () => {
   const { createServer } = await import("node:http");
   const { hostStatus } = await import("./smoke-checks.mjs");
-  let host;
+  let host, connection;
   const server = createServer((request, response) => {
     host = request.headers.host;
+    connection = request.headers.connection;
     if (request.url === "/hang") {
       response.writeHead(200).write("pending");
       return;
@@ -311,6 +313,14 @@ test("proxy diagnostic preserves synthetic Host and aborts a stalled response", 
       503,
     );
     assert.equal(host, "fixture.invalid:3000");
+    assert.equal(
+      await hostStatus(url, "fixture.invalid:3000", {
+        signal: globalThis.AbortSignal.timeout(700),
+        connectionClose: true,
+      }),
+      503,
+    );
+    assert.equal(connection, "close");
     await assert.rejects(
       hostStatus(url + "/hang", "fixture.invalid:3000", {
         signal: globalThis.AbortSignal.timeout(30),
@@ -322,3 +332,59 @@ test("proxy diagnostic preserves synthetic Host and aborts a stalled response", 
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+for (const target of ["direct", "proxy"])
+  test(`${target} diagnostic does not keep a closing generation alive`, async () => {
+    const { spawn } = await import("node:child_process");
+    const { setTimeout: pause } = await import("node:timers/promises");
+    const { terminateChildProcess } = await import("./browser-teardown.mjs");
+    const source = `const http=require('node:http');let held;const server=http.createServer((req,res)=>{held=res;process.send({event:'held',connection:req.headers.connection});});server.listen(0,'127.0.0.1',()=>process.send({event:'ready',port:server.address().port}));process.on('SIGTERM',()=>{server.close(()=>process.exit(0));process.send({event:'closing',listening:server.listening});});process.on('message',m=>{if(m==='release'&&held){held.setHeader('content-type','application/json');held.end(JSON.stringify({checks:{database:true,storage:true}}));}});`;
+    const child = spawn(process.execPath, ["-e", source], {
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+    });
+    const events = [];
+    child.on("message", (event) => events.push(event));
+    const until = async (event) => {
+      const deadline = Date.now() + 3000;
+      while (!events.some((e) => e.event === event) && Date.now() < deadline)
+        await pause(10);
+      assert.ok(
+        events.some((e) => e.event === event),
+        "controlled HTTP fixture must reach " + event,
+      );
+      return events.find((e) => e.event === event);
+    };
+    let pending;
+    try {
+      const { port } = await until("ready");
+      const base = `http://127.0.0.1:${port}`;
+      pending = observeDevelopmentHealth(target, base, base).catch(() => null);
+      const held = await until("held");
+      assert.equal(
+        held.connection,
+        "close",
+        "observer must not retain a keepalive connection",
+      );
+      child.kill("SIGTERM");
+      assert.equal((await until("closing")).listening, false);
+      child.send("release");
+      assert.equal(
+        (await pending)?.status,
+        200,
+        "already accepted request completes once",
+      );
+      const deadline = Date.now() + 1000;
+      while (child.exitCode === null && Date.now() < deadline) await pause(10);
+      assert.equal(
+        child.exitCode,
+        0,
+        "closing child must exit without forced termination",
+      );
+      await assert.rejects(observeDevelopmentHealth(target, base, base));
+    } finally {
+      if (child.connected) child.send("release");
+      await pending;
+      const result = await terminateChildProcess(child);
+      assert.equal(result.exited, true);
+    }
+  });

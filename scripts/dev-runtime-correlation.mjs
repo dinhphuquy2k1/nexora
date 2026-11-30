@@ -20,6 +20,34 @@ import { observeDevelopmentRuntime } from "./dev-runtime-environment-probe.mjs";
 import { terminateChildProcess } from "./browser-teardown.mjs";
 const { fetch, AbortSignal, TextDecoder } = globalThis;
 
+/** Read-only diagnostic transport; original security requests use their own owner. */
+export async function observeDevelopmentHealth(target, endpoint, origin) {
+  if (target === "proxy")
+    return {
+      target,
+      status: await hostStatus(
+        endpoint + "/api/health/ready",
+        new URL(origin).host,
+        { signal: AbortSignal.timeout(700), connectionClose: true },
+      ),
+      database: null,
+      storage: null,
+    };
+  const response = await fetch(endpoint + "/api/health/ready", {
+    headers: { connection: "close" },
+    signal: AbortSignal.timeout(700),
+  });
+  const body = await response.json().catch(() => null);
+  return {
+    target,
+    status: response.status,
+    database:
+      typeof body?.checks?.database === "boolean" ? body.checks.database : null,
+    storage:
+      typeof body?.checks?.storage === "boolean" ? body.checks.storage : null,
+  };
+}
+
 /** Parse only closed public lifecycle categories, never arbitrary log text. */
 export function parseDevelopmentCompilerLine(raw) {
   if (typeof raw !== "string" || raw.length > 8192) return null;
@@ -491,33 +519,11 @@ async function run() {
                       clearTimeout(timer);
                     }
                   }
-                  if (target === "proxy")
-                    return {
-                      target,
-                      status: await hostStatus(
-                        endpoint + "/api/health/ready",
-                        new URL(origin).host,
-                        { signal: AbortSignal.timeout(700) },
-                      ),
-                      database: null,
-                      storage: null,
-                    };
-                  const response = await fetch(endpoint + "/api/health/ready", {
-                    signal: AbortSignal.timeout(700),
-                  });
-                  const body = await response.json().catch(() => null);
-                  return {
+                  return await observeDevelopmentHealth(
                     target,
-                    status: response.status,
-                    database:
-                      typeof body?.checks?.database === "boolean"
-                        ? body.checks.database
-                        : null,
-                    storage:
-                      typeof body?.checks?.storage === "boolean"
-                        ? body.checks.storage
-                        : null,
-                  };
+                    endpoint,
+                    origin,
+                  );
                 } catch {
                   return {
                     target,

@@ -58,3 +58,17 @@ evidence. Corrected probe reuses raw HTTP hostStatus with optional diagnostic-on
 abort; existing security default/requests unchanged. Related37 tests PASS, including
 new real HTTP Host/abort regression. This is an instrumentation correction, not a
 runtime causal fix. Fresh exact-source Foundation is required for the correction.
+
+## Second native result and observer-close control
+
+Foundation46421355175 on3acadc7 FAIL at API unhealthy during RESTART_RECOVERY,
+before restarted MFA assertions; release/static/quality/Pager PASS. Details and
+original fixed diagnostic: [observer-close study](correlation-20261201-observer-close.md).
+Correct Host observations now work, but persistent collector HTTP connections can
+perturb shutdown. Local exact-version Nest and Node HTTP studies reproduce accepted
+connections returning200 after listener close; they do not prove historical cause.
+
+Diagnostics now close connections after each request. Held-request transport tests
+RED on retained keep-alive, GREEN with close and child exit;39 related tests PASS.
+No product shutdown/watcher change. Third bounded native control pending; if causal
+proof still unavailable after it, stop edits/re-plan rather than launch more CI.

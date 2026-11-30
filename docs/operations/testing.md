@@ -1917,3 +1917,10 @@ retains at most 200 records plus a summary. Partial/unavailable observations are
 explicit and never replace the original smoke outcome. Only allowlisted fields
 are reserialized into CI logs; raw service logs and private fixtures stay withheld.
 Correlation is diagnostic evidence, not proof of a root cause by itself.
+
+Recovery collectors close each diagnostic HTTP connection after its request, using
+Connection:close (and an isolated raw HTTP agent for the synthetic Host proxy).
+This avoids retaining accepted sockets during HTTP shutdown. Existing security
+requests retain their own connection policy and unchanged assertions/timeouts.
+A ready200 on an accepted/reused connection must not be equated with a current
+listening socket; PID/listener samples and HTTP results are distinct observations.
