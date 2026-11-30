@@ -1940,3 +1940,31 @@ geometry through the shared reservation opt-in. Generated screenshots/manifests/
 stay in ignored output or14-day artifacts; tasks retain compact command/source/run/
 assertion summaries. Capture, assertions and manual image review are separate facts.
 No new framework/dependency, test route, API, auth bypass or CI gate reduction.
+
+### NEXORA-074 review remediation: dynamic tabs and large page controls
+
+The existing Pager/filter fixture and Chromium runner also cover actual React TabBar
+with constant items and state-driven badges under StrictMode. Dynamic expansion and
+shrink are separate assertions without a resize/scroll trigger for count expansion.
+No-controls outer capacity is compared with intrinsic content; actual track still
+owns scroll reachability. Cases cover growth at the end, shrink/clamping, bounded
+frame stability and observer delivery counts, manual focus/activation, disabled tabs,
+focused arrow disable/removal, external focus, and unmount disconnect/listener cleanup.
+Native ResizeObserver remains active; test instrumentation records lifecycle counts,
+loop/uncaught error categories and fetch count, never substitutes geometry. Carrier
+keeps default20px minimum/selected bold; Customer/Retail retain reserveDigits3.
+
+The same existing large-total case at390/375 inspects every Customer/Retail navigation,
+number and page-size control: native bounds, clipping ancestors, text range, actual
+AX accessible name and elementFromPoint interior hit. Real CDP pointers navigate
+Last then First; hidden fixture state observes actual feature callbacks. Expected
+last is independently ceil(fixture total/current page size), not the rendered target.
+Full large labels/aria-current/endpoint disabled states and valid footer wrapping are
+asserted. All four existing Pager consumers/filter/SearchInput cases remain. No new
+browser launcher or production route, compact number policy or pagination model.
+
+Development recovery R01 is tracked as a separate read-only PLAN ISSUE in task074's
+investigation evidence. Historical listener/health/HTTP observations are sequential;
+probe success does not prove future process stability. Initial compiler/watch race
+remains a hypothesis without correlated generation/emit data. No runtime/auth fix,
+security-assertion retry, timeout increase or workflow bypass is part of UI remediation.

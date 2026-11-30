@@ -1,3 +1,5 @@
+import { verifyTabBarOverflow } from "./tabbar-overflow-checks.mjs";
+import { verifyLargePagination } from "./large-pagination-checks.mjs";
 import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 // Real Chromium acceptance over isolated actual TSX/CSS fixtures, no new packages.
 import assert from "node:assert/strict";
@@ -711,11 +713,19 @@ try {
       assert.equal(list.current, "2");
       assert.equal(list.hasLast, true);
     }
+    await verifyLargePagination({
+      send,
+      evaluate,
+      click,
+      width,
+      total: 1000000000,
+    });
     console.log(
       "LIST_LARGE_PAGINATION_GEOMETRY",
       JSON.stringify({ width, ...large }),
     );
   }
+  await verifyTabBarOverflow({ send, evaluate, visit });
   await visit("/components?searchControls");
   for (const [index, size] of ["default", "medium", "large"].entries()) {
     for (const density of ["standard", "compact"]) {

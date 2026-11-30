@@ -182,3 +182,58 @@ First hosted release browser attempt failed a pre-existing End autoactivation or
 affected by the owner-required manual-tab behavior. Corrected End/Home focus-only
 checks and Enter/Space activation; fixed test suite4/lint/docs/preflight PASS.
 First attempt diagnostics are retained in the evidence README; no green claim for it.
+
+## Review remediation plan — R01/R02/R03 (2026-11-30, before code)
+
+Reviewed source ce741e14ceb2aa46b582b97ef52498c1c2b601aa; current main unchanged
+7c2f3bc05e0754ea5ae067246b8892163ecca45d; PR73 OPEN, clean tree, no other open
+hotfix PR. Snapshot v1 raw digest verified unchanged. This is bounded implementation
+remediation of the existing SIGNIFICANT plan, not a public/material design revision.
+No new props, styles, dependencies, domain/API/schema or runtime implementation.
+
+| Component            | Existing implementation                                                                                                                               | Domain owner                       | Reuse alternatives                                                                               | Selected approach                                                                                                                                | Rationale                                                                                               | Risks                                                                                       | Verification                                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| TabBar overflow      | packages/ui/src/TabBar.tsx observer/scroll logic; CustomerStatsBar, RetailPackageListPage, CarrierConnectionsPage and CarrierDataSyncDrawer consumers | Tier A neutral UI                  | Observe outer/list/track; restore measured controls capacity; reserve controls; overlay controls | Extend the existing single observer to outer/list/track; compare list intrinsic width with outer content capacity, actual track for reachability | Avoid stale content measurements and control-induced hysteresis without changing visual/public contract | Fractional pixels, focus loss when controls disable/unmount, callback teardown, oscillation | Actual compiled fixture Chromium baseline RED then same candidate cases, lifecycle and real consumer checks |
+| Large Pager          | scripts/pager-filter-browser-checks.mjs and pager-filter-entry.tsx; existing four consumers/models                                                    | Tier A + harness                   | Extend existing case versus separate launcher                                                    | Extend same large-total case with per-control bounds/clipping/hit targets and real First/Last callback state                                     | Independent total/page-size oracle; preserve pagination authority                                       | False-positive nav-only bounds, legitimate wrapping, nested SVG hit targets                 | Actual390/375 Chromium, all four consumers and final-source Foundation                                      |
+| Development recovery | dev-smoke.sh, dev-runtime-environment-probe.mjs, dev-mfa-http-smoke.mjs, existing watchers/Compose                                                    | Separate runtime reliability scope | Read logs/code and disposable reproduction versus speculative readiness patch                    | Read-only investigation here; report correlated facts/limitations and concrete separate-hotfix plan                                              | Owner explicitly excludes runtime implementation from PR73                                              | Secret custody, incomplete historical logs, conflating different failures                   | Historical3 runs, current process/listener/watch ownership and prerequisites; no owner runtime              |
+
+R02: keep2px rounding tolerance; no hardcoded scroll-control capacity. Recover focus
+before disabling/removing a focused scroll control, only to a valid existing roving
+tab; never steal external focus or change selection/requests. Compare actual outer
+content box (excluding padding/border) with actual list border box. No polling or
+per-tab observers. Keep existing keyboard/selected scrolling and cleanup.
+
+R03: use existing fixture callbacks and current page/page-size to verify independent
+ceil(total/pageSize), full numeric names/text, disabled endpoints, per-control
+visible interior hit and real pointer navigation. If baseline passes, record coverage
+hardening, not fake RED. Only change production layout on confirmed browser defect.
+
+R01 investigation may be limited locally: only PostgreSQL image present, root44MiB;
+no tooling images. Do not delete owner assets or bypass prerequisites. Runtime
+implementation requires a separately scoped hotfix authorization/task from main.
+Original F01–F20,073 PLANNED, all security/runtime checks and evidence history remain.
+Documentation Impact remains REQUIRED: reusable-components and testing own changed
+behavior/verification; design-system only if visual contract actually changes.
+
+## Review remediation checkpoint
+
+R02 confirmed separately in actual baseline Chromium: expansion759.3125px against
+outer692px left arrows absent; shrink667.875px against outer692px left arrows present
+because track604px. Single shared observer now measures outer/list/track, uses outer
+content capacity for necessity, actual track for reachability and recovers focused
+arrows before commit. Public contract/visual controls/Carrier defaults unchanged.
+R03 is coverage hardening: baseline per-control AX/hit/clipping/numeric text and real
+Last/First callbacks passed375/390. No production Pager/model change.
+
+See remediation evidence in README and [R01 investigation](../evidence/NEXORA-074/runtime-recovery-investigation.md).
+R01 root cause remains unconfirmed; separate-hotfix implementation is not authorized
+in this PR. Existing dev smoke has required no-deps safeguards; no retry/sleep/auth
+relaxation or runtime implementation. RA01–RA14 pending final verification/review;
+RA15 mandatory exact-source Foundation remains open. Keep task active.
+
+Local remediation checkpoint: R02 baseline RED→candidate GREEN, R03 enhanced baseline
+and candidate PASS, final full Chromium runner PASS; root quality PASS and independent
+read-only final review no P1/P2/P3. RA01–RA06/RA08–RA11 locally verified; final-source
+canonical consumer/F01–F20 evidence and mandatory RA15 are pending hosted Foundation.
+R01 remains an explicit open PLAN ISSUE with read-only diagnosis and separate-hotfix
+plan; no implementation or causal runtime fix claimed. Do not close074 before merge.

@@ -282,6 +282,8 @@ This registry catalogues canonical, reusable technical components and shared voc
   - Manual keyboard activation per W3C APG Tabs (Arrow keys navigate focus without changing selection/URL; Enter or Space activates).
   - Horizontal scrolling track with responsive overflow buttons (left/right) that do not overlay tab text or badges.
   - Automatic container-relative scrolling to keep the selected and focused tab in viewport.
+  - One ResizeObserver tracks outer capacity, scroll track and intrinsic tab list, including count updates with stable item references. Overflow uses no-controls outer content capacity; left/right reachability uses the rendered track, preventing control-induced hysteresis.
+  - Focused scroll controls recover to the valid roving tab before disable/removal; external focus and controlled selection are preserved.
   - Clean observer and listener lifecycle teardown via `useEffect`.
   - Accessible semantics: `role="tablist"`, `role="tab"`, `aria-selected`, `aria-controls`, `aria-label`, roving `tabIndex`.
   - `TabCountBadge` supports exact numeric counts (including `0`), uncounted states (`undefined` displays `—`), tabular numbers, and stable height to prevent layout shifts.

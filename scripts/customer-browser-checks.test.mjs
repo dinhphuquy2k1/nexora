@@ -36,6 +36,8 @@ function validateExpressions(source) {
 test("static CDP expressions are valid JavaScript before a genuine browser run", async () => {
   let count = 0;
   for (const name of [
+    "tabbar-overflow-checks.mjs",
+    "large-pagination-checks.mjs",
     "customer-browser-checks.mjs",
     "customer-read-races.mjs",
     "retail-browser-checks.mjs",

@@ -97,3 +97,70 @@ PASS4; lint/docs/preflight PASS. A mistyped nonexistent test filename was reject
 before execution; corrected command above is the executed receipt. Independent
 read-only reviewer checked the manual-activation correction and remaining Customer
 helpers: no new findings. Production source is unchanged by this correction.
+
+## Review remediation — R02/R03,2026-11-30
+
+Reviewed sourcece741e14ceb2aa46b582b97ef52498c1c2b601aa, baseline/main7c2f3bc.
+Remediation plan recorded in active task before code/tests. Immutable v1 digest
+73f00e821a3a226b31aaa63aa8b485ecf2d7366ae74a3cb5c248f0d66932ca62 unchanged.
+
+| Claim                                   | Evidence                                                                                                                                                                                                                                           | Date       | Result |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| R02 expansion defect reproduced         | Existing compiler + real Chromium runner, baseline shared TabBar: content667.875→759.3125px, outer capacity692px, arrows remain0; /tmp/nexora074-remediation-browser-red.log                                                                       | 2026-11-30 | FAIL   |
+| R02 hysteresis independently reproduced | After explicit resize initializes arrows: track604px, content shrinks to667.875px (fits outer692px), arrows remain2; same baseline receipt before production edit                                                                                  | 2026-11-30 | FAIL   |
+| R03 enhanced baseline coverage passes   | Same actual compiled fixture at390/375, both feature callbacks go page2→100000000→1→2 with total1e9/pageSize10; every control AX/name/geometry/clipping/text/hit and endpoints pass before product changes                                         | 2026-11-30 | PASS   |
+| R02 correction passes                   | Candidate real Chromium:759.3125px expansion yields2 arrows;667.875px shrink yields0 and restores track692px; end reachability, sequence stability, manual keys, arrow disable/removal and external focus pass                                     | 2026-11-30 | PASS   |
+| R02 StrictMode/unmount lifecycle passes | Browser instrumentation retains native ResizeObserver:2 created/2 disconnected, outer/list/track observed, zero remaining scroll/resize listeners, zero loop/uncaught errors and zero fetches; bounded frames show no continuing observer delivery | 2026-11-30 | PASS   |
+| Default badge compatibility passes      | Default Carrier-style badges22px/min20, selected700/unselected600, no reserveDigits; Customer/Retail opt-in unchanged; actual Carrier/Retail fixtures rebuilt with new shared TabBar                                                               | 2026-11-30 | PASS   |
+| Targeted existing suites pass           | Pinned Node24.19.0/pnpm10.34.6; node --test packages/ui/test/tabbar.test.mjs scripts/customer-browser-checks.test.mjs:19 pass/0 fail; existing static CDP syntax guard includes both new helpers                                                   | 2026-11-30 | PASS   |
+
+Before/after use identical actual React fixture, constant item array and actual CSS/
+font. No mock geometry, observer replacement, synthetic resize/scroll to wake expansion,
+production flag/route or second browser launcher. Instrumentation forwards native
+observer callbacks. Existing four Pager consumers/filter/SearchInput coverage remains.
+R03 needed no production Pager/layout/model correction. Valid wrapping is accepted.
+
+Initial candidate full runner passed; strengthened follow-up rebuilt actual Retail/
+Carrier bundles with the new shared source and passed16 visual captures plus new
+behavior assertions. Generated manifests/media/logs remain ignored SHM output, not
+Git evidence. Capture and assertion execution do not imply all images manually viewed.
+
+[R01 read-only investigation and separate-hotfix plan](runtime-recovery-investigation.md)
+keeps historical main/PR71/PR73 failures distinct. No runtime implementation was
+performed and no causal runtime fix is claimed. Final-source mandatory CI remains
+pending; final receipts are updated in PR description, never a receipt-only commit.
+
+### Final local remediation verification
+
+Pinned Node24.19.0/pnpm10.34.6, Chromium156.0.8078.79. Frozen offline install PASS.
+Final root `API_INTERNAL_URL=http://api:4000 pnpm quality` PASS (exit0):335 script,
+421 Web,43 UI,309 API,6 database and2 shared tests; no failures/skips, plus formatting,
+boundaries/ESLint, docs/preflight, types/contracts/builds. Receipt:
+`/tmp/nexora074-remediation-quality3.log`. Existing runtime/environment unit suites
+PASS14 separately; this is not Docker runtime reproduction. Canonical Docker locally
+NOT RUN (missing tools image,44MiB root); final-source Foundation remains mandatory.
+Original ignored .next restored after a rename-only temporary relocation; no backup.
+
+Preserved verification corrections: first quality FAIL on a helper regex escape;
+that escape also suppressed numeric text-range classification. Replaced with [0-9]
+and added mandatory numeric branch coverage, then reran baseline/candidate. A new
+grouped-wrapper assertion initially rejected normal flex-item blockification from
+inline-flex to flex; corrected the oracle while retaining one-button span grouping.
+Second quality FAIL because the SHM output symlink target directory did not exist;
+created the task-owned target. These are distinct checker/environment failures, not
+production RED or timeout/assertion relaxations.
+
+Final baseline `/tmp/nexora074-remediation-browser-baseline-final.log`: R03 PASS at
+both widths with50 control observations/20 numeric ranges each, then expected R02
+expansion FAIL. Final candidate `/tmp/nexora074-remediation-browser-verified2.log`:
+full16-capture runner PASS, all new assertions PASS. Numeric ranges, actual AX,
+per-control clipping and document-coordinate non-overlap all execute. Page2→last
+100000000→first1→2 is observed through real callbacks independently of rendered targets.
+R02 reachability: atEnd left229/right disabled; growth keeps left229 and enables right;
+shrink clamps left138/right disabled. Final StrictMode cleanup2/2, listener counts0,
+loop/uncaught/fetch counts0; outer/list/track all observed, no continuing deliveries
+once stable. Selected/focused tab visibility checked after End.
+
+Final independent read-only remediation review: no P1/P2/P3 findings. Reviewer read
+production/harness/docs/evidence but did not run browser/quality or certify hosted CI.
+Source bound final CI receipts belong in PR description after push; RA15 is still open.
