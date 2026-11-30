@@ -1,5 +1,6 @@
 import { verifyCustomerListPresentation } from "./customer-list-presentation-checks.mjs";
 import {
+  listKey,
   verifyListPresentation,
   verifyEmptyViewport,
 } from "./list-presentation-checks.mjs";
@@ -1473,7 +1474,7 @@ export async function verifyCustomerBrowser({
     });
     await until('!document.querySelector("dialog[open]")');
     await send("Emulation.clearDeviceMetricsOverride");
-    step("CUSTOMER_SEGMENTED_STATUS");
+    step("CUSTOMER_MANUAL_LINE_STATUS");
     await evaluate(
       `document.querySelector('#customer-tab-ACTIVE').focus();document.querySelector('#customer-tab-ACTIVE').click();true`,
     );
@@ -1495,35 +1496,37 @@ export async function verifyCustomerBrowser({
       ),
       true,
     );
-    await send("Input.dispatchKeyEvent", {
-      type: "keyDown",
-      key: "End",
-      code: "End",
-      windowsVirtualKeyCode: 35,
-    });
-    await send("Input.dispatchKeyEvent", {
-      type: "keyUp",
-      key: "End",
-      code: "End",
-      windowsVirtualKeyCode: 35,
-    });
+    await listKey(send, "End", 35);
+    assert.equal(
+      await evaluate("document.activeElement.id"),
+      "customer-tab-INACTIVE",
+    );
+    assert.equal(
+      await evaluate('new URLSearchParams(location.search).get("status")'),
+      "ACTIVE",
+      "End moves focus without changing the accepted filter",
+    );
+    await listKey(send, "Enter", 13);
+    await until(
+      'new URLSearchParams(location.search).get("status")==="INACTIVE"',
+    );
     await ready();
     assert.equal(
       await evaluate('new URLSearchParams(location.search).get("status")'),
       "INACTIVE",
     );
-    await send("Input.dispatchKeyEvent", {
-      type: "keyDown",
-      key: "Home",
-      code: "Home",
-      windowsVirtualKeyCode: 36,
-    });
-    await send("Input.dispatchKeyEvent", {
-      type: "keyUp",
-      key: "Home",
-      code: "Home",
-      windowsVirtualKeyCode: 36,
-    });
+    await listKey(send, "Home", 36);
+    assert.equal(
+      await evaluate("document.activeElement.id"),
+      "customer-tab-all",
+    );
+    assert.equal(
+      await evaluate('new URLSearchParams(location.search).get("status")'),
+      "INACTIVE",
+      "Home moves focus without changing the accepted filter",
+    );
+    await listKey(send, " ", 32);
+    await until('!new URLSearchParams(location.search).has("status")');
     await ready();
     assert.equal(
       await evaluate('new URLSearchParams(location.search).has("status")'),

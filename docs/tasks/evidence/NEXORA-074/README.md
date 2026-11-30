@@ -78,3 +78,22 @@ No failed/skipped tests. Receipt: `/tmp/nexora074-quality2.log`.
 Turbo warned about archiving the temporary .next symlink outside its directory;
 the command passed. Original ignored .next restored before staging, own synthetic
 Web/API stopped. Only task-owned temporary output was relocated, with no backup.
+
+## First hosted attempt: retained FAIL
+
+Source361a5fa, baseline7c2f3bc, merge4594854b32af28679cf3df8aac5782e08ad9fa5f.
+Preflight46337822571/job141582136640 PASS; Foundation46337822597 attempt1:
+fast-static141582137291 PASS, release-operations141582136990 FAIL at local release
+browser. Fixed diagnostic: CUSTOMER_admin_CUSTOMER_SEGMENTED_STATUS,
+ASSERTION_FAILED, actual ACTIVE versus expected INACTIVE at former checker line1511.
+The old checker expected End to activate automatically; owner requires manual line
+activation. Corrected to prove End/Home focus only, unchanged URL, then Enter/Space
+activation with accepted URL and ready rows. No production change, timeout increase,
+assertion removal or unrelated runtime repair. Later missing artifacts follow the
+early browser stop and do not represent completed Retail/Carrier acceptance.
+
+Correction verification: `node --test scripts/customer-browser-checks.test.mjs`
+PASS4; lint/docs/preflight PASS. A mistyped nonexistent test filename was rejected
+before execution; corrected command above is the executed receipt. Independent
+read-only reviewer checked the manual-activation correction and remaining Customer
+helpers: no new findings. Production source is unchanged by this correction.

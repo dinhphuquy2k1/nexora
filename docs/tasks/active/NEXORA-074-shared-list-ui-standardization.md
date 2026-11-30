@@ -177,3 +177,8 @@ Final local root quality PASS (421 Web/43 UI/335 script tests plus all workspace
 suites, types, contracts and builds). Frozen offline install PASS. Original ignored
 .next restored and owned services stopped before staging. Final-source hosted
 Preflight/Foundation and genuine canonical browser acceptance remain pending.
+
+First hosted release browser attempt failed a pre-existing End autoactivation oracle
+affected by the owner-required manual-tab behavior. Corrected End/Home focus-only
+checks and Enter/Space activation; fixed test suite4/lint/docs/preflight PASS.
+First attempt diagnostics are retained in the evidence README; no green claim for it.
