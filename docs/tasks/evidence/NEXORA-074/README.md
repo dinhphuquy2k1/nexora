@@ -210,3 +210,22 @@ change. Final four-Pager/R02/R03 compiled browser runner PASS16captures at curre
 source (/tmp/nexora074-loading-pager-browser.log). Owned Web stopped and original
 .next restored; local API is synthetic presentation only. No canonical local Docker
 claim. Final hosted receipts remain source-bound in PR description.
+
+### UI v2 canonical probe correction
+
+Source `93fd98ed51a88171a14751f31f01a32f1c0156d9`, Foundation
+46415641497 / release-operations job141837505387 failed in the new Customer
+loading observer: `TypeError: Cannot read properties of undefined (reading
+'fallbackSeen')` (2026-11-30 12:14:01 UTC). The canonical login runner had not
+enabled the CDP Page lifecycle. The local runner had enabled it, masking this
+helper setup defect. This is a new task-script defect, not runtime causal proof.
+
+Correction: the presentation helper enables Page before registering its document
+start observer, and asserts the probe exists rather than treating absence as
+false. RED is the hosted failure above. GREEN: pinned Node24.19.0 synthetic
+protected production route with caller Page.enable removed,
+`/tmp/nexora074-loading-customer-browser4.log` PASS: initial direct/query/reload,
+invalid/repeated URL, client navigation, manual populated/empty at1440/390,
+transport/malformed/denied/500, Back/Forward, request counts and existing geometry.
+This local synthetic fixture does not certify authentication; fresh canonical
+Foundation is required after the correction. No runtime cause is inferred.

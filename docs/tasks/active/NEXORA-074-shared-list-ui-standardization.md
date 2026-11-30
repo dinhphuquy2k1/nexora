@@ -260,3 +260,9 @@ initial/manual/history/error browser and Retail manual/error/corrected-page/deta
 browser PASS; R02/R03/four Pager runner PASS. Independent UI source review no P1/P2/P3.
 Keep verification pending for committed review/exact-source CI and separately
 authorized runtime hotfix merge dependency; no task closure or merge.
+
+UI v2 probe correction: Foundation46415641497 on93fd98e exposed a task-added
+Customer document-start observer setup defect. Helper now enables CDP Page itself
+and requires observer installation. Synthetic production browser GREEN with
+caller Page.enable removed; see evidence README. Fresh exact-source Foundation
+is pending. Independent review of93fd98e had no P1/P2/P3; correction review pending.

@@ -153,6 +153,8 @@ export async function verifyCustomerListPresentation({
       { urlPattern: baseUrl + "/api/customers*", requestStage: "Request" },
     ],
   });
+  // Page lifecycle must be enabled in the canonical login runner too.
+  await send("Page.enable");
   const { identifier: loadingProbeScript } = await send(
     "Page.addScriptToEvaluateOnNewDocument",
     {
@@ -169,7 +171,12 @@ export async function verifyCustomerListPresentation({
     const pendingLayout = async (manual) => {
       await until("document.querySelectorAll('tr[data-skeleton]').length===5");
       const m = await evaluate(
-        `(()=>{const b=document.querySelector('button[aria-label="Làm mới"]'),svg=b.querySelector('svg');return {fallback:window.customerLoadingProbe?.fallbackSeen??false,title:!!document.querySelector('#customer-heading'),tabs:!!document.querySelector('[role=tablist]'),toolbar:!!document.querySelector('[data-list-toolbar]'),search:!!document.querySelector('#customer-search'),header:!!document.querySelector('thead'),pager:!!document.querySelector('[data-list-pagination-footer]'),rows:document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length,empty:!!document.querySelector('[data-empty-state]'),busy:b.getAttribute('aria-busy'),disabled:b.disabled,animation:getComputedStyle(svg).animationName,height:b.getBoundingClientRect().height,text:b.textContent}})()`,
+        `(()=>{const b=document.querySelector('button[aria-label="Làm mới"]'),svg=b.querySelector('svg');return {probeInstalled:!!window.customerLoadingProbe,fallback:window.customerLoadingProbe?.fallbackSeen??false,title:!!document.querySelector('#customer-heading'),tabs:!!document.querySelector('[role=tablist]'),toolbar:!!document.querySelector('[data-list-toolbar]'),search:!!document.querySelector('#customer-search'),header:!!document.querySelector('thead'),pager:!!document.querySelector('[data-list-pagination-footer]'),rows:document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length,empty:!!document.querySelector('[data-empty-state]'),busy:b.getAttribute('aria-busy'),disabled:b.disabled,animation:getComputedStyle(svg).animationName,height:b.getBoundingClientRect().height,text:b.textContent}})()`,
+      );
+      assert.equal(
+        m.probeInstalled,
+        true,
+        "document-start observer must be installed",
       );
       assert.equal(m.fallback, false);
       assert.ok(
