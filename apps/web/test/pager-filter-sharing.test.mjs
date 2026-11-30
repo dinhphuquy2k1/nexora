@@ -37,9 +37,9 @@ test("all four consumers retain summary contracts and expose one genuine navigat
         onQuery: noop,
       },
       "Phân trang khách hàng",
-      "primary",
-      16,
-      /paginationBold[^>]*>11–20<\/strong>.*paginationBold[^>]*>73<\/strong>/s,
+      "emphasis",
+      14,
+      /paginationRange[^>]*>11–20<\/strong>.*paginationRange[^>]*>73<\/strong>/s,
     ],
     [
       retail,

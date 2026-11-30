@@ -271,11 +271,11 @@ This registry catalogues canonical, reusable technical components and shared voc
   - `export interface TabBarItem<T extends string> { id: T; title: string; icon?: ReactNode; activeIconColor?: string; disabled?: boolean; tooltip?: string; }`
   - `export interface TabBarProps<T extends string> { items: readonly TabBarItem<T>[]; value: T; onValueChange: (value: T) => void; renderTrailing?: (item: TabBarItem<T>, state: { active: boolean }) => ReactNode; idPrefix: string; panelId: string; ariaLabel: string; }`
   - `export function TabBar<T extends string>(props: TabBarProps<T>): JSX.Element`
-  - `export interface TabCountBadgeProps extends ComponentPropsWithoutRef<"span"> { value?: number; active?: boolean; ariaLabel?: string; className?: string; }`
+  - `export interface TabCountBadgeProps extends ComponentPropsWithoutRef<"span"> { value?: number; active?: boolean; ariaLabel?: string; srText?: string; reserveDigits?: 3; className?: string; }`
   - `export function TabCountBadge(props: TabCountBadgeProps): JSX.Element`
 - **Intended Consumers**:
   - Retail Packages list page (`/shipments/retail`).
-  - Potential future consumer: Logistics parcels and multi-view modules. Note: Customer UI currently retains its Segmented TabBar contract and is NOT migrated in this task.
+  - CustomerStatsBar adapter and Carrier Connections; both use the existing line/manual contract.
 - **Supported Behavior**:
   - Single display style: LINE TABBAR (underline indicator).
   - Controlled selection via `value` and `onValueChange`. Selecting the active tab is a no-op.
@@ -294,7 +294,7 @@ This registry catalogues canonical, reusable technical components and shared voc
 - **When to Reuse**:
   - Whenever a list or dashboard requires top-level category or status switching using an accessible underline-style tab bar with optional count badges.
 - **When NOT to Reuse**:
-  - Do not use for segmented toggle buttons (e.g. Customer status bar until migration is approved).
+  - Do not use for segmented toggle button groups; Customer status navigation now uses this line component.
   - Do not use for in-table actions or button groups.
 
 ## Shared SelectButton (@nexora/ui, NEXORA-031 M3 v5/v6)
@@ -323,7 +323,7 @@ This registry catalogues canonical, reusable technical components and shared voc
 
 ### Neutral action hierarchy (Customer M2 actual consumers)
 
-Button primary(default)/secondary/ghost variants share control sizing/radius/font, focus ring and disabled behavior. Secondary uses surface/text/border semantic tokens; ghost uses transparent surface and semantic text; neither relies on feature CSS state overrides. `icon` makes width/min-width equal to the selected control size, retaining canonical hit target; consumers provide an accessible name. Actual consumers: Customer toolbar/reload/clear, segmented status, pagination, profile/address inline actions and drawer Cancel/Save. Input/Select/Textarea share the approved size API; multiline/native multiple exceptions remain. New root semantic text-on-dark accent and accent-border tokens belong to dark brand icons/default-address emphasis, not interchangeable palette shortcuts. Genuine computed-style/contrast/token-override and M1/Login regression remain acceptance requirements.
+Button primary(default)/secondary/ghost variants share control sizing/radius/font, focus ring and disabled behavior. Secondary uses surface/text/border semantic tokens; ghost uses transparent surface and semantic text; neither relies on feature CSS state overrides. `icon` makes width/min-width equal to the selected control size, retaining canonical hit target; consumers provide an accessible name. Actual consumers: Customer toolbar/reload/clear, pagination, profile/address inline actions and drawer Cancel/Save. Input/Select/Textarea share the approved size API; multiline/native multiple exceptions remain. New root semantic text-on-dark accent and accent-border tokens belong to dark brand icons/default-address emphasis, not interchangeable palette shortcuts. Genuine computed-style/contrast/token-override and M1/Login regression remain acceptance requirements.
 
 ### v3 shared control API migration
 
@@ -367,11 +367,10 @@ optional `pageSize: ReactNode` retains the real feature Select and callback.
 `summaryClassName` preserves the existing summary wrapper when supplied.
 
 Actual consumers: CustomerPagination, RetailPagination,
-CarrierConnectionPagination and SyncHistoryPanel. Customer retains primary
-selection, 16px icons, icon numbers, no press scaling and its selected/unselected
-semantic color classes. Other consumers retain emphasis selection and 14px
-navigation icons; history retains icon numbers and inline number layout, while
-the others group numbers/ellipsis. Feature CSS retains responsive/outer geometry;
+CarrierConnectionPagination and SyncHistoryPanel. Customer/Retail now converge to
+canonical emphasis selection,14px navigation icons, grouped numbers, default press
+and non-icon numbers. Carrier account and history configurations remain unchanged;
+history retains its icon numbers and inline number layout. Feature CSS retains responsive/outer geometry;
 Pager owns common control and grouped-number layout. `currentPageKnown` controls
 current-page semantics separately from the supplied disabled states. Features
 must explicitly disable navigation when data is unavailable or estimated.
@@ -382,7 +381,7 @@ ARIA label. Both are intentional M5 v3 accessibility corrections.
 
 ### Canonical configuration for new screens
 
-New screens omit selectedVariant (default emphasis), keep numberLayout grouped (default), pressEffect scale (default), numberIcon false (default) and pass 14px navigation icons. selectedClassName, unselectedClassName, numberIcon, numberLayout="inline" and pressEffect="none" exist only to preserve the approved appearance of existing screens; new screens must not use them. Converging Customer selection colours and Carrier filter CSS remains deferred to a separate visually approved task; NEXORA-052 does not change either.
+New screens omit selectedVariant (default emphasis), keep numberLayout grouped (default), pressEffect scale (default), numberIcon false (default) and pass 14px navigation icons. selectedClassName, unselectedClassName, numberIcon, numberLayout="inline" and pressEffect="none" exist only to preserve the approved appearance of existing screens; new screens must not use them. NEXORA-074 converges Customer to this canonical configuration. Carrier filter CSS remains separate; historical NEXORA-052 did not change either.
 
 ## Web FilterPopoverShell
 
@@ -467,3 +466,37 @@ Standard and compact density reserve token-derived leading clearance of space2/s
 Controls. The scoped wrapper/input selector wins over a later plain TextInput rule;
 there is no important override. Inline SVG dimensions follow the active icon token.
 Feature modules retain outer layout only; no copied search state/padding/accessory CSS.
+
+## Shared EmptyState — NEXORA-074
+
+Owner packages/ui/src/EmptyState.tsx and EmptyState.module.css; public export from
+@nexora/ui. EmptyStateProps {icon?:ReactNode,title:string,description?:ReactNode,
+action?:ReactNode,className?:string}. Actual consumers: CustomerTable and Retail list
+state presentation through RetailPackageTable. It owns neutral icon/title/description/
+action layout, not classification, roles/live regions, API calls or retry behavior.
+Consumers pass existing Button actions and own safe error/status semantics. No lucide
+or other dependency is added to ui. Panel remains a separate titled-section primitive.
+
+TabCountBadge reserveDigits?:3 is an explicit Customer/Retail shared opt-in for stable
+minimum geometry; default preserves Carrier. It consumes the prop, renders stable
+data-tab-count-badge/data-reserve-digits metadata and never leaks a custom native
+attribute. No loading prop or per-feature geometry override. Visual values belong
+to design-system; both large counts and unavailable/zero remain distinct.
+
+## Web list composition — NEXORA-074
+
+Owner apps/web/components/list/ (Tier B), actual consumers Customer and Retail lists.
+ListCommandDeckProps {title:string,titleId?:string,icon:ReactNode,ariaLabel:string,
+actions?,tabs?,toolbar?,filters?:ReactNode}. It retains a focusable-by-code heading
+and labelled section, owns surface/title/action/section structure and no query state.
+ListToolbarProps {start?,end?:ReactNode,className?:string} owns flex/wrap/gaps/padding;
+feature retains search width, filter anchors, disclosure/disabled state and callbacks.
+ListPaginationFooter {children:ReactNode} owns outer footer; shared ListLayout CSS
+supplies summary/divider/page-size layout. Existing Pager/Select own controls and
+feature models retain all authority/labels/ranges/options. No generic page framework.
+
+ListTable.module.css is neutral table/row/skeleton presentation, not a DataTable
+component. Customer/Retail compose it with feature layout/columns/shapes/actions.
+Its private row-surface mapping is consumed only by these composed feature sticky
+cells, not a public theme override. Other consumers retain their own table geometry.
+Do not import feature vocabulary or transport into these components/styles.

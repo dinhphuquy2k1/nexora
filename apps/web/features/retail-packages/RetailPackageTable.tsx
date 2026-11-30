@@ -1,4 +1,6 @@
 "use client";
+import listTable from "../../components/list/ListTable.module.css";
+import { EmptyState } from "@nexora/ui";
 import { ShipmentWeightUnit } from "@nexora/shared/shipment";
 import {
   type ReactNode,
@@ -103,6 +105,7 @@ export function RetailPackageTable({
   onDetail,
   unavailable,
   emptyMessage: message,
+  emptyState,
   loading = false,
   failed = false,
   notice,
@@ -112,6 +115,7 @@ export function RetailPackageTable({
   onDetail: (p: RetailRow) => void;
   unavailable: boolean;
   emptyMessage?: string;
+  emptyState?: ReactNode;
   loading?: boolean;
   failed?: boolean;
   notice?: ReactNode;
@@ -121,6 +125,7 @@ export function RetailPackageTable({
     (unavailable
       ? "Dữ liệu kiện lẻ chưa khả dụng từ máy chủ."
       : "Chưa có kiện nào được đồng bộ.");
+  const state = emptyState ?? <EmptyState title={emptyMessage} />;
   const skeleton = loading && paginated.length === 0;
   const minTableWidth = visibleColumns.reduce((n, c) => n + c.width, 0);
   // Colgroup widths are exact in measured overflow states; expansion has natural flow.
@@ -143,7 +148,7 @@ export function RetailPackageTable({
               "--_retail-tracking-offset": `${configuredIndexWidth}px`,
             } as CSSProperties
           }
-          className={styles.table}
+          className={`${listTable.table} ${styles.table} ${!skeleton && paginated.length === 0 ? styles.tableEmpty : ""}`}
           aria-label="Danh sách kiện lẻ TMĐT"
           aria-busy={loading}
           data-stale={paginated.length > 0 && (loading || failed)}
@@ -183,7 +188,7 @@ export function RetailPackageTable({
               Array.from({ length: 5 }, (_, index) => (
                 <tr
                   key={index}
-                  className={`${styles.tableRow} ${styles.skeletonRow}`}
+                  className={`${listTable.row} ${styles.tableRow} ${styles.skeletonRow}`}
                   data-skeleton="true"
                   aria-hidden="true"
                 >
@@ -201,12 +206,12 @@ export function RetailPackageTable({
                         .join(" ")}
                     >
                       <span
-                        className={styles.skeletonCell}
+                        className={`${listTable.skeleton} ${styles.skeletonCell}`}
                         data-placeholder={col.id}
                       />
                       {col.id === "trackingCode" && (
                         <span
-                          className={`${styles.skeletonCell} ${styles.skeletonMeta}`}
+                          className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonMeta}`}
                         />
                       )}
                     </td>
@@ -217,20 +222,16 @@ export function RetailPackageTable({
               <tr>
                 <td
                   colSpan={visibleColumns.length}
-                  style={{
-                    textAlign: "center",
-                    padding: "var(--space-8)",
-                    color: "var(--color-text-muted)",
-                  }}
+                  className={styles.stateCell}
                 >
-                  {emptyMessage}
+                  <div className={styles.statePanel}>{state}</div>
                 </td>
               </tr>
             ) : (
               paginated.map((pkg) => (
                 <tr
                   key={pkg.id}
-                  className={styles.tableRow}
+                  className={`${listTable.row} ${styles.tableRow}`}
                   data-package-id={pkg.id}
                 >
                   {visibleColumns.map((col) => {
@@ -560,52 +561,44 @@ export function RetailPackageTable({
             >
               <div className={styles.mobileCardHeader}>
                 <span
-                  className={styles.skeletonCell}
+                  className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="trackingCode"
                 />
                 <span
-                  className={styles.skeletonCell}
+                  className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="status"
                 />
               </div>
               <p className={styles.mobileCardProduct}>
                 <span
-                  className={styles.skeletonCell}
+                  className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="productName"
                 />
               </p>
               <div className={styles.mobileCardMeta}>
                 <span
-                  className={styles.skeletonCell}
+                  className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="carrier"
                 />
                 <span
-                  className={styles.skeletonCell}
+                  className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="weightKg"
                 />
                 <span
-                  className={styles.skeletonCell}
+                  className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="packageCount"
                 />
               </div>
               <div className={styles.mobileCardAmount}>
                 <span
-                  className={styles.skeletonCell}
+                  className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="totalAmountVND"
                 />
               </div>
             </div>
           ))
         ) : paginated.length === 0 ? (
-          <p
-            style={{
-              textAlign: "center",
-              color: "var(--color-text-muted)",
-              padding: "var(--space-6)",
-            }}
-          >
-            {emptyMessage}
-          </p>
+          <div className={styles.mobileState}>{state}</div>
         ) : (
           paginated.map((pkg) => (
             <div

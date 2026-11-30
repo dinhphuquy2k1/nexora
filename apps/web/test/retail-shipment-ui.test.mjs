@@ -14,7 +14,11 @@ function loaded(name, state) {
       ),
       {
         exports: {
-          useShipmentList: () => ({ stats: state.data?.stats, ...state }),
+          useShipmentList: () => ({
+            stats: state.data?.stats,
+            badgeStats: state.data?.stats,
+            ...state,
+          }),
           useShipmentDetail: () => state,
         },
       },
@@ -92,9 +96,16 @@ test("Retail loading/error/empty states remain inside the existing table layout"
           ...data,
           shipments: [],
           pagination: { ...data.pagination, total: 0, totalPages: 0 },
+          stats: {
+            ...data.stats,
+            total: 0,
+            byStage: Object.fromEntries(
+              Object.keys(data.stats.byStage).map((key) => [key, 0]),
+            ),
+          },
         },
       },
-      "Chưa có kiện nào được đồng bộ.",
+      "Chưa có kiện hàng",
     ],
   ]) {
     const { RetailPackageListPage } = loaded("RetailPackageListPage", {

@@ -116,20 +116,14 @@ The canonical project color specification is owned by this document, and the act
 | **Border Radius**      | `--control-radius`             | `8px` (`--radius-md`)     |
 | **Standard Height**    | `--control-size-default`       | `36px`                    |
 
-#### Status Segmented Tabs (Customer)
+#### Historical Customer segmented palette
 
-| State / Element                   | Background Token                  | Background Value            | Foreground Token                    | Foreground Value |
-| :-------------------------------- | :-------------------------------- | :-------------------------- | :---------------------------------- | :--------------- |
-| **Selected Tab**                  | `--color-tab-selected-bg`         | `#F58A24`                   | `--color-tab-selected-text`         | `#FFFFFF`        |
-| **Selected Tab Dot**              | —                                 | `#FFFFFF` (`--color-white`) | —                                   | —                |
-| **Selected Count Badge**          | `--color-count-selected-bg`       | `rgba(255, 255, 255, 0.25)` | `--color-count-selected-text`       | `#FFFFFF`        |
-| **Unselected Tab**                | `transparent`                     | `transparent`               | `--color-tab-unselected-text`       | `#475569`        |
-| **Unselected Tab Hover**          | `--color-tab-unselected-hover-bg` | `rgba(255, 255, 255, 0.8)`  | `--color-tab-unselected-hover-text` | `#172B4D`        |
-| **Unselected Count Badge**        | `--color-count-unselected-bg`     | `#FFFFFF`                   | `--color-count-unselected-text`     | `#475569`        |
-| **Active Tab Dot (Unselected)**   | —                                 | `#10B981` (`--emerald-500`) | —                                   | —                |
-| **Inactive Tab Dot (Unselected)** | —                                 | `#94A3B8` (`--gray-400`)    | —                                   | —                |
+NEXORA-074 supersedes Customer's segmented tab/dot/count presentation with the shared
+line contract below. Legacy segmented tokens remain for compatibility/provenance;
+they no longer prescribe Customer list UI. Historical appearance is retained in
+immutable NEXORA-031 snapshots, not a parallel active visual requirement.
 
-#### Status Line TabBar (Shared Line TabBar — Retail Packages)
+#### Status Line TabBar (Customer, Retail and Carrier)
 
 | State / Element            | Indicator / Underline Token  | Indicator Value | Text Token                           | Text Value | Background Token                   | Background Value |
 | :------------------------- | :--------------------------- | :-------------- | :----------------------------------- | :--------- | :--------------------------------- | :--------------- |
@@ -226,7 +220,7 @@ Canonical navigation metadata supplies `contentVariant`: Customer list/detail us
 
 ### Customer emphasis and Panel composition (v3 stage 6)
 
-Customer Create, selected tabs, selected pagination and primary drawer/confirmation controls use shared `primary` / `emphasis` (`#F58A24` orange background, `#FFFFFF` white foreground); Login/MFA keep default primary. Selected count/dot colors follow the canonical white foreground contract. Actual composed-color, hover and focus measurements are still required; palette calculations alone are not browser evidence.
+Customer Create and primary drawer/confirmation controls use shared primary/emphasis; Login/MFA keep their existing defaults. NEXORA-074 replaces Customer selected segmented tabs/count dots with shared line tokens and converges pagination to canonical emphasis Pager. Historical selected count/dot white-on-orange appearance remains provenance only. Actual composed-color, hover/focus and runtime measurements remain required.
 
 Panel accepts existing title/children/className plus optional `density` and `actions`. `standard` remains the default; `compact` uses the shared compact surface spacing and heading divider, without outer margin. Customer profile and address sections consume this shared composition; their duplicate card/heading paint was removed. The search field advertises name, code, phone.
 
@@ -238,38 +232,24 @@ Pending/inactive status text uses its semantic pending foreground mapped to gray
 
 Retained Customer statistics keep fresh/stale/unavailable metadata without adding visible stale text to the tabbar. Tab contents remain geometrically identical on same-scope refresh; sr-only status and existing table/Toast errors communicate loading or failed reconciliation. Counts remain backend-authoritative and cannot cross owner/search/phone scope. An ambiguous Power response does not establish write failure: retain the table gate through authoritative GET settlement, block on read failure and offer GET-only reconciliation rather than repeating PATCH.
 
-### Customer Table Skeleton & Loading Presentation Contract (NEXORA-031)
+### Customer table skeleton and geometry
 
-The Customer table skeleton loading state is governed by a unified geometry and semantic placeholder contract that eliminates visual movement, jumps, and layout shifts during transitions between loading and loaded data:
+customerColumns remains the header/body/skeleton width authority: detail80, code144,
+name240, phone152, email200, addresses104, status156, created128, actions104;
+rounded minimum1312px. NEXORA-074 supersedes historical6px/4px cell gutters and
+44.5px nominal row height with the shared list contract below. Do not force row
+heights: normal36px actions plus8px block gutters and a1px separator yield53px;
+long text can expand. Customer detailLink stays26px. Five decorative skeletons keep
+feature-owned column shapes/widths and match action/real-row geometry. Shared paint,
+pulse and reduced motion belong to ListTable CSS; no global loading framework.
 
-1. **Geometry Single Source of Truth**:
-   - `columns.ts` (`customerColumns`) owns the 9-column widths (`detail: 80px`, `code: 144px`, `name: 240px`, `phone: 152px`, `email: 200px`, `addresses: 104px`, `status: 156px`, `created: 128px`, `actions: 104px`; min-width 1312px).
-   - Real rows, empty state, and skeleton rows share the exact same `<colgroup>` and `<th>` boundaries (verified agreement within < 0.5px).
-   - The approved contract specifies a fixed 5-row skeleton (`Array.from({ length: 5 })`). Measured across 0, 1, 2, 3, 5, and 10 result sets, the card-anchored footer remains stable at exactly 588px (0px shift).
-
-2. **Per-Column Semantic Shape & Alignment Registry**:
-   - **Detail Icon (`detail`, 80px)**: 26px × 26px square (`var(--radius-sm)`), centered horizontally (`margin-inline: auto`), matching the 26px Eye icon button.
-   - **Customer Code (`code`, 144px)**: 88% width × 16px bar (`var(--radius-sm)`), centered horizontally (`margin-inline: auto`, 105.1px on 120.4px usable content box, gap diff 0.00px), matching monospace code links.
-   - **Customer Name (`name`, 240px)**: 90% width × 16px bar (`var(--radius-sm)`), centered horizontally (`margin-inline: auto`, 194.1px on 216.7px usable content box, gap diff 0.015px), matching primary customer names.
-   - **Phone Number (`phone`, 152px)**: 88% width × 16px bar (`var(--radius-sm)`), centered horizontally (`margin-inline: auto`, 112.2px on 128.5px usable content box, gap diff 0.015px), matching tabular-nums telephone format.
-   - **Email (`email`, 200px)**: 90% width × 16px bar (`var(--radius-sm)`), centered horizontally (`margin-inline: auto`, 158.0px on 176.6px usable content box, gap diff 0.00px), matching customer email strings.
-   - **Address Count (`addresses`, 104px)**: 44px × 20px pill (`var(--radius-full)`), centered horizontally (`margin-inline: auto`, gap diff 0.00px), matching the MapPin count badge.
-   - **Status Badge (`status`, 156px)**: 104px × 22px chip (`var(--radius-sm)`), centered horizontally (`margin-inline: auto`, gap diff 0.00px), matching the status badge.
-   - **Created Date (`created`, 128px)**: 85% width × 16px bar (`var(--radius-sm)`), centered horizontally (`margin-inline: auto`, 87.9px on 104.4px usable content box, gap diff 0.015px), matching tabular-nums date text.
-   - **Actions (`actions`, 104px)**: Two 36px × 36px button placeholders (`var(--control-radius)`) inside `.actionGroup` with 4px gap (`var(--space-1)`), centered horizontally (`vertical-align: middle`, gap diff 0.50px), matching Edit and Power controls.
-
-3. **Row Height & Layout Invariants**:
-   - Both skeleton and real data rows compute to exactly 44.5px height (zero vertical row shift).
-   - All 9 columns maintain balanced horizontal margins (`abs(leftGap - rightGap) <= 1px`, verified <= 0.52px in Chromium CDP) relative to the usable content box excluding cell padding.
-   - Skeleton placeholders use `margin-block: 0`, resting inside cell padding boxes (`padding: 6px var(--space-3)`, `padding: 6px var(--space-1)` for detail, and `padding-block: var(--space-1)` [4px] on `.table td.actionCell` so 36px actions preserve the 44.5px row height).
-   - Centered column centers agree with real cell content centers within < 0.25px (0.00px shift on detail, addresses, actions; 0.01px on status, created).
-   - Long text rows (name up to 200 characters, email up to 254 characters) wrap cleanly via `overflow-wrap: anywhere` and expand vertically as needed without clipping or horizontal column leakage.
-
-4. **Lifecycle & State Fencing**:
-   - Initial query execution renders the 5-row skeleton.
-   - Same-query revalidation retains active real rows with `data-stale` styling, preventing skeleton flicker.
-   - Query modifications (search key, status filter, pagination) invalidate stale records immediately; prior query data is never displayed.
-   - Responsive scrolling is contained inside `.tableViewport`, preventing body horizontal overflow while preserving footer stability.
+Header/colgroup stay mounted; same-query reload retains real rows, full-key changes
+clear incompatible rows, busy/hidden status remain. Customer state placement uses
+its visible scroll viewport, with a natural-height header. Customer sticky detail/
+code cells share header/data/skeleton identities and opaque row surface. Layout
+measures actual detail width because rounded min-width distributes fractional pixels;
+one local ResizeObserver remeasures resize and disconnects on cleanup. No scroll
+listener or per-frame React state. Column widths and business actions are unchanged.
 
 ## Retail column picker corrective contract (M3 v6)
 
@@ -367,3 +347,36 @@ the visible configured index width (zero when hidden). Header intersections use 
 existing dark header surface above body sticky cells. Widths, order and presets stay
 unchanged. Every measured overflowing preset/sidebar state keeps index40px; expanded
 nonoverflow tables remain in natural flow. No observer or scroll listener is needed.
+
+## Shared Customer and Retail list visual contract — NEXORA-074
+
+Line TabBar is the current Customer/Retail presentation; Customer uses canonical
+labels/icons and the existing manual activation contract. Count badges have stable
+20px height. Customer/Retail opt into three-digit minimum reservation, tabular digits,
+semibold weight and non-shrink behavior; larger values expand. No badge spinner,
+opacity/color shift or visible stale text is introduced during Retail search loading.
+Carrier retains its existing default badge geometry/weight; no redesign is implied.
+
+Tier B list composition owns semantic surface/border, radius-lg/shadow-sm, title
+block12/inline16,20px/600/28 heading,32px icon box/18px icon,8px action gaps. Toolbar
+block12/inline16/gap8 wraps without changing breakpoints or workspace geometry.
+Header actions use shared secondary/emphasis and default16px icons; disabled Excel
+uses shared disabled foreground. Customer Add remains functional; Retail writes stay
+unsupported. Controls still use36/40/48; no global Button palette changes.
+
+Neutral shared table styles use type-table-cell/type-table-heading, uppercase
+semibold dark headers,8px block/12px inline cell gutters, horizontal separators and
+tabular numbers. Feature geometry remains local. Fixed40px Retail index preserves
+its4px inline dense-cell gutter while block becomes8px; this accommodates its native
+36px action without changing column/control widths. Customer detail action stays26px.
+Rows and sticky cells share one opaque surface/subtle-hover source and matching
+transition/reduced-motion behavior. Intersections sit above ordinary headers, body
+sticky cells and ordinary cells; native Overlay remains top-layer authority.
+
+EmptyState owns neutral icon circle, semibold title, muted description and action
+spacing, with no implicit live region. Features own classification/alerts/callbacks;
+positioning centers content in the visible scrolling viewport using cqw/sticky left0,
+not full table width. It does not expand the header or change native column widths.
+Footer uses muted surface, top border,12/16 padding, tabular summary and responsive
+wrap. Customer/Retail use canonical emphasis/grouped/default-press/non-icon-number
+Pager with14px navigation icons; business models/default choices remain separate.

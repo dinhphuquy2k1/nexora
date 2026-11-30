@@ -179,6 +179,12 @@
     color 0.15s ease;
 }
 
+.badge[data-reserve-digits="3"] {
+  min-width: calc(3ch + 2 * var(--space-1) + 2px);
+  flex-shrink: 0;
+  font-weight: var(--font-weight-semibold);
+}
+
 .badgeActive {
   background-color: var(--color-count-line-selected-bg);
   color: var(--color-count-line-selected-text);

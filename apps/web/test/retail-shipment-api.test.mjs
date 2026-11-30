@@ -520,3 +520,135 @@ test("Manual Shipment refresh replaces removed rows and visible pagination/stati
   assert.equal(refreshed.stats.total, 1);
   h.unmount();
 });
+
+test("Shipment badges retain across changed search while scoped UNKNOWN never revives", async () => {
+  const requests = [];
+  const api = {
+    list: (query, signal) =>
+      new Promise((resolve, reject) =>
+        requests.push({ query, signal, resolve, reject }),
+      ),
+  };
+  const h = await hookHarness(api);
+  const q = { status: "all", search: "", page: 1, pageSize: 10, filters: [] };
+  assert.equal(h.render(q).badgeStats, undefined);
+  const stats = {
+    total: 30,
+    byStage: { UNKNOWN: 5, DELIVERED: 4 },
+    claims: null,
+  };
+  requests[0].resolve({ shipments: [], stats });
+  await new Promise(setImmediate);
+  h.render(q);
+  assert.deepEqual(h.render(q).badgeStats, stats);
+  const search = { ...q, search: "new" };
+  const pending = h.render(search);
+  assert.equal(pending.data, undefined);
+  assert.equal(pending.stats, undefined);
+  assert.deepEqual(pending.badgeStats, stats);
+  assert.equal(
+    h.render(q).stats,
+    undefined,
+    "returning to old q cannot revive scoped UNKNOWN",
+  );
+  assert.deepEqual(h.render(q).badgeStats, stats);
+  const latest = requests.at(-1);
+  requests.at(-2).resolve({ shipments: [], stats: { ...stats, total: 999 } });
+  await new Promise(setImmediate);
+  assert.deepEqual(
+    h.render(q).badgeStats,
+    stats,
+    "aborted/late search cannot replace badges",
+  );
+  latest.resolve({
+    shipments: [],
+    stats: { total: 0, byStage: {}, claims: null },
+  });
+  await new Promise(setImmediate);
+  h.render(q);
+  assert.equal(h.render(q).badgeStats.total, 0);
+  assert.equal(h.render(q).stats.total, 0);
+  assert.equal(
+    requests.length,
+    3,
+    "only initial/new/return queries request data",
+  );
+  h.unmount();
+});
+
+test("Badge retention fences API/session/invalid/disabled/error and retry without a second request owner", async () => {
+  for (const unsafe of [
+    "api",
+    "session",
+    "invalid",
+    "disabled",
+    "401",
+    "403",
+    "malformed",
+    "error",
+  ]) {
+    const requests = [];
+    const api = {
+      list: (query, signal) =>
+        new Promise((resolve, reject) =>
+          requests.push({ query, signal, resolve, reject }),
+        ),
+    };
+    const h = await hookHarness(api);
+    const q = { status: "all", search: "", page: 1, pageSize: 10, filters: [] };
+    const data = {
+      shipments: [],
+      stats: { total: 9, byStage: { UNKNOWN: 1 }, claims: null },
+    };
+    h.render(q);
+    requests[0].resolve(data);
+    await new Promise(setImmediate);
+    h.render(q);
+    assert.equal(h.render(q).badgeStats.total, 9, unsafe);
+    const next = { ...q, search: "different" };
+    assert.equal(h.render(next).badgeStats.total, 9, unsafe);
+    assert.equal(h.render(next).stats, undefined);
+    let result;
+    if (unsafe === "api") result = h.render(next, true, { ...api });
+    else if (unsafe === "session") {
+      h.session(2);
+      result = h.render(next);
+    } else if (unsafe === "invalid")
+      result = h.render({ ...next, status: "disputed" });
+    else if (unsafe === "disabled") result = h.render(next, false);
+    else {
+      const { ShipmentApiError } = await import(new URL("errors.ts", root));
+      requests
+        .at(-1)
+        .reject(
+          unsafe === "401" || unsafe === "403"
+            ? new ShipmentApiError(Number(unsafe), { code: "DENIED" })
+            : Error(unsafe === "malformed" ? "MALFORMED_RESPONSE" : "failure"),
+        );
+      await new Promise(setImmediate);
+      result = h.render(next);
+      assert.equal(result.badgeStats, undefined, unsafe);
+      result.refresh();
+      h.render(next);
+      assert.equal(
+        h.render(next).badgeStats,
+        undefined,
+        "retry cannot resurrect old counts",
+      );
+      requests.at(-1).resolve({ ...data, stats: { ...data.stats, total: 0 } });
+      await new Promise(setImmediate);
+      h.render(next);
+      assert.equal(
+        h.render(next).badgeStats.total,
+        0,
+        "new success is authoritative after retry",
+      );
+      h.unmount();
+      continue;
+    }
+    assert.equal(result.badgeStats, undefined, unsafe);
+    assert.equal(result.stats, undefined, unsafe);
+    assert.equal(result.data, undefined, unsafe);
+    h.unmount();
+  }
+});

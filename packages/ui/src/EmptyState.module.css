@@ -1,0 +1,34 @@
+.emptyState {
+  width: 100%;
+  max-width: 28rem;
+  text-align: center;
+  margin-inline: auto;
+}
+.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-2);
+}
+.title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-primary);
+}
+.description {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  line-height: var(--line-height-normal);
+}
+.description p {
+  margin: 0;
+}
+.action {
+  margin-top: var(--space-3);
+}

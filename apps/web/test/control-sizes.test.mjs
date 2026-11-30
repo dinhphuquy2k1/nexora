@@ -110,6 +110,8 @@ function readDesignSystemSources() {
     ),
     selectButton: readRel("../../../packages/ui/src/SelectButton.module.css"),
     globals: readRel("../styles/globals.css"),
+    listLayout: readRel("../components/list/ListLayout.module.css"),
+    listTable: readRel("../components/list/ListTable.module.css"),
     customers: readRel("../features/customers/customers.module.css"),
     retail: readRel("../features/retail-packages/retail-packages.module.css"),
     carrier: readRel(
@@ -297,10 +299,10 @@ function assertDesignSystemContracts(files) {
     /h2\s*\{[^}]*font-size:\s*var\(--type-section-heading-size\);[^}]*font-weight:\s*var\(--font-weight-semibold\);/s,
   );
 
-  for (const [label, featureCss, h1Selector] of [
-    ["customers", files.customers, /\.titleGroup h1\s*\{/],
-    ["retail", files.retail, /\.titleGroup h1\s*\{/],
-    ["carrier", files.carrier, /\.heading h1\s*\{/],
+  for (const [label, featureCss, h1Selector, tableCss] of [
+    ["customers", files.listLayout, /\.titleGroup h1\s*\{/, files.listTable],
+    ["retail", files.listLayout, /\.titleGroup h1\s*\{/, files.listTable],
+    ["carrier", files.carrier, /\.heading h1\s*\{/, files.carrier],
   ]) {
     const h1Block = featureCss.match(
       new RegExp(h1Selector.source + "([^}]+)\\}"),
@@ -322,16 +324,16 @@ function assertDesignSystemContracts(files) {
       `${label} h1 must consume --type-page-title-line-height`,
     );
     assert.match(
-      featureCss,
+      tableCss,
       /\.table\s*\{[^}]*font-size:\s*var\(--type-table-cell-size\);/s,
       `${label} table must consume --type-table-cell-size`,
     );
   }
 
   assert.match(
-    files.customers,
-    /\.table td\.actionCell\s*\{[^}]*padding-block:\s*var\(--space-1\);/s,
-    "Customer actionCell must use 4px block padding to preserve ~44.5px row density",
+    files.listTable,
+    /\.table td\s*\{[^}]*padding:\s*var\(--space-2\) var\(--space-3\);/s,
+    "Shared list cells own8/12 padding including Customer actions",
   );
   assert.match(
     files.carrier,
@@ -386,9 +388,9 @@ test("mutation sensitivity: design system checks fail closed on token/cascade/ta
   assert.throws(() =>
     assertDesignSystemContracts({
       ...base,
-      customers: base.customers.replace(
-        /padding-block:\s*var\(--space-1\);/,
-        "",
+      listTable: base.listTable.replace(
+        /padding:\s*var\(--space-2\) var\(--space-3\);/g,
+        "padding: var(--space-1);",
       ),
     }),
   );

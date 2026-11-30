@@ -1,3 +1,8 @@
+import { verifyCustomerListPresentation } from "./customer-list-presentation-checks.mjs";
+import {
+  verifyListPresentation,
+  verifyEmptyViewport,
+} from "./list-presentation-checks.mjs";
 import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 // Extends the existing authenticated CDP session. Only owned disposable fixtures.
 import {
@@ -486,6 +491,8 @@ export async function verifyCustomerBrowser({
       0,
       "new owner workspace has no previous notifications",
     );
+    await verifyListPresentation(evaluate);
+    await verifyEmptyViewport({ evaluate });
     await snapshot("empty-list");
     step("CREATE_DRAWER_OPEN");
     // Prove harmless create toggle is interactive before typing; never retry a mutation.
@@ -1559,6 +1566,15 @@ export async function verifyCustomerBrowser({
     });
     await snapshot("table-keyboard-focus");
     await snapshot("populated-final");
+    step("SHARED_LIST_STANDARDIZATION");
+    await verifyCustomerListPresentation({
+      send,
+      evaluate,
+      socket,
+      baseUrl,
+      until,
+      snapshot,
+    });
     await writeFile(
       join(directory, `${prefix}.json`),
       JSON.stringify(

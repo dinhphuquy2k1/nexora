@@ -356,7 +356,7 @@ an active Toast alert. Do not restore obsolete global-alert assumptions.
 - Fixed 5-row skeleton contract is asserted (`skeletonRows.length === 5`).
 - All 9 columns have balanced horizontal margins (`abs(leftGap - rightGap) <= 1px` relative to cell usable content area).
 - Text placeholders (`code`, `name`, `phone`, `email`, `created`) occupy 80–92% of usable cell width (measured: 84.18% to 89.58%).
-- Row height stability: both skeleton rows and normal single-line real data rows measure 44.5px height (difference <= 1.5px, verified 0.0px).
+- NEXORA-074 supersedes historical44.5px/6px gutters: skeleton rows are checked against native action size plus shared8px block gutters and the real separator, with existing1.5px tolerance; long content can expand. No fixed row height is imposed.
 - Table horizontal overflow is contained inside `.tableViewport` (`scrollWidth === 1312px`, `noBodyOverflow: true`), preventing viewport jitter during loading-to-settled transitions across 0, 1, 2, 3, 5, and 10 records.
 
 ### Customer recovery and Chromium readiness evidence (2026-10-28)
@@ -1900,3 +1900,43 @@ Interception is removed in finally and genuine empty reads are checked again. A
 fractional synthetic row compares integer list/mobile to exact detail. Local loopback
 API inspection is synthetic presentation evidence, never live/auth acceptance. Hosted
 canonical Foundation remains mandatory for genuine Nest/PostgreSQL/runtime proof.
+
+## Customer and Retail list standardization — NEXORA-074
+
+Retail hook scheduler tests cover a single snapshot with scoped stats versus loading-
+only badgeStats, including q/clear/rapid/return-to-old-q, late/abort/latest, zero,
+API/epoch/disabled/invalid/denied/malformed/error/retry and request counts. Scoped
+UNKNOWN assertions remain. Existing Customer q/phone statistics and mutation tests
+remain unchanged. Neutral slot/SSR/type tests cover list composition, EmptyState,
+shared badge opt-in and native links/actions/header/body/five-skeleton identities.
+The actual Customer layout effect is executed with a fake observer: initial/resize,
+hidden-zero protection, disconnect and unavailable fallback are verified.
+
+Existing Retail held-response fixture/browser now uses actual input and committed
+URL q changes/clear. It verifies five skeletons/no incompatible rows/scoped notice,
+stable badge text/color/opacity/no icon, geometry and changed counts30→1→0→30 with
+one list request per effective query. Finite tab transitions are awaited before
+sampling colors; infinite skeleton animation is excluded, not disabled or timed out.
+Stable data-tab-count-badge and shared list structural attributes replace obsolete
+feature-class/last-child selectors. Assertions/tolerances are preserved or stronger.
+
+list-presentation-checks reads actual compiled styles across both production routes:
+title/toolbar/table/badges/actions/footer ownership, native state and token overrides
+with exact value/priority restoration. It measures EmptyState center against the
+visible client viewport at scroll start/middle/end and rejects inflated empty headers.
+Customer production browser retains genuine CRUD/auth/read-race/Power/navigation tests,
+then adds a GET-only synthetic40-row presentation phase through CDP. This does not
+replace authorization or write evidence. The phase proves skeleton/data sticky widths,
+real scrollLeft/scrollTop>0, ordinary-cell movement, hover/opaque/header layers, native
+focus, manual Arrow/Home/End versus Enter/Space selection and request/page-reset/no-op
+semantics. Filtered/error states exercise real Clear/Retry; finally removes interception,
+dismisses controlled errors and restores genuine reads. No product test route/API is
+added. Retail072's former no-op vertical check now requires actual positive overflow
+and movement. Sufficient synthetic rows are mandatory, not a conditional skipped check.
+
+Existing six viewport/short-height/sidebar, protected production, four-consumer
+Pager/filter and Carrier browser gates remain. Carrier default badges keep baseline
+geometry through the shared reservation opt-in. Generated screenshots/manifests/logs
+stay in ignored output or14-day artifacts; tasks retain compact command/source/run/
+assertion summaries. Capture, assertions and manual image review are separate facts.
+No new framework/dependency, test route, API, auth bypass or CI gate reduction.

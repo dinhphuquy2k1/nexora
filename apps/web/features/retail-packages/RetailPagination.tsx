@@ -1,3 +1,5 @@
+import { ListPaginationFooter } from "../../components/list/ListPaginationFooter.tsx";
+import listLayout from "../../components/list/ListLayout.module.css";
 import { Pager, Select } from "@nexora/ui";
 import {
   ChevronsLeft,
@@ -7,7 +9,6 @@ import {
 } from "lucide-react";
 import { pageWindow } from "../../lib/pagination.ts";
 import { PAGE_SIZE_OPTIONS } from "./columns.ts";
-import styles from "./retail-packages.module.css";
 export function RetailPagination({
   page,
   pageSize,
@@ -28,7 +29,7 @@ export function RetailPagination({
   const end = Math.min(page * pageSize, total);
   const rangeDisplay = unavailable || page > pages ? "—" : `${start}–${end}`;
   return (
-    <div className={styles.paginationBar}>
+    <ListPaginationFooter>
       <Pager
         page={page}
         pages={pageWindow(page, pages)}
@@ -56,14 +57,16 @@ export function RetailPagination({
           next: <ChevronRight size={14} />,
           last: <ChevronsRight size={14} />,
         }}
-        summaryClassName={styles.paginationInfo}
+        summaryClassName={listLayout.paginationInfo}
         summary={
           <>
-            <div className={styles.paginationSummary}>
+            <div className={listLayout.paginationSummary}>
               <span>Hiển thị</span>{" "}
-              <strong className={styles.paginationRange}>{rangeDisplay}</strong>{" "}
+              <strong className={listLayout.paginationRange}>
+                {rangeDisplay}
+              </strong>{" "}
               <span>/</span>{" "}
-              <span data-retail-count>
+              <span className={listLayout.paginationRange} data-retail-count>
                 {unavailable ? "—" : `${total} kiện lẻ`}
               </span>
             </div>
@@ -71,28 +74,26 @@ export function RetailPagination({
         }
         pageSize={
           <>
-            <span className={styles.paginationDivider} aria-hidden="true">
+            <span className={listLayout.paginationDivider} aria-hidden="true">
               |
             </span>
-            <label className={styles.pageSizeLabel}>
+            <label className={listLayout.pageSizeLabel}>
               <span>Số dòng:</span>
-              <div className={styles.pageSizeSelectWrapper}>
-                <Select
-                  aria-label="Số dòng mỗi trang"
-                  value={pageSize}
-                  onChange={(e) => onSize(Number(e.target.value))}
-                >
-                  {PAGE_SIZE_OPTIONS.map((size) => (
-                    <option key={size} value={size}>
-                      {size} / trang
-                    </option>
-                  ))}
-                </Select>
-              </div>
+              <Select
+                aria-label="Số dòng mỗi trang"
+                value={pageSize}
+                onChange={(e) => onSize(Number(e.target.value))}
+              >
+                {PAGE_SIZE_OPTIONS.map((size) => (
+                  <option key={size} value={size}>
+                    {size} / trang
+                  </option>
+                ))}
+              </Select>
             </label>
           </>
         }
       />
-    </div>
+    </ListPaginationFooter>
   );
 }

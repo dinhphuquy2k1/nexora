@@ -1,4 +1,9 @@
 import {
+  verifyListPresentation,
+  verifyEmptyViewport,
+  verifyListOverrides,
+} from "./list-presentation-checks.mjs";
+import {
   verifyRetailSticky,
   verifyRetailNumeric,
 } from "./retail-table-checks.mjs";
@@ -260,7 +265,7 @@ export async function verifyRetailBrowser({
       );
       assert.equal(
         await evaluate(
-          "Array.from(document.querySelectorAll('[role=tab]:not(:disabled) span[class*=\"badge\"]')).every(b => b.textContent.trim()==='0') && document.querySelector('#retail-tab-disputed').disabled && document.querySelector('#retail-tab-disputed').title==='Chưa hỗ trợ'",
+          "Array.from(document.querySelectorAll('[role=tab]:not(:disabled) [data-tab-count-badge]')).every(b => b.textContent.trim()==='0') && document.querySelector('#retail-tab-disputed').disabled && document.querySelector('#retail-tab-disputed').title==='Chưa hỗ trợ'",
         ),
         true,
         "Production successful empty read reports server zero counts; disputed stays unsupported",
@@ -373,6 +378,7 @@ export async function verifyRetailBrowser({
       try {
         await navigate(baseUrl + "/shipments/retail");
         await until("!!document.querySelector('tbody tr[data-package-id]')");
+        await verifyListPresentation(evaluate);
         await verifyRetailSticky({
           send,
           evaluate,
@@ -393,6 +399,9 @@ export async function verifyRetailBrowser({
       await until(
         "document.querySelector('[data-read-state]')?.dataset.readState==='ready'&&!document.querySelector('tbody tr[data-package-id]')",
       );
+      await verifyListPresentation(evaluate);
+      await verifyListOverrides(evaluate);
+      await verifyEmptyViewport({ evaluate });
       await snapshot("production-empty");
     }
     if (prefix !== "admin" && !fixtureOnly) return;
@@ -491,10 +500,10 @@ export async function verifyRetailBrowser({
     const stylesContract = await evaluate(`(()=>{
       const tab = document.querySelector('#retail-tab-all');
       const title = tab.querySelector('span[class*="tabTitle"]');
-      const badge = tab.querySelector('span[class*="badge"]');
-      const titleRow = document.querySelector('div[class*="titleRow"]');
-      const wrapper = document.querySelector('div[class*="tabBarWrapper"]');
-      const toolbar = document.querySelector('div[class*="toolbar"]');
+      const badge = tab.querySelector('[data-tab-count-badge]');
+      const titleRow = document.querySelector('[data-list-title-row]');
+      const wrapper = document.querySelector('[data-list-tabs]');
+      const toolbar = document.querySelector('[data-list-toolbar]');
       return {
         titleFontSize: window.getComputedStyle(title).fontSize,
         titleFontWeight: window.getComputedStyle(title).fontWeight,
@@ -1181,7 +1190,7 @@ export async function verifyRetailBrowser({
     );
     assert.ok(
       await evaluate(
-        "document.querySelector('table').textContent.includes('Chưa có kiện nào được đồng bộ.')",
+        "document.querySelector('table').textContent.includes('Chưa có kiện hàng')",
       ),
     );
     await snapshot("api-empty");
@@ -1217,6 +1226,58 @@ export async function verifyRetailBrowser({
         "document.querySelector('tbody').textContent.includes('FIXTURE0001')",
       ),
     );
+    checks.step("RETAIL_SHARED_EMPTY_STATES");
+    for (const [path, title] of [
+      ["/fixture?fixtureMode=empty", "Chưa có kiện hàng"],
+      [
+        "/fixture?fixtureMode=refresh&status=delivered",
+        "Không có kiện hàng ở trạng thái này",
+      ],
+      ["/fixture?status=disputed", "Khiếu nại chưa được hỗ trợ"],
+      ["/fixture?fixtureMode=error", "Chưa tải được danh sách"],
+      ["/fixture?status=bad", "Bộ lọc chưa hợp lệ"],
+      [
+        "/fixture?status=delivered&search=missing-074&filters=" + dateFilter,
+        "Không tìm thấy kiện hàng phù hợp",
+      ],
+    ]) {
+      await navigate(fixtureOrigin + path);
+      await until(
+        `document.querySelector('[data-empty-state] h2')?.textContent===${JSON.stringify(title)}`,
+      );
+      for (const [width, height] of viewports) {
+        await send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await verifyEmptyViewport({ evaluate });
+      }
+      await snapshot("shared-empty-" + title);
+    }
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1024,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await pickerPointer(send, evaluate, "[data-empty-state] button");
+    await until(
+      "!new URLSearchParams(location.search).has('search')&&new URLSearchParams(location.search).get('status')==='delivered'&&document.querySelector('[data-read-state]').dataset.readState==='ready'",
+    );
+    assert.equal(
+      await evaluate("new URLSearchParams(location.search).get('filters')"),
+      decodeURIComponent(dateFilter),
+      "clear search preserves other filters",
+    );
+    assert.equal(
+      await evaluate(
+        "window.__retailFixture.events.filter(e=>e.method==='list').length",
+      ),
+      2,
+    );
+
     await navigate(fixtureOrigin + "/reference-sample");
     await until(
       "document.querySelector('[data-retail-count]').textContent==='6 kiện lẻ'",

@@ -1,5 +1,7 @@
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import listTable from "../../components/list/ListTable.module.css";
 import Link from "next/link";
-import { Button, StatusBadge, buttonClassName } from "@nexora/ui";
+import { Button, StatusBadge, EmptyState, buttonClassName } from "@nexora/ui";
 import {
   Eye,
   Edit3,
@@ -15,6 +17,12 @@ import type { customerError } from "./errors.ts";
 import { customerColumns, customerTableMinWidth } from "./columns.ts";
 import { Feedback } from "./Feedback.tsx";
 import styles from "./customers.module.css";
+type CustomerColumnKey = (typeof customerColumns)[number]["key"];
+function getStickyColumnClass(key: CustomerColumnKey): string | undefined {
+  if (key === "detail") return styles.stickyDetail;
+  if (key === "code") return styles.stickyCode;
+  return undefined;
+}
 const tones = {
   [CustomerStatus.ACTIVE]: true,
   [CustomerStatus.INACTIVE]: false,
@@ -76,54 +84,68 @@ export function CustomerTable({
   let state;
   if (pendingFilter)
     state = (
-      <>
-        <h2 className={styles.stateTitle}>Đang cập nhật tìm kiếm</h2>
-        <p className={styles.stateDesc}>
-          Danh sách sẽ tự cập nhật theo từ khóa tìm kiếm vừa nhập.
-        </p>
-      </>
+      <EmptyState
+        title="Đang cập nhật tìm kiếm"
+        description="Danh sách sẽ tự cập nhật theo từ khóa tìm kiếm vừa nhập."
+      />
     );
   else if (error)
     state = (
-      <>
-        <div className={styles.stateIconCircle}>
-          <AlertCircle size={22} aria-hidden="true" />
-        </div>
-        <h2 className={styles.stateTitle}>Chưa tải được danh sách</h2>
-        <Feedback live={false} error={error} />
-        <Button variant="secondary" onClick={onRetry}>
-          Thử tải lại
-        </Button>
-      </>
+      <EmptyState
+        icon={<AlertCircle size={22} />}
+        title="Chưa tải được danh sách"
+        description={<Feedback live={false} error={error} />}
+        action={
+          <Button variant="secondary" onClick={onRetry}>
+            Thử tải lại
+          </Button>
+        }
+      />
     );
   else if (filtered)
     state = (
-      <>
-        <div className={styles.stateIconCircle}>
-          <Search size={22} aria-hidden="true" />
-        </div>
-        <h2 className={styles.stateTitle}>Không tìm thấy khách hàng phù hợp</h2>
-        <p className={styles.stateDesc}>
-          Không có hồ sơ nào trùng khớp với từ khóa tìm kiếm hoặc bộ lọc trạng
-          thái hiện tại.
-        </p>
-        <Button variant="secondary" onClick={onClear}>
-          Xóa bộ lọc tìm kiếm
-        </Button>
-      </>
+      <EmptyState
+        icon={<Search size={22} />}
+        title="Không tìm thấy khách hàng phù hợp"
+        description="Không có hồ sơ nào trùng khớp với từ khóa tìm kiếm hoặc bộ lọc trạng thái hiện tại."
+        action={
+          <Button variant="secondary" onClick={onClear}>
+            Xóa bộ lọc tìm kiếm
+          </Button>
+        }
+      />
     );
   else
     state = (
-      <>
-        <div className={styles.stateIconCircle}>
-          <Users size={22} aria-hidden="true" />
-        </div>
-        <h2 className={styles.stateTitle}>Chưa có khách hàng</h2>
-        <p className={styles.stateDesc}>
-          Thêm khách hàng đầu tiên để quản lý hồ sơ và địa chỉ nhận hàng.
-        </p>
-      </>
+      <EmptyState
+        icon={<Users size={22} />}
+        title="Chưa có khách hàng"
+        description="Thêm khách hàng đầu tiên để quản lý hồ sơ và địa chỉ nhận hàng."
+      />
     );
+  const tableRef = useRef<HTMLTableElement>(null);
+  const detailWidth =
+    customerColumns.find((column) => column.key === "detail")?.width ?? 0;
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    const cell = table?.querySelector<HTMLTableCellElement>(
+      'th[data-column="detail"]',
+    );
+    if (!table || !cell) return;
+    // The rounded min-width distributes spare pixels; sticky offset must use rendered width.
+    const update = () => {
+      const width = cell.getBoundingClientRect().width;
+      if (width > 0)
+        table.style.setProperty("--_customer-code-offset", `${width}px`);
+    };
+    update();
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(update);
+    observer?.observe(cell);
+    return () => observer?.disconnect();
+  }, []);
   const skeleton = loading && !rows.length;
   const empty = !loading && !rows.length;
   return (
@@ -147,9 +169,15 @@ export function CustomerTable({
         </div>
       )}
       <table
-        style={{ minWidth: customerTableMinWidth }}
+        ref={tableRef}
+        style={
+          {
+            minWidth: customerTableMinWidth,
+            "--_customer-code-offset": `${detailWidth}px`,
+          } as CSSProperties
+        }
         data-stale={rows.length > 0 && (loading || !!error)}
-        className={`${styles.table} ${empty ? styles.tableEmpty : ""}`}
+        className={`${listTable.table} ${styles.table} ${empty ? styles.tableEmpty : ""}`}
         aria-busy={loading}
       >
         <caption className={styles.srOnly}>Danh sách khách hàng</caption>
@@ -161,7 +189,12 @@ export function CustomerTable({
         <thead>
           <tr>
             {customerColumns.map((column) => (
-              <th key={column.key} scope="col">
+              <th
+                key={column.key}
+                scope="col"
+                data-column={column.key}
+                className={getStickyColumnClass(column.key)}
+              >
                 {column.label}
               </th>
             ))}
@@ -170,7 +203,12 @@ export function CustomerTable({
         <tbody>
           {skeleton ? (
             Array.from({ length: 5 }, (_, index) => (
-              <tr key={index} data-skeleton="true" aria-hidden="true">
+              <tr
+                key={index}
+                className={listTable.row}
+                data-skeleton="true"
+                aria-hidden="true"
+              >
                 {customerColumns.map((column) => {
                   let cellClass = styles[`${column.key}Cell`];
                   if (column.key === "name") cellClass = styles.customerName;
@@ -184,21 +222,23 @@ export function CustomerTable({
                   return (
                     <td
                       key={column.key}
-                      className={cellClass}
+                      className={[cellClass, getStickyColumnClass(column.key)]
+                        .filter(Boolean)
+                        .join(" ")}
                       data-column={column.key}
                     >
                       {column.key === "actions" ? (
                         <div className={styles.actionGroup}>
                           <span
-                            className={`${styles.skeletonCell} ${styles.skeletonActionBtn}`}
+                            className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonActionBtn}`}
                           />
                           <span
-                            className={`${styles.skeletonCell} ${styles.skeletonActionBtn}`}
+                            className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonActionBtn}`}
                           />
                         </div>
                       ) : (
                         <span
-                          className={`${styles.skeletonCell} ${styles[`skeleton_${column.key}`]}`}
+                          className={`${listTable.skeleton} ${styles.skeletonCell} ${styles[`skeleton_${column.key}`]}`}
                         />
                       )}
                     </td>
@@ -209,16 +249,14 @@ export function CustomerTable({
           ) : empty ? (
             <tr>
               <td colSpan={9} className={styles.stateCell}>
-                <div className={styles.statePanel}>
-                  <div>{state}</div>
-                </div>
+                <div className={styles.statePanel}>{state}</div>
               </td>
             </tr>
           ) : (
             rows.map((c) => (
               <tr
                 key={c.id}
-                className={styles.tableRow}
+                className={`${listTable.row} ${styles.tableRow}`}
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
                   if (
@@ -231,7 +269,10 @@ export function CustomerTable({
                   onView?.(c.id);
                 }}
               >
-                <td className={styles.detailCell}>
+                <td
+                  data-column="detail"
+                  className={`${styles.detailCell} ${getStickyColumnClass("detail")}`}
+                >
                   <Link
                     data-size="default"
                     className={buttonClassName(
@@ -246,7 +287,10 @@ export function CustomerTable({
                     <Eye size={15} />
                   </Link>
                 </td>
-                <td className={styles.codeCell}>
+                <td
+                  data-column="code"
+                  className={`${styles.codeCell} ${getStickyColumnClass("code")}`}
+                >
                   <Link
                     className={styles.codeLink}
                     href={`/customers/${encodeURIComponent(c.id)}`}

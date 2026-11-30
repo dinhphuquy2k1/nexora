@@ -1,4 +1,5 @@
 // Extends the existing CDP session and synthetic DTO fixture; no new launcher.
+import { listInput } from "./list-presentation-checks.mjs";
 import assert from "node:assert/strict";
 import { inspectRetailStickyGeometry } from "./retail-table-checks.mjs";
 export async function verifyRetailLoading({
@@ -11,8 +12,11 @@ export async function verifyRetailLoading({
   viewports,
 }) {
   const measurements = [];
-  const measure = () =>
-    evaluate(`(()=>{
+  const measure = async () => {
+    await evaluate(
+      "Promise.all(document.querySelector('[data-list-tabs]').getAnimations({subtree:true}).filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))).then(()=>true)",
+    );
+    return evaluate(`(()=>{
     const root=document.querySelector('#retail-packages-list-page');
     const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height}};
     const find=name=>root.querySelector('[class*="'+name+'"]');
@@ -21,10 +25,13 @@ export async function verifyRetailLoading({
     const firstCard=root.querySelector('[data-skeleton-card], [class*="mobileCard"][role="button"]');
     const cardBounds=firstCard?{...rect(firstCard),product:rect(firstCard.querySelector('[class*="mobileCardProduct"]')),meta:rect(firstCard.querySelector('[class*="mobileCardMeta"]'))}:null;
     return {
+      requestCount:(window.__retailFixture?.events??[]).filter(e=>e.method==='list').length,
+      badgeStyles:[...root.querySelectorAll('[data-tab-count-badge]')].map(e=>{const s=getComputedStyle(e);return {text:e.textContent,color:s.color,background:s.backgroundColor,opacity:s.opacity,children:e.querySelectorAll('svg').length}}),
+      notice:root.querySelectorAll('tr[data-read-notice]').length,
       firstCard:cardBounds,
-      deck:rect(find('commandDeck')),tabs:rect(find('tabBarWrapper')),toolbar:rect(find('toolbar')),card:rect(find('dataCard')),header:rect(header),footer:rect(find('paginationBar')),
+      deck:rect(root.querySelector('[data-list-command-deck]')),tabs:rect(root.querySelector('[data-list-tabs]')),toolbar:rect(root.querySelector('[data-list-toolbar]')),card:rect(find('dataCard')),header:rect(header),footer:rect(root.querySelector('[data-list-pagination-footer]')),
       tabWidths:[...root.querySelectorAll('[role=tab]')].map(e=>e.getBoundingClientRect().width),
-      badges:[...root.querySelectorAll('[role=tab] [class*="tabCount"]')].map(e=>({text:e.textContent,width:e.getBoundingClientRect().width})),
+      badges:[...root.querySelectorAll('[role=tab] [data-tab-count-badge]')].map(e=>({text:e.textContent,width:e.getBoundingClientRect().width})),
       skeleton:skeleton.length,cells:skeleton.map(e=>e.cells.length),columns:root.querySelectorAll('col').length,
       cards:root.querySelectorAll('[data-skeleton-card]').length,
       busy:root.querySelector('table').getAttribute('aria-busy'),
@@ -37,6 +44,7 @@ export async function verifyRetailLoading({
       ordinaryBorder:getComputedStyle(root.querySelector('th[data-column="productName"]')).borderBottom,
     };
   })()`);
+  };
   const stable = (before, after, width) => {
     for (const name of [
       "deck",
@@ -167,6 +175,54 @@ export async function verifyRetailLoading({
         if (offset) assert.ok(Math.abs(sticky.left - sticky.indexWidth) < 2);
       }
     }
+    let prior = await measure();
+    for (const [search, total] of [
+      ["FIXTURE0002", 1],
+      ["missing-074", 0],
+      ["", 30],
+    ]) {
+      await evaluate("window.__retailFixture.hold();true");
+      await listInput(
+        send,
+        evaluate,
+        'input[aria-label="Tìm kiếm kiện lẻ"]',
+        search,
+      );
+      await until(
+        `new URLSearchParams(location.search).get('search')===${search ? JSON.stringify(search) : "null"}&&document.querySelector('[data-read-state]').dataset.readState==='loading'&&document.querySelectorAll('tr[data-skeleton]').length===5`,
+      );
+      const pending = await measure();
+      assert.deepEqual(
+        pending.badgeStyles,
+        prior.badgeStyles,
+        "search/clear pending badge text/color/opacity/icon composition unchanged",
+      );
+      assert.equal(
+        pending.notice,
+        0,
+        "scoped UNKNOWN cannot use previous search badges",
+      );
+      assert.equal(pending.requestCount, prior.requestCount + 1);
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('tr[data-package-id]').length",
+        ),
+        0,
+      );
+      stable(prior, pending, width);
+      await evaluate("window.__retailFixture.release();true");
+      await until(
+        `document.querySelector('[data-read-state]').dataset.readState==='ready'&&document.querySelector('#retail-tab-all [data-tab-count-badge]').textContent.trim()===${JSON.stringify(String(total))}`,
+      );
+      const resolved = await measure();
+      assert.equal(
+        resolved.requestCount,
+        pending.requestCount,
+        "no separate statistics request",
+      );
+      measurements.push({ width, height, search, total, pending, resolved });
+      prior = resolved;
+    }
   }
   await send("Emulation.clearDeviceMetricsOverride");
   await navigate(origin + "/fixture");
@@ -175,7 +231,7 @@ export async function verifyRetailLoading({
   );
   // Actual shared badges with the Retail class: measure representative values without clipping.
   const badgeGeometry = await evaluate(
-    `(()=>{const b=document.querySelector('#retail-tab-all [class*="tabCount"]'),text=b.firstElementChild,original=text.textContent;const values=['—','0','1','10','100','1000000000'];const measurements=values.map(value=>{text.textContent=value;return{value,width:b.getBoundingClientRect().width,scroll:b.scrollWidth,client:b.clientWidth}});text.textContent=original;return measurements})()`,
+    `(()=>{const b=document.querySelector('#retail-tab-all [data-tab-count-badge]'),text=b.firstElementChild,original=text.textContent;const values=['—','0','1','10','100','1000000000'];const measurements=values.map(value=>{text.textContent=value;return{value,width:b.getBoundingClientRect().width,scroll:b.scrollWidth,client:b.clientWidth}});text.textContent=original;return measurements})()`,
   );
   assert.equal(new Set(badgeGeometry.slice(0, 5).map((x) => x.width)).size, 1);
   assert.ok(badgeGeometry.at(-1).width > badgeGeometry[0].width);

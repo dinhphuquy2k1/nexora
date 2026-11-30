@@ -60,6 +60,7 @@ function Fixture() {
       : [],
   );
   const total = empty ? 0 : params.has("single") ? 3 : 73;
+  const listTotal = Number(params.get("listTotal") ?? total);
   const historyTotal = Number(params.get("historyTotal") ?? 24);
   const data = {
     ...SYNC_FIXTURE,
@@ -99,12 +100,16 @@ function Fixture() {
               ? undefined
               : {
                   ...customer,
-                  total,
-                  totalPages: Math.ceil(total / customer.pageSize),
+                  total: listTotal,
+                  totalPages: Math.ceil(listTotal / customer.pageSize),
                 }
           }
           rowCount={unknown ? 0 : 10}
-          stats={unknown ? { total, active: total, inactive: 0 } : undefined}
+          stats={
+            unknown
+              ? { total: listTotal, active: listTotal, inactive: 0 }
+              : undefined
+          }
           loading={false}
           onQuery={(q) => setCustomer((v) => ({ ...v, ...q }))}
         />
@@ -113,7 +118,7 @@ function Fixture() {
         <h2>Retail</h2>
         <RetailPagination
           {...retail}
-          total={total}
+          total={listTotal}
           unavailable={unknown}
           onPage={(page) => setRetail((v) => ({ ...v, page }))}
           onSize={(pageSize) => setRetail({ page: 1, pageSize })}

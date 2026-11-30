@@ -225,7 +225,7 @@ test("NEXORA-031 Task 1: tableViewport decouples focus indicator from detailLink
 
 test("Customer table keeps horizontal dividers only", async () => {
   const css = await fs.readFile(
-    new URL("../features/customers/customers.module.css", import.meta.url),
+    new URL("../components/list/ListTable.module.css", import.meta.url),
     "utf8",
   );
   const header = css.match(/\.table th\s*\{([^}]*)\}/)?.[1];
@@ -236,7 +236,11 @@ test("Customer table keeps horizontal dividers only", async () => {
     assert.match(block, /border-bottom:\s*1px solid var\(--color-border\)/);
   }
   assert.doesNotMatch(css, /\.table (?:th|td):last-child\s*\{\s*border-right:/);
-  assert.match(css, /\.tableViewport:focus-visible\s*\{[^}]*outline:/);
+  const feature = await fs.readFile(
+    new URL("../features/customers/customers.module.css", import.meta.url),
+    "utf8",
+  );
+  assert.match(feature, /\.tableViewport:focus-visible\s*\{[^}]*outline:/);
 });
 
 test("Customer colors use semantic tokens", async () => {
@@ -249,8 +253,6 @@ test("Customer colors use semantic tokens", async () => {
     "utf8",
   );
   for (const [selector, role] of [
-    ["tabDotActive", "color-status-success-dot"],
-    ["tabDotInactive", "color-status-pending-dot"],
     ["chipDotActive", "color-status-success-dot"],
     ["chipDotInactive", "color-status-pending-dot"],
   ]) {

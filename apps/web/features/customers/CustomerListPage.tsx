@@ -1,4 +1,5 @@
 "use client";
+import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Button, useToast } from "@nexora/ui";
@@ -319,36 +320,24 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
   };
   return (
     <div className={styles.listPage}>
-      <section
-        className={styles.commandDeck}
-        aria-label="Command deck khách hàng"
-      >
-        <div className={styles.titleRow}>
-          <div className={styles.titleGroup}>
-            <span className={styles.brandIcon}>
-              <Users size={18} aria-hidden="true" />
-            </span>
-            <h1 id="customer-heading" tabIndex={-1}>
-              QUẢN LÝ KHÁCH HÀNG
-            </h1>
-          </div>
-          <div className={styles.headerActions}>
+      <ListCommandDeck
+        title="QUẢN LÝ KHÁCH HÀNG"
+        titleId="customer-heading"
+        icon={<Users size={18} />}
+        ariaLabel="Command deck khách hàng"
+        actions={
+          <>
             <Button
               variant="secondary"
               disabled
               aria-label="Xuất Excel (chưa khả dụng)"
               title="Chức năng xuất báo cáo danh sách khách hàng ra tệp Excel hiện chưa được hỗ trợ bởi hệ thống máy chủ."
-              className={styles.exportButton}
             >
-              <FileSpreadsheet
-                size={14}
-                className={styles.exportIcon}
-                aria-hidden="true"
-              />
+              <FileSpreadsheet size={16} aria-hidden="true" />
               <span className={styles.exportLabel}>Xuất Excel</span>
             </Button>
             <Button
-              variant="primary"
+              variant="emphasis"
               onClick={() => setOverlay("create")}
               disabled={editUnavailable}
               aria-label="Thêm khách hàng"
@@ -356,36 +345,42 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
               <Plus size={16} aria-hidden="true" />
               <span>THÊM KHÁCH HÀNG</span>
             </Button>
-          </div>
-        </div>
-        <CustomerStatsBar
-          stats={stats}
-          stale={Boolean(
-            stats &&
-              (powerState?.phase === "revalidating" ||
-                powerState?.phase === "blocked" ||
-                (read.error && compatible)),
-          )}
-          loading={!stats && read.loading && compatible}
-          error={Boolean(read.error && compatible)}
-          status={query.status}
-          onChange={(status) => change({ status, page: 1 })}
-        />
-        <CustomerFilters
-          query={query}
-          draft={draft}
-          onSearch={searchChange}
-          onClear={() => {
-            setDraft("");
-            change({ q: undefined, page: 1 });
-          }}
-          onClearFilters={clearFilters}
-          onReload={handleReload}
-          reloading={manualReloadId !== null}
-          filteredTotal={compatible ? read.data?.pagination?.total : undefined}
-          statsTotal={stats?.total}
-        />
-      </section>
+          </>
+        }
+        tabs={
+          <CustomerStatsBar
+            stats={stats}
+            stale={Boolean(
+              stats &&
+                (powerState?.phase === "revalidating" ||
+                  powerState?.phase === "blocked" ||
+                  (read.error && compatible)),
+            )}
+            loading={!stats && read.loading && compatible}
+            error={Boolean(read.error && compatible)}
+            status={query.status}
+            onChange={(status) => change({ status, page: 1 })}
+          />
+        }
+        toolbar={
+          <CustomerFilters
+            query={query}
+            draft={draft}
+            onSearch={searchChange}
+            onClear={() => {
+              setDraft("");
+              change({ q: undefined, page: 1 });
+            }}
+            onClearFilters={clearFilters}
+            onReload={handleReload}
+            reloading={manualReloadId !== null}
+            filteredTotal={
+              compatible ? read.data?.pagination?.total : undefined
+            }
+            statsTotal={stats?.total}
+          />
+        }
+      />
       {writeUnresolved && (
         <div role="status" className={styles.notice}>
           <p>

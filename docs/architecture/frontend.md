@@ -238,8 +238,8 @@ M1 neutral controls/tokens/Overlay remain authoritative. Native Select consumes 
 
 Customer list follows the approved reference ZIP (`CustomerListView.tsx` and `src/App.tsx`) with strict DOM structure parity:
 
-- **Command Deck Header**: Single title row without visible `border-bottom`; right-aligned action group containing disabled `Xuất Excel` (honest disabled state explaining backend export capability is unavailable) and primary `+ THÊM KHÁCH HÀNG` button.
-- **Status Tabs**: Exactly three tabs (`TẤT CẢ`, `ĐANG HOẠT ĐỘNG`, `NGỪNG HOẠT ĐỘNG`) with status dots and rounded numeric badges. No visible loading or error texts consume vertical layout height; accessibility and screen-reader announcements are maintained via `.srOnly`.
+- **Command Deck Header**: NEXORA-074 replaces the historical no-divider row with shared Tier B title spacing/divider/action structure. Disabled Excel stays truthful and Add remains an enabled emphasis action under the same guards.
+- **Status Tabs**: Three canonical-label line tabs (Tất cả/Đang hoạt động/Ngừng hoạt động) compose shared TabBar and count badges. Manual activation supersedes the historical segmented automatic keyboard behavior. Freshness/busy and hidden status announcements remain; no visible stale/loading label.
 - **Search Toolbar**: Controlled width (~460px desktop, max 480px, responsive on mobile), left-aligned; right-aligned actions cluster with conditional `Đang lọc` badge and `Làm mới` refresh button. Advanced filter accordion (`<details>`) and exact phone form are completely removed from the rendered DOM.
 - **Customer Table (9 columns)**: Exactly 9 columns in order:
   1. `CHI TIẾT` (Eye icon navigation)
@@ -507,13 +507,15 @@ and lives inside scrolling results below the desktop header (inside cards on mob
 so receiving counts does not displace the persistent header. The route has no
 redundant text-only Suspense fallback; the existing session guard remains.
 
-Backend statistics are retained separately across stage/page/page-size changes for
-the same search, workspace session epoch and API identity. Disabled/invalid, denied or unsafe reads clear
-retention; changed search/API invalidates it. The authenticated owner keys the
-page and existing workspace session lifetime bounds component state. Counts never
-come from displayed rows and unavailable remains distinct from confirmed zero.
-Retail-only count styling reserves three digits with consistent weight and allows
-larger values to expand; shared TabBar behavior/styles remain unchanged.
+Backend statistics use one accepted snapshot with epoch/API identity and nullable
+search scope. NEXORA-074 supersedes052 v2 only for badge presentation across search:
+loading retains badgeStats within the same owner/session/API, while scoped stats
+require the current q. A changed q permanently invalidates the scoped view until a
+new accepted response, even on return to an old q. UNKNOWN uses scoped stats only.
+Disabled/invalid, denied, error, API or epoch changes clear retention; ready results
+never fall back to old statistics. Rows remain full-query-bound, counts authoritative,
+zero distinct from unavailable, with no extra request or global/q-indexed cache.
+Customer statistics q/phone retention and mutation fences are unchanged.
 
 The sticky tracking header neutralizes its independent cell shadow; its shared
 bottom border, dark background, z-index and sticky positioning remain. Body
@@ -552,3 +554,31 @@ tracking follows its visible configured width; hidden index means offset0. An op
 row background synchronizes hover across both sticky cells. Header intersections
 remain above body cells; the tracking outer shadow and dialogs/pickers retain layers.
 No columns, widths, defaults, pagination, read retention or authorization change.
+
+## Customer and Retail shared list composition — NEXORA-074
+
+Tier A owns native controls, TabBar/badge/Pager and neutral EmptyState. Tier B list
+composition/styles own deck/toolbar/footer and neutral table/skeleton presentation;
+Tier C retains models, labels, columns, request/query/read/write lifecycle and state
+classification. Customer adapter preserves all/ACTIVE/INACTIVE and customer-tab-\*/
+customer-results associations; focus keys do not select/request, Enter/Space/click
+activate and reset page through the existing callback. Current visual values and
+public interfaces belong to design-system and reusable-components respectively.
+
+Customer detail/code header/data/skeleton cells share sticky identity classes; code
+offset starts from registry then uses actual rendered detail width. One layout-effect
+observer handles width changes/hidden-zero protection and disconnects on unmount.
+No scroll listener or per-frame state. Existing native links/Edit/Power and Customer
+q/phone/session/mutation/reconciliation behavior remain. Customer detail/drawer layout
+styles remain with their existing consumers, not the migrated list composition.
+
+Feature-owned Retail state classification uses only committed query/current accepted
+response: global/stage/filtered empty, error/invalid/unsupported/unavailable and page
+recovery differ. badgeStats is never classification input. Clear search reuses the
+current controller and preserves stage/other filters. A retained-row failed reload
+keeps the existing alert/stale notice; no-row error has one hidden feature alert and
+responsive neutral visible content, avoiding duplicate live regions. Customer state
+priority and Feedback/Toast semantics remain. Empty content centers in the visible
+scroll viewport with cqw/sticky positioning and natural header height; mobile cards
+stay separate. Pagination calculations/defaults/choices and072 numeric modes are
+unchanged. Shared list presentation introduces no backend or authorization behavior.
