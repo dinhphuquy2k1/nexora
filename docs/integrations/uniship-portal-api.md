@@ -609,3 +609,12 @@ composition, Postman `400 Error decoding signature.` mapping, and the independen
 `!this.activationConfigured` mutation check (`RED -> GREEN`) have executed evidence.
 Actual owner host/ENV readiness and real `kh.uniship.vn` UI acceptance remain separate
 runtime operations under `NEXORA-068` (and `NEXORA-046` for `PUBLIC_HTTPS`).
+
+## Main-Account Captured Excerpt Observations — NEXORA-073 v3 (2026-12-01)
+
+Owner-supplied main-account response excerpt (`15` rows, `total: 303`, `offset: 0`, `rowsPerPage: 15`, `ShippingInfo` masked by owner; sanitized derivative in `apps/api/test/fixtures/uniship/acceptance-v3/captured-page-15.json`) establishes the following `OWNER_CAPTURED` facts (without claiming live Nexora fetch of these records or inferring `ShippingInfo` format):
+
+- **Status & summary distribution**: Page contains `Status 2` (`2`), `Status 4` (`8`), `Status 5` (`5`), with `TotalStatusAll: 303`, `TotalStatus2: 2`, `TotalStatus4: 8`, `TotalStatus5: 293`.
+- **Monetary & charge presence**: `13` rows carry positive `FeeWeightAmount` (with `PriceAmount` / `ExchangeRate` / `TotalAmount` / `TotalPaidAmount` / `TotalRemainAmount`) and all four extra VND charge fields (`GuaranteeAmountVND`, `CheckFeeVND`, `FragileFeeVND`, `FoamFeeVND`) equal to `0.0`; `2` rows have all five charge fields absent/`null`. Positive non-zero extra VND service charges remain uncaptured.
+- **Warehouse milestones**: `15` `StoreCNImportDate`, `13` `StoreCNExportDate` matching `13` `StoreCNExDate` (`0` conflicts), `13` `StoreVNImportDate`, and `5` `StoreVNExportDate` (`5` rows with all four milestones). Timezone wall-clock verification against live Uniship UI (`AC09`) remains `NOT VERIFIED`.
+- **Last-mile method**: `ShippingMethod` observed as `null` (`10` rows) or `"CPN-VietelPost"` (`5` rows), distinct from masked `ShippingInfo`.

@@ -2040,3 +2040,9 @@ The historical MFA/Origin HTTP 500 boundary remains unconfirmed. If it recurs,
 capture the original failing request boundary and correlate it with process and
 listener identity. Targeted post-start compiler error/recovery and broader
 SIGINT, SIGHUP and spawn-failure coverage remain advisory follow-ups.
+
+## Uniship Real-Response Replay & 303-Record Acceptance — NEXORA-073 v3
+
+- **Sanitized derivative fixture**: `apps/api/test/fixtures/uniship/acceptance-v3/captured-page-15.json` (`15` captured-derived rows with lossless numeric spelling, shifted timestamps, and redacted IDs/PII/URLs) and `README.md`. Scanned by `apps/api/test/uniship-fixtures.test.cjs`.
+- **Unit & loopback provider replay**: `apps/api/test/uniship/acceptance-v3.test.cjs` verifies `parseUnishipPage()` page-15 contract (`total: 303`), `FULL100` size-mismatch rejection, `65` charge lines, `46` UTC+7→UTC milestones across 3+ parcels, and derived `303`-record `FULL100` 4-page pagination (`100/100/100/3`).
+- **Genuine PostgreSQL integration**: `apps/api/integration/acceptance-v3-integration.test.cjs` replays the sanitized `15`-row dataset and derived `303`-row `FULL100` dataset against a disposable migrated PostgreSQL database (`nexora_app`/`nexora_sync` when signed), verifying authenticated `GET /api/shipments` & `GET /api/shipments/:id` readback, unchanged/changed idempotency preserving Nexora-owned fields, and approved-threshold (`20/500/1000`) reconciliation (`BASELINE_ESTABLISHED`, `303→302→303`, `303→250` `MASS_HIDE_THRESHOLD_EXCEEDED`).

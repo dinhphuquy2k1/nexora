@@ -103,3 +103,16 @@ Following explicit owner authorization for `AC03` (API, Web, Sync Worker, Develo
   - `AC06` **PASS**: Same `2` `uniship-parcel-v1` identities, same `SHP000001`/`SHP000002` IDs, `0` duplicate shipments/children (`0` charges, `0` milestones, `1` item, `4` services).
   - `AC04` **PARTIALLY VERIFIED**: `NONE` + tri-state service independence verified; non-zero `SINGLE`/`MULTIPLE` live VND amounts await naturally populated provider charges.
   - `AC07`–`AC09` **NOT VERIFIED**: Only `1` page (`2 <= 100`), `0` omissions, and `0` `shipment_milestones` on the test account.
+
+## 8. Real-Response Replay & Phase P Corrections (v3, 2026-12-01)
+
+- **Stage 0 Procedural Deviation**: The prior `AC03` rollout retained `SYNC_ENABLED=true`, `UNISHIP_LIVE_AUTHORIZED=true`, `MANUAL_ONLY`, and blank reconciliation (rather than setting external capability OFF during Stage 0); `0` provider calls occurred during rollout, and full canonical Stage 0 OFF compliance is **not** claimed.
+- **Historical Rollout Command Note**: Any earlier recommendation of `up --build -d --no-deps api sync-worker web` is historical/superseded by the executed `build dependencies` + `up -d --wait api sync-worker web` sequence in §5.
+- **AC04 Live vs Replay Provenance**: Live Mode B verification (`§7`) observed authenticated `GET /api/shipments` List (`NONE`) and DB counts (`0` charges); live `GET /api/shipments/:id` Detail was not captured from the owner session. Full authenticated List + Detail readback (`15` captured-derived rows, `65` charges, `46` milestones) is verified in `acceptance-v3-integration.test.cjs` (`CAPTURE_REPLAY`).
+- **Executed Technical Replay (`2026-12-01`)**:
+  - `apps/api/test/uniship-fixtures.test.cjs`: **17/17 PASS** (`captured-page-15.json` SHA-256 `b1379d50...`)
+  - `apps/api/test/uniship/acceptance-v3.test.cjs`: **2/2 PASS** (`parseUnishipPage` page-15 contract, `FULL100` size-mismatch guard, `65` charge lines, `46` UTC+7→UTC milestones across 3+ parcels, `303`-record `FULL100` 4-page loopback pagination)
+  - `pnpm --filter @nexora/api test`: **311/311 PASS** (`52` suites)
+  - `apps/web` `retail-shipment-api`/`retail-shipment-ui`/`retail-packages`: **69/69 PASS** (`8` suites)
+  - `pnpm lint`, `pnpm contracts:check`, `pnpm docs:check`, `pnpm preflight:check`, `git diff --check`: **PASS**
+  - `apps/api/integration/acceptance-v3-integration.test.cjs`: **NOT RUN** on owner Mode B PostgreSQL; executed by hosted Linux CI on disposable PostgreSQL.
