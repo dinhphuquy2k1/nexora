@@ -161,3 +161,12 @@ Merged071 audit/technical remediation is closed; all unexecuted external/live
 criteria now belong to [NEXORA-073](../../active/NEXORA-073-uniship-live-acceptance-follow-up.md),
 PLANNED. Historical071 observations are not current runtime proof; no activation,
 provider request, new criterion or operational sequence is introduced by transfer.
+
+## Combined Acceptance & Proposed Residual-Gate Options — NEXORA-073 v3 (2026-12-01)
+
+Revision `rev-2026-12-01-real-response-replay-v3` combines `LIVE_VERIFIED` test-account evidence (`AC03`, `AC04 NONE`, `AC05`, `AC06`) with `OWNER_CAPTURED` / `CAPTURE_REPLAY` (`15`-row main-account excerpt) and `TECHNICAL_INTEGRATION` (`303`-record `FULL100`, `20/500/1000` reconciliation, `AUTO60`/fencing).
+
+- **External gates remain mandatory**: Cross-page `>100` stability (`AC07`), natural omission semantics (`AC08`), 3-parcel Uniship UI warehouse timezone comparison (`AC09`), positive extra VND fees (`AC04`), and separate Stage 4 / Stage 5 authorizations (`AC10`–`AC13`) are **not** waived by technical replay.
+- **Proposed controlled first-use policy options** _(pending explicit owner decision; not active authorization)_:
+  1. Observe live `>100` cross-page completeness (`AC07`), natural omission (`AC08`), and naturally populated extra charges (`AC04`) during the first separately authorized `MANUAL FULL` on the target account with `UNISHIP_RECONCILIATION_POLICY_JSON` kept blank (`OFF`) and `MANUAL_ONLY`.
+  2. Complete 3-parcel Uniship UI vs Nexora Web warehouse timestamp comparison (`AC09`) before enabling Stage 4 Reconciliation or Stage 5 `AUTOMATIC`.

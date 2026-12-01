@@ -1964,7 +1964,7 @@ asserted. All four existing Pager consumers/filter/SearchInput cases remain. No 
 browser launcher or production route, compact number policy or pagination model.
 
 Development recovery R01 is tracked in NEXORA-074's investigation evidence and
-[NEXORA-075](../tasks/active/NEXORA-075-development-runtime-recovery.md).
+[NEXORA-075](../tasks/completed/NEXORA-075-development-runtime-recovery.md).
 PR #74 corrected the confirmed initial compiler generation instability.
 Historical MFA/Origin HTTP 500 attribution remains unconfirmed. The runtime
 verification sections below track the remaining diagnostic limits and coverage.
@@ -2040,3 +2040,9 @@ The historical MFA/Origin HTTP 500 boundary remains unconfirmed. If it recurs,
 capture the original failing request boundary and correlate it with process and
 listener identity. Targeted post-start compiler error/recovery and broader
 SIGINT, SIGHUP and spawn-failure coverage remain advisory follow-ups.
+
+## Uniship Real-Response Replay & 303-Record Acceptance — NEXORA-073 v3
+
+- **Sanitized derivative fixture**: `apps/api/test/fixtures/uniship/acceptance-v3/captured-page-15.json` (`15` captured-derived rows with lossless numeric spelling, shifted timestamps, and redacted IDs/PII/URLs) and `README.md`. Scanned by `apps/api/test/uniship-fixtures.test.cjs`.
+- **Unit & loopback provider replay**: `apps/api/test/uniship/acceptance-v3.test.cjs` verifies `parseUnishipPage()` page-15 contract (`total: 303`), `FULL100` size-mismatch rejection, `65` charge lines, `46` UTC+7→UTC milestones across 3+ parcels, and derived `303`-record `FULL100` 4-page pagination (`100/100/100/3`).
+- **Signed PostgreSQL replay**: The `NEXORA-073 captured-response replay` subtest of `apps/api/integration/uniship-runtime-integration.test.cjs` uses `fixtures/uniship-runtime-acceptance-v3.cjs` inside the existing composed Nest API and SyncWorkerModule lifecycle. Use `node scripts/provision-cluster-smoke.mjs --suite=uniship-runtime` or the signed Sync Targeted lane. Ordinary integration runs do not execute the signed replay. The subtest covers authenticated readback, idempotency, FULL100 and disposable reconciliation policy 20/500/1000. A replay result requires the named signed subtest to execute and pass.

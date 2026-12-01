@@ -1,8 +1,8 @@
 # NEXORA-074 — Customer and Retail list UI standardization
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Scope
 
@@ -66,10 +66,11 @@ owners in same PR. Keep generated captures/manifests/logs outside tracked task t
 
 ## Evidence
 
-| Claim                                         | Evidence                                                                                                                                                                                                                                                                                                                             | Date       | Result |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
-| Baseline/identity and merge closure inspected | Clean tree, fetched main7c2f3bc; no open PR or074 reference; branch created from verified main. PR72 merged, sourceab9abbc tree-equal to main, CI46283003268/46283003295 success; closure first commitda72a92. This is planning evidence only                                                                                        | 2026-11-30 | PASS   |
-| Production baseline measured                  | Actual prior production build sourceab9abbc tree-identical to main; task-owned synthetic loopback API/CDP, /tmp/nexora074-baseline.json. Customer detail80.234375 vs configured80, viewport1150/table1312/scroll168/maxY361; title/toolbar8, table6. Retail title14/toolbar8/heading11; empty center1035 vs viewport840 at scroll200 | 2026-11-30 | PASS   |
+| Claim                                         | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Date       | Result |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Baseline/identity and merge closure inspected | Clean tree, fetched main7c2f3bc; no open PR or074 reference; branch created from verified main. PR72 merged, sourceab9abbc tree-equal to main, CI46283003268/46283003295 success; closure first commitda72a92. This is planning evidence only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | 2026-11-30 | PASS   |
+| Production baseline measured                  | Actual prior production build sourceab9abbc tree-identical to main; task-owned synthetic loopback API/CDP, /tmp/nexora074-baseline.json. Customer detail80.234375 vs configured80, viewport1150/table1312/scroll168/maxY361; title/toolbar8, table6. Retail title14/toolbar8/heading11; empty center1035 vs viewport840 at scroll200                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | 2026-11-30 | PASS   |
+| PR #73 merged and closed in NEXORA-073        | PR #73 (`https://github.com/dinhphuquy2k1/nexora/pull/73`, reviewed source `798694c6a49769e35e74a45f03d82a8d237db5b6`, tested synthetic merge `143c2c95d12fdbb236419fd82c5bfb675ad5e0a3`, parents `ba2e8679119d18c0c198a4101be089b598320b98` and `798694c6a49769e35e74a45f03d82a8d237db5b6`) merged to `main` at `ae006dfbe559de1a6d6c11b0b7e087a71d310607` (2026-12-01). Hosted CI: Foundation `46594587168` (`Fast Static 142460438389`, `Development Quality 142460438141`, `Release Operations 142460438527`, `Foundation Gate 142466602059`), Preflight `46594587228` PASS. Owner-accepted independent read-only integration review (0 P1/P2; 1 advisory P3 on PR description historical checkpoints). Chromium startup timeout did not recur on final source (historical attribution remains unconfirmed). Unexecuted `NEXORA-073` remains separate. | 2026-12-01 | PASS   |
 
 ## Recorded plan
 
@@ -89,17 +90,17 @@ owners in same PR. Keep generated captures/manifests/logs outside tracked task t
 
 ## Acceptance / F01–F20
 
-- [ ] F01–F02 Retail badge retention without scoped-stat/row/query regression.
-- [ ] F03–F04 Customer shared line tabs and manual keyboard/IDs/freshness.
-- [ ] F05 Shared badge minimum/large expansion and Carrier compatibility.
-- [ ] F06–F09 Deck/toolbar/action standardization and safe CSS cleanup.
-- [ ] F10–F12 Shared table type/density/opaque hover and unchanged widths.
-- [ ] F13 Customer measured sticky detail/code, header/body/skeleton/layers/actions.
-- [ ] F14–F16 Neutral EmptyState, correct feature classification and viewport center.
-- [ ] F17 Canonical Pager/footer, same models/defaults/authority.
-- [ ] F18 Five skeletons/responsive/reduced motion and shared paint.
-- [ ] F19 Meaningful RED/GREEN, real scroll/keyboard/held-search/cross-feature checks.
-- [ ] F20 Canonical docs, independent read-only review and final-source mandatory CI.
+- [x] F01–F02 Retail badge retention without scoped-stat/row/query regression.
+- [x] F03–F04 Customer shared line tabs and manual keyboard/IDs/freshness.
+- [x] F05 Shared badge minimum/large expansion and Carrier compatibility.
+- [x] F06–F09 Deck/toolbar/action standardization and safe CSS cleanup.
+- [x] F10–F12 Shared table type/density/opaque hover and unchanged widths.
+- [x] F13 Customer measured sticky detail/code, header/body/skeleton/layers/actions.
+- [x] F14–F16 Neutral EmptyState, correct feature classification and viewport center.
+- [x] F17 Canonical Pager/footer, same models/defaults/authority.
+- [x] F18 Five skeletons/responsive/reduced motion and shared paint.
+- [x] F19 Meaningful RED/GREEN, real scroll/keyboard/held-search/cross-feature checks.
+- [x] F20 Canonical docs, independent read-only review and final-source mandatory CI.
 
 ## Environment and limitations
 

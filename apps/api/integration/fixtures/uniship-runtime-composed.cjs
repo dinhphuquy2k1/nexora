@@ -19,9 +19,12 @@ const {
 module.exports = async function verifyComposedRuntime(
   t,
   { db, apiUrl, workerUrl },
+  replay,
 ) {
   await t.test(
-    "actual Nest API and Worker compose the same scoped capability without live activation",
+    replay
+      ? "NEXORA-073 captured-response replay"
+      : "actual Nest API and Worker compose the same scoped capability without live activation",
     async () => {
       const owner = await db.user.create({
         data: {
@@ -63,7 +66,11 @@ module.exports = async function verifyComposedRuntime(
 
       const mock = createServer(async (req, res) => {
         const url = new URL(req.url, "http://mock");
-        events.push({ path: url.pathname, at: performance.now() });
+        events.push({
+          path: url.pathname,
+          at: performance.now(),
+          page: url.searchParams.get("page"),
+        });
         let raw = "";
         for await (const chunk of req) raw += chunk;
         const body = raw ? JSON.parse(raw) : {};
@@ -96,7 +103,7 @@ module.exports = async function verifyComposedRuntime(
             req.headers.authorization,
             "Bearer synthetic.token." + authCount,
           );
-          res.end(JSON.stringify(warehouses));
+          res.end(JSON.stringify(replay?.warehouseEnvelope ?? warehouses));
         } else if (url.pathname === "/client/api/transition/") {
           assert.equal(
             req.headers.authorization,
@@ -124,6 +131,7 @@ module.exports = async function verifyComposedRuntime(
           res.end(
             JSON.stringify({
               ...captured,
+              ...(replay ? { summary: replay.summary(records) } : {}),
               data: records.slice(offset, offset + 100),
               offset,
               rowsPerPage: 100,
@@ -135,36 +143,41 @@ module.exports = async function verifyComposedRuntime(
           res.end("{}");
         }
       });
-      await new Promise((r) => mock.listen(0, "127.0.0.1", r));
-      const storage = await mkdtemp(
-        join(process.env.STORAGE_ROOT, "composed-"),
-      );
-      const settings = {
-        NODE_ENV: "test",
-        DATABASE_URL: apiUrl,
-        STORAGE_ROOT: storage,
-        SYNC_ENABLED: "true",
-        SYNC_POLL_MS: "10",
-        UNISHIP_API_URL: "http://127.0.0.1:" + mock.address().port,
-        UNISHIP_LIVE_AUTHORIZED: "false",
-        UNISHIP_ACTIVATION_POLICY_JSON: JSON.stringify({
-          ownerUserId: owner.id,
-          externalAccountId: account,
-          loginIdentifier: "synthetic-login",
-          mode: "MANUAL_ONLY",
-        }),
-        UNISHIP_RECONCILIATION_POLICY_JSON: "",
-        ALLOWED_ORIGINS: "http://localhost:3001",
-        CARRIER_KEYRING_JSON: JSON.stringify({
-          1: randomBytes(32).toString("base64"),
-        }),
-        CARRIER_ACTIVE_KEY_VERSION: "1",
-      };
-      const saved = Object.fromEntries(
-        Object.keys(settings).map((key) => [key, process.env[key]]),
-      );
-      let api, worker;
+      let api, worker, storage;
+      let saved = {};
       try {
+        storage = await mkdtemp(join(process.env.STORAGE_ROOT, "composed-"));
+        await new Promise((resolve, reject) => {
+          mock.once("error", reject);
+          mock.listen(0, "127.0.0.1", () => {
+            mock.removeListener("error", reject);
+            resolve();
+          });
+        });
+        const settings = {
+          NODE_ENV: "test",
+          DATABASE_URL: apiUrl,
+          STORAGE_ROOT: storage,
+          SYNC_ENABLED: "true",
+          SYNC_POLL_MS: "10",
+          UNISHIP_API_URL: "http://127.0.0.1:" + mock.address().port,
+          UNISHIP_LIVE_AUTHORIZED: "false",
+          UNISHIP_ACTIVATION_POLICY_JSON: JSON.stringify({
+            ownerUserId: owner.id,
+            externalAccountId: account,
+            loginIdentifier: "synthetic-login",
+            mode: "MANUAL_ONLY",
+          }),
+          UNISHIP_RECONCILIATION_POLICY_JSON: "",
+          ALLOWED_ORIGINS: "http://localhost:3001",
+          CARRIER_KEYRING_JSON: JSON.stringify({
+            1: randomBytes(32).toString("base64"),
+          }),
+          CARRIER_ACTIVE_KEY_VERSION: "1",
+        };
+        saved = Object.fromEntries(
+          Object.keys(settings).map((key) => [key, process.env[key]]),
+        );
         Object.assign(process.env, settings);
         const config = loadConfig(process.env);
         loadSyncConfig(process.env);
@@ -255,10 +268,18 @@ module.exports = async function verifyComposedRuntime(
         });
         async function startWorker() {
           process.env.DATABASE_URL = workerUrl;
-          worker = await NestFactory.createApplicationContext(
-            SyncWorkerModule,
-            { logger: false, abortOnError: false },
+          const identity = Object.entries(process.env).filter(([key]) =>
+            key.startsWith("IDENTITY_"),
           );
+          for (const [key] of identity) delete process.env[key];
+          try {
+            worker = await NestFactory.createApplicationContext(
+              SyncWorkerModule,
+              { logger: false, abortOnError: false },
+            );
+          } finally {
+            Object.assign(process.env, Object.fromEntries(identity));
+          }
           const {
             SyncRepository,
           } = require("../../dist/sync/infrastructure/sync-job.repository");
@@ -293,6 +314,48 @@ module.exports = async function verifyComposedRuntime(
           );
           return complete(admitted.result.job.id);
         }
+        async function restartWithPolicy(policy) {
+          await stopWorker();
+          await api.close();
+          api = undefined;
+          process.env.UNISHIP_RECONCILIATION_POLICY_JSON =
+            JSON.stringify(policy);
+          process.env.DATABASE_URL = apiUrl;
+          api = await NestFactory.create(AppModule, {
+            logger: false,
+            abortOnError: false,
+          });
+          configure(api);
+          await api.listen(0, "127.0.0.1");
+          await startWorker();
+        }
+        if (replay) {
+          await startWorker();
+          await replay.verify({
+            db,
+            owner,
+            id,
+            request,
+            manual,
+            restartWithPolicy,
+            setRecords: (next) => {
+              records = next;
+            },
+            events,
+          });
+          assert.equal(
+            authCount,
+            initialAuth,
+            "Replay must use the connected credential without reconnect",
+          );
+          assert.equal(
+            await db.syncJob.count({
+              where: { carrier_connection_id: id, trigger_source: "AUTO" },
+            }),
+            0,
+          );
+          return;
+        }
         await startWorker();
         await delay(100);
         assert.equal(
@@ -313,24 +376,11 @@ module.exports = async function verifyComposedRuntime(
           orderBy: { trackingCode: "asc" },
         });
         assert.equal(originals.length, 2);
-        // Homogeneous frozen configuration changes require draining both processes.
-        await stopWorker();
-        await api.close();
-        api = undefined;
-        process.env.UNISHIP_RECONCILIATION_POLICY_JSON = JSON.stringify({
+        await restartWithPolicy({
           maxNewlyMissing: 10,
           maxMissingRatioBps: 10000,
           maxObservedDropRatioBps: 10000,
         });
-        process.env.DATABASE_URL = apiUrl;
-        api = await NestFactory.create(AppModule, {
-          logger: false,
-          abortOnError: false,
-        });
-        configure(api);
-        await api.listen(0, "127.0.0.1");
-        // Request helper reads the current listener after each restart.
-        await startWorker();
         const baseline = await manual();
         assert.equal(baseline.status, "SUCCEEDED");
         assert.equal(baseline.reconciliationStatus, "BASELINE_ESTABLISHED");
@@ -452,14 +502,27 @@ module.exports = async function verifyComposedRuntime(
         await delay(50);
         assert.equal(events.length, after);
       } finally {
-        await worker?.close();
-        await api?.close();
-        for (const [key, value] of Object.entries(saved)) {
-          if (value === undefined) delete process.env[key];
-          else process.env[key] = value;
+        try {
+          await worker?.close();
+        } finally {
+          try {
+            await api?.close();
+          } finally {
+            try {
+              if (mock.listening) await new Promise((r) => mock.close(r));
+            } finally {
+              try {
+                if (storage)
+                  await rm(storage, { recursive: true, force: true });
+              } finally {
+                for (const [key, value] of Object.entries(saved)) {
+                  if (value === undefined) delete process.env[key];
+                  else process.env[key] = value;
+                }
+              }
+            }
+          }
         }
-        await new Promise((r) => mock.close(r));
-        await rm(storage, { recursive: true, force: true });
       }
     },
   );
