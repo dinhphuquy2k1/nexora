@@ -1,0 +1,53 @@
+# NEXORA-073 — Verification & Runtime Readiness Evidence
+
+Date: 2026-12-01 (Asia/Ho_Chi_Minh).
+Branch: `feat/uniship-live-acceptance`
+Base `main`: `ae006dfbe559de1a6d6c11b0b7e087a71d310607`
+Design Revision: `rev-2026-12-01-live-acceptance-v2`
+Design Snapshot: [`NEXORA-073-rev-2026-12-01-live-acceptance-v2.md`](../../design-reviews/NEXORA-073-rev-2026-12-01-live-acceptance-v2.md) (`4e34e3a0b35aac055d8a4496c72b4ac4df15cc1ba36746665bdaab3be82a0e65`)
+
+## 1. Phase B Closure Receipts (Commit `d06c862`)
+
+- **NEXORA-074** (`docs/tasks/completed/NEXORA-074-shared-list-ui-standardization.md`): PR #73 (`798694c6a49769e35e74a45f03d82a8d237db5b6`, synthetic merge `143c2c95d12fdbb236419fd82c5bfb675ad5e0a3`, actual merge `ae006dfbe559de1a6d6c11b0b7e087a71d310607`), Foundation `46594587168`, Preflight `46594587228` PASS. Status: `COMPLETED` / `VERIFIED`.
+- **NEXORA-075** (`docs/tasks/completed/NEXORA-075-development-runtime-recovery.md`): PR #74 (`d1c1be937779cb49724f95ec9e6962435f1b04de`, actual merge `ba2e8679119d18c0c198a4101be089b598320b98`), Foundation `46555699614`, post-merge Foundation `46592105007`, Preflight `46592104927` PASS. Status: `COMPLETED` / `VERIFIED`. Historical MFA/Origin HTTP 500 attribution remains `UNCONFIRMED`; F01/F02 tracked in `docs/operations/testing.md`.
+
+## 2. Phase E Read-Only Mode B Runtime Audit (2026-12-01)
+
+All checks executed read-only without printing secrets, modifying ENV, restarting containers, or touching owner data/volumes.
+
+| Component                         | Expected (for `ae006df`)                                                                | Actual Observed                                                                                                                                                                                                                                                                      | Result                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Docker image (`nexora-dev:0.1.0`) | Built from current `ae006df` source                                                     | `sha256:13c72e514cb6...` created `2026-11-28T14:13:32Z` (predates PR #73/#74)                                                                                                                                                                                                        | FAIL (stale)                                                                                                         |
+| `nexora-api-1` process            | Coordinated `dev-api.mjs` (NEXORA-075)                                                  | `turbo` PID `38` started `2026-11-28`, child `42001` restarted `2026-11-29`                                                                                                                                                                                                          | FAIL (stale)                                                                                                         |
+| `nexora-sync-worker-1` process    | Refreshed container aligned to `ae006df`                                                | PID `72` started `2026-11-28T14:32:14Z`                                                                                                                                                                                                                                              | FAIL (stale)                                                                                                         |
+| `nexora-web-1` container          | Refreshed container aligned to `ae006df`                                                | Started `2026-11-28T14:18:08Z`                                                                                                                                                                                                                                                       | FAIL (stale)                                                                                                         |
+| `nexora-postgres-1` migrations    | `21/21` applied                                                                         | `21` applied (`20261127000000_carrier_credential_purposes`)                                                                                                                                                                                                                          | PASS                                                                                                                 |
+| DB roles & grants                 | `nexora_app`/`nexora_sync` non-super/no-bypassrls; Worker has no Identity/secret access | `nexora_app`/`nexora_sync` `f/f`; `23` private routines; `nexora_sync` `0` grants on `user_mfa`, `sessions`, `carrier_connection_secrets`                                                                                                                                            | PASS                                                                                                                 |
+| Effective runtime config parity   | Identical API & Worker Uniship/Sync settings; Worker `hasIdentityKeyring=false`         | Both Node `v24.19.0`, `LOCAL`, `SYNC_ENABLED=true`, `UNISHIP_LIVE_AUTHORIZED=true`, `https://kh.uniship.vn`, `reconBlank=true`, `MANUAL_ONLY` (`4dc98f7849b7`), `lease=60`, `poll=1000`, `attempts=5`, `retention=null`, `hasCarrierKeyring=true`; Worker `hasIdentityKeyring=false` | PASS                                                                                                                 |
+| Carrier connection & Sync state   | `CONNECTED` Uniship; `0` active/`0` AUTO jobs; `MANUAL_ONLY`                            | `1` `uniship CONNECTED`; `1` `SUCCEEDED MANUAL FULL`, `0` active, `0` AUTO; `sync_configs` `enabled=t`, `interval_minutes=60`, `next_run_at=2026-11-28T15:46:33.968Z` (**overdue**)                                                                                                  | PASS (note overdue `next_run_at`)                                                                                    |
+| Live Shipment / Child counts      | Live data readiness for `AC04`, `AC07`, `AC09`                                          | `2` visible shipments (`0` hidden), `0` `shipment_charges`, `0` `shipment_milestones`                                                                                                                                                                                                | PASS (readback); insufficient live data for `AC04` non-zero fees, `AC07` >100 cross-page, `AC09` 3-parcel milestones |
+| HTTP readiness & auth gate        | `/api/health/ready` `200`; `/api/shipments` `401` unauthenticated                       | `healthReady=200`, `shipmentsUnauth=401`                                                                                                                                                                                                                                             | PASS                                                                                                                 |
+
+## 3. Phase N Technical Verification Receipts
+
+Host environment: Windows Node `v24.16.0` (below pinned `>=24.19.0 <25`), pnpm `10.34.6`. Hosted Linux CI (`Preflight` + `Foundation`) is authoritative for pinned Node `24.19.0`, POSIX lifecycle, and Docker smoke.
+
+- `pnpm --filter @nexora/api... build`: **PASS**
+- Targeted Uniship/Sync/Shipment tests (`16` files): **76/76 PASS**
+- `pnpm --filter @nexora/api test`: **309/309 PASS** (`51` suites)
+- `pnpm --filter @nexora/shared test`: **2/2 PASS** (`1` suite)
+- `pnpm --filter @nexora/database test`: **6/6 PASS** (`2` suites)
+- `pnpm --filter @nexora/ui test`: **43/43 PASS** (`6` suites)
+- `pnpm lint` (`boundaries.mjs && eslint .`), `pnpm test:lint` (**70/70 PASS**), `pnpm contracts:check` (`Contracts reproducible PASS`), `node scripts/boundaries.mjs`, `NODE_ENV=production API_INTERNAL_URL=http://api:4000 pnpm typecheck` (**10/10 PASS**), `pnpm format:check`, `pnpm docs:check`, `pnpm preflight:check`, `git diff --check`: **PASS**
+- `node --test scripts/dev-api.test.mjs scripts/runtime-environment.test.mjs`: **1/5 PASS, 3 SKIP, 1 FAIL** (Windows host POSIX/Turbo dry-run limitation; hosted Linux CI authoritative)
+- `test:integration` and local Docker smoke: **NOT RUN** against owner Mode B DB/volumes.
+
+## 4. Gated Operational Checkpoints Pending Separate Owner Authorization
+
+1. **Stage 0 Homogeneous Container Refresh (`AC03`)**: Rebuild/recreate `api`, `sync-worker`, and `web` on `ae006df`+ (`docker compose -f compose.yml -f compose.dev.yml up --build -d --no-deps api sync-worker web`, preserving volumes/credentials/MFA).
+2. **Authenticated Fee Readback (`AC04`)**: Provide authenticated owner session to inspect `GET /api/shipments` and `GET /api/shipments/:id` (note: current DB has `0` `shipment_charges` rows, so only `NONE` is observable until naturally populated).
+3. **Repeated Manual `FULL` (`AC05`–`AC06`)**: Separate owner authorization for 1 repeated `POST /api/carrier-connections/:id/sync-jobs` (`syncType: "SHIPMENT"`).
+4. **External Source & 3-Parcel Milestones (`AC07`–`AC09`)**: Requires >100 parcels on test account for live cross-page (`AC07`), natural omission observations (`AC08`), and 3 real parcels with warehouse milestones (`AC09`).
+5. **Stage 4 Reconciliation (`AC10`–`AC11`)**: Blocked until `AC03`–`AC09` pass and owner separately authorizes `UNISHIP_RECONCILIATION_POLICY_JSON={"maxNewlyMissing":20,"maxMissingRatioBps":500,"maxObservedDropRatioBps":1000}` + qualified `FULL`.
+6. **Stage 5 `AUTOMATIC` 60m (`AC12`–`AC13`)**: Blocked until Stage 4 passes and owner separately authorizes `mode: "AUTOMATIC"` (note: `next_run_at` is overdue and will admit `AUTO` immediately upon switch).
+7. **Stage 6 Stop/Fencing (`AC14`)**: Disposable unit/integration coverage verified (`76/76`); live operational stop drill requires separate authorization.
