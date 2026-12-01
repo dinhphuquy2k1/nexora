@@ -143,36 +143,41 @@ module.exports = async function verifyComposedRuntime(
           res.end("{}");
         }
       });
-      await new Promise((r) => mock.listen(0, "127.0.0.1", r));
-      const storage = await mkdtemp(
-        join(process.env.STORAGE_ROOT, "composed-"),
-      );
-      const settings = {
-        NODE_ENV: "test",
-        DATABASE_URL: apiUrl,
-        STORAGE_ROOT: storage,
-        SYNC_ENABLED: "true",
-        SYNC_POLL_MS: "10",
-        UNISHIP_API_URL: "http://127.0.0.1:" + mock.address().port,
-        UNISHIP_LIVE_AUTHORIZED: "false",
-        UNISHIP_ACTIVATION_POLICY_JSON: JSON.stringify({
-          ownerUserId: owner.id,
-          externalAccountId: account,
-          loginIdentifier: "synthetic-login",
-          mode: "MANUAL_ONLY",
-        }),
-        UNISHIP_RECONCILIATION_POLICY_JSON: "",
-        ALLOWED_ORIGINS: "http://localhost:3001",
-        CARRIER_KEYRING_JSON: JSON.stringify({
-          1: randomBytes(32).toString("base64"),
-        }),
-        CARRIER_ACTIVE_KEY_VERSION: "1",
-      };
-      const saved = Object.fromEntries(
-        Object.keys(settings).map((key) => [key, process.env[key]]),
-      );
-      let api, worker;
+      let api, worker, storage;
+      let saved = {};
       try {
+        storage = await mkdtemp(join(process.env.STORAGE_ROOT, "composed-"));
+        await new Promise((resolve, reject) => {
+          mock.once("error", reject);
+          mock.listen(0, "127.0.0.1", () => {
+            mock.removeListener("error", reject);
+            resolve();
+          });
+        });
+        const settings = {
+          NODE_ENV: "test",
+          DATABASE_URL: apiUrl,
+          STORAGE_ROOT: storage,
+          SYNC_ENABLED: "true",
+          SYNC_POLL_MS: "10",
+          UNISHIP_API_URL: "http://127.0.0.1:" + mock.address().port,
+          UNISHIP_LIVE_AUTHORIZED: "false",
+          UNISHIP_ACTIVATION_POLICY_JSON: JSON.stringify({
+            ownerUserId: owner.id,
+            externalAccountId: account,
+            loginIdentifier: "synthetic-login",
+            mode: "MANUAL_ONLY",
+          }),
+          UNISHIP_RECONCILIATION_POLICY_JSON: "",
+          ALLOWED_ORIGINS: "http://localhost:3001",
+          CARRIER_KEYRING_JSON: JSON.stringify({
+            1: randomBytes(32).toString("base64"),
+          }),
+          CARRIER_ACTIVE_KEY_VERSION: "1",
+        };
+        saved = Object.fromEntries(
+          Object.keys(settings).map((key) => [key, process.env[key]]),
+        );
         Object.assign(process.env, settings);
         const config = loadConfig(process.env);
         loadSyncConfig(process.env);
@@ -503,14 +508,18 @@ module.exports = async function verifyComposedRuntime(
           try {
             await api?.close();
           } finally {
-            for (const [key, value] of Object.entries(saved)) {
-              if (value === undefined) delete process.env[key];
-              else process.env[key] = value;
-            }
             try {
-              await new Promise((r) => mock.close(r));
+              if (mock.listening) await new Promise((r) => mock.close(r));
             } finally {
-              await rm(storage, { recursive: true, force: true });
+              try {
+                if (storage)
+                  await rm(storage, { recursive: true, force: true });
+              } finally {
+                for (const [key, value] of Object.entries(saved)) {
+                  if (value === undefined) delete process.env[key];
+                  else process.env[key] = value;
+                }
+              }
             }
           }
         }

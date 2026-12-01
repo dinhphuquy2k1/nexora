@@ -149,7 +149,19 @@ module.exports = {
       currency: "VND",
       unit: "kg",
     });
+    assert.deepEqual(
+      sample.providerAttributes.values.freightUnitPrice,
+      summary.freightUnitPrice,
+    );
     const absent = list.find((row) => row.trackingCode === "v3-cap-01");
+    const unknownServices = {
+      insurance: null,
+      counting: null,
+      fragileGoods: null,
+      foam: null,
+    };
+    assert.deepEqual(summary.serviceSummary, unknownServices);
+    assert.deepEqual(absent.serviceSummary, unknownServices);
     for (const key of services) {
       for (const [actual, expected] of [
         [
@@ -172,6 +184,7 @@ module.exports = {
       }
     }
     const detail = (await read("/shipments/" + sample.id)).shipment;
+    assert.deepEqual(detail.serviceSummary, unknownServices);
     assert.equal(detail.totalAmount, "11280.00");
     assert.equal(detail.providerPaidAmount, "0.00");
     assert.equal(detail.providerRemainingAmount, "11280.00");

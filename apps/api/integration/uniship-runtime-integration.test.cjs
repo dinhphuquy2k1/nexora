@@ -779,10 +779,27 @@ test(
         require("./fixtures/uniship-runtime-acceptance-v3.cjs"),
       );
     } finally {
-      await worker?.$disconnect();
-      await db?.$disconnect();
-      if (owned) await admin.$executeRawUnsafe(`DROP DATABASE "${name}"`);
-      await admin.$disconnect();
+      try {
+        await Promise.allSettled([
+          worker?.$disconnect(),
+          db?.$disconnect(),
+        ]).then((results) => {
+          const failures = results.filter(
+            (result) => result.status === "rejected",
+          );
+          if (failures.length)
+            throw new AggregateError(
+              failures.map((failure) => failure.reason),
+              "Failed to disconnect signed fixture clients",
+            );
+        });
+      } finally {
+        try {
+          if (owned) await admin.$executeRawUnsafe(`DROP DATABASE "${name}"`);
+        } finally {
+          await admin.$disconnect();
+        }
+      }
     }
   },
 );
