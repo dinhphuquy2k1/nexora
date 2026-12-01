@@ -51,3 +51,27 @@ Host environment: Windows Node `v24.16.0` (below pinned `>=24.19.0 <25`), pnpm `
 5. **Stage 4 Reconciliation (`AC10`–`AC11`)**: Blocked until `AC03`–`AC09` pass and owner separately authorizes `UNISHIP_RECONCILIATION_POLICY_JSON={"maxNewlyMissing":20,"maxMissingRatioBps":500,"maxObservedDropRatioBps":1000}` + qualified `FULL`.
 6. **Stage 5 `AUTOMATIC` 60m (`AC12`–`AC13`)**: Blocked until Stage 4 passes and owner separately authorizes `mode: "AUTOMATIC"` (note: `next_run_at` is overdue and will admit `AUTO` immediately upon switch).
 7. **Stage 6 Stop/Fencing (`AC14`)**: Disposable unit/integration coverage verified (`76/76`); live operational stop drill requires separate authorization.
+
+## 5. Executed AC03 Homogeneous Mode B Rollout & Post-Rollout Verification (2026-12-01)
+
+Following explicit owner authorization for `AC03` (API, Web, Sync Worker, Development image, frozen dependency initialization, migration/role verification, preserving all `18` named volumes and PostgreSQL data without backup/restore/reset or provider calls):
+
+- **Exact Rollout Commands**:
+  1. `docker compose -f compose.yml -f compose.dev.yml stop api sync-worker web` (clean drain; `nexora-postgres-1` left running untouched since `2026-11-26T14:13:02Z`)
+  2. `docker compose -f compose.yml -f compose.dev.yml build dependencies` (built `nexora-dev:0.1.0` `sha256:8142b9ed36d502f285f509c3c790a163190d42162a357b54ae1a4e9c6f164821` at `2026-12-01T12:54:18Z`)
+  3. `docker compose -f compose.yml -f compose.dev.yml up -d --wait api sync-worker web` (canonical graph: `init` -> `dependencies` frozen install & `@nexora/api... build` -> `migrate` -> `db-runtime` -> `api`, `sync-worker`, `web` healthy)
+- **Post-Rollout Verification (`AC03 PASS`)**:
+  - Image & Containers: `nexora-api-1`, `nexora-sync-worker-1`, `nexora-web-1` all run `sha256:8142b9ed36d5...` (`started=2026-12-01T12:57:39Z`/`12:58:28Z`); `nexora-postgres-1` untouched (`started=2026-11-26T14:13:02Z`).
+  - Dependency Parity: Host `pnpm-lock.yaml` and container `/workspace/node_modules/.pnpm/lock.yaml` both match SHA-256 prefix `d0d9a26d45926139` (updated from stale `c3e65614b9653d5a`).
+  - API & Worker Generation: `nexora-api-1` runs `node ../../scripts/dev-api.mjs` (ordered initial compile `[nexora-compiler:shared]` -> `[nexora-compiler:database]` -> `[nexora-compiler:api]` -> `port 4000`, `0` errors); `nexora-sync-worker-1` (`PID 20`, `{"event":"sync_worker_started"}`) clean start with `0` watcher restarts and `0` provider calls.
+  - Endpoints & Roles: `healthReady=200`, `shipmentsUnauth=401`, `webLogin=200` (`127.0.0.1:3000/login`); `21` migrations, `nexora_app`/`nexora_sync` (`rolsuper=f`, `rolbypassrls=f`); Worker `hasIdentityKeyring=false`.
+  - Preserved State & Flags: `SYNC_ENABLED=true`, `UNISHIP_LIVE_AUTHORIZED=true`, `MANUAL_ONLY` (`4dc98f7849b7`), blank reconciliation; `1` `CONNECTED` Uniship, `2` visible shipments, `6` users, `1` MFA enrollment, `0` active/`0` `AUTO` jobs.
+
+## 6. AC04–AC09 Preparation & Pre-Admission Checkpoint
+
+- **Authenticated Owner Session (`AC04`)**: Web `/login` (`200`) and API `/api/health/ready` (`200`) are ready; owner logs in directly in browser/UI (never share password, TOTP, or session cookies in chat).
+- **Pre-Admission Checkpoint for 1 Repeated `MANUAL FULL` (`AC05`–`AC06`)**:
+  - `AC03` homogeneous runtime: **PASS**
+  - `uniship CONNECTED`: `1` | Active/pending sync jobs: `0` | `AUTO` jobs: `0`
+  - Flags: `SYNC_ENABLED=true`, `UNISHIP_LIVE_AUTHORIZED=true`, `MANUAL_ONLY`, blank reconciliation
+  - Ready for separate explicit owner authorization of `1` `MANUAL FULL` (`POST /api/carrier-connections/:id/sync-jobs` with `syncType: "SHIPMENT"`). Do **not** assume the Uniship account only has 2 parcels from Nexora's stored count; evaluate actual `FULL100` source completeness after authorized execution.
