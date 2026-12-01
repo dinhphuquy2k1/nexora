@@ -1964,7 +1964,7 @@ asserted. All four existing Pager consumers/filter/SearchInput cases remain. No 
 browser launcher or production route, compact number policy or pagination model.
 
 Development recovery R01 is tracked in NEXORA-074's investigation evidence and
-[NEXORA-075](../tasks/active/NEXORA-075-development-runtime-recovery.md).
+[NEXORA-075](../tasks/completed/NEXORA-075-development-runtime-recovery.md).
 PR #74 corrected the confirmed initial compiler generation instability.
 Historical MFA/Origin HTTP 500 attribution remains unconfirmed. The runtime
 verification sections below track the remaining diagnostic limits and coverage.
