@@ -1,8 +1,8 @@
 # NEXORA-072 — Retail display and shared search controls
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Scope
 
@@ -200,3 +200,25 @@ was preserved by rename, then restored byte-for-byte after terminating owned Web
 processes. No symlink/output is staged. Frozen install exit0, no lock/dependency change.
 Final docs/format/preflight checks run after this receipt; exact-source hosted CI is
 still pending and must be recorded in PR metadata, not inferred from local success.
+
+## Closure after merge — 2026-11-30
+
+PR72 merged at2026-11-29T22:57:51Z (2026-11-30 Asia/Saigon), merge
+7c2f3bc05e0754ea5ae067246b8892163ecca45d, source
+ab9abbc24c58985d9e113c1854cd8a6eee937c66. Git tree equality verified between merged
+main and tested source. Preflight46283003295/job141409189363 and
+Foundation46283003268 attempt1 PASS on actual checkout
+0565c793ca8ac9ff439a47f86c43f1e02a269736; fast141409189453,
+development141409189173, release141409189421 and gate141413405121 success;
+sequential skipped, Sync Targeted not triggered by paths. Runtime/browser, migrated
+integration, Pager/filter, HMR/drift and persistence passed; no rerun/merge action by
+agent. Hosted Retail artifact15319495798 manifest matches checkout,132 ADMIN captures;
+representative actual production and sticky images were opened during delivery.
+Historical FAILs, pre-push checklist and immutable v1 bytes remain unchanged. The
+P3 vertical-scroll assertion weakness is carried into NEXORA-074's explicit real
+scroll verification, not silently reclassified as historical stronger coverage.
+NEXORA-073 stays PLANNED with its original unexecuted live gates.
+
+| Claim                           | Evidence                                                                                                                                                                                                                          | Date       | Result |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Merged presentation task closed | PR72 merge7c2f3bc, sourceab9abbc; tree equality exit0; Preflight46283003295 and Foundation46283003268 attempt1/native gate PASS on checkout0565c793, jobs above; https://github.com/dinhphuquy2k1/nexora/actions/runs/46283003268 | 2026-11-30 | PASS   |
