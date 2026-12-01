@@ -266,3 +266,13 @@ Customer document-start observer setup defect. Helper now enables CDP Page itsel
 and requires observer installation. Synthetic production browser GREEN with
 caller Page.enable removed; see evidence README. Fresh exact-source Foundation
 is pending. Independent review of93fd98e had no P1/P2/P3; correction review pending.
+
+## Runtime integration checkpoint
+
+PR #73 incorporates main `ba2e8679119d18c0c198a4101be089b598320b98` through a
+merge that preserves UI and runtime source. The only textual conflict was in
+Testing. Both UI and runtime verification contracts were retained. The
+NEXORA-072 closure already present on both sides has an identical blob.
+NEXORA-075 closure is deferred to the first commit of the next eligible task PR.
+The existing design v2 governs the integrated scope. Fresh exact-source
+Foundation and independent source review govern final acceptance.
