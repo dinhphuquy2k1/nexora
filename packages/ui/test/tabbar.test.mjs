@@ -292,3 +292,15 @@ describe("Shared TabBar & TabCountBadge contracts (@nexora/ui)", () => {
     });
   });
 });
+
+it("three-digit badge reservation is a shared opt-in and does not leak custom props", () => {
+  const ui = loadComponent(indexPath);
+  const plain = render(React.createElement(ui.TabCountBadge, { value: 0 }));
+  const reserved = render(
+    React.createElement(ui.TabCountBadge, { value: 0, reserveDigits: 3 }),
+  );
+  assert.doesNotMatch(plain, /data-reserve-digits/);
+  assert.match(reserved, /data-reserve-digits="3"/);
+  assert.doesNotMatch(reserved, /reserveDigits=/);
+  assert.match(reserved, />0</);
+});

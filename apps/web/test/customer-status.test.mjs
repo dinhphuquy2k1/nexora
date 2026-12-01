@@ -157,9 +157,7 @@ test("actual profile dropdown and statistics retain shared labels and canonical 
           `<option value="${code}"[^>]*>${CustomerStatusLabelsVi[code]}</option>`,
         ),
       );
-      assert.ok(
-        stats.includes(CustomerStatusLabelsVi[code].toLocaleUpperCase("vi")),
-      );
+      assert.ok(stats.includes(CustomerStatusLabelsVi[code]));
       assert.ok(stats.includes(`id="customer-tab-${code}"`));
     }
     assert.match(fields, new RegExp(`<option value="${status}" selected=""`));

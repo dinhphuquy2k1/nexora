@@ -224,7 +224,7 @@ Native Node tests and real CDP viewport/auth evidence are tracked in [NEXORA-031
 
 Protected /customers and /customers/[id] route files delegate to apps/web/features/customers under the existing workspace server layout. Same-origin generated SDK owns eight operations and transport types; backend session determines owner for OPERATOR and ADMIN. No client owner/scope selection, API/Domain import, new token storage or backend contract change. Customer navigation remains planned until genuine route acceptance; code presence alone is not verification.
 
-CustomerListPage composes filters, CustomerStatsBar, semantic table/mobile cards and Create/Edit drawers. URL page/pageSize/q/status/phone is committed state;300ms q draft invalidates/aborts the read lane immediately. Normalized keys/generations fence data/errors/loading; same-key history transitions restart reads, Back/Forward cancels drafts, unmount invalidates. Missing/malformed stats is unavailable, never zero or a page-derived count. List Summary has no addressCount and no per-row detail fetch.
+CustomerListPage composes filters, CustomerStatsBar, semantic scrollable table and Create/Edit drawers. URL page/pageSize/q/status/phone is committed state;300ms q draft invalidates/aborts the read lane immediately. Normalized keys/generations fence data/errors/loading; same-key history transitions restart reads, Back/Forward cancels drafts, unmount invalidates. Missing/malformed stats is unavailable, never zero or a page-derived count. List Summary has no addressCount and no per-row detail fetch.
 
 Customer mutation reconciliation treats a transport/malformed-response/5xx write failure as an unknown outcome, not a proven rejection. In particular, a missing response to default-address PUT or address DELETE requires authoritative GET before the user may determine what committed; no automatic PUT/DELETE retry is permitted. Explicit 4xx rejection and local draft validation remain deterministic. Retain page-level unresolved protection and safe user-driven recovery. The unresolved page guard and the active Customer/Address Drawer hook must settle together: only a fresh accepted owner-scoped GET in the original mutation query key, at or beyond its reconciliation request generation, plus explicit user acknowledgement/discard can release both guards; closing a drawer alone never releases the page guard. On the List page, the guard remembers the original filter key and last settled read at write-failure time: an unrelated filtered GET or older cached response never authorizes page-level acknowledgement. For a known customer ID, both the open Customer Drawer and the List page after the Drawer closes additionally perform a fresh owner-scoped `GET /api/customers/:id` immediately before an explicit recovery decision; a failed read or mismatched ID retains the write guard, and the GET proves the customer identity/snapshot, not whether the lost write committed. A CREATE whose response was lost may not supply an ID, so it retains conservative keyed-list reconciliation and explicit user judgement; do not guess the customer ID from fields or automatically repeat POST. Partial default-address replacement followed by a failed/ambiguous DELETE must not auto-unlock on a successful GET; it requires explicit acknowledgement after re-reading the affected customer. The page's own mutation must use explicit resolution, not a reset that rejects unknown outcomes. Rejected 403/404/409 writes require GET revalidation of concurrent ownership/address changes before unlocking UI controls; they remain proven rejected, distinct from an unknown write, and do not trigger an automatic repeated write.
 
@@ -238,8 +238,8 @@ M1 neutral controls/tokens/Overlay remain authoritative. Native Select consumes 
 
 Customer list follows the approved reference ZIP (`CustomerListView.tsx` and `src/App.tsx`) with strict DOM structure parity:
 
-- **Command Deck Header**: Single title row without visible `border-bottom`; right-aligned action group containing disabled `Xuất Excel` (honest disabled state explaining backend export capability is unavailable) and primary `+ THÊM KHÁCH HÀNG` button.
-- **Status Tabs**: Exactly three tabs (`TẤT CẢ`, `ĐANG HOẠT ĐỘNG`, `NGỪNG HOẠT ĐỘNG`) with status dots and rounded numeric badges. No visible loading or error texts consume vertical layout height; accessibility and screen-reader announcements are maintained via `.srOnly`.
+- **Command Deck Header**: NEXORA-074 replaces the historical no-divider row with shared Tier B title spacing/divider/action structure. Disabled Excel stays truthful and Add remains an enabled emphasis action under the same guards.
+- **Status Tabs**: Three canonical-label line tabs (Tất cả/Đang hoạt động/Ngừng hoạt động) compose shared TabBar and count badges. Manual activation supersedes the historical segmented automatic keyboard behavior. Freshness/busy and hidden status announcements remain; no visible stale/loading label.
 - **Search Toolbar**: Controlled width (~460px desktop, max 480px, responsive on mobile), left-aligned; right-aligned actions cluster with conditional `Đang lọc` badge and `Làm mới` refresh button. Advanced filter accordion (`<details>`) and exact phone form are completely removed from the rendered DOM.
 - **Customer Table (9 columns)**: Exactly 9 columns in order:
   1. `CHI TIẾT` (Eye icon navigation)
@@ -502,18 +502,21 @@ Retail keeps command deck, header/colgroup and pagination mounted while five
 feature-local decorative skeleton rows follow the visible column registry. Mobile
 uses five card placeholders. One hidden status announces loading; the table/cards
 expose busy/stale state and reduced motion disables skeleton animation. Valid
-same-key rows remain during refresh. The UNKNOWN warning uses scoped statistics
+same-key snapshots remain internally; manual toolbar refresh renders skeletons while
+automatic/background revalidation keeps existing visible-row retention. The UNKNOWN warning uses scoped statistics
 and lives inside scrolling results below the desktop header (inside cards on mobile),
 so receiving counts does not displace the persistent header. The route has no
 redundant text-only Suspense fallback; the existing session guard remains.
 
-Backend statistics are retained separately across stage/page/page-size changes for
-the same search, workspace session epoch and API identity. Disabled/invalid, denied or unsafe reads clear
-retention; changed search/API invalidates it. The authenticated owner keys the
-page and existing workspace session lifetime bounds component state. Counts never
-come from displayed rows and unavailable remains distinct from confirmed zero.
-Retail-only count styling reserves three digits with consistent weight and allows
-larger values to expand; shared TabBar behavior/styles remain unchanged.
+Backend statistics use one accepted snapshot with epoch/API identity and nullable
+search scope. NEXORA-074 supersedes052 v2 only for badge presentation across search:
+loading retains badgeStats within the same owner/session/API, while scoped stats
+require the current q. A changed q permanently invalidates the scoped view until a
+new accepted response, even on return to an old q. UNKNOWN uses scoped stats only.
+Disabled/invalid, denied, error, API or epoch changes clear retention; ready results
+never fall back to old statistics. Rows remain full-query-bound, counts authoritative,
+zero distinct from unavailable, with no extra request or global/q-indexed cache.
+Customer statistics q/phone retention and mutation fences are unchanged.
 
 The sticky tracking header neutralizes its independent cell shadow; its shared
 bottom border, dark background, z-index and sticky positioning remain. Body
@@ -552,3 +555,55 @@ tracking follows its visible configured width; hidden index means offset0. An op
 row background synchronizes hover across both sticky cells. Header intersections
 remain above body cells; the tracking outer shadow and dialogs/pickers retain layers.
 No columns, widths, defaults, pagination, read retention or authorization change.
+
+## Customer and Retail shared list composition — NEXORA-074
+
+Tier A owns native controls, TabBar/badge/Pager and neutral EmptyState. Tier B list
+composition/styles own deck/toolbar/footer and neutral table/skeleton presentation;
+Tier C retains models, labels, columns, request/query/read/write lifecycle and state
+classification. Customer adapter preserves all/ACTIVE/INACTIVE and customer-tab-\*/
+customer-results associations; focus keys do not select/request, Enter/Space/click
+activate and reset page through the existing callback. Current visual values and
+public interfaces belong to design-system and reusable-components respectively.
+
+Customer detail/code header/data/skeleton cells share sticky identity classes; code
+offset starts from registry then uses actual rendered detail width. One layout-effect
+observer handles width changes/hidden-zero protection and disconnects on unmount.
+No scroll listener or per-frame state. Existing native links/Edit/Power and Customer
+q/phone/session/mutation/reconciliation behavior remain. Customer detail/drawer layout
+styles remain with their existing consumers, not the migrated list composition.
+
+Feature-owned Retail state classification uses only committed query/current accepted
+response: global/stage/filtered empty, error/invalid/unsupported/unavailable and page
+recovery differ. badgeStats is never classification input. Clear search reuses the
+current controller and preserves stage/other filters. A retained-row failed reload
+keeps the existing alert/stale notice; no-row error has one hidden feature alert and
+responsive neutral visible content, avoiding duplicate live regions. Customer state
+priority and Feedback/Toast semantics remain. Empty content centers in the visible
+scroll viewport with cqw/sticky positioning and natural header height; mobile cards
+stay separate. Pagination calculations/defaults/choices and072 numeric modes are
+unchanged. Shared list presentation introduces no backend or authorization behavior.
+
+### Manual list refresh and Customer URL snapshot — NEXORA-074 v2
+
+Accepted same-query snapshots remain internal authority for error recovery, totals
+and reconciliation. User-triggered toolbar refresh hides visible rows/confirmed empty
+behind existing skeletons and activates the shared refresh control; background GETs
+after mutations/reconciliation retain their original presentation. Customer continues
+to bind its manual lock to requestId/settledId. Retail returns a monotonic read revision
+and tags pending/accepted state so old ready cannot settle a new intent; page-owned
+manual intent binds query/API/session and survives the existing corrected-page read.
+Navigation/API/session supersession cancels presentation intent. No extra statistics
+request, cache, row authority or mutation lane is introduced; denied data stays masked.
+
+The authenticated owner-keyed Customer route serializes repeated server searchParams
+into required initialSearch without useSearchParams or whole-feature text fallback.
+Title/tabs/toolbar/header/pager mount with the list skeleton. Shared location-search
+subscription owns raw URL snapshots/notifications only; feature parsers,300ms draft,
+trim/history policies and write reconciliation remain separate. Native popstate
+notifies after synchronous feature cancellation; Customer changed-key history
+invalidates before a key-driven read, same-key history explicitly refreshes once.
+Every successful feature history write notifies once; no history monkey patch/global
+URL store. Invalid queries stay fail closed, with existing reset/security actions.
+Retail badgeStats versus scoped UNKNOWN and Customer owner/q/phone statistics remain
+unchanged. Stage-empty Retail has no navigation action or replacement CTA.

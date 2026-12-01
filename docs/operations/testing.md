@@ -356,7 +356,7 @@ an active Toast alert. Do not restore obsolete global-alert assumptions.
 - Fixed 5-row skeleton contract is asserted (`skeletonRows.length === 5`).
 - All 9 columns have balanced horizontal margins (`abs(leftGap - rightGap) <= 1px` relative to cell usable content area).
 - Text placeholders (`code`, `name`, `phone`, `email`, `created`) occupy 80–92% of usable cell width (measured: 84.18% to 89.58%).
-- Row height stability: both skeleton rows and normal single-line real data rows measure 44.5px height (difference <= 1.5px, verified 0.0px).
+- NEXORA-074 supersedes historical44.5px/6px gutters: skeleton rows are checked against native action size plus shared8px block gutters and the real separator, with existing1.5px tolerance; long content can expand. No fixed row height is imposed.
 - Table horizontal overflow is contained inside `.tableViewport` (`scrollWidth === 1312px`, `noBodyOverflow: true`), preventing viewport jitter during loading-to-settled transitions across 0, 1, 2, 3, 5, and 10 records.
 
 ### Customer recovery and Chromium readiness evidence (2026-10-28)
@@ -1901,6 +1901,105 @@ fractional synthetic row compares integer list/mobile to exact detail. Local loo
 API inspection is synthetic presentation evidence, never live/auth acceptance. Hosted
 canonical Foundation remains mandatory for genuine Nest/PostgreSQL/runtime proof.
 
+## Customer and Retail list standardization — NEXORA-074
+
+Retail hook scheduler tests cover a single snapshot with scoped stats versus loading-
+only badgeStats, including q/clear/rapid/return-to-old-q, late/abort/latest, zero,
+API/epoch/disabled/invalid/denied/malformed/error/retry and request counts. Scoped
+UNKNOWN assertions remain. Existing Customer q/phone statistics and mutation tests
+remain unchanged. Neutral slot/SSR/type tests cover list composition, EmptyState,
+shared badge opt-in and native links/actions/header/body/five-skeleton identities.
+The actual Customer layout effect is executed with a fake observer: initial/resize,
+hidden-zero protection, disconnect and unavailable fallback are verified.
+
+Existing Retail held-response fixture/browser now uses actual input and committed
+URL q changes/clear. It verifies five skeletons/no incompatible rows/scoped notice,
+stable badge text/color/opacity/no icon, geometry and changed counts30→1→0→30 with
+one list request per effective query. Finite tab transitions are awaited before
+sampling colors; infinite skeleton animation is excluded, not disabled or timed out.
+Stable data-tab-count-badge and shared list structural attributes replace obsolete
+feature-class/last-child selectors. Assertions/tolerances are preserved or stronger.
+
+list-presentation-checks reads actual compiled styles across both production routes:
+title/toolbar/table/badges/actions/footer ownership, native state and token overrides
+with exact value/priority restoration. It measures EmptyState center against the
+visible client viewport at scroll start/middle/end and rejects inflated empty headers.
+Customer production browser retains genuine CRUD/auth/read-race/Power/navigation tests,
+then adds a GET-only synthetic40-row presentation phase through CDP. This does not
+replace authorization or write evidence. The phase proves skeleton/data sticky widths,
+real scrollLeft/scrollTop>0, ordinary-cell movement, hover/opaque/header layers, native
+focus, manual Arrow/Home/End versus Enter/Space selection and request/page-reset/no-op
+semantics. Filtered/error states exercise real Clear/Retry; finally removes interception,
+dismisses controlled errors and restores genuine reads. No product test route/API is
+added. Retail072's former no-op vertical check now requires actual positive overflow
+and movement. Sufficient synthetic rows are mandatory, not a conditional skipped check.
+
+Existing six viewport/short-height/sidebar, protected production, four-consumer
+Pager/filter and Carrier browser gates remain. Carrier default badges keep baseline
+geometry through the shared reservation opt-in. Generated screenshots/manifests/logs
+stay in ignored output or14-day artifacts; tasks retain compact command/source/run/
+assertion summaries. Capture, assertions and manual image review are separate facts.
+No new framework/dependency, test route, API, auth bypass or CI gate reduction.
+
+### NEXORA-074 review remediation: dynamic tabs and large page controls
+
+The existing Pager/filter fixture and Chromium runner also cover actual React TabBar
+with constant items and state-driven badges under StrictMode. Dynamic expansion and
+shrink are separate assertions without a resize/scroll trigger for count expansion.
+No-controls outer capacity is compared with intrinsic content; actual track still
+owns scroll reachability. Cases cover growth at the end, shrink/clamping, bounded
+frame stability and observer delivery counts, manual focus/activation, disabled tabs,
+focused arrow disable/removal, external focus, and unmount disconnect/listener cleanup.
+Native ResizeObserver remains active; test instrumentation records lifecycle counts,
+loop/uncaught error categories and fetch count, never substitutes geometry. Carrier
+keeps default20px minimum/selected bold; Customer/Retail retain reserveDigits3.
+
+The same existing large-total case at390/375 inspects every Customer/Retail navigation,
+number and page-size control: native bounds, clipping ancestors, text range, actual
+AX accessible name and elementFromPoint interior hit. Real CDP pointers navigate
+Last then First; hidden fixture state observes actual feature callbacks. Expected
+last is independently ceil(fixture total/current page size), not the rendered target.
+Full large labels/aria-current/endpoint disabled states and valid footer wrapping are
+asserted. All four existing Pager consumers/filter/SearchInput cases remain. No new
+browser launcher or production route, compact number policy or pagination model.
+
+Development recovery R01 is tracked in NEXORA-074's investigation evidence and
+[NEXORA-075](../tasks/active/NEXORA-075-development-runtime-recovery.md).
+PR #74 corrected the confirmed initial compiler generation instability.
+Historical MFA/Origin HTTP 500 attribution remains unconfirmed. The runtime
+verification sections below track the remaining diagnostic limits and coverage.
+
+### NEXORA-074 v2 list loading and refresh verification
+
+list-refresh tests execute actual tables for populated/empty and pre-loading manual
+intent, five skeleton rows/Retail cards, hidden real rows and busy state; neutral
+boolean matrix preserves background retention. Shared RefreshButton SSR/CSS checks
+retain name/text/secondary/disabled and reduced motion. Existing hook scheduler
+checks monotonic revision before effects, accepted snapshot retention and late/error
+fences; existing Customer request/mutation/statistics suites remain. Location-search
+tests exercise real subscription code, repeated server params, synchronous native
+cancellation before queued notification, custom notification once and cleanup.
+
+Existing Retail refresh browser fixture holds list responses during actual toolbar
+clicks at desktop/mobile, asserting skeletons/no cards or old empty panel, icon-only
+animation/busy/disabled/36px, unchanged badges, duplicate suppression, reduced motion
+and settlement. Controlled transport/ordinary/denied/malformed reads preserve safe
+Retry and correct snapshot retention. Existing page5→4/1/empty request/history counts
+remain, with a mutation observer rejecting manual-cycle settlement before corrected
+page completion; list/detail/history refresh counts stay separate.
+
+Customer's existing authenticated compiled-route browser helper intercepts only
+owned list GET payloads for presentation: initial direct/query/hard reload/client
+navigation pending layout, invalid/repeated params, native Back/Forward and same-key
+reread, pending draft refresh, supersession and errors. A new-document DOM observer
+records any visible text-only filter fallback, rather than relying on final captures.
+Held responses prove populated/empty manual skeleton and shared control lifecycle;
+existing genuine auth/CRUD/Power/reconciliation tests are retained. Local loopback
+API execution remains synthetic presentation evidence; canonical hosted auth/runtime
+is required. Source/component captures and actual assertions/manual review are
+reported separately. Scope audit permits only the requested four visual deltas,
+retains token/viewport/sticky tests and original R02/R03/Pager coverage.
+
 ### Development recovery correlation (NEXORA-075)
 
 The existing disposable `scripts/dev-smoke.sh` restart/recreate phases collect
@@ -1936,3 +2035,8 @@ must reload both consumers, changed initial dependencies must be visible at the
 first listener, and initial compiler errors must prevent serving. The canonical
 Compose smoke still verifies Worker/PostgreSQL/prerequisite container identity,
 as well as the existing MFA, Origin, HMR, dependency drift and persistence checks.
+
+The historical MFA/Origin HTTP 500 boundary remains unconfirmed. If it recurs,
+capture the original failing request boundary and correlate it with process and
+listener identity. Targeted post-start compiler error/recovery and broader
+SIGINT, SIGHUP and spawn-failure coverage remain advisory follow-ups.

@@ -1,6 +1,12 @@
 // Isolated actual-component browser fixture; never imported by product routes.
-import { useRef, useState } from "react";
-import { SearchInput, SelectButton, type ControlSize } from "@nexora/ui";
+import { StrictMode, useRef, useState } from "react";
+import {
+  SearchInput,
+  SelectButton,
+  TabBar,
+  TabCountBadge,
+  type ControlSize,
+} from "@nexora/ui";
 import { Search, X } from "lucide-react";
 import { CustomerFilters } from "../../features/customers/CustomerFilters.tsx";
 import { createRoot } from "react-dom/client";
@@ -18,6 +24,61 @@ import "../../styles/globals.css";
 const params = new URLSearchParams(location.search);
 const unknown = params.has("unknown"),
   empty = params.has("empty");
+const overflowItems = [
+  { id: "all", title: "Tất cả" },
+  { id: "active", title: "Đang hoạt động" },
+  { id: "disabled", title: "Không khả dụng", disabled: true },
+  { id: "inactive", title: "Ngừng hoạt động" },
+] as const;
+function TabOverflowFixture() {
+  const [count, setCount] = useState<number>();
+  const [selection, setSelection] = useState("all");
+  const [changes, setChanges] = useState(0);
+  const [mounted, setMounted] = useState(true);
+  return (
+    <main>
+      <input aria-label="Outside tab focus" />
+      {[undefined, 0, 999, 100000, 1000000000, 1].map((n) => (
+        <button
+          key={String(n)}
+          data-count-mode={String(n)}
+          onClick={() => setCount(n)}
+        >
+          {String(n)}
+        </button>
+      ))}
+      <button data-toggle-tabs onClick={() => setMounted((v) => !v)}>
+        Mount/unmount
+      </button>
+      <output data-tab-overflow-state>
+        {JSON.stringify({ selection, changes, mounted })}
+      </output>
+      <section data-tab-overflow-host style={{ width: 1000, maxWidth: "100%" }}>
+        {mounted && (
+          <TabBar
+            items={overflowItems}
+            value={selection}
+            onValueChange={(v) => {
+              setSelection(v);
+              setChanges((n) => n + 1);
+            }}
+            idPrefix="overflow-tab"
+            panelId="overflow-panel"
+            ariaLabel="Dynamic counts"
+            renderTrailing={(_, { active }) => (
+              <TabCountBadge
+                value={count}
+                active={active}
+                reserveDigits={params.has("carrierBadge") ? undefined : 3}
+              />
+            )}
+          />
+        )}
+      </section>
+      <div id="overflow-panel" />
+    </main>
+  );
+}
 function Fixture() {
   const [customer, setCustomer] = useState({
     page: empty || params.has("single") ? 1 : 2,
@@ -60,6 +121,7 @@ function Fixture() {
       : [],
   );
   const total = empty ? 0 : params.has("single") ? 3 : 73;
+  const listTotal = Number(params.get("listTotal") ?? total);
   const historyTotal = Number(params.get("historyTotal") ?? 24);
   const data = {
     ...SYNC_FIXTURE,
@@ -77,6 +139,9 @@ function Fixture() {
   };
   return (
     <main>
+      <output hidden data-pager-fixture-state>
+        {JSON.stringify({ customer, retail })}
+      </output>
       {params.has("controls") && (
         <SelectButton
           mode="single"
@@ -99,12 +164,16 @@ function Fixture() {
               ? undefined
               : {
                   ...customer,
-                  total,
-                  totalPages: Math.ceil(total / customer.pageSize),
+                  total: listTotal,
+                  totalPages: Math.ceil(listTotal / customer.pageSize),
                 }
           }
           rowCount={unknown ? 0 : 10}
-          stats={unknown ? { total, active: total, inactive: 0 } : undefined}
+          stats={
+            unknown
+              ? { total: listTotal, active: listTotal, inactive: 0 }
+              : undefined
+          }
           loading={false}
           onQuery={(q) => setCustomer((v) => ({ ...v, ...q }))}
         />
@@ -113,7 +182,7 @@ function Fixture() {
         <h2>Retail</h2>
         <RetailPagination
           {...retail}
-          total={total}
+          total={listTotal}
           unavailable={unknown}
           onPage={(page) => setRetail((v) => ({ ...v, page }))}
           onSize={(pageSize) => setRetail({ page: 1, pageSize })}
@@ -269,5 +338,13 @@ function SearchControlsFixture() {
   );
 }
 createRoot(document.getElementById("fixture-root")!).render(
-  params.has("searchControls") ? <SearchControlsFixture /> : <Fixture />,
+  params.has("tabOverflow") ? (
+    <StrictMode>
+      <TabOverflowFixture />
+    </StrictMode>
+  ) : params.has("searchControls") ? (
+    <SearchControlsFixture />
+  ) : (
+    <Fixture />
+  ),
 );

@@ -1,3 +1,9 @@
+import { verifyCustomerListPresentation } from "./customer-list-presentation-checks.mjs";
+import {
+  listKey,
+  verifyListPresentation,
+  verifyEmptyViewport,
+} from "./list-presentation-checks.mjs";
 import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 // Extends the existing authenticated CDP session. Only owned disposable fixtures.
 import {
@@ -486,6 +492,8 @@ export async function verifyCustomerBrowser({
       0,
       "new owner workspace has no previous notifications",
     );
+    await verifyListPresentation(evaluate);
+    await verifyEmptyViewport({ evaluate });
     await snapshot("empty-list");
     step("CREATE_DRAWER_OPEN");
     // Prove harmless create toggle is interactive before typing; never retry a mutation.
@@ -1466,7 +1474,7 @@ export async function verifyCustomerBrowser({
     });
     await until('!document.querySelector("dialog[open]")');
     await send("Emulation.clearDeviceMetricsOverride");
-    step("CUSTOMER_SEGMENTED_STATUS");
+    step("CUSTOMER_MANUAL_LINE_STATUS");
     await evaluate(
       `document.querySelector('#customer-tab-ACTIVE').focus();document.querySelector('#customer-tab-ACTIVE').click();true`,
     );
@@ -1488,35 +1496,37 @@ export async function verifyCustomerBrowser({
       ),
       true,
     );
-    await send("Input.dispatchKeyEvent", {
-      type: "keyDown",
-      key: "End",
-      code: "End",
-      windowsVirtualKeyCode: 35,
-    });
-    await send("Input.dispatchKeyEvent", {
-      type: "keyUp",
-      key: "End",
-      code: "End",
-      windowsVirtualKeyCode: 35,
-    });
+    await listKey(send, "End", 35);
+    assert.equal(
+      await evaluate("document.activeElement.id"),
+      "customer-tab-INACTIVE",
+    );
+    assert.equal(
+      await evaluate('new URLSearchParams(location.search).get("status")'),
+      "ACTIVE",
+      "End moves focus without changing the accepted filter",
+    );
+    await listKey(send, "Enter", 13);
+    await until(
+      'new URLSearchParams(location.search).get("status")==="INACTIVE"',
+    );
     await ready();
     assert.equal(
       await evaluate('new URLSearchParams(location.search).get("status")'),
       "INACTIVE",
     );
-    await send("Input.dispatchKeyEvent", {
-      type: "keyDown",
-      key: "Home",
-      code: "Home",
-      windowsVirtualKeyCode: 36,
-    });
-    await send("Input.dispatchKeyEvent", {
-      type: "keyUp",
-      key: "Home",
-      code: "Home",
-      windowsVirtualKeyCode: 36,
-    });
+    await listKey(send, "Home", 36);
+    assert.equal(
+      await evaluate("document.activeElement.id"),
+      "customer-tab-all",
+    );
+    assert.equal(
+      await evaluate('new URLSearchParams(location.search).get("status")'),
+      "INACTIVE",
+      "Home moves focus without changing the accepted filter",
+    );
+    await listKey(send, " ", 32);
+    await until('!new URLSearchParams(location.search).has("status")');
     await ready();
     assert.equal(
       await evaluate('new URLSearchParams(location.search).has("status")'),
@@ -1559,6 +1569,15 @@ export async function verifyCustomerBrowser({
     });
     await snapshot("table-keyboard-focus");
     await snapshot("populated-final");
+    step("SHARED_LIST_STANDARDIZATION");
+    await verifyCustomerListPresentation({
+      send,
+      evaluate,
+      socket,
+      baseUrl,
+      until,
+      snapshot,
+    });
     await writeFile(
       join(directory, `${prefix}.json`),
       JSON.stringify(

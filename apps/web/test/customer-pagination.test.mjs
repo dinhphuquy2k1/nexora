@@ -151,7 +151,7 @@ test("derivePaginationModel: edge cases - cold start, out of bounds page, and mi
   assert.equal(outOfBounds.summaryRange, "21–25");
 });
 
-test("Finding 05: CustomerPagination renders navigation buttons with data-press-effect='none'", () => {
+test("CustomerPagination uses canonical shared Pager emphasis and press behavior", () => {
   const html = render(
     React.createElement(CustomerPagination, {
       pagination: { page: 1, pageSize: 10, total: 20, totalPages: 2 },
@@ -161,9 +161,15 @@ test("Finding 05: CustomerPagination renders navigation buttons with data-press-
       onQuery() {},
     }),
   );
-  const matches = html.match(/data-press-effect="none"/g) || [];
-  // Must render on First, Prev, Next, Last and individual page buttons
-  assert.ok(matches.length >= 4);
+  assert.doesNotMatch(
+    html,
+    /data-press-effect="none"|pageSelected|pageUnselected/,
+  );
+  assert.match(
+    html,
+    /data-variant="emphasis"[^>]*aria-current="page"|aria-current="page"[^>]*data-variant="emphasis"/,
+  );
+  assert.ok((html.match(/data-press-effect="scale"/g) || []).length >= 4);
 });
 
 test("estimated pagination renders stable numbers but disallows navigation after failed read", () => {

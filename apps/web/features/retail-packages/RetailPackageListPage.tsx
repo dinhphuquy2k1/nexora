@@ -1,10 +1,13 @@
 "use client";
+import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
+import { RefreshButton } from "../../components/list/RefreshButton.tsx";
+import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
+import { ListToolbar } from "../../components/list/ListToolbar.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Package,
   Search,
   Plus,
-  RefreshCw,
   FileSpreadsheet,
   X,
   Layers,
@@ -18,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   Button,
+  EmptyState,
   SearchInput,
   TabBar,
   TabCountBadge,
@@ -33,6 +37,7 @@ import {
 import { shipmentApi, type ShipmentApi } from "./api.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
+import { retailListState } from "./list-state.ts";
 import { tabToStage } from "./presentation.ts";
 import { useRetailQuery } from "./useRetailQuery.ts";
 import { RetailColumnPicker } from "./RetailColumnPicker.tsx";
@@ -86,6 +91,7 @@ export function RetailPackageListPage({
   const data = read.data;
   const unavailable = !data;
   const stats = read.stats;
+  const badgeStats = read.badgeStats;
   const [visibility, setVisibility] = useState<ColumnVisibility>(
       DEFAULT_COLUMN_VISIBILITY,
     ),
@@ -99,30 +105,71 @@ export function RetailPackageListPage({
     setDetailRevision((revision) => revision + 1);
   }, [refresh]);
 
-  // The read hook exposes ready data only for the current query/API/session.
-  // Retained loading/error totals and an uncommitted search cannot move the URL.
-  useEffect(() => {
-    if (
-      invalid ||
-      read.status !== "ready" ||
-      !data ||
-      searchDraft !== query.search ||
-      data.pagination.page !== query.page ||
-      data.pagination.pageSize !== query.pageSize
-    )
+  const identity = JSON.stringify([getCurrentSessionEpoch(), query]);
+  const [manualIntent, setManualIntent] = useState<{
+    identity: string;
+    api: ShipmentApi;
+    revision: number;
+  } | null>(null);
+  const manualLock = useRef(false);
+  const manualRefreshing =
+    manualIntent !== null &&
+    manualIntent.identity === identity &&
+    manualIntent.api === api &&
+    manualIntent.revision === read.revision &&
+    !invalid &&
+    read.status !== "idle";
+  const needsCorrection =
+    !invalid &&
+    read.status === "ready" &&
+    data !== undefined &&
+    searchDraft === query.search &&
+    data.pagination.page === query.page &&
+    data.pagination.pageSize === query.pageSize &&
+    query.page > Math.max(1, data.pagination.totalPages);
+  const handleManualRefresh = useCallback(() => {
+    if (manualLock.current || invalid || read.loading || read.status === "idle")
       return;
-    const lastPage = Math.max(1, data.pagination.totalPages);
-    if (query.page > lastPage) change({ page: lastPage }, { replace: true });
-  }, [
-    invalid,
-    read.status,
-    data,
-    searchDraft,
-    query.search,
-    query.page,
-    query.pageSize,
-    change,
-  ]);
+    manualLock.current = true;
+    const revision = refresh();
+    setManualIntent({ identity, api, revision });
+    setDetailRevision((n) => n + 1);
+  }, [invalid, read.loading, read.status, refresh, identity, api]);
+  useEffect(() => {
+    if (!manualIntent) return;
+    if (
+      !manualRefreshing ||
+      read.status === "error" ||
+      (read.status === "ready" && !needsCorrection)
+    ) {
+      manualLock.current = false;
+      setManualIntent(null);
+    }
+  }, [manualIntent, manualRefreshing, read.status, needsCorrection]);
+  useEffect(
+    () => () => {
+      manualLock.current = false;
+    },
+    [],
+  );
+  // Keep the same manual cycle across the existing corrected-page read.
+  useEffect(() => {
+    if (!needsCorrection || !data) return;
+    const page = Math.max(1, data.pagination.totalPages);
+    if (manualRefreshing)
+      setManualIntent((current) =>
+        current
+          ? {
+              ...current,
+              identity: JSON.stringify([
+                getCurrentSessionEpoch(),
+                { ...query, page },
+              ]),
+            }
+          : null,
+      );
+    change({ page }, { replace: true });
+  }, [needsCorrection, data, query, change, manualRefreshing]);
 
   const isSearchSessionActive = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -215,12 +262,52 @@ export function RetailPackageListPage({
   const page = data?.pagination.page ?? query.page;
   const counts = Object.fromEntries(
     STATUS_TABS.map((tab) => {
-      if (!stats || tab.key === "disputed") return [tab.key, undefined];
-      if (tab.key === "all") return [tab.key, stats.total];
+      if (!badgeStats || tab.key === "disputed") return [tab.key, undefined];
+      if (tab.key === "all") return [tab.key, badgeStats.total];
       const stage = tabToStage(tab.key);
-      return [tab.key, stage ? stats.byStage[stage] : undefined];
+      return [tab.key, stage ? badgeStats.byStage[stage] : undefined];
     }),
   ) as Record<RetailTabKey, number | undefined>;
+  const empty = retailListState({
+    query,
+    invalid,
+    status: read.status,
+    data,
+    error: read.error?.message,
+  });
+  let emptyAction;
+  if (empty.action === "clearSearch")
+    emptyAction = (
+      <Button variant="secondary" onClick={() => handleSearchChange("")}>
+        Xóa từ khóa tìm kiếm
+      </Button>
+    );
+  else if (empty.action === "retry")
+    emptyAction = (
+      <Button variant="secondary" onClick={handleRefresh}>
+        Thử lại
+      </Button>
+    );
+  else if (empty.action === "reset")
+    emptyAction = (
+      <Button variant="secondary" onClick={() => change({}, true)}>
+        Đặt lại bộ lọc
+      </Button>
+    );
+  const emptyPresentation = (
+    <EmptyState
+      icon={
+        empty.kind === "error" || empty.kind === "invalid" ? (
+          <AlertTriangle size={22} />
+        ) : (
+          <Search size={22} />
+        )
+      }
+      title={empty.title}
+      description={empty.description}
+      action={emptyAction}
+    />
+  );
   return (
     <div
       className={styles.listPage}
@@ -228,27 +315,20 @@ export function RetailPackageListPage({
       data-availability={unavailable ? "unavailable" : "available"}
       data-read-state={read.status}
     >
-      <section
-        className={styles.commandDeck}
-        aria-label="Command deck kiện lẻ TMĐT"
-      >
-        <div className={styles.titleRow}>
-          <div className={styles.titleGroup}>
-            <span className={styles.brandIcon} aria-hidden="true">
-              <Package size={18} />
-            </span>
-            <h1 id="retail-packages-heading" tabIndex={-1}>
-              QUẢN LÝ KIỆN HÀNG TMĐT
-            </h1>
-          </div>
-          <div className={styles.headerActions}>
+      <ListCommandDeck
+        title="QUẢN LÝ KIỆN HÀNG TMĐT"
+        titleId="retail-packages-heading"
+        icon={<Package size={18} />}
+        ariaLabel="Command deck kiện lẻ TMĐT"
+        actions={
+          <>
             <Button
               variant="secondary"
               disabled
               aria-label="Xuất Excel (chưa khả dụng)"
               title="Máy chủ chưa hỗ trợ xuất kiện lẻ."
             >
-              <FileSpreadsheet size={14} />
+              <FileSpreadsheet size={16} />
               <span className={styles.exportLabel}>Xuất Excel</span>
             </Button>
             <Button
@@ -257,12 +337,12 @@ export function RetailPackageListPage({
               aria-label="Tạo kiện lẻ mới"
               title="Chưa hỗ trợ"
             >
-              <Plus size={14} />
+              <Plus size={16} />
               TẠO MỚI KIỆN HÀNG
             </Button>
-          </div>
-        </div>
-        <div className={styles.tabBarWrapper}>
+          </>
+        }
+        tabs={
           <TabBar
             items={RETAIL_TAB_ITEMS}
             value={query.status}
@@ -271,20 +351,20 @@ export function RetailPackageListPage({
             }}
             renderTrailing={(item, { active }) => (
               <TabCountBadge
+                reserveDigits={3}
                 value={counts[item.id]}
-                className={styles.tabCount}
                 active={active}
                 title={
                   item.id === "disputed"
                     ? "Chưa hỗ trợ"
-                    : !stats
+                    : !badgeStats
                       ? "Chưa có dữ liệu"
                       : undefined
                 }
                 srText={
                   item.id === "disputed"
                     ? "Chưa hỗ trợ"
-                    : !stats
+                    : !badgeStats
                       ? "chưa có dữ liệu"
                       : undefined
                 }
@@ -294,92 +374,94 @@ export function RetailPackageListPage({
             panelId="retail-packages-results"
             ariaLabel="Trạng thái kiện hàng"
           />
-        </div>
-        <div className={styles.toolbar}>
-          <div className={styles.searchGroup}>
-            <div className={styles.popoverAnchor}>
-              <Button
-                variant="secondary"
-                disabled
-                aria-label="Bộ lọc nâng cao"
-                title="Đang phát triển"
-              >
-                <Filter size={14} aria-hidden="true" /> Thêm điều kiện lọc{" "}
-                {query.filters.length > 0 && (
-                  <span>{query.filters.length}</span>
-                )}
+        }
+        toolbar={
+          <ListToolbar
+            start={
+              <div className={styles.searchGroup}>
+                <div className={styles.popoverAnchor}>
+                  <Button
+                    variant="secondary"
+                    disabled
+                    aria-label="Bộ lọc nâng cao"
+                    title="Đang phát triển"
+                  >
+                    <Filter size={16} aria-hidden="true" /> Thêm điều kiện lọc{" "}
+                    {query.filters.length > 0 && (
+                      <span>{query.filters.length}</span>
+                    )}
+                  </Button>
+                </div>
+
+                <SearchInput
+                  wrapperClassName={styles.searchWrapper}
+                  leadingIcon={<Search />}
+                  type="search"
+                  placeholder="Tìm mã vận đơn, tên sản phẩm…"
+                  aria-label="Tìm kiếm kiện lẻ"
+                  maxLength={200}
+                  value={searchDraft}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  onBlur={handleSearchBlur}
+                />
+              </div>
+            }
+            end={
+              <>
+                <RetailColumnPicker
+                  visibility={visibility}
+                  onChange={setVisibility}
+                />
+
+                <RefreshButton
+                  refreshing={manualRefreshing}
+                  disabled={invalid || read.loading || read.status === "idle"}
+                  onClick={handleManualRefresh}
+                  ariaLabel="Làm mới dữ liệu"
+                />
+              </>
+            }
+          />
+        }
+        filters={
+          query.filters.length > 0 && (
+            <div
+              className={styles.filterChips}
+              role="group"
+              aria-label="Bộ lọc đang áp dụng"
+            >
+              {query.filters.map((f) => (
+                <span className={styles.filterChip} key={f.id}>
+                  {f.displayLabel}
+                  <Button
+                    icon
+                    variant="ghost"
+                    aria-label={`Xóa bộ lọc: ${f.displayLabel}`}
+                    onClick={() =>
+                      change({
+                        filters: query.filters.filter(
+                          (other) => other.id !== f.id,
+                        ),
+                      })
+                    }
+                  >
+                    <X size={12} />
+                  </Button>
+                </span>
+              ))}
+              <Button variant="ghost" onClick={() => change({ filters: [] })}>
+                Xóa tất cả
               </Button>
             </div>
-
-            <SearchInput
-              wrapperClassName={styles.searchWrapper}
-              leadingIcon={<Search />}
-              type="search"
-              placeholder="Tìm mã vận đơn, tên sản phẩm…"
-              aria-label="Tìm kiếm kiện lẻ"
-              maxLength={200}
-              value={searchDraft}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              onKeyDown={handleSearchKeyDown}
-              onBlur={handleSearchBlur}
-            />
-          </div>
-          <div className={styles.toolbarRight}>
-            <RetailColumnPicker
-              visibility={visibility}
-              onChange={setVisibility}
-            />
-
-            <Button
-              variant="secondary"
-              disabled={invalid || read.loading || read.status === "idle"}
-              onClick={handleRefresh}
-              aria-label="Làm mới dữ liệu"
-            >
-              <RefreshCw size={14} />
-              <span>Làm mới</span>
-            </Button>
-          </div>
-        </div>
-        {query.filters.length > 0 && (
-          <div
-            className={styles.filterChips}
-            role="group"
-            aria-label="Bộ lọc đang áp dụng"
-          >
-            {query.filters.map((f) => (
-              <span className={styles.filterChip} key={f.id}>
-                {f.displayLabel}
-                <Button
-                  icon
-                  variant="ghost"
-                  aria-label={`Xóa bộ lọc: ${f.displayLabel}`}
-                  onClick={() =>
-                    change({
-                      filters: query.filters.filter(
-                        (other) => other.id !== f.id,
-                      ),
-                    })
-                  }
-                >
-                  <X size={12} />
-                </Button>
-              </span>
-            ))}
-            <Button variant="ghost" onClick={() => change({ filters: [] })}>
-              Xóa tất cả
-            </Button>
-          </div>
-        )}
-      </section>
+          )
+        }
+      />
       {navigationError && <p role="alert">{navigationError}</p>}
-      {invalid && (
-        <div role="alert">
-          Bộ lọc URL không hợp lệ. Không hiển thị kết quả mở rộng.
-          <Button variant="secondary" onClick={() => change({}, true)}>
-            Đặt lại bộ lọc
-          </Button>
-        </div>
+      {(invalid || (read.error && rows.length === 0)) && (
+        <p className={styles.srOnly} role="alert">
+          {empty.description}
+        </p>
       )}
       <section
         className={styles.dataCard}
@@ -387,7 +469,7 @@ export function RetailPackageListPage({
         role="tabpanel"
         aria-labelledby={`retail-tab-${query.status}`}
       >
-        {read.error && (
+        {read.error && rows.length > 0 && (
           <p className={styles.availabilityNotice} role="alert">
             {read.error.message}{" "}
             {rows.length > 0 && "Đang hiển thị dữ liệu của lần tải trước. "}
@@ -397,9 +479,9 @@ export function RetailPackageListPage({
           </p>
         )}
         {query.status === "disputed" && (
-          <p className={styles.availabilityNotice} role="status">
+          <span className={styles.srOnly} role="status">
             Khiếu nại: Chưa hỗ trợ.
-          </p>
+          </span>
         )}
         <RetailPackageTable
           paginated={rows}
@@ -416,8 +498,9 @@ export function RetailPackageListPage({
             )
           }
           loading={read.loading}
+          manualRefreshing={manualRefreshing}
           failed={!!read.error}
-          emptyMessage={data ? "Chưa có kiện nào được đồng bộ." : "—"}
+          emptyState={emptyPresentation}
         />
         <RetailPagination
           page={page}

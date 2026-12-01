@@ -17,7 +17,7 @@ test("pagination window stays bounded at huge populations and empty/edge pages",
   assert.deepEqual(customerPageWindow(5, 10), [1, 4, 5, 6, 10]);
 });
 
-test("Finding 05: CustomerStatsBar tabs render with data-press-effect='none'", async () => {
+test("CustomerStatsBar uses native shared line tabs without Button press effects", async () => {
   const { loadComponent, React, render } = await import(
     "./helpers/render-component.mjs"
   );
@@ -33,8 +33,7 @@ test("Finding 05: CustomerStatsBar tabs render with data-press-effect='none'", a
       onChange() {},
     }),
   );
-  const tabMatches =
-    html.match(/role="tab"[^>]*data-press-effect="none"/g) || [];
-  // All 3 tabs (All, Active, Inactive) must have data-press-effect="none"
-  assert.equal(tabMatches.length, 3);
+  assert.equal((html.match(/<button[^>]*role="tab"/g) || []).length, 3);
+  assert.match(html, /class="tabIndicator"/);
+  assert.doesNotMatch(html, /data-press-effect|data-variant/);
 });

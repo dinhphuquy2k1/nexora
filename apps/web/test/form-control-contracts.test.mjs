@@ -608,6 +608,24 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
     sizingOverrides: [],
   };
 
+  const listSurface = fileList.find(({ filePath }) =>
+    filePath
+      .replace(/\\/g, "/")
+      .endsWith("apps/web/components/list/ListTable.module.css"),
+  );
+  const sharedRowValid =
+    listSurface &&
+    [
+      [".row", "var(--color-surface)"],
+      [".row:hover", "var(--color-surface-subtle)"],
+    ].every(([selector, value]) =>
+      parseCssDeclarations(listSurface.content).some(
+        (d) =>
+          d.selector.trim() === selector &&
+          d.property === "--_list-row-background" &&
+          d.value.trim() === value,
+      ),
+    );
   for (const { filePath, content } of fileList) {
     const normPath = filePath.replace(/\\/g, "/");
     const isAppWeb = normPath.includes("apps/web");
@@ -644,6 +662,23 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
     const ownsControls =
       /(?:^|\/)packages\/ui\/src\/Controls\.module\.css$/.test(normPath);
     const localTokens = new Set();
+    if (
+      sharedRowValid &&
+      /(?:apps\/web\/components\/list\/ListTable|apps\/web\/features\/customers\/customers|apps\/web\/features\/retail-packages\/retail-packages)\.module\.css$/.test(
+        normPath,
+      )
+    )
+      localTokens.add("--_list-row-background");
+    if (
+      normPath.endsWith("apps/web/features/customers/customers.module.css") &&
+      declarations.some(
+        (d) =>
+          d.selector.trim() === ".table" &&
+          d.property === "--_customer-code-offset" &&
+          d.value.trim() === "0px",
+      )
+    )
+      localTokens.add("--_customer-code-offset");
     // Component-private derived values, constrained to their owner and bindings.
     const derived = ownsControls
       ? [
@@ -667,15 +702,7 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
       : /(?:^|\/)apps\/web\/features\/retail-packages\/retail-packages\.module\.css$/.test(
             normPath,
           )
-        ? [
-            [".table", "--_retail-tracking-offset", "0px"],
-            [".tableRow", "--_retail-row-background", "var(--color-surface)"],
-            [
-              ".tableRow:hover",
-              "--_retail-row-background",
-              "var(--color-surface-subtle)",
-            ],
-          ]
+        ? [[".table", "--_retail-tracking-offset", "0px"]]
         : [];
     for (const [selector, property, value] of derived) {
       if (
@@ -2427,4 +2454,49 @@ test("Private mappings cannot be bypassed by extra declarations beside valid map
     );
     assert.ok(result.sizingOverrides.length > 0);
   }
+});
+
+test("List private row surface remains bound to its real shared owner and two consumers", () => {
+  const declared = getDeclaredTokens(path.join(webRoot, "styles/tokens.css"));
+  const owner = {
+    filePath: "apps/web/components/list/ListTable.module.css",
+    content: fs.readFileSync(
+      path.join(webRoot, "components/list/ListTable.module.css"),
+      "utf8",
+    ),
+  };
+  const unknown = {
+    filePath: "apps/web/features/future/Future.module.css",
+    content: ".cell{background-color:var(--_list-row-background)}",
+  };
+  assert.equal(analyzeCssPolicy([unknown], declared).invalidTokens.length, 1);
+  assert.equal(
+    analyzeCssPolicy([owner, unknown], declared).invalidTokens.length,
+    1,
+    "owner presence is not a global private-token exemption",
+  );
+  const consumer = {
+    filePath: "apps/web/features/customers/customers.module.css",
+    content: ".sticky{background-color:var(--_list-row-background)}",
+  };
+  assert.deepEqual(
+    analyzeCssPolicy([owner, consumer], declared).invalidTokens,
+    [],
+  );
+  assert.ok(
+    analyzeCssPolicy(
+      [
+        {
+          ...owner,
+          content: owner.content.replace(
+            "--_list-row-background: var(--color-surface);",
+            "--_list-row-background: transparent;",
+          ),
+        },
+        consumer,
+      ],
+      declared,
+    ).invalidTokens.length > 0,
+    "invalid owner binding cannot approve consumer references",
+  );
 });

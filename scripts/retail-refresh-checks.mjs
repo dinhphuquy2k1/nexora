@@ -56,6 +56,134 @@ export async function verifyRetailRefresh({
       ["REFRESH", "20"],
     );
 
+  async function manualPending() {
+    await until(
+      "document.querySelectorAll('tr[data-skeleton]').length===5&&document.querySelectorAll('[data-skeleton-card]').length===5",
+    );
+    const m = await evaluate(
+      `(()=>{const b=document.querySelector('${refresh}'),s=b.querySelector('svg');return{rows:document.querySelectorAll('[data-package-id]').length,empty:!!document.querySelector('[data-empty-state]'),busy:b.getAttribute('aria-busy'),disabled:b.disabled,animation:getComputedStyle(s).animationName,height:b.getBoundingClientRect().height,text:b.textContent,header:!!document.querySelector('thead'),deck:!!document.querySelector('[data-list-command-deck]'),pager:!!document.querySelector('[data-list-pagination-footer]')}})()`,
+    );
+    assert.equal(m.rows, 0);
+    assert.equal(m.empty, false);
+    assert.equal(m.busy, "true");
+    assert.equal(m.disabled, true);
+    assert.notEqual(m.animation, "none");
+    assert.equal(m.height, 36);
+    assert.equal(m.text, "Làm mới");
+    assert.ok(m.header && m.deck && m.pager);
+    return m;
+  }
+  async function manualSettled() {
+    await until(
+      `document.querySelector('${refresh}').getAttribute('aria-busy')==='false'&&!document.querySelector('[data-skeleton]')`,
+    );
+    assert.equal(
+      await evaluate(
+        `getComputedStyle(document.querySelector('${refresh} svg')).animationName`,
+      ),
+      "none",
+    );
+  }
+  const manualCases = [];
+  for (const width of [1440, 390]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    for (const empty of [false, true]) {
+      await start(1);
+      if (empty) {
+        await replaceCount(0);
+        await click(refresh);
+        await until(ready);
+        await manualSettled();
+      }
+      const before = await lists();
+      const badge = await evaluate(
+        "[...document.querySelectorAll('[data-tab-count-badge]')].map(e=>({text:e.textContent,color:getComputedStyle(e).color,background:getComputedStyle(e).backgroundColor,opacity:getComputedStyle(e).opacity,icons:e.querySelectorAll('svg').length}))",
+      );
+      await evaluate("window.__retailFixture.hold();true");
+      await click(refresh);
+      const pending = await manualPending();
+      if (width === 1440 && !empty) {
+        await send("Emulation.setEmulatedMedia", {
+          features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+        });
+        assert.equal(
+          await evaluate(
+            `getComputedStyle(document.querySelector('${refresh} svg')).animationName`,
+          ),
+          "none",
+        );
+        await send("Emulation.setEmulatedMedia", { features: [] });
+      }
+      // Disabled real control and synchronous lock must reject a duplicate DOM activation.
+      await evaluate(`document.querySelector('${refresh}').click();true`);
+      assert.equal(await lists(), before + 1);
+      assert.deepEqual(
+        await evaluate(
+          "[...document.querySelectorAll('[data-tab-count-badge]')].map(e=>({text:e.textContent,color:getComputedStyle(e).color,background:getComputedStyle(e).backgroundColor,opacity:getComputedStyle(e).opacity,icons:e.querySelectorAll('svg').length}))",
+        ),
+        badge,
+      );
+      await evaluate("window.__retailFixture.release();true");
+      await until(ready);
+      await manualSettled();
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('tbody [data-package-id]').length",
+        ),
+        empty ? 0 : 20,
+      );
+      assert.deepEqual(await evaluate("window.reviewHistory"), {
+        push: 0,
+        replace: 0,
+      });
+      manualCases.push({ width, empty, pending });
+    }
+  }
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  for (const kind of ["transport", true, "denied", "malformed"]) {
+    await start(1);
+    await evaluate(
+      `window.__retailFixture.hold();window.__retailFixture.fail(${JSON.stringify(kind)});true`,
+    );
+    await click(refresh);
+    await manualPending();
+    await evaluate("window.__retailFixture.release();true");
+    await until(
+      "document.querySelector('[data-read-state]').dataset.readState==='error'",
+    );
+    await manualSettled();
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('tbody [data-package-id]').length",
+      ),
+      kind === "denied" ? 0 : 20,
+    );
+    await evaluate("window.__retailFixture.fail(false);true");
+    await click(
+      kind === "denied" ? "[data-empty-state] button" : "[role=alert] button",
+    );
+    await until(ready);
+    await manualSettled();
+  }
+  console.log(
+    "RETAIL_MANUAL_REFRESH_PASS",
+    JSON.stringify({
+      manualCases,
+      errors: ["transport", "ordinary", "denied", "malformed"],
+      duplicateSuppressed: true,
+    }),
+  );
+
   // Regression must exercise the actual shared Button, not call the hook directly.
   await start();
   assert.equal(
@@ -72,10 +200,20 @@ export async function verifyRetailRefresh({
     await start();
     const before = await lists();
     await replaceCount(total);
+    await evaluate(
+      `window.manualCycleProbe={armed:false,premature:false};window.manualCycleObserver=new MutationObserver(()=>{const b=document.querySelector('${refresh}'),busy=b?.getAttribute('aria-busy');if(busy==='true')window.manualCycleProbe.armed=true;if(window.manualCycleProbe.armed&&busy==='false'&&(document.querySelector('[data-read-state]').dataset.readState!=='ready'||new URLSearchParams(location.search).get('page')!=='${expectedPage}'))window.manualCycleProbe.premature=true;});window.manualCycleObserver.observe(document,{subtree:true,attributes:true,attributeFilter:['aria-busy','data-read-state']});true`,
+    );
     await click(refresh);
     await until(
       `${ready} && new URLSearchParams(location.search).get('page')==='${expectedPage}' && document.querySelector('[data-retail-count]').textContent==='${total} kiện lẻ'`,
     );
+    await manualSettled();
+    assert.equal(
+      await evaluate("window.manualCycleProbe.premature"),
+      false,
+      "manual cycle cannot settle before corrected-page read",
+    );
+    await evaluate("window.manualCycleObserver.disconnect();true");
     assert.equal(
       await lists(),
       before + 2,

@@ -8,6 +8,7 @@ import type { ShipmentApi } from "./api.ts";
 type State<T> = {
   key: string;
   api: ShipmentApi;
+  revision: number;
   status: "loading" | "ready" | "error" | "idle";
   data?: T;
   error?: ReturnType<typeof shipmentError>;
@@ -26,18 +27,25 @@ function useShipmentRead<T>(
   currentKey.current = key;
   const generation = useRef(0);
   const [revision, setRevision] = useState(0);
+  const nextRevision = useRef(0);
   const [state, setState] = useState<State<T>>({
     key,
     api,
+    revision: 0,
     status: enabled ? "loading" : "idle",
   });
-  const refresh = useCallback(() => setRevision((n) => n + 1), []);
+  const refresh = useCallback(() => {
+    const next = ++nextRevision.current;
+    setRevision(next);
+    return next;
+  }, []);
   useEffect(() => {
     const controller = new AbortController(),
       id = ++generation.current;
     setState((previous) => ({
       key,
       api,
+      revision,
       status: enabled ? "loading" : "idle",
       data:
         enabled &&
@@ -57,7 +65,7 @@ function useShipmentRead<T>(
             id === generation.current &&
             key === currentKey.current
           )
-            setState({ key, api, status: "ready", data });
+            setState({ key, api, revision, status: "ready", data });
         })
         .catch((error) => {
           if (
@@ -70,6 +78,7 @@ function useShipmentRead<T>(
           setState((previous) => ({
             key,
             api,
+            revision,
             status: "error",
             error: safe,
             denied: safe.denied || previous.denied,
@@ -82,11 +91,16 @@ function useShipmentRead<T>(
     return () => controller.abort();
   }, [key, revision, enabled, api]);
   const visible: State<T> =
-    state.key === key && state.api === api
+    state.key === key && state.api === api && state.revision === revision
       ? state
       : {
           key,
           api,
+          revision,
+          data:
+            enabled && state.key === key && state.api === api && !state.denied
+              ? state.data
+              : undefined,
           status: enabled ? ("loading" as const) : ("idle" as const),
         };
   return {
@@ -109,34 +123,50 @@ export function useShipmentList(
     enabled && request !== null,
     api,
   );
-  // Counts ignore stage/paging in the API contract; rows remain full-key-bound.
+  // Rows remain full-key-bound; only badge presentation can cross search while loading.
   const scope =
     enabled && request ? JSON.stringify([epoch, request.q ?? ""]) : null;
   const [statistics, setStatistics] = useState<{
-    scope: string;
+    scope: string | null;
+    epoch: number;
     api: ShipmentApi;
     stats: ShipmentPage["stats"];
   }>();
   useEffect(() => {
     if (scope === null || read.denied || read.error) {
       setStatistics(undefined);
-    } else if (read.status === "ready" && read.data) {
-      setStatistics({ scope, api, stats: read.data.stats });
-    } else {
-      setStatistics((previous) =>
-        previous?.scope === scope && previous.api === api
-          ? previous
-          : undefined,
-      );
+      return;
     }
-  }, [scope, api, read.status, read.data, read.denied, read.error]);
-  let stats =
-    statistics?.scope === scope && statistics.api === api
-      ? statistics.stats
+    if (read.status === "ready" && read.data) {
+      setStatistics({ scope, epoch, api, stats: read.data.stats });
+      return;
+    }
+    setStatistics((previous) => {
+      if (!previous || previous.epoch !== epoch || previous.api !== api)
+        return undefined;
+      // Invalidation is permanent until a new accepted response, even on return to old q.
+      if (previous.scope !== scope && previous.scope !== null)
+        return { ...previous, scope: null };
+      return previous;
+    });
+  }, [scope, epoch, api, read.status, read.data, read.denied, read.error]);
+  const unavailable = scope === null || read.denied || Boolean(read.error);
+  const retained =
+    statistics?.epoch === epoch && statistics.api === api
+      ? statistics
       : undefined;
-  if (read.status === "ready") stats = read.data?.stats;
-  if (scope === null || read.denied || read.error) stats = undefined;
-  return { ...read, stats };
+  let stats: ShipmentPage["stats"] | undefined;
+  let badgeStats: ShipmentPage["stats"] | undefined;
+  if (!unavailable) {
+    if (read.status === "ready") {
+      stats = read.data?.stats;
+      badgeStats = stats;
+    } else if (read.status === "loading") {
+      badgeStats = retained?.stats;
+      if (retained?.scope === scope) stats = retained.stats;
+    }
+  }
+  return { ...read, stats, badgeStats };
 }
 export function useShipmentDetail(id: string | null, api: ShipmentApi) {
   return useShipmentRead(

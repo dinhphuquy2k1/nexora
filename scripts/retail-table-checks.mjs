@@ -244,11 +244,14 @@ export async function verifyRetailSticky({
     for (const color of [m.row, m.index, m.tracking, m.normal])
       assert.equal(color, m.expected);
   }
-  // Header intersections remain on top after actual vertical scrolling when available.
+  // Header intersections remain on top after real vertical scrolling; no no-op PASS.
   const header = await evaluate(
-    "(()=>{const t=document.querySelector('table'),v=t.parentElement;v.scrollTop=Math.min(100,v.scrollHeight-v.clientHeight);return true;})()",
+    "(()=>{const t=document.querySelector('table'),v=t.parentElement;const max=v.scrollHeight-v.clientHeight;v.scrollTop=Math.min(100,max);return {max,top:v.scrollTop};})()",
   );
-  assert.equal(header, true);
+  assert.ok(
+    header.max > 0 && header.top > 0,
+    "populated sticky fixture must actually scroll vertically",
+  );
   await frames(evaluate);
   assert.equal(
     await evaluate(

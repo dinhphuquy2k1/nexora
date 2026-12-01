@@ -20,16 +20,20 @@ Reviewed baseline: 7c2f3bc05e0754ea5ae067246b8892163ecca45d
 Design Snapshot: docs/tasks/design-reviews/NEXORA-075-rev-2026-12-01-startup-generation-v3.md
 Design SHA-256: f2b5598b4093afb49a6399be19fdef67d3f0db2ba1eb37e90e3b9682625b6ae5
 
-The frozen twelve-section review records actual scanner/entrypoint/Compose/Turbo/
-MFA/checks/teardown reuse, additive diagnostic interfaces, privacy/limits, alternatives
-and verification. No new Domain/aggregate/write contract. First existing da72a92
-closes merged072 identically to PR73; no UI implementation commits are included.
-Historical MFA/Origin attribution remains an open PLAN ISSUE. Revision 3 targets the confirmed startup defect.
+Revision 3 records the current reuse audit. The single Development Turbo API
+task owns the TypeScript Compiler API watch hosts. Shared, database and API
+initial compilation complete in that order before Node watch starts. Exact-byte
+comparison suppresses identical output writes and preserves the live Worker
+child in no-op recovery. Changed output retains hot reload. The existing Node
+watch supervisor receives forwarded signals and the compiler handles close on exit.
 
-| Component                       | Existing implementations                                                                   | Domain owner                | Reuse alternatives                                | Selected approach                                             | Rationale                                                       | Risks                                    | Verification                                                 |
-| ------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------ |
-| Process correlation             | dev-runtime-environment-probe.mjs socket/args helpers                                      | Test runtime infrastructure | Duplicate scanner or extend existing helpers      | Allowlisted observation export reusing helpers                | Preserve one actual-child/listener owner                        | PID reuse/partial samples/privacy        | Fake-proc and native bounded observations                    |
-| Compiler/output/HTTP collection | dev-smoke.sh phases/private fixture, dev-mfa-http-smoke.mjs requests, browser-teardown.mjs | Test infrastructure         | Raw logs/new workflow or bounded existing harness | Closed log/mtime/generation/HTTP classifier with caps/cleanup | Evidence before causal selection; security assertions unchanged | Timing effect/unavailable events/orphans | Parser/privacy/limit/cleanup tests plus canonical Foundation |
+| Component            | Existing implementations                                                        | Domain owner        | Reuse alternatives                                               | Selected approach                                                                       | Rationale                                                                                  | Risks                                            | Verification                                                         |
+| -------------------- | ------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------ | -------------------------------------------------------------------- |
+| Compiler outputs     | Package tsconfigs and pinned TypeScript 5.9.3                                   | Development tooling | Incremental cache, separate build, or compiler system write hook | Reuse TypeScript watch hosts with exact byte comparison at emit                         | Prune only identical writes; preserve real edits and avoid stale persistent cache          | Output encoding, content changes, shared volumes | Real TypeScript CLI baseline and watched fixture                     |
+| API startup          | `apps/api/package.json` concurrently and two watcher tasks in `compose.dev.yml` | Development tooling | Three-process handshake or one coordinator                       | One Turbo API task opens the three watch programs and then launches existing Node watch | Synchronous first compilation completion is authoritative, dependencies compile before API | Error handling, task visibility                  | Stale and invalid initial generations, true hot reload               |
+| Worker lifecycle     | `scripts/sync-worker-entrypoint.sh`, Node watch and shared dist mounts          | Development tooling | Isolate compiler service or keep current ownership               | Keep existing supervisor and suppress identical writes                                  | No extra Compose service or credential sharing                                             | Changed inputs still reload Worker               | Compare actual child PID/start ticks before and after no-op recovery |
+| Shutdown             | Node watch and existing API/Worker shutdown hooks                               | Runtime             | Custom supervisor or retain Node watch                           | Retain Node watch, close compiler handles and forward signals                           | Preserve existing application signal semantics                                             | Spawn error, signal/exit ordering                | Owned-child termination and listener release                         |
+| Diagnostic ownership | `scripts/dev-runtime-correlation.mjs` and `dev-runtime-environment-probe.mjs`   | Smoke harness       | New workflow or existing smoke                                   | Reuse native collection and strict task environment checks                              | Preserve original runtime verification                                                     | Changed compiler task labels                     | Focused parser and existing canonical checks                         |
 
 ## Passive investigation revision
 
@@ -77,13 +81,14 @@ Foundation from fresh source, independent runtime review. No new workflow.
 
 ## Evidence
 
-| Claim                                                 | Evidence                                                                                                                                                                                                                                                                          | Date       | Result |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Clean-main historical recovery failed                 | Foundation46258878016 attempt1/job141333722200 checkout7491e61f1064325d741185fd16146bf4a96f9608; expected200/500 existing MFA session after probes                                                                                                                                | 2026-11-29 | FAIL   |
-| Latest UI source recovery failed                      | Foundation46382279420 attempt1/job141723979247 sourcee7c26ce/checkout522476e2be2826fe8ba4f8d2c65d3cd087efb050; RESTART_PASSWORD_CHALLENGE_NO_SESSION expected200/500, API probe success then listener absent/later health200                                                      | 2026-11-30 | FAIL   |
-| Baseline rewrites byte-identical JS after API listens | Controlled compiler release on prebuilt fixture with Node 24.19.0 and TypeScript 5.9.3. All three JS byte comparisons passed, then all three mtime invariants failed                                                                                                              | 2026-12-01 | FAIL   |
-| Startup generation and Worker child lifecycle         | Shipped API dev command preserves unchanged output and actual Worker PID/start ticks across API-only restart. Real shared edits reload both processes, stale initial dependencies are replaced before serving, compiler errors prevent startup, and SIGTERM releases the listener | 2026-12-01 | PASS   |
-| Targeted host verification                            | 42 runtime generation, correlation, ENV, Turbo and smoke tests; format, lint, boundaries, docs, preflight, API dependency builds and contracts                                                                                                                                    | 2026-12-01 | PASS   |
+| Claim                                                 | Evidence                                                                                                                                                                                                                                                                                                                                           | Date       | Result |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Clean-main historical recovery failed                 | Foundation46258878016 attempt1/job141333722200 checkout7491e61f1064325d741185fd16146bf4a96f9608; expected200/500 existing MFA session after probes                                                                                                                                                                                                 | 2026-11-29 | FAIL   |
+| Latest UI source recovery failed                      | Foundation46382279420 attempt1/job141723979247 sourcee7c26ce/checkout522476e2be2826fe8ba4f8d2c65d3cd087efb050; RESTART_PASSWORD_CHALLENGE_NO_SESSION expected200/500, API probe success then listener absent/later health200                                                                                                                       | 2026-11-30 | FAIL   |
+| Baseline rewrites byte-identical JS after API listens | Controlled compiler release on prebuilt fixture with Node 24.19.0 and TypeScript 5.9.3. All three JS byte comparisons passed, then all three mtime invariants failed                                                                                                                                                                               | 2026-12-01 | FAIL   |
+| Startup generation and Worker child lifecycle         | Shipped API dev command preserves unchanged output and actual Worker PID/start ticks across API-only restart. Real shared edits reload both processes, stale initial dependencies are replaced before serving, compiler errors prevent startup, and SIGTERM releases the listener                                                                  | 2026-12-01 | PASS   |
+| Targeted host verification                            | 42 runtime generation, correlation, ENV, Turbo and smoke tests; format, lint, boundaries, docs, preflight, API dependency builds and contracts                                                                                                                                                                                                     | 2026-12-01 | PASS   |
+| Reviewed startup correction merged                    | PR #74 merged as `ba2e8679119d18c0c198a4101be089b598320b98`. Same parents and tree `f641aa80d6a8f1a14065d66c05b0aa687276532f` as tested checkout `1b83aebe0144bd5cb2e5f32498384b9b066094eb`. Foundation 46555699614, Development job 142330073607 and gate 142335844406 passed; post-merge Foundation 46592105007 and Preflight 46592104927 passed | 2026-12-01 | PASS   |
 
 ## Historical plan and acceptance ledger (v1)
 
@@ -152,3 +157,16 @@ start ticks in a separate real Node-watch supervisor.
 Local canonical Docker remains NOT RUN because rootless VFS exhausted disk
 while building the dev image. Hosted Foundation from the candidate source and
 independent owner review are required for merge readiness.
+
+## Closure handoff
+
+PR #74 merged on 2026-12-01. The owner reports an independent read-only review
+of `d1c1be9` with no P1/P2 findings and three P3 observations. The review record
+was supplied as an owner summary and is not a GitHub approval. The reuse audit
+above addresses F03. F01 and F02 are advisory coverage follow-ups tracked in
+[Testing](../../operations/testing.md#development-initial-compilation-and-worker-child-generation),
+along with unresolved historical MFA/Origin HTTP 500 attribution.
+
+Defer the task move to the first commit of the next eligible task PR under
+[TASK_WORKFLOW §1.7](../../ai/TASK_WORKFLOW.md#17-closing-a-task-after-merge).
+PR #73 predates the runtime merge and already starts with the NEXORA-072 closure.

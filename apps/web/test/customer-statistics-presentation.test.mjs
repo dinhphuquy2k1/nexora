@@ -36,3 +36,27 @@ test("unavailable statistics never masquerade as zeros", () => {
   assert.equal((html.match(/>—<\/span>/g) || []).length, 3);
   assert.match(html, /data-freshness="unavailable"/);
 });
+
+test("Customer status adapter renders shared line tabs and canonical labels without feature segmentation", () => {
+  const html = render(
+    React.createElement(CustomerStatsBar, {
+      stats,
+      loading: false,
+      onChange() {},
+    }),
+  );
+  assert.match(html, /class="tabIndicator"/);
+  assert.match(html, /Tất cả/);
+  assert.match(html, /Đang hoạt động/);
+  assert.match(html, /Ngừng hoạt động/);
+  assert.doesNotMatch(
+    html,
+    /tabSelected|tabUnselected|tabDot|class="segments"/,
+  );
+  for (const key of ["all", "ACTIVE", "INACTIVE"])
+    assert.match(html, new RegExp(`id="customer-tab-${key}"`));
+  assert.equal(
+    (html.match(/aria-controls="customer-results"/g) || []).length,
+    3,
+  );
+});

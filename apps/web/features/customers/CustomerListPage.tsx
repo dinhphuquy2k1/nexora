@@ -1,6 +1,11 @@
 "use client";
+import {
+  useLocationSearch,
+  notifyLocationSearchChanged,
+} from "../../lib/navigation/useLocationSearch.ts";
+import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
 import { useEffect, useId, useRef, useState } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Button, useToast } from "@nexora/ui";
 import {
   statisticsScope,
@@ -27,9 +32,15 @@ import { CustomerFilters } from "./CustomerFilters.tsx";
 import { CustomerTable } from "./CustomerTable.tsx";
 import { CustomerDrawer } from "./CustomerDrawers.tsx";
 import styles from "./customers.module.css";
-export function CustomerListPage({ ownerId }: { ownerId: string }) {
-  const params = useSearchParams();
-  const search = params.toString();
+export function CustomerListPage({
+  ownerId,
+  initialSearch,
+}: {
+  ownerId: string;
+  initialSearch: string;
+}) {
+  const raw = useLocationSearch(initialSearch);
+  const search = new URLSearchParams(raw).toString();
   let query: Query = {
       page: PaginationLimits.DEFAULT_PAGE,
       pageSize: PaginationLimits.DEFAULT_PAGE_SIZE,
@@ -185,14 +196,27 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
     setDraft(new URLSearchParams(search).get("q") ?? "");
     const pop = () => {
       cancel();
-      read.refresh();
+      setDraft(new URLSearchParams(location.search).get("q") ?? "");
+      manualReloadLock.current = false;
+      setManualReloadId(null);
+      let targetKey: string;
+      try {
+        targetKey = customerQueryString(
+          parseCustomerQuery(new URLSearchParams(location.search)),
+        );
+      } catch {
+        targetKey =
+          "invalid:" + new URLSearchParams(location.search).toString();
+      }
+      if (targetKey === key) read.refresh();
+      else read.invalidate();
     };
     window.addEventListener("popstate", pop);
     return () => {
       cancel();
       window.removeEventListener("popstate", pop);
     };
-  }, [search, read.invalidate, read.refresh]);
+  }, [search, key, read.invalidate, read.refresh]);
   function change(patch: Partial<Query>, replace = false) {
     let current: Query;
     try {
@@ -206,11 +230,17 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
     const next = { ...current, ...patch };
     const sameKey = customerQueryString(current) === customerQueryString(next);
     if (sameKey) return;
+    if (manualReloadId !== null) {
+      manualReloadLock.current = false;
+      setManualReloadId(null);
+    }
     cancel();
     const requestId = read.invalidate();
     const url = "/customers?" + customerQueryString(next);
-    if (url !== location.pathname + location.search)
+    if (url !== location.pathname + location.search) {
       window.history[replace ? "replaceState" : "pushState"](null, "", url);
+      notifyLocationSearchChanged();
+    }
     return requestId;
   }
   function searchChange(q: string) {
@@ -319,36 +349,24 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
   };
   return (
     <div className={styles.listPage}>
-      <section
-        className={styles.commandDeck}
-        aria-label="Command deck khách hàng"
-      >
-        <div className={styles.titleRow}>
-          <div className={styles.titleGroup}>
-            <span className={styles.brandIcon}>
-              <Users size={18} aria-hidden="true" />
-            </span>
-            <h1 id="customer-heading" tabIndex={-1}>
-              QUẢN LÝ KHÁCH HÀNG
-            </h1>
-          </div>
-          <div className={styles.headerActions}>
+      <ListCommandDeck
+        title="QUẢN LÝ KHÁCH HÀNG"
+        titleId="customer-heading"
+        icon={<Users size={18} />}
+        ariaLabel="Command deck khách hàng"
+        actions={
+          <>
             <Button
               variant="secondary"
               disabled
               aria-label="Xuất Excel (chưa khả dụng)"
               title="Chức năng xuất báo cáo danh sách khách hàng ra tệp Excel hiện chưa được hỗ trợ bởi hệ thống máy chủ."
-              className={styles.exportButton}
             >
-              <FileSpreadsheet
-                size={14}
-                className={styles.exportIcon}
-                aria-hidden="true"
-              />
+              <FileSpreadsheet size={16} aria-hidden="true" />
               <span className={styles.exportLabel}>Xuất Excel</span>
             </Button>
             <Button
-              variant="primary"
+              variant="emphasis"
               onClick={() => setOverlay("create")}
               disabled={editUnavailable}
               aria-label="Thêm khách hàng"
@@ -356,36 +374,42 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
               <Plus size={16} aria-hidden="true" />
               <span>THÊM KHÁCH HÀNG</span>
             </Button>
-          </div>
-        </div>
-        <CustomerStatsBar
-          stats={stats}
-          stale={Boolean(
-            stats &&
-              (powerState?.phase === "revalidating" ||
-                powerState?.phase === "blocked" ||
-                (read.error && compatible)),
-          )}
-          loading={!stats && read.loading && compatible}
-          error={Boolean(read.error && compatible)}
-          status={query.status}
-          onChange={(status) => change({ status, page: 1 })}
-        />
-        <CustomerFilters
-          query={query}
-          draft={draft}
-          onSearch={searchChange}
-          onClear={() => {
-            setDraft("");
-            change({ q: undefined, page: 1 });
-          }}
-          onClearFilters={clearFilters}
-          onReload={handleReload}
-          reloading={manualReloadId !== null}
-          filteredTotal={compatible ? read.data?.pagination?.total : undefined}
-          statsTotal={stats?.total}
-        />
-      </section>
+          </>
+        }
+        tabs={
+          <CustomerStatsBar
+            stats={stats}
+            stale={Boolean(
+              stats &&
+                (powerState?.phase === "revalidating" ||
+                  powerState?.phase === "blocked" ||
+                  (read.error && compatible)),
+            )}
+            loading={!stats && read.loading && compatible}
+            error={Boolean(read.error && compatible)}
+            status={query.status}
+            onChange={(status) => change({ status, page: 1 })}
+          />
+        }
+        toolbar={
+          <CustomerFilters
+            query={query}
+            draft={draft}
+            onSearch={searchChange}
+            onClear={() => {
+              setDraft("");
+              change({ q: undefined, page: 1 });
+            }}
+            onClearFilters={clearFilters}
+            onReload={handleReload}
+            reloading={manualReloadId !== null}
+            filteredTotal={
+              compatible ? read.data?.pagination?.total : undefined
+            }
+            statsTotal={stats?.total}
+          />
+        }
+      />
       {writeUnresolved && (
         <div role="status" className={styles.notice}>
           <p>
@@ -439,6 +463,9 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
                   cancel();
                   read.invalidate();
                   window.history.replaceState(null, "", "/customers");
+                  manualReloadLock.current = false;
+                  setManualReloadId(null);
+                  notifyLocationSearchChanged();
                 }}
               >
                 Đặt lại bộ lọc
@@ -458,6 +485,7 @@ export function CustomerListPage({ ownerId }: { ownerId: string }) {
           <CustomerTable
             rows={rows ?? []}
             loading={read.loading}
+            manualRefreshing={manualReloadId !== null}
             pendingFilter={!compatible && !read.loading}
             error={
               read.error ??

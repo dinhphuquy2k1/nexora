@@ -83,6 +83,7 @@ export function TabBar<T extends string>({
 }: TabBarProps<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
   const leftBtnRef = useRef<HTMLButtonElement>(null);
   const rightBtnRef = useRef<HTMLButtonElement>(null);
@@ -94,12 +95,34 @@ export function TabBar<T extends string>({
 
   const checkScrollability = useCallback(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    const outer = containerRef.current;
+    const list = tabListRef.current;
+    if (!el || !outer || !list) return;
     const { scrollLeft, scrollWidth, clientWidth } = el;
-    const overflow = scrollWidth > clientWidth + 2;
+    const style = getComputedStyle(outer);
+    // Controls consume track space; decide whether they are needed without that space loss.
+    const capacity =
+      outer.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    const overflow = list.getBoundingClientRect().width > capacity + 2;
+    const canLeft = overflow && scrollLeft > 2;
+    const canRight = overflow && scrollLeft < scrollWidth - clientWidth - 2;
+    // Recover while the focused control still exists, before React disables/removes it.
+    const focused = document.activeElement;
+    if (
+      (!canLeft && focused === leftBtnRef.current) ||
+      (!canRight && focused === rightBtnRef.current)
+    ) {
+      list
+        .querySelector<HTMLButtonElement>(
+          '[role="tab"][tabindex="0"]:not(:disabled)',
+        )
+        ?.focus();
+    }
     setHasOverflow(overflow);
-    setCanScrollLeft(overflow && scrollLeft > 2);
-    setCanScrollRight(overflow && scrollLeft < scrollWidth - clientWidth - 2);
+    setCanScrollLeft(canLeft);
+    setCanScrollRight(canRight);
   }, []);
 
   const scrollToItem = useCallback((id: T) => {
@@ -121,7 +144,7 @@ export function TabBar<T extends string>({
     }
   }, []);
 
-  // Update scrollability on mount, resize, and scroll events
+  // Content can resize with constant items (for example asynchronously loaded badges).
   useEffect(() => {
     checkScrollability();
     const el = scrollRef.current;
@@ -134,6 +157,8 @@ export function TabBar<T extends string>({
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(() => checkScrollability());
       ro.observe(el);
+      if (tabListRef.current) ro.observe(tabListRef.current);
+      if (containerRef.current) ro.observe(containerRef.current);
     }
 
     window.addEventListener("resize", checkScrollability);
@@ -277,7 +302,12 @@ export function TabBar<T extends string>({
       )}
 
       <div ref={scrollRef} className={styles.scrollTrack}>
-        <div role="tablist" aria-label={ariaLabel} className={styles.tabList}>
+        <div
+          ref={tabListRef}
+          role="tablist"
+          aria-label={ariaLabel}
+          className={styles.tabList}
+        >
           {items.map((item) => {
             const isActive = item.id === value;
             const isRovingFocused = item.id === activeRovingId;

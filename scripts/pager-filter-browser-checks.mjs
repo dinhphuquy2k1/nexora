@@ -1,3 +1,5 @@
+import { verifyTabBarOverflow } from "./tabbar-overflow-checks.mjs";
+import { verifyLargePagination } from "./large-pagination-checks.mjs";
 import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 // Real Chromium acceptance over isolated actual TSX/CSS fixtures, no new packages.
 import assert from "node:assert/strict";
@@ -684,6 +686,46 @@ try {
       true,
     );
   }
+  await visit("/components?listTotal=1000000000");
+  for (const width of [390, 375]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await evaluate(
+      "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))",
+    );
+    const large = await evaluate(
+      `(()=>{const rect=e=>{const r=e.getBoundingClientRect();return {width:r.width,left:r.left,right:r.right}};return {noOverflow:document.documentElement.scrollWidth<=innerWidth,lists:['customer','retail'].map(name=>{const root=document.querySelector('[data-pager-filter-case="'+name+'"]'),footer=root.querySelector('[data-list-pagination-footer]'),nav=root.querySelector('nav');return {name,footer:rect(footer),nav:rect(nav),current:nav.querySelector('[aria-current=page]')?.textContent,hasLast:!!nav.querySelector('[aria-label="Trang cuối"]')};})}})()`,
+    );
+    assert.equal(
+      large.noOverflow,
+      true,
+      "large authoritative totals must not cause body overflow",
+    );
+    for (const list of large.lists) {
+      assert.ok(
+        list.nav.left >= list.footer.left &&
+          list.nav.right <= list.footer.right,
+      );
+      assert.equal(list.current, "2");
+      assert.equal(list.hasLast, true);
+    }
+    await verifyLargePagination({
+      send,
+      evaluate,
+      click,
+      width,
+      total: 1000000000,
+    });
+    console.log(
+      "LIST_LARGE_PAGINATION_GEOMETRY",
+      JSON.stringify({ width, ...large }),
+    );
+  }
+  await verifyTabBarOverflow({ send, evaluate, visit });
   await visit("/components?searchControls");
   for (const [index, size] of ["default", "medium", "large"].entries()) {
     for (const density of ["standard", "compact"]) {

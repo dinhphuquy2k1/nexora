@@ -8,6 +8,8 @@ const { CustomerFilters } = loadComponent(
 function find(node, predicate) {
   if (!node || typeof node !== "object") return;
   if (predicate(node)) return node;
+  if (["ListToolbar", "RefreshButton"].includes(node.type?.name))
+    return find(node.type(node.props), predicate);
   for (const child of [node.props?.children].flat(Infinity)) {
     const match = find(child, predicate);
     if (match) return match;

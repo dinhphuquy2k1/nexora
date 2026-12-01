@@ -1,7 +1,29 @@
-import { Button } from "@nexora/ui";
+import { TabBar, TabCountBadge, type TabBarItem } from "@nexora/ui";
+import { Layers, CircleCheck, CircleMinus } from "lucide-react";
 import { CustomerStatus, CustomerStatusLabelsVi } from "@nexora/shared";
 import type { Query, Stats } from "./types.ts";
 import styles from "./customers.module.css";
+type CustomerTabKey = "all" | NonNullable<Query["status"]>;
+const CUSTOMER_TAB_ITEMS: readonly TabBarItem<CustomerTabKey>[] = [
+  {
+    id: "all",
+    title: "Tất cả",
+    icon: <Layers size={16} />,
+    activeIconColor: "var(--color-primary)",
+  },
+  {
+    id: CustomerStatus.ACTIVE,
+    title: CustomerStatusLabelsVi[CustomerStatus.ACTIVE],
+    icon: <CircleCheck size={16} />,
+    activeIconColor: "var(--color-status-success-text)",
+  },
+  {
+    id: CustomerStatus.INACTIVE,
+    title: CustomerStatusLabelsVi[CustomerStatus.INACTIVE],
+    icon: <CircleMinus size={16} />,
+    activeIconColor: "var(--color-status-pending-text)",
+  },
+];
 export function CustomerStatsBar({
   stats,
   stale = false,
@@ -17,23 +39,11 @@ export function CustomerStatsBar({
   status?: Query["status"];
   onChange: (status: Query["status"]) => void;
 }) {
-  const tabs = [
-    { code: undefined, label: "TẤT CẢ", count: stats?.total, dot: false },
-    {
-      code: CustomerStatus.ACTIVE,
-      label:
-        CustomerStatusLabelsVi[CustomerStatus.ACTIVE].toLocaleUpperCase("vi"),
-      count: stats?.active,
-      dot: true,
-    },
-    {
-      code: CustomerStatus.INACTIVE,
-      label:
-        CustomerStatusLabelsVi[CustomerStatus.INACTIVE].toLocaleUpperCase("vi"),
-      count: stats?.inactive,
-      dot: true,
-    },
-  ];
+  const counts: Record<CustomerTabKey, number | undefined> = {
+    all: stats?.total,
+    [CustomerStatus.ACTIVE]: stats?.active,
+    [CustomerStatus.INACTIVE]: stats?.inactive,
+  };
   let freshness = "unavailable";
   if (stats) freshness = stale ? "stale" : "fresh";
   return (
@@ -42,66 +52,21 @@ export function CustomerStatsBar({
       aria-busy={loading}
       data-freshness={freshness}
     >
-      <div
-        role="tablist"
-        aria-label="Trạng thái khách hàng"
-        className={styles.segments}
-      >
-        {tabs.map((tab, index) => {
-          const selected = status === tab.code;
-          return (
-            <Button
-              key={tab.code ?? "all"}
-              role="tab"
-              id={`customer-tab-${tab.code ?? "all"}`}
-              aria-controls="customer-results"
-              aria-selected={selected}
-              tabIndex={selected ? 0 : -1}
-              pressEffect="none"
-              variant={selected ? "primary" : "ghost"}
-              className={`${styles.tabButton} ${selected ? styles.tabSelected : styles.tabUnselected}`}
-              onClick={() => onChange(tab.code)}
-              onKeyDown={(e) => {
-                let next: number;
-                if (e.key === "ArrowRight") next = (index + 1) % tabs.length;
-                else if (e.key === "ArrowLeft")
-                  next = (index + tabs.length - 1) % tabs.length;
-                else if (e.key === "Home") next = 0;
-                else if (e.key === "End") next = tabs.length - 1;
-                else return;
-                e.preventDefault();
-                const buttons =
-                  e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
-                    "[role=tab]",
-                  );
-                buttons?.[next]?.focus();
-                onChange(tabs[next].code);
-              }}
-            >
-              {tab.dot && (
-                <span
-                  className={`${styles.tabDot} ${
-                    selected
-                      ? styles.tabDotSelected
-                      : tab.code === CustomerStatus.ACTIVE
-                        ? styles.tabDotActive
-                        : styles.tabDotInactive
-                  }`}
-                  aria-hidden="true"
-                />
-              )}
-              <span>{tab.label}</span>
-              <span
-                className={`${styles.count} ${
-                  selected ? styles.countSelected : styles.countUnselected
-                }`}
-              >
-                {!stats ? "—" : tab.count}
-              </span>
-            </Button>
-          );
-        })}
-      </div>
+      <TabBar
+        items={CUSTOMER_TAB_ITEMS}
+        value={status ?? "all"}
+        onValueChange={(value) => onChange(value === "all" ? undefined : value)}
+        renderTrailing={(item, { active }) => (
+          <TabCountBadge
+            reserveDigits={3}
+            value={counts[item.id]}
+            active={active}
+          />
+        )}
+        idPrefix="customer-tab"
+        panelId="customer-results"
+        ariaLabel="Trạng thái khách hàng"
+      />
       <span role="status" className={styles.srOnly}>
         {loading
           ? "Đang tải thống kê…"

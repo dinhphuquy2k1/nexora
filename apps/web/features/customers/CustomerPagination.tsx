@@ -1,3 +1,5 @@
+import { ListPaginationFooter } from "../../components/list/ListPaginationFooter.tsx";
+import listLayout from "../../components/list/ListLayout.module.css";
 import { Pager, Select } from "@nexora/ui";
 import {
   ChevronsLeft,
@@ -7,7 +9,6 @@ import {
 } from "lucide-react";
 import type { CustomerPage, Query, Stats } from "./types.ts";
 import { derivePaginationModel } from "./pagination.ts";
-import styles from "./customers.module.css";
 
 export function CustomerPagination({
   pagination,
@@ -33,7 +34,7 @@ export function CustomerPagination({
   });
 
   return (
-    <footer className={styles.pagination}>
+    <ListPaginationFooter>
       <Pager
         page={model.page}
         pages={model.pages}
@@ -51,12 +52,6 @@ export function CustomerPagination({
           last: !model.canLast,
         }}
         onPage={(page) => onQuery({ page })}
-        selectedVariant="primary"
-        numberIcon
-        pressEffect="none"
-        className={styles.pageButtons}
-        selectedClassName={styles.pageSelected}
-        unselectedClassName={styles.pageUnselected}
         labels={{
           navigation: "Phân trang khách hàng",
           first: "Trang đầu",
@@ -66,21 +61,21 @@ export function CustomerPagination({
           page: (n) => `Trang ${n}`,
         }}
         icons={{
-          first: <ChevronsLeft size={16} />,
-          previous: <ChevronLeft size={16} />,
-          next: <ChevronRight size={16} />,
-          last: <ChevronsRight size={16} />,
+          first: <ChevronsLeft size={14} />,
+          previous: <ChevronLeft size={14} />,
+          next: <ChevronRight size={14} />,
+          last: <ChevronsRight size={14} />,
         }}
-        summaryClassName={styles.paginationSummary}
+        summaryClassName={listLayout.paginationInfo}
         summary={
           <>
-            <div className={styles.paginationText}>
+            <div className={listLayout.paginationSummary}>
               <span>Hiển thị</span>
-              <strong className={styles.paginationBold}>
+              <strong className={listLayout.paginationRange}>
                 {model.summaryRange}
               </strong>
               <span>/</span>
-              <strong className={styles.paginationBold}>
+              <strong className={listLayout.paginationRange}>
                 {model.summaryTotal}
               </strong>
               <span>khách hàng</span>
@@ -89,10 +84,10 @@ export function CustomerPagination({
         }
         pageSize={
           <>
-            <span className={styles.paginationDivider} aria-hidden="true">
+            <span className={listLayout.paginationDivider} aria-hidden="true">
               |
             </span>
-            <label className={styles.pageSizeLabel}>
+            <label className={listLayout.pageSizeLabel}>
               <span>Số dòng:</span>
               <Select
                 aria-label="Số dòng mỗi trang"
@@ -111,6 +106,6 @@ export function CustomerPagination({
           </>
         }
       />
-    </footer>
+    </ListPaginationFooter>
   );
 }

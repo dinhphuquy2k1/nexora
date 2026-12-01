@@ -490,7 +490,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
     assert.match(fullHtml, /20\/20/);
   });
 
-  it("Pagination renders range calculation and inline page size wrapper", () => {
+  it("Pagination retains range calculation and labelled shared page-size group", () => {
     const { RetailPagination } = loadComponent(
       new URL(
         "../features/retail-packages/RetailPagination.tsx",
@@ -510,7 +510,10 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
     );
     assert.match(fixtureHtml, /paginationRange[^>]*>1–6<\/strong>/);
     assert.match(fixtureHtml, /data-retail-count[^>]*>6(?:<!-- -->)? kiện lẻ/);
-    assert.match(fixtureHtml, /pageSizeSelectWrapper/);
+    assert.match(
+      fixtureHtml,
+      /<label class="pageSizeLabel"><span>Số dòng:<\/span><select[^>]*aria-label="Số dòng mỗi trang"/,
+    );
     assert.match(fixtureHtml, /Số dòng:/);
 
     // 0 items
@@ -860,6 +863,7 @@ it("Retail ready toolbar enables manual refresh with an accurate accessible name
   const Page = listReadComponent({
     shipments: [],
     pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+    stats: { total: 0, byStage: {}, claims: null },
   });
   const html = render(React.createElement(Page));
   const button = html.match(
