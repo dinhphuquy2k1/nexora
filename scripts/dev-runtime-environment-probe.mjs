@@ -424,7 +424,10 @@ export function observeDevelopmentRuntime(port = 4000, fsOps = defaultFsOps) {
       const compiler =
         args.includes("--watch") &&
         args.some((a) => /(?:^|\/)tsc(?:\.js)?$/.test(a));
-      if (!serving && !supervisor && !compiler) continue;
+      const coordinator = args.some((arg) =>
+        arg.endsWith("/scripts/dev-api.mjs"),
+      );
+      if (!serving && !supervisor && !compiler && !coordinator) continue;
       const stat = fsOps.readFileSync(`/proc/${pid}/stat`, "utf8");
       const fields = stat
         .slice(stat.lastIndexOf(")") + 2)

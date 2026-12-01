@@ -115,8 +115,6 @@ export function verifyRuntimeComposeEnvironment() {
               "run",
               "dev",
               "--filter=@nexora/api",
-              "--filter=@nexora/shared",
-              "--filter=@nexora/database",
             ]);
 
           for (const key of [...CARRIER_UNISHIP_ENV, ...SYNC_ENV]) {

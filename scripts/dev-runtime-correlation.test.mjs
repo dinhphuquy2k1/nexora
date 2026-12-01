@@ -24,6 +24,19 @@ test("compiler parser emits closed lifecycle categories and never raw sensitive 
     ).event,
     "compile_success",
   );
+  for (const category of ["shared", "database", "api"]) {
+    assert.deepEqual(
+      parseDevelopmentCompilerLine(
+        prefix +
+          `[nexora-compiler:${category}] Found 0 errors. Watching for file changes.`,
+      ),
+      {
+        event: "compile_success",
+        category,
+        timestamp: "2026-11-30T08:00:00.000Z",
+      },
+    );
+  }
   assert.equal(
     parseDevelopmentCompilerLine(prefix + "Restarting 'dist/main.js'").event,
     "node_watch_restart",

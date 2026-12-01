@@ -53,18 +53,20 @@ export function parseDevelopmentCompilerLine(raw) {
   if (typeof raw !== "string" || raw.length > 8192) return null;
   const line = stripVTControlCharacters(raw);
   const stamp = line.match(/\b[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z\b/)?.[0];
+  const compiler = line.match(/\[nexora-compiler:(api|shared|database)\]/)?.[1];
   const task = line.match(/@nexora\/(api|shared|database):dev:/)?.[1];
   let event = null;
   if (
-    task &&
+    (compiler || task) &&
     /Starting compilation in watch mode|Starting incremental compilation/.test(
       line,
     )
   )
     event = "compile_start";
-  const errors = task
-    ? line.match(/Found ([0-9]+) errors?\. Watching for file changes/)
-    : null;
+  const errors =
+    compiler || task
+      ? line.match(/Found ([0-9]+) errors?\. Watching for file changes/)
+      : null;
   if (errors)
     event = Number(errors[1]) === 0 ? "compile_success" : "compile_failure";
   if (task === "api" && /Restarting ['"]dist\/main\.js['"]/.test(line))
@@ -74,7 +76,7 @@ export function parseDevelopmentCompilerLine(raw) {
   if (task === "api" && /"event":"started"/.test(line)) event = "api_started";
   if (task === "api" && /"event":"startup_failed"/.test(line))
     event = "api_startup_failed";
-  let category = task;
+  let category = compiler ?? task;
   if (/Restarting ['"]apps\/api\/dist\/worker\/main\.js['"]/.test(line)) {
     event = "node_watch_restart";
     category = "worker";

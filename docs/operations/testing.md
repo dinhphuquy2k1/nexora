@@ -1603,7 +1603,7 @@ external live gates remain adjacent limitations with concrete prerequisites.
 
 `scripts/runtime-environment.test.mjs` replaces the provider-only named root test,
 using JSON.parse plus actual pinned Turbo dry JSON. It checks exact17 API-dev
-names, exact watch-only tasks, strict mode/global/task/cache settings and custody.
+names, the single API compiler task, strict mode/global/task/cache settings and custody.
 The independent expected constants live only in
 `scripts/helpers/runtime-environment-contract.mjs`; implementation never imports
 this test module. Existing root suffix discovery runs it through pnpm test/quality.
@@ -1924,3 +1924,15 @@ This avoids retaining accepted sockets during HTTP shutdown. Existing security
 requests retain their own connection policy and unchanged assertions/timeouts.
 A ready200 on an accepted/reused connection must not be equated with a current
 listening socket; PID/listener samples and HTTP results are distinct observations.
+
+### Development initial compilation and Worker child generation
+
+`node --test scripts/dev-api.test.mjs` exercises the API package's shipped dev
+command on Linux with pinned Node and TypeScript, a real listening API fixture
+and a separate Worker Node-watch supervisor. Prebuilt fixture outputs measure
+byte and mtime stability across unchanged startup and API-only restart. The
+Worker assertion compares application PID and Linux start ticks. Real edits
+must reload both consumers, changed initial dependencies must be visible at the
+first listener, and initial compiler errors must prevent serving. The canonical
+Compose smoke still verifies Worker/PostgreSQL/prerequisite container identity,
+as well as the existing MFA, Origin, HMR, dependency drift and persistence checks.
