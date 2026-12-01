@@ -243,8 +243,16 @@ test(
       };
 
       const makeRepo = (reconJson = "") => {
+        const {
+          IDENTITY_KEYRING_JSON: _ik,
+          IDENTITY_ACTIVE_KEY_VERSION: _iv,
+          ...workerEnvBase
+        } = envBase;
+        void _ik;
+        void _iv;
         const env = {
-          ...envBase,
+          ...workerEnvBase,
+          DATABASE_URL: workerUrl,
           UNISHIP_RECONCILIATION_POLICY_JSON: reconJson,
         };
         const runtime = new UnishipSyncRuntime(workerUrl, env, "worker");
