@@ -3,8 +3,8 @@
 Date: 2026-12-01 (Asia/Ho_Chi_Minh).
 Branch: `feat/uniship-live-acceptance`
 Base `main`: `ae006dfbe559de1a6d6c11b0b7e087a71d310607`
-Design Revision: `rev-2026-12-01-live-acceptance-v2`
-Design Snapshot: [`NEXORA-073-rev-2026-12-01-live-acceptance-v2.md`](../../design-reviews/NEXORA-073-rev-2026-12-01-live-acceptance-v2.md) (`4e34e3a0b35aac055d8a4496c72b4ac4df15cc1ba36746665bdaab3be82a0e65`)
+Design Revision: `rev-2026-12-01-real-response-replay-v3`
+Design Snapshot: [`NEXORA-073-rev-2026-12-01-real-response-replay-v3.md`](../../design-reviews/NEXORA-073-rev-2026-12-01-real-response-replay-v3.md) (`4867681a1b0fe247a1efaaf0e7d10036b8529d4455e659b3ae2f9b7b101b1b44`)
 
 ## 1. Phase B Closure Receipts (Commit `d06c862`)
 

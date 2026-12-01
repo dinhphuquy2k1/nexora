@@ -157,7 +157,7 @@ test(
           ownerUserId: owner.id,
           createdByUserId: owner.id,
           name: "Synthetic Customer V3",
-          phoneNormalized: "+84901234567",
+          phone: "+84901234567",
         },
       });
 
@@ -168,16 +168,9 @@ test(
           provider: "uniship",
           externalAccountId: account,
           loginIdentifier: "v3-synthetic-login",
+          displayName: "Uniship V3 Synthetic",
           status: "CONNECTED",
           lastVerifiedAt: new Date(),
-        },
-      });
-      await db.carrierConnectionSecret.create({
-        data: {
-          carrierConnectionId: connection.id,
-          secretType: "ACCESS_TOKEN",
-          ciphertext: "synthetic-unused-token-ciphertext",
-          keyVersion: 1,
         },
       });
 
@@ -268,26 +261,24 @@ test(
         return repo;
       };
 
-      // Mock Uniship token decrypt by using a stubbed lifecycle?
-      // Wait: UnishipSyncRuntime reads encrypted secret via CARRIER_KEYRING_JSON.
-      // Let's encrypt a valid synthetic token with CarrierVault so real UnishipSyncRuntime works end-to-end!
-      const {
-        CarrierVault,
-      } = require("../dist/carrier/infrastructure/carrier-vault");
+      const { SecretCipher } = require("../dist/common/crypto/secret-cipher");
       const {
         EnvironmentKeyring,
-      } = require("../dist/carrier/infrastructure/environment-keyring");
-      const vault = new CarrierVault(
-        new EnvironmentKeyring(envBase.CARRIER_KEYRING_JSON, "1", "CARRIER"),
+      } = require("../dist/common/crypto/environment-keyring");
+      const cipher = new SecretCipher(
+        new EnvironmentKeyring(envBase, "CARRIER"),
       );
-      const encryptedToken = vault.encrypt(
+      const encryptedToken = cipher.encrypt(
+        "CARRIER_TOKEN",
+        `v1:${owner.id}:${connection.id}:ACCESS_TOKEN`,
         "synthetic-v3-bearer-token",
-        connection.id,
-        "ACCESS_TOKEN",
       );
-      await db.carrierConnectionSecret.updateMany({
-        where: { carrierConnectionId: connection.id },
-        data: { ciphertext: encryptedToken },
+      await db.carrierConnectionSecret.create({
+        data: {
+          connectionId: connection.id,
+          secretType: "ACCESS_TOKEN",
+          ...encryptedToken,
+        },
       });
 
       const repoBlank = makeRepo("");

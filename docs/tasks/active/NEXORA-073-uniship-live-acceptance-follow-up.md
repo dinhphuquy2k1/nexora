@@ -80,7 +80,7 @@ Documentation Impact: REQUIRED
 ### Changed facts
 
 - Closed merged `NEXORA-074` (`ae006df`) and `NEXORA-075` (`ba2e8679`) into `docs/tasks/completed/` and updated the active link in `docs/operations/testing.md`.
-- Recorded `NEXORA-073` versioned design review `rev-2026-12-01-live-acceptance-v2`, read-only Mode B runtime audit findings (stale `2026-11-28` containers/image vs `ae006df`, config parity, `0` charges/`0` milestones/`2` parcels, overdue `next_run_at`), technical verification receipts, and `AC01`–`AC18` acceptance ledger (`0` production code changes).
+- Recorded `NEXORA-073` versioned design reviews `rev-2026-12-01-live-acceptance-v2` and `rev-2026-12-01-real-response-replay-v3`, read-only Mode B runtime audit findings, executed `AC03` rollout, live `AC04` (`NONE` List) / `AC05`–`AC06` (`MANUAL FULL`), sanitized owner main-account replay (`acceptance-v3`), `303`-record `FULL100`, `20/500/1000` reconciliation, and `AC01`–`AC18` acceptance ledger (`0` production code changes).
 
 ### Canonical owners
 
