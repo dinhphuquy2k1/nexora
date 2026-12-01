@@ -30,6 +30,7 @@ on:
       - "packages/database/test/shipment-worker.mjs"
       - "apps/api/test/uniship/**"
       - "apps/api/test/helpers/uniship-fixture.cjs"
+      - "apps/api/test/helpers/uniship-acceptance-v3.cjs"
       - "apps/api/test/fixtures/uniship/**"
       - "apps/api/integration/uniship-shipment-integration.test.cjs"
       - "packages/database/prisma/**"

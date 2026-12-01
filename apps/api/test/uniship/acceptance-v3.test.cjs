@@ -3,10 +3,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { AbortController } = globalThis;
 const http = require("node:http");
-const { readFileSync } = require("node:fs");
-const { resolve } = require("node:path");
 const { createHash } = require("node:crypto");
-const { stores, job } = require("../helpers/uniship-fixture.cjs");
+const { job } = require("../helpers/uniship-fixture.cjs");
 const {
   parseUnishipPage,
   parseUnishipWarehouses,
@@ -24,42 +22,14 @@ const {
   UNISHIP_SCAN,
 } = require("../../dist/shipment/infrastructure/uniship/uniship-full-scan");
 
-const capturedV3Path = resolve(
-  __dirname,
-  "../fixtures/uniship/acceptance-v3/captured-page-15.json",
-);
-const capturedV3Text = readFileSync(capturedV3Path, "utf8");
-const warehouses = () => parseUnishipWarehouses(stores);
-
-function buildDerivedSummary(rows, total = rows.length) {
-  const counts = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 13: 0 };
-  for (const r of rows) counts[r.Status] = (counts[r.Status] || 0) + 1;
-  return {
-    TotalStatusAll: total,
-    TotalStatus0: counts[0],
-    TotalStatus1: counts[1],
-    TotalStatus2: counts[2],
-    TotalStatus3: counts[3],
-    TotalStatus4: counts[4],
-    TotalStatus5: counts[5],
-    TotalStatus13: counts[13],
-  };
-}
-
-function buildDerived303Rows() {
-  const baseRows = JSON.parse(capturedV3Text).data;
-  const rows = baseRows.map((r) => ({ ...r }));
-  for (let i = 15; i < 303; i++) {
-    const template = baseRows[i % baseRows.length];
-    rows.push({
-      ...template,
-      ID: 920001 + i,
-      TransactionCode: `v3-syn-${String(i + 1).padStart(3, "0")}`,
-      Status: 5,
-    });
-  }
-  return rows;
-}
+const {
+  capturedV3Text,
+  warehouseEnvelope,
+  buildDerivedSummary,
+  buildDerived303Rows,
+} = require("../helpers/uniship-acceptance-v3.cjs");
+const warehouses = () =>
+  parseUnishipWarehouses(JSON.stringify(warehouseEnvelope));
 
 async function withLoopbackProvider(t, handler) {
   const requests = [];
@@ -104,7 +74,7 @@ async function withLoopbackProvider(t, handler) {
 test("Test A: acceptance-v3 captured-page-15 contract, monetary/milestone mapping, and size-mismatch guard", () => {
   assert.equal(
     createHash("sha256").update(capturedV3Text).digest("hex"),
-    "b1379d50b321f9e864489a1cfd969a0ab423d3e20cd32acde37416ceb97cf9d3",
+    "cabb6914ddb460e82d78db3c951c8b500bb4d98e1b6084e34b7154aec76f056e",
   );
 
   const warnings = [];
@@ -228,7 +198,7 @@ test("Test B & Phase I: derived FULL100 15-row replay and 303-row multi-page pag
     const url = new URL(req.url, "http://127.0.0.1");
     res.setHeader("content-type", "application/json");
     if (url.pathname === "/client/api/chinaStores/") {
-      res.end(stores);
+      res.end(JSON.stringify(warehouseEnvelope));
       return;
     }
     const pageNum = Number(url.searchParams.get("page") || "1");

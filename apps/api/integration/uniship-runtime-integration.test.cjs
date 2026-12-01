@@ -757,6 +757,27 @@ test(
         workerUrl: workerUrlForTest,
         apiUrl: apiUrlForTest,
       });
+      const restrictedApi = createDatabase(apiUrlForTest);
+      try {
+        for (const [client, role] of [
+          [restrictedApi, "nexora_app"],
+          [worker, "nexora_sync"],
+        ]) {
+          const [authority] =
+            await client.$queryRaw`SELECT current_user::text AS connected_role, session_user::text AS session_role`;
+          assert.deepEqual(authority, {
+            connected_role: role,
+            session_role: role,
+          });
+        }
+      } finally {
+        await restrictedApi.$disconnect();
+      }
+      await require("./fixtures/uniship-runtime-composed.cjs")(
+        t,
+        { db, workerUrl: workerUrlForTest, apiUrl: apiUrlForTest },
+        require("./fixtures/uniship-runtime-acceptance-v3.cjs"),
+      );
     } finally {
       await worker?.$disconnect();
       await db?.$disconnect();
