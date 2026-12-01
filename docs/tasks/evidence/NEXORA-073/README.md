@@ -75,3 +75,31 @@ Following explicit owner authorization for `AC03` (API, Web, Sync Worker, Develo
   - `uniship CONNECTED`: `1` | Active/pending sync jobs: `0` | `AUTO` jobs: `0`
   - Flags: `SYNC_ENABLED=true`, `UNISHIP_LIVE_AUTHORIZED=true`, `MANUAL_ONLY`, blank reconciliation
   - Ready for separate explicit owner authorization of `1` `MANUAL FULL` (`POST /api/carrier-connections/:id/sync-jobs` with `syncType: "SHIPMENT"`). Do **not** assume the Uniship account only has 2 parcels from Nexora's stored count; evaluate actual `FULL100` source completeness after authorized execution.
+
+## 7. Executed Authenticated Readback & Repeated Manual FULL (AC04–AC09, 2026-12-01)
+
+- **Pre-Sync Authenticated `GET /api/shipments` Readback**:
+  - `SHP000001` (`f8dfd42d-a505-4a1a-8908-448204469b7f`): `serviceSummary={insurance:true,counting:true,fragileGoods:true,foam:true}`, all 6 `chargeSummary` slots (`unitPrice`, `domesticShipping`, `insurance`, `counting`, `woodPacking`, `bubbleWrap`) `{state:"NONE",amount:null,currency:null}`, `hasInsurance..hasBubbleWrap=false`, `milestoneSummary` all `null`.
+  - `SHP000002` (`c0272005-ca9a-491e-aa52-47a9e9ba99d0`): `serviceSummary` all `null`, all 6 `chargeSummary` slots `NONE`, `milestoneSummary` all `null`.
+- **Repeated `MANUAL FULL` Job (`AC05` PASS)**:
+  - Job ID: `7bf56232-c207-4d11-b4d6-3982295acddb` (`SHIPMENT`, `MANUAL`, `FULL`, `SUCCEEDED`, `attempt_count=0`, `last_error_code=null`)
+  - Window: `2026-12-01T13:28:20.310Z` → `2026-12-01T13:28:28.589Z`
+  - Scan & Reconciliation: `scan_integrity_status=VALIDATED`, `scan_reported_total=2`, `scan_observed_count=2`, `reconciliation_status=SKIPPED`, `reconciliation_reason=POLICY_NOT_CONFIGURED`
+  - Schedule update: `last_success_at=2026-12-01T13:28:28.586Z`, `next_run_at=2026-12-01T14:28:28.586Z` (`+60m` completion-based), `active_jobs=0`, `auto_jobs=0`
+
+| Metric                          | Before                  | After                                     |
+| ------------------------------- | ----------------------- | ----------------------------------------- |
+| Provider reported total         | `2`                     | `2`                                       |
+| Fetched                         | `2` (job `3a63d4ff...`) | `2` (job `7bf56232...`)                   |
+| Applied                         | `2` (initial)           | `0` (`unchanged=2`, `new=0`, `changed=0`) |
+| Rejected                        | `0`                     | `0`                                       |
+| Distinct observed               | `2`                     | `2`                                       |
+| Visible                         | `2`                     | `2`                                       |
+| Hidden                          | `0`                     | `0`                                       |
+| Pages observed (`pageSize=100`) | `1`                     | `1`                                       |
+| Scan integrity                  | `VALIDATED`             | `VALIDATED`                               |
+
+- **Idempotency & Remaining External Gates**:
+  - `AC06` **PASS**: Same `2` `uniship-parcel-v1` identities, same `SHP000001`/`SHP000002` IDs, `0` duplicate shipments/children (`0` charges, `0` milestones, `1` item, `4` services).
+  - `AC04` **PARTIALLY VERIFIED**: `NONE` + tri-state service independence verified; non-zero `SINGLE`/`MULTIPLE` live VND amounts await naturally populated provider charges.
+  - `AC07`–`AC09` **NOT VERIFIED**: Only `1` page (`2 <= 100`), `0` omissions, and `0` `shipment_milestones` on the test account.
