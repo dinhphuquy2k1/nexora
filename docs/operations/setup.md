@@ -195,8 +195,10 @@ Host-native Turbo does not load .env automatically. Supply approved configuratio
 securely in the parent environment before `pnpm dev`; strict task-specific API dev
 pass-through retains the17 required Identity/Carrier/Uniship/Sync/Origin/watch
 variables described in [Configuration](configuration.md).
-Shared/database dev receive watch variables only. No loose mode or direct Node
-bypass is needed. Keep live authorization false and activation/reconciliation blank
+The API dev task owns the shared, database and API TypeScript watch programs and
+uses the inherited watch settings for all three. Initial compiler failure blocks
+the serving process. Development source edits that change output still trigger
+Node hot reload. Keep live authorization false and activation/reconciliation blank
 unless separately authorized. Recreate Compose services/restart host processes on
 configuration changes; retain PostgreSQL credentials/data and every encryption key
 version. Identity/MFA setup and CLI custody are unchanged.

@@ -7,7 +7,6 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "dev": "tsc -p tsconfig.json --watch",
     "test": "node ../../scripts/check-test-discovery.mjs \"test/**/*.test.mjs\" && node --test \"test/**/*.test.mjs\""
   },
   "dependencies": {},

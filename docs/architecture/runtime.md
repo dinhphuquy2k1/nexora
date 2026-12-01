@@ -62,7 +62,7 @@ Runtime artifacts continue to be packaged by `scripts/runtime-artifacts.mjs`. Co
 ## Development
 
 `compose.yml` + `compose.dev.yml` binds source and overlays named volumes at root/every workspace node_modules, .next, dist and Turbo/store caches. Host dependencies cannot shadow container dependencies. A one-shot initializer frozen-installs and generates/builds Prisma before applications start; drift must fail initialization and block startup. Source edit changes require no DB reset.
-Development entrypoint maps to the bind root numeric UID/GID via gosu. It changes ownership only of listed Docker-managed volumes, never the source checkout; no chmod 777. API runs tsc watch/node watch and shared/database tsc watchers; web uses webpack HMR and polling.
+Development entrypoint maps to the bind root numeric UID/GID via gosu. It changes ownership only of listed Docker-managed volumes, never the source checkout; no chmod 777. The strict Turbo API Development task owns the shared, database and API TypeScript watch programs. It starts Node watch after all three initial compilations succeed. Byte-identical outputs keep their timestamps, so an API-only no-op recovery leaves the existing Worker application child and its separate watch supervisor running. Real output changes still trigger Node watch in affected consumers. Web uses webpack HMR and polling.
 
 ## Distribution
 
@@ -209,7 +209,7 @@ Worker stops and awaits its existing loop before runtime clients disconnect.
 
 NEXORA-065 completes058's task-scoped strict Turbo API-dev pass-through: the two
 Identity keys and WEB_PORT/ALLOWED_ORIGINS join all thirteen058 variables, for17
-names. Shared/database tasks still receive only the two watch settings. Task-scoped
+names. The API task receives the two watch settings for its three compiler programs. Task-scoped
 pass-through controls child ENV; it is not absolute isolation from a compromised
 process, host or Docker operator. Standard/dev/release Compose
 share Carrier/Uniship and Sync settings. Actual development verification reads the

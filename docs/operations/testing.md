@@ -1603,7 +1603,7 @@ external live gates remain adjacent limitations with concrete prerequisites.
 
 `scripts/runtime-environment.test.mjs` replaces the provider-only named root test,
 using JSON.parse plus actual pinned Turbo dry JSON. It checks exact17 API-dev
-names, exact watch-only tasks, strict mode/global/task/cache settings and custody.
+names, the single API compiler task, strict mode/global/task/cache settings and custody.
 The independent expected constants live only in
 `scripts/helpers/runtime-environment-contract.mjs`; implementation never imports
 this test module. Existing root suffix discovery runs it through pnpm test/quality.
@@ -1963,11 +1963,11 @@ Full large labels/aria-current/endpoint disabled states and valid footer wrappin
 asserted. All four existing Pager consumers/filter/SearchInput cases remain. No new
 browser launcher or production route, compact number policy or pagination model.
 
-Development recovery R01 is tracked as a separate read-only PLAN ISSUE in task074's
-investigation evidence. Historical listener/health/HTTP observations are sequential;
-probe success does not prove future process stability. Initial compiler/watch race
-remains a hypothesis without correlated generation/emit data. No runtime/auth fix,
-security-assertion retry, timeout increase or workflow bypass is part of UI remediation.
+Development recovery R01 is tracked in NEXORA-074's investigation evidence and
+[NEXORA-075](../tasks/active/NEXORA-075-development-runtime-recovery.md).
+PR #74 corrected the confirmed initial compiler generation instability.
+Historical MFA/Origin HTTP 500 attribution remains unconfirmed. The runtime
+verification sections below track the remaining diagnostic limits and coverage.
 
 ### NEXORA-074 v2 list loading and refresh verification
 
@@ -1999,3 +1999,44 @@ API execution remains synthetic presentation evidence; canonical hosted auth/run
 is required. Source/component captures and actual assertions/manual review are
 reported separately. Scope audit permits only the requested four visual deltas,
 retains token/viewport/sticky tests and original R02/R03/Pager coverage.
+
+### Development recovery correlation (NEXORA-075)
+
+The existing disposable `scripts/dev-smoke.sh` restart/recreate phases collect
+advisory, bounded diagnostics. They do not gate readiness, retry authentication,
+change assertion timeouts, or establish a runtime fix. `DEV_RUNTIME_CORRELATION`
+records closed compiler lifecycle categories, compiled-output modification counts,
+serving process PID/start ticks and listener ownership, and direct/proxy readiness
+status. `DEV_RUNTIME_HTTP_FAILURE` classifies a bounded clone of an existing 5xx
+response without emitting body, URL, headers, cookie, credentials or request ID.
+
+Compiler observers stop with the phase and use the shared bounded child teardown;
+process sampling ends after 45 seconds or owned-container teardown. Each collector
+retains at most 200 records plus a summary. Partial/unavailable observations are
+explicit and never replace the original smoke outcome. Only allowlisted fields
+are reserialized into CI logs; raw service logs and private fixtures stay withheld.
+Correlation is diagnostic evidence, not proof of a root cause by itself.
+
+Recovery collectors close each diagnostic HTTP connection after its request, using
+Connection:close (and an isolated raw HTTP agent for the synthetic Host proxy).
+This avoids retaining accepted sockets during HTTP shutdown. Existing security
+requests retain their own connection policy and unchanged assertions/timeouts.
+A ready200 on an accepted/reused connection must not be equated with a current
+listening socket; PID/listener samples and HTTP results are distinct observations.
+
+### Development initial compilation and Worker child generation
+
+`node --test scripts/dev-api.test.mjs` exercises the API package's shipped dev
+command on Linux with pinned Node and TypeScript, a real listening API fixture
+and a separate Worker Node-watch supervisor. Prebuilt fixture outputs measure
+byte and mtime stability across unchanged startup and API-only restart. The
+Worker assertion compares application PID and Linux start ticks. Real edits
+must reload both consumers, changed initial dependencies must be visible at the
+first listener, and initial compiler errors must prevent serving. The canonical
+Compose smoke still verifies Worker/PostgreSQL/prerequisite container identity,
+as well as the existing MFA, Origin, HMR, dependency drift and persistence checks.
+
+The historical MFA/Origin HTTP 500 boundary remains unconfirmed. If it recurs,
+capture the original failing request boundary and correlate it with process and
+listener identity. Targeted post-start compiler error/recovery and broader
+SIGINT, SIGHUP and spawn-failure coverage remain advisory follow-ups.
