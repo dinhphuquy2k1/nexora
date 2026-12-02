@@ -199,11 +199,13 @@ or enabled production command is advertised. Generated SDK remains canonical.
 GET /api/shipments, /api/shipments/:id and /api/shipments/:id/history require the
 existing authenticated SessionGuard and are owner-scoped for every projection/count,
 including ADMIN. All use no-store and {code,message,requestId} failures. Invalid UUID
-or query is 400; missing/foreign records are indistinguishable 404. No write routes.
+or query is 400; missing/foreign records are indistinguishable 404. NEXORA-050
+introduced read-only routes. See [Shipment Customer assignment](#shipment-customer-assignment)
+for the current mutation, Customer projection, expanded search and filtering.
 
-List accepts q (literal case-insensitive tracking text, max256), stage (canonical
+The original list accepted q (literal case-insensitive tracking text, max256), stage (canonical
 LogisticsStage), page/pageSize (shared policy: defaults1/20, maximum100). Results
-sort createdAt DESC/id DESC. pagination.total applies the stage filter; stats.total
+sort createdAt DESC/id DESC. NEXORA-050 pagination.total applied the stage filter; stats.total
 and stats.byStage use owner/q before stage/page. UNKNOWN contributes to All.
 stats.claims is null and claimFilterAvailable is false. claim=open returns422
 CLAIM_FILTER_UNAVAILABLE until official claim semantics are verified; no fake zero.

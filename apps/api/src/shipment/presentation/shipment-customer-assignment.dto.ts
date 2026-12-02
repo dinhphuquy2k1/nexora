@@ -1,5 +1,8 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { ShipmentCustomerAssignmentAction } from "../domain/shipment-customer-assignment";
+import {
+  SHIPMENT_ASSIGNMENT_MAX_BATCH,
+  ShipmentCustomerAssignmentAction,
+} from "../domain/shipment-customer-assignment";
 import { ShipmentCustomerSummaryDto } from "./shipment.dto";
 
 class ShipmentAssignmentItemDto {
@@ -17,7 +20,7 @@ export class ShipmentCustomerAssignmentDto {
   @ApiProperty({
     type: [ShipmentAssignmentItemDto],
     minItems: 1,
-    maxItems: 100,
+    maxItems: SHIPMENT_ASSIGNMENT_MAX_BATCH,
   })
   shipments!: ShipmentAssignmentItemDto[];
 

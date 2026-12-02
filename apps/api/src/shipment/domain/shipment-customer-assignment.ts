@@ -4,6 +4,8 @@ import {
 } from "@nexora/shared/customer-status";
 import { ShipmentError } from "./shipment";
 
+export const SHIPMENT_ASSIGNMENT_MAX_BATCH = 100;
+
 export const ShipmentCustomerAssignmentAction = {
   ASSIGNED: "ASSIGNED",
   REASSIGNED: "REASSIGNED",

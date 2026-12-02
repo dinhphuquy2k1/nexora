@@ -2,7 +2,10 @@ import {
   InvalidPhoneNumberError,
   PhoneNumber,
 } from "../../common/value-objects/phone-number";
-import type { ShipmentCustomerAssignmentCommand } from "../domain/shipment-customer-assignment";
+import {
+  SHIPMENT_ASSIGNMENT_MAX_BATCH,
+  type ShipmentCustomerAssignmentCommand,
+} from "../domain/shipment-customer-assignment";
 import { parsePagination } from "@nexora/shared/validation";
 import {
   LogisticsStage,
@@ -68,7 +71,7 @@ export function shipmentCustomerAssignment(
     typeof raw.confirmReassignment !== "boolean" ||
     !Array.isArray(raw.shipments) ||
     raw.shipments.length < 1 ||
-    raw.shipments.length > 100
+    raw.shipments.length > SHIPMENT_ASSIGNMENT_MAX_BATCH
   )
     invalid();
   const shipments = Array.from(raw.shipments, (value: unknown) => {

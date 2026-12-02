@@ -95,3 +95,98 @@ test("assignment plans mixed outcomes, rejects conflict and requires confirmatio
     { code: "NOT_FOUND" },
   );
 });
+
+test("assignment parser enforces the literal 100-shipment upper boundary", () => {
+  const makeBatch = (size) => ({
+    ...command,
+    shipments: Array.from({ length: size }, (_, i) => ({
+      id: "bbbbbbbb-0000-4000-8000-" + String(i + 1).padStart(12, "0"),
+      expectedCustomerId: null,
+    })),
+  });
+  for (const size of [1, 99, 100])
+    assert.equal(
+      shipmentCustomerAssignment(makeBatch(size)).shipments.length,
+      size,
+    );
+  for (const size of [0, 101])
+    assert.throws(() => shipmentCustomerAssignment(makeBatch(size)), {
+      code: "VALIDATION_ERROR",
+    });
+});
+
+test("ShipmentService passes trusted owner and actor separately and rejects forged attribution", async () => {
+  const {
+    ShipmentService,
+  } = require("../../dist/shipment/application/shipment.service");
+  const calls = [];
+  const service = new ShipmentService(
+    {},
+    {
+      assignCustomer: async (...args) => {
+        calls.push(args);
+      },
+    },
+  );
+  await service.assignCustomer(
+    { id: previous },
+    { ...command, customerId: target.toUpperCase() },
+  );
+  assert.deepEqual(calls, [[previous, previous, command]]);
+  for (const field of [
+    "actorId",
+    "owner",
+    "ownerId",
+    "ownerUserId",
+    "updatedByUserId",
+  ])
+    await assert.rejects(
+      service.assignCustomer({ id: previous }, { ...command, [field]: target }),
+      (error) => error.getStatus() === 400,
+    );
+  assert.equal(calls.length, 1);
+});
+
+test("assignment SQL binds updater to trusted actor independently from owner scope", async () => {
+  const { Prisma } = require("@nexora/database");
+  const {
+    ShipmentAdapter,
+  } = require("../../dist/shipment/infrastructure/shipment.adapter");
+  const adapter = new ShipmentAdapter("unused");
+  const queries = [];
+  adapter.instance = {
+    $transaction: (fn) =>
+      fn({
+        async $queryRaw(parts, ...values) {
+          const query = Prisma.sql(parts, ...values);
+          queries.push(query);
+          if (query.sql.includes("FROM users")) return [{ status: "ACTIVE" }];
+          if (query.sql.includes("FROM customers"))
+            return [
+              { id: target, code: "KH1", name: "Fixture", status: "ACTIVE" },
+            ];
+          if (query.sql.includes("FROM shipments")) return [facts[0]];
+          return [{ id: facts[0].id }];
+        },
+      }),
+  };
+  // Distinct IDs test SQL binding in isolation. The HTTP owner resolver keeps them equal.
+  const owner = previous;
+  const actorId = shipments[2].id;
+  await adapter.assignCustomer(owner, actorId, {
+    ...command,
+    shipments: [shipments[0]],
+  });
+  assert.equal(queries.length, 4);
+  assert.deepEqual(queries[0].values, [owner]);
+  assert.deepEqual(queries[1].values, [target, owner]);
+  assert.deepEqual(queries[2].values, [owner, [shipments[0].id]]);
+  assert.match(queries[3].sql, /updated_by_user_id = \?::uuid/);
+  assert.deepEqual(queries[3].values, [
+    target,
+    actorId,
+    owner,
+    [shipments[0].id],
+    target,
+  ]);
+});

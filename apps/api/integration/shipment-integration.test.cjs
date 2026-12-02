@@ -1371,6 +1371,20 @@ test(
         req,
         foreignToken: tokens[1],
       });
+      const {
+        ShipmentReadPort,
+      } = require("../dist/shipment/application/shipment-read.port");
+      const {
+        ShipmentWritePort,
+      } = require("../dist/shipment/application/shipment-write.port");
+      const readAdapter = app.get(ShipmentReadPort);
+      const writeAdapter = app.get(ShipmentWritePort);
+      assert.strictEqual(readAdapter, writeAdapter);
+      assert.ok(
+        readAdapter.instance,
+        "Shipment reads already initialized the lazy client",
+      );
+      assert.strictEqual(readAdapter.client, writeAdapter.client);
       await require("./fixtures/shipment-customer-assignment.cjs")(t, {
         db,
         owner,

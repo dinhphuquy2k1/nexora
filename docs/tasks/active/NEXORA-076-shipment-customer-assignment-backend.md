@@ -57,11 +57,39 @@ exact-source CI receipts in the PR description.
 
 ## Evidence
 
-| Claim                               | Evidence                                                                                                        | Date       | Result |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Shipment parser, policy and OpenAPI | node --test apps/api/test/shipment/customer-assignment.test.cjs apps/api/test/shipment/contracts.test.cjs (8/8) | 2026-12-02 | PASS   |
+| Claim                                                   | Evidence                                                                                                                                                                                                                                                                          | Date       | Result |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Shipment parser, policy and OpenAPI                     | node --test apps/api/test/shipment/customer-assignment.test.cjs apps/api/test/shipment/contracts.test.cjs (8/8)                                                                                                                                                                   | 2026-12-02 | PASS   |
+| Reviewed source local quality                           | `pnpm quality` on `cda0dc8cf1e278b7ad3c5f71e9c6df06e1510818`; format, lint, typecheck, tests, contracts and build                                                                                                                                                                 | 2026-12-02 | PASS   |
+| Reviewed source native Shipment HTTP                    | PostgreSQL 17.11 disposable instance, `node --test integration/shipment-integration.test.cjs` from apps/api; 24/24 on `cda0dc8`                                                                                                                                                   | 2026-12-02 | PASS   |
+| Reviewed source hosted governance                       | [Preflight 46802995981](https://github.com/dinhphuquy2k1/nexora/actions/runs/46802995981) job 143193908385, source `cda0dc8`, checkout `67f307e`                                                                                                                                  | 2026-12-02 | PASS   |
+| Reviewed source hosted Sync                             | [Sync Targeted 46802996183](https://github.com/dinhphuquy2k1/nexora/actions/runs/46802996183) job 143193997893, source `cda0dc8`, checkout `67f307e`                                                                                                                              | 2026-12-02 | PASS   |
+| Reviewed source hosted Foundation and signed privileges | [Foundation 46802995989](https://github.com/dinhphuquy2k1/nexora/actions/runs/46802995989) Development 143194453543 and gate 143202034449; actual checkout `67f307e05ca3ead28c3880ed6fa4103c65b3f956`. Signed privilege subtest passed at 03:44:15 UTC, aggregate at 03:49:50 UTC | 2026-12-02 | PASS   |
+| Review remediation local focused tests                  | Candidate worktree against `cda0dc8`; `node --test apps/api/test/shipment/{customer-assignment,read,services-read,contracts}.test.cjs` 17/17; `pnpm contracts:generate` and `pnpm contracts:check` leave both generated files byte-identical                                      | 2026-12-02 | PASS   |
+| Review remediation local genuine HTTP                   | Candidate worktree against `cda0dc8`; PostgreSQL 17.11 disposable fixture, `node --test integration/shipment-integration.test.cjs` from apps/api, 27/27; 100/101, injected AFTER UPDATE rollback, matrix and AppModule alias/client identity                                      | 2026-12-02 | PASS   |
 
 ## Acceptance
 
 Strict batch validation, consistent outcomes, atomic locking, fresh Customer
 projection, correct filtered pagination, least privilege and exact-source CI.
+
+## Review remediation against cda0dc8
+
+Keep design v1. The public contract, authorization model and owner-first
+transaction remain within the recorded design. Reuse the existing parser,
+write port, AppModule alias, and authenticated disposable Shipment harness.
+
+1. Exercise batch boundaries in the parser and through genuine HTTP.
+2. Inject a fixture-scoped PostgreSQL AFTER UPDATE failure and verify rollback.
+3. Verify the search/stage/link matrix, pagination, literal tokens and stable stats.
+4. Share the assignment batch limit between validation and Swagger.
+5. Carry trusted actor identity separately from owner scope for attribution.
+6. Verify production provider/client identity and Nest alias teardown.
+7. Clarify historical/current contract sections and reconcile verification evidence.
+
+Documentation Impact is REQUIRED. Verify focused tests, PostgreSQL 17.11
+integration, contracts, full local quality and final-source Foundation.
+
+Local canonical Docker remains unavailable within the rootless VFS disk budget.
+Final-source hosted evidence and independent review are recorded in PR #76 as
+they become available. Earlier native receipts identify their own checkout.

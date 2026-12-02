@@ -247,6 +247,7 @@ export class ShipmentAdapter
   }
   async assignCustomer(
     owner: string,
+    actorId: string,
     command: ShipmentCustomerAssignmentCommand,
   ): Promise<ShipmentCustomerAssignmentResult> {
     return this.transaction(owner, async (tx) => {
@@ -285,7 +286,7 @@ export class ShipmentAdapter
         const updated = await tx.$queryRaw<{ id: string }[]>`
           UPDATE shipments
           SET customer_id = ${customer.id}::uuid,
-              updated_by_user_id = ${owner}::uuid,
+              updated_by_user_id = ${actorId}::uuid,
               updated_at = clock_timestamp()
           WHERE owner_user_id = ${owner}::uuid
             AND sync_hidden_at IS NULL

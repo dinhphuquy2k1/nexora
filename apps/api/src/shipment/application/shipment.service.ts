@@ -28,7 +28,11 @@ export class ShipmentService {
   }
   assignCustomer(actor: { id: string }, command: unknown) {
     return this.run(actor, (owner) =>
-      this.write.assignCustomer(owner, shipmentCustomerAssignment(command)),
+      this.write.assignCustomer(
+        owner,
+        actor.id,
+        shipmentCustomerAssignment(command),
+      ),
     );
   }
   list(actor: { id: string }, query: unknown) {

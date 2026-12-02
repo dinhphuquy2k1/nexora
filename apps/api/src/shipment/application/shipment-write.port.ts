@@ -20,6 +20,7 @@ export interface ShipmentCustomerAssignmentResult {
 export abstract class ShipmentWritePort {
   abstract assignCustomer(
     owner: string,
+    actorId: string,
     command: ShipmentCustomerAssignmentCommand,
   ): Promise<ShipmentCustomerAssignmentResult>;
 }

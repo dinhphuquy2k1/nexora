@@ -8,7 +8,7 @@ module.exports = async function verifyShipmentCustomerAssignment(
 ) {
   await t.test(
     "Shipment Customer assignment over HTTP with owner scope and atomic optimistic updates",
-    async () => {
+    async (suite) => {
       let phoneSuffix = 567;
       const customer = (actor, name, status = "ACTIVE") =>
         db.customer.create({
@@ -312,6 +312,15 @@ module.exports = async function verifyShipmentCustomerAssignment(
         second.id,
       );
 
+      await require("./shipment-assignment-remediation.cjs")(suite, {
+        db,
+        owner,
+        other,
+        customer,
+        post,
+        command,
+        req,
+      });
       const disabled = await changeWhileAssignmentWaits(
         () =>
           post(
