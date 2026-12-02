@@ -73,6 +73,78 @@ test(
         )
       ).rows[0];
       assert.equal(rootRow.code, "SHP000001");
+      assert.equal(
+        (await app.query("SELECT current_user")).rows[0].current_user,
+        "nexora_app",
+      );
+      const customerId = (
+        await db.query(
+          "INSERT INTO customers(owner_user_id,created_by_user_id,name,phone_normalized) VALUES($1,$1,'Assignment fixture','+84901234567') RETURNING id",
+          [owner],
+        )
+      ).rows[0].id;
+      await db.query("GRANT UPDATE(tracking_code) ON shipments TO nexora_app");
+      await provisionRuntime(u.toString(), password);
+      const writable = (
+        await db.query(
+          "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND has_column_privilege('nexora_app','shipments',column_name,'UPDATE') ORDER BY column_name",
+        )
+      ).rows.map(({ column_name }) => column_name);
+      assert.deepEqual(writable, [
+        "customer_id",
+        "updated_at",
+        "updated_by_user_id",
+      ]);
+      assert.equal(
+        (
+          await db.query(
+            "SELECT has_table_privilege('nexora_app','shipments','UPDATE') AS allowed",
+          )
+        ).rows[0].allowed,
+        false,
+      );
+      const assigned = (
+        await app.query(
+          "UPDATE shipments SET customer_id=$1,updated_by_user_id=$2,updated_at=clock_timestamp() WHERE id=$3 RETURNING customer_id,updated_by_user_id,updated_at",
+          [customerId, owner, rootRow.id],
+        )
+      ).rows[0];
+      assert.equal(assigned.customer_id, customerId);
+      assert.equal(assigned.updated_by_user_id, owner);
+      assert.ok(assigned.updated_at >= rootRow.updated_at);
+      for (const field of [
+        "tracking_code",
+        "logistics_stage",
+        "provider_status",
+        "provider_attributes",
+        "weight_kg",
+        "total_amount",
+        "last_synced_at",
+        "sync_hidden_at",
+        "missing_streak",
+        "owner_user_id",
+        "source_identity_id",
+        "carrier_connection_id",
+        "internal_note",
+        "assignee_user_id",
+      ])
+        await assert.rejects(
+          app.query(`UPDATE shipments SET ${field}=${field} WHERE id=$1`, [
+            rootRow.id,
+          ]),
+          { code: "42501" },
+        );
+      await assert.rejects(
+        app.query(
+          "INSERT INTO shipments(owner_user_id,tracking_code) VALUES($1,'forbidden')",
+          [owner],
+        ),
+        { code: "42501" },
+      );
+      await assert.rejects(
+        app.query("DELETE FROM shipments WHERE id=$1", [rootRow.id]),
+        { code: "42501" },
+      );
       const otherOwner = (
         await db.query(
           "INSERT INTO users(id,username,role,updated_at) VALUES(gen_random_uuid(),$1,'OPERATOR',CURRENT_TIMESTAMP) RETURNING id",

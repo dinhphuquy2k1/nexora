@@ -105,6 +105,7 @@ export const REFERENCE_DETAILS: ShipmentDetail[] = SYNTHETIC_PACKAGES.map(
       providerStatus: null,
       providerClaimStatus: null,
       customerId: null,
+      customer: null,
       createdAt: new Date(
         Date.UTC(2026, 10, 14, 0, 0, 6 - index),
       ).toISOString(),

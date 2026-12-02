@@ -239,6 +239,9 @@ export async function provisionRuntime(adminUrl, password, options = {}) {
       }
       if (role === RUNTIME_ROLE) {
         await db.query(
+          `GRANT UPDATE(customer_id,updated_by_user_id,updated_at) ON public.shipments TO ${role}`,
+        );
+        await db.query(
           `GRANT USAGE ON SEQUENCE public.customer_code_seq TO ${role}; REVOKE ALL ON FUNCTION public.next_customer_code() FROM PUBLIC,${role}; GRANT EXECUTE ON FUNCTION public.next_customer_code() TO ${role}`,
         );
         await db.query(

@@ -1004,8 +1004,9 @@ immutability, IDs and fee independence. Real PostgreSQL shipment-schema checks
 validated vocabulary (including rollback-only catalog mutations), nullability,
 uniqueness, FK/cascade and indexes. The migration harness upgrades existing
 root/charge/milestone/item rows without backfill and checks repeat/drift. Signed
-disposable-cluster shipment-sql tests exact worker column grants and API SELECT-only
-permissions; shipment-worker runs genuine fenced Sync and authenticated HTTP reads.
+disposable-cluster shipment-sql originally tested exact Worker column grants and
+API read-only permissions. See [Shipment Customer assignment verification](#shipment-customer-assignment-verification--nexora-076)
+for the current role and HTTP coverage.
 No shared/user volumes are reset. Service failures and stale leases must roll back
 all children/root rather than become REJECTED_SOURCE.
 
@@ -2046,3 +2047,19 @@ SIGINT, SIGHUP and spawn-failure coverage remain advisory follow-ups.
 - **Sanitized derivative fixture**: `apps/api/test/fixtures/uniship/acceptance-v3/captured-page-15.json` (`15` captured-derived rows with lossless numeric spelling, shifted timestamps, and redacted IDs/PII/URLs) and `README.md`. Scanned by `apps/api/test/uniship-fixtures.test.cjs`.
 - **Unit & loopback provider replay**: `apps/api/test/uniship/acceptance-v3.test.cjs` verifies `parseUnishipPage()` page-15 contract (`total: 303`), `FULL100` size-mismatch rejection, `65` charge lines, `46` UTC+7→UTC milestones across 3+ parcels, and derived `303`-record `FULL100` 4-page pagination (`100/100/100/3`).
 - **Signed PostgreSQL replay**: The `NEXORA-073 captured-response replay` subtest of `apps/api/integration/uniship-runtime-integration.test.cjs` uses `fixtures/uniship-runtime-acceptance-v3.cjs` inside the existing composed Nest API and SyncWorkerModule lifecycle. Use `node scripts/provision-cluster-smoke.mjs --suite=uniship-runtime` or the signed Sync Targeted lane. Ordinary integration runs do not execute the signed replay. The subtest covers authenticated readback, idempotency, FULL100 and disposable reconciliation policy 20/500/1000. A replay result requires the named signed subtest to execute and pass.
+
+## Shipment Customer assignment verification — NEXORA-076
+
+The existing Shipment integration parent runs authenticated HTTP with
+`nexora_app` on a disposable migrated database. Review regressions cover
+100/101 Shipment boundaries, rollback on a fixture-scoped PostgreSQL AFTER
+UPDATE failure, exact search/stage/link pagination, literal matching and
+unchanged stats. It also verifies that the production read and write ports
+share the initialized adapter and client. The focused Nest lifecycle test
+checks alias shutdown and unused-client laziness.
+
+Canonical signed `shipment-sql` verifies the API's exact three Shipment root
+UPDATE columns and existing Worker authority. `shipment-worker` runs the
+Shipment integration parent with signed restricted Worker authority.
+Native host PostgreSQL is supplemental. Hosted Foundation records canonical
+Docker and signed permissions against the exact candidate source.

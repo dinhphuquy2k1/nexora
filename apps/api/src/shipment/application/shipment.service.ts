@@ -1,12 +1,20 @@
 import { Injectable } from "@nestjs/common";
 import { ShipmentReadPort } from "./shipment-read.port";
 import { resolveShipmentOwner } from "./shipment-owner";
-import { shipmentId, shipmentQuery } from "./shipment.input";
+import { ShipmentWritePort } from "./shipment-write.port";
+import {
+  shipmentCustomerAssignment,
+  shipmentId,
+  shipmentQuery,
+} from "./shipment.input";
 import { ShipmentError } from "../domain/shipment";
 import { mapShipmentError } from "./shipment-error";
 @Injectable()
 export class ShipmentService {
-  constructor(private readonly port: ShipmentReadPort) {}
+  constructor(
+    private readonly port: ShipmentReadPort,
+    private readonly write: ShipmentWritePort,
+  ) {}
   private async run<T>(
     actor: { id: string },
     action: (owner: string) => Promise<T>,
@@ -17,6 +25,15 @@ export class ShipmentService {
       if (e instanceof ShipmentError) throw mapShipmentError(e);
       throw e;
     }
+  }
+  assignCustomer(actor: { id: string }, command: unknown) {
+    return this.run(actor, (owner) =>
+      this.write.assignCustomer(
+        owner,
+        actor.id,
+        shipmentCustomerAssignment(command),
+      ),
+    );
   }
   list(actor: { id: string }, query: unknown) {
     return this.run(actor, (owner) =>

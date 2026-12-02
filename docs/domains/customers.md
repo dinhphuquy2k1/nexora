@@ -6,7 +6,7 @@ Backend: IMPLEMENTED. Frontend Customer UI M2: IMPLEMENTED and verified (NEXORA-
 
 A Customer belongs directly to one existing Nexora user. `resolveCustomerOwner(actor)` currently returns only the authenticated actor.id. Creation sets owner and creator to that actor in the infrastructure transaction. Neither field nor customer code/status is accepted at creation. ADMIN has no cross-owner Customer access; both roles manage their own records. Customer identity is not an application login, user account or Carrier connection. Carrier ownership/authorization is unchanged.
 
-Two independent owners may store the same phone. Within one owner, the E.164-normalized phone is unique even when one input is0912345678 and another is+84912345678. Name/email are not unique. Code is globally unique, sequence-generated KH000001 with minimum-six digits, grows beyond KH999999 and permits rollback gaps; it is never a per-owner counter or client input. No Customer DELETE API exists; INACTIVE preserves the record/addresses and remains readable/editable. Future Shipment rules for INACTIVE customers are undecided.
+Two independent owners may store the same phone. Within one owner, the E.164-normalized phone is unique even when one input is0912345678 and another is+84912345678. Name/email are not unique. Code is globally unique, sequence-generated KH000001 with minimum-six digits, grows beyond KH999999 and permits rollback gaps; it is never a per-owner counter or client input. No Customer DELETE API exists; INACTIVE preserves the record/addresses and remains readable/editable. NEXORA-076 excludes INACTIVE customers as assignment targets. Existing Shipment links stay readable and may move to an ACTIVE Customer.
 
 ## Validation
 

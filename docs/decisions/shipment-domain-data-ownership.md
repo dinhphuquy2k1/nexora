@@ -302,3 +302,9 @@ schema coherence and atomic success/cleanup. Reuse existing worker provider gran
 without allowing local/identity columns or broad root UPDATE. Unchanged/rejected
 seen observations can restore; source payload never writes these fields directly.
 No hard delete, new global deleted_at or inferred provider removal is authorized.
+
+## NEXORA-076 implementation amendment
+
+The Shipment Customer assignment command implements the existing operator
+ownership decision. See [Shipment Customer assignment](../domains/shipments.md#nexora-076-customer-assignment)
+for the lifecycle and concurrency contract.

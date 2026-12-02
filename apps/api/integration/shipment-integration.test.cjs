@@ -680,6 +680,7 @@ test(
         );
       process.env.DATABASE_URL = appUrl;
       process.env.STORAGE_ROOT = storage;
+      process.env.ALLOWED_ORIGINS = "http://localhost:3001";
       app = await NestFactory.create(AppModule, {
         logger: false,
         abortOnError: false,
@@ -1369,6 +1370,31 @@ test(
         finish,
         req,
         foreignToken: tokens[1],
+      });
+      const {
+        ShipmentReadPort,
+      } = require("../dist/shipment/application/shipment-read.port");
+      const {
+        ShipmentWritePort,
+      } = require("../dist/shipment/application/shipment-write.port");
+      const readAdapter = app.get(ShipmentReadPort);
+      const writeAdapter = app.get(ShipmentWritePort);
+      assert.strictEqual(readAdapter, writeAdapter);
+      assert.ok(
+        readAdapter.instance,
+        "Shipment reads already initialized the lazy client",
+      );
+      assert.strictEqual(readAdapter.client, writeAdapter.client);
+      await require("./fixtures/shipment-customer-assignment.cjs")(t, {
+        db,
+        owner,
+        other,
+        base,
+        req,
+        token: tokens[0],
+        otherToken: tokens[1],
+        updateProvider: async (key, trackingCode) =>
+          run(payload({ trackingCode }), key),
       });
     } finally {
       await app?.close();

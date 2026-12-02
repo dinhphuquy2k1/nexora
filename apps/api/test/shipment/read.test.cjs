@@ -46,6 +46,12 @@ test("Nest application shutdown disconnects Shipment read pool and keeps unused 
   const {
     ShipmentAdapter,
   } = require("../../dist/shipment/infrastructure/shipment.adapter");
+  const {
+    ShipmentReadPort,
+  } = require("../../dist/shipment/application/shipment-read.port");
+  const {
+    ShipmentWritePort,
+  } = require("../../dist/shipment/application/shipment-write.port");
   let disconnected = 0;
   const active = new ShipmentAdapter("unused"),
     unused = new ShipmentAdapter("unused");
@@ -57,14 +63,23 @@ test("Nest application shutdown disconnects Shipment read pool and keeps unused 
   class FixtureModule {}
   Module({
     providers: [
-      { provide: "active", useValue: active },
+      { provide: ShipmentReadPort, useValue: active },
+      { provide: ShipmentWritePort, useExisting: ShipmentReadPort },
       { provide: "unused", useValue: unused },
     ],
   })(FixtureModule);
   const context = await NestFactory.createApplicationContext(FixtureModule, {
     logger: false,
   });
-  await context.close();
+  try {
+    assert.strictEqual(
+      context.get(ShipmentReadPort),
+      context.get(ShipmentWritePort),
+    );
+    assert.equal(unused.instance, undefined);
+  } finally {
+    await context.close();
+  }
   assert.equal(disconnected, 1);
   assert.equal(unused.instance, undefined);
 });
@@ -80,6 +95,8 @@ test("Shipment list batches all child summaries within its locked transaction", 
     logisticsStage: "UNKNOWN",
     provider: null,
     providerAttributes: null,
+    customerId: null,
+    customer: null,
   };
   const { Prisma } = require("@nexora/database");
   adapter.instance = {
@@ -154,12 +171,16 @@ test("Shipment chargeSummary projects all four service fees identically in list 
     logisticsStage: "TO_ORIGIN_WAREHOUSE",
     provider: "uniship",
     providerAttributes: null,
+    customerId: null,
+    customer: null,
   };
   const rootB = {
     id: idB,
     logisticsStage: "AT_ORIGIN_WAREHOUSE",
     provider: "uniship",
     providerAttributes: null,
+    customerId: null,
+    customer: null,
   };
 
   let mode = "two";

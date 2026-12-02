@@ -314,7 +314,7 @@ These authenticated routes have generated OpenAPI/SDK contracts:
 
 Every query/count includes the resolved owner and matching search scope; stable
 ordering uses created_at DESC/id DESC. Use indexed bounded projections without
-list N+1, full aggregate hydration or provider requests. q searches literal tracking text; stage uses the closed stage vocabulary; page/pageSize follow shared validation (default 1/20, maximum 100). Counts share owner/q, ignore page/stage and include UNKNOWN. Claim count is null, claimFilterAvailable=false; claim=open returns CLAIM_FILTER_UNAVAILABLE (422). Detail exposes decimal strings and charges ordered by lineNo; history is paginated observedAt DESC/id DESC. Existing authentication/no-store/error envelope applies.
+list N+1, full aggregate hydration or provider requests. The NEXORA-050 baseline searched literal tracking text; see [Customer assignment](#nexora-076-customer-assignment) for current search and link filtering. Stage uses the closed stage vocabulary; page/pageSize follow shared validation (default 1/20, maximum 100). Counts share owner/q, ignore page/stage and include UNKNOWN. Claim count is null, claimFilterAvailable=false; claim=open returns CLAIM_FILTER_UNAVAILABLE (422). Detail exposes decimal strings and charges ordered by lineNo; history is paginated observedAt DESC/id DESC. Existing authentication/no-store/error envelope applies.
 Nexora business write commands are later work.
 
 ## Ten Uniship verifications before an adapter
@@ -671,3 +671,15 @@ still records POLICY_NOT_CONFIGURED without hide/restore; no production threshol
 are supplied. The first live manual sync, three-parcel timezone comparison, remaining
 external semantics and owner-approved AUTO/reconciliation gates remain separate in
 [the activation runbook](../tasks/evidence/NEXORA-058/external-gates-and-runbook.md).
+
+## NEXORA-076 Customer assignment
+
+Shipment owns its nullable Customer reference. A single command assigns or
+reassigns 1–100 visible Shipment roots for the owner. The target must be an
+ACTIVE Customer of that owner. Each Shipment supplies its previously observed
+Customer ID, including null. All snapshots must match before persistence.
+Moving a Shipment from another Customer requires explicit confirmation.
+Already linked roots are unchanged, including updater and timestamp.
+The API serializes assignment, eligibility and visibility with the existing
+owner-first lock order. Provider ingestion and reconciliation retain ownership
+of their existing fields and preserve Customer links.

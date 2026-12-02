@@ -44,6 +44,8 @@ test("service facts remain tri-state and independent of fees in list and detail;
                       logisticsStage: "UNKNOWN",
                       provider: null,
                       providerAttributes: null,
+                      customerId: null,
+                      customer: null,
                     },
                   ];
             if (text.includes("shipment_services"))
@@ -163,6 +165,8 @@ test("service=false and service=null preserve nonzero service fee amounts indepe
                 logisticsStage: "TO_ORIGIN_WAREHOUSE",
                 provider: "uniship",
                 providerAttributes: null,
+                customerId: null,
+                customer: null,
               },
             ];
           if (text.includes("shipment_services"))
