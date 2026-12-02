@@ -80,6 +80,8 @@ test("Shipment list batches all child summaries within its locked transaction", 
     logisticsStage: "UNKNOWN",
     provider: null,
     providerAttributes: null,
+    customerId: null,
+    customer: null,
   };
   const { Prisma } = require("@nexora/database");
   adapter.instance = {
@@ -154,12 +156,16 @@ test("Shipment chargeSummary projects all four service fees identically in list 
     logisticsStage: "TO_ORIGIN_WAREHOUSE",
     provider: "uniship",
     providerAttributes: null,
+    customerId: null,
+    customer: null,
   };
   const rootB = {
     id: idB,
     logisticsStage: "AT_ORIGIN_WAREHOUSE",
     provider: "uniship",
     providerAttributes: null,
+    customerId: null,
+    customer: null,
   };
 
   let mode = "two";
