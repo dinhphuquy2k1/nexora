@@ -277,3 +277,24 @@ the same revision. Existing fields, endpoints, ownership isolation and batch chi
 queries remain. Legacy rows return null for absent new facts. Typed reference data
 is parsed once per row; corrupt stored schema fails internally rather than silently
 returning unvalidated JSON. No raw provider URL, response, ShippingInfo or PII.
+
+## Shipment Customer assignment
+
+`GET /api/customers` retains the existing Customer search contract. Shipment
+list and detail retain `customerId` and add required nullable `customer`
+with ID, code, name and status. Reads only join Customer data in the owner's
+scope. List `q` matches literal case-insensitive tracking code, item name and
+linked Customer name, code or phone. A valid VN/international phone also
+matches its normalized E.164 value. Optional `hasCustomer` accepts exactly
+`true` or `false`; it filters rows and pagination without changing stage
+statistics. Shipment history retains pagination-only query inputs.
+
+`POST /api/shipments/customer-assignment` receives a required Customer UUID,
+1–100 unique Shipment UUIDs with required nullable `expectedCustomerId`,
+and boolean `confirmReassignment`. HTTP 200 returns the target Customer,
+aggregate counts and ordered ASSIGNED, REASSIGNED or UNCHANGED results.
+The session and trusted Origin are required. Out-of-scope, missing or hidden
+resources return 404. Inactive target, stale linkage or missing reassignment
+confirmation return 409. Each batch is atomic, and unchanged roots retain
+their original timestamps and updater. The snapshot checks current linkage
+and does not detect an intervening change that reverted to the same value.

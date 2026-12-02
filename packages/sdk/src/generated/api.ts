@@ -1,5 +1,21 @@
 // Generated. Do not edit.
 export interface paths {
+    "/api/shipments/customer-assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ShipmentController_assignCustomer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/shipments": {
         parameters: {
             query?: never;
@@ -460,6 +476,41 @@ export interface components {
             message: string;
             requestId: string;
         };
+        ShipmentAssignmentItemDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            expectedCustomerId: string | null;
+        };
+        ShipmentCustomerAssignmentDto: {
+            /** Format: uuid */
+            customerId: string;
+            shipments: components["schemas"]["ShipmentAssignmentItemDto"][];
+            confirmReassignment: boolean;
+        };
+        ShipmentCustomerSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            /** @enum {string} */
+            status: "ACTIVE" | "INACTIVE";
+        };
+        ShipmentAssignmentOutcomeDto: {
+            /** Format: uuid */
+            shipmentId: string;
+            /** @enum {string} */
+            action: "ASSIGNED" | "REASSIGNED" | "UNCHANGED";
+        };
+        ShipmentCustomerAssignmentResultDto: {
+            requestedCount: number;
+            assignedCount: number;
+            reassignedCount: number;
+            unchangedCount: number;
+            updatedCount: number;
+            customer: components["schemas"]["ShipmentCustomerSummaryDto"];
+            results: components["schemas"]["ShipmentAssignmentOutcomeDto"][];
+        };
         ShipmentFreightUnitPriceDto: {
             /** @description Exact reported freight price; not payable charge or computed total */
             amount: string;
@@ -553,6 +604,7 @@ export interface components {
             providerClaimStatus: string | null;
             /** Format: uuid */
             customerId: string | null;
+            customer: components["schemas"]["ShipmentCustomerSummaryDto"] | null;
             /** @description Exact decimal string; no monetary arithmetic or rounding */
             totalAmount: string | null;
             totalCurrency: string | null;
@@ -674,6 +726,7 @@ export interface components {
             providerClaimStatus: string | null;
             /** Format: uuid */
             customerId: string | null;
+            customer: components["schemas"]["ShipmentCustomerSummaryDto"] | null;
             /** @description Exact decimal string; no monetary arithmetic or rounding */
             totalAmount: string | null;
             totalCurrency: string | null;
@@ -1104,12 +1157,87 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    ShipmentController_assignCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipmentCustomerAssignmentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShipmentCustomerAssignmentResultDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Inactive Customer, stale assignment, or unconfirmed reassignment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     ShipmentController_list: {
         parameters: {
             query?: {
                 page?: number;
                 pageSize?: number;
+                /** @description Search tracking code, product name, or linked Customer name, code or phone */
                 q?: string;
+                /** @description Filter by whether a Customer is assigned */
+                hasCustomer?: boolean;
                 stage?: "TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN";
                 claim?: "open";
             };

@@ -25,7 +25,10 @@ export class ShipmentError extends Error {
       | "VALIDATION_ERROR"
       | "UNAUTHORIZED"
       | "NOT_FOUND"
-      | "CLAIM_FILTER_UNAVAILABLE",
+      | "CLAIM_FILTER_UNAVAILABLE"
+      | "CUSTOMER_INACTIVE"
+      | "CUSTOMER_REASSIGNMENT_CONFIRMATION_REQUIRED"
+      | "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT",
   ) {
     super(code);
   }

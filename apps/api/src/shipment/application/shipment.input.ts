@@ -1,3 +1,8 @@
+import {
+  InvalidPhoneNumberError,
+  PhoneNumber,
+} from "../../common/value-objects/phone-number";
+import type { ShipmentCustomerAssignmentCommand } from "../domain/shipment-customer-assignment";
 import { parsePagination } from "@nexora/shared/validation";
 import {
   LogisticsStage,
@@ -15,7 +20,7 @@ export function shipmentQuery(input: unknown, history = false): ShipmentQuery {
     input,
     history
       ? ["page", "pageSize"]
-      : ["page", "pageSize", "q", "stage", "claim"],
+      : ["page", "pageSize", "q", "stage", "claim", "hasCustomer"],
   );
   const page = parsePagination(raw.page, raw.pageSize);
   if (!page) invalid();
@@ -24,6 +29,17 @@ export function shipmentQuery(input: unknown, history = false): ShipmentQuery {
     if (typeof raw.q !== "string" || raw.q.length > 256 || raw.q.includes("\0"))
       invalid();
     query.q = raw.q;
+    if (raw.q.length <= 64 && /\d/.test(raw.q)) {
+      try {
+        query.searchPhone = PhoneNumber.parse(raw.q, "VN").value;
+      } catch (error) {
+        if (!(error instanceof InvalidPhoneNumberError)) throw error;
+      }
+    }
+  }
+  if (Object.hasOwn(raw, "hasCustomer")) {
+    if (raw.hasCustomer !== "true" && raw.hasCustomer !== "false") invalid();
+    query.hasCustomer = raw.hasCustomer === "true";
   }
   if (Object.hasOwn(raw, "stage")) {
     if (
@@ -37,4 +53,39 @@ export function shipmentQuery(input: unknown, history = false): ShipmentQuery {
     throw new ShipmentError("CLAIM_FILTER_UNAVAILABLE");
   }
   return query;
+}
+
+export function shipmentCustomerAssignment(
+  input: unknown,
+): ShipmentCustomerAssignmentCommand {
+  const raw = shipmentRecord(input, [
+    "customerId",
+    "shipments",
+    "confirmReassignment",
+  ]);
+  const customerId = shipmentId(raw.customerId);
+  if (
+    typeof raw.confirmReassignment !== "boolean" ||
+    !Array.isArray(raw.shipments) ||
+    raw.shipments.length < 1 ||
+    raw.shipments.length > 100
+  )
+    invalid();
+  const shipments = Array.from(raw.shipments, (value: unknown) => {
+    const row = shipmentRecord(value, ["id", "expectedCustomerId"]);
+    return {
+      id: shipmentId(row.id),
+      expectedCustomerId:
+        row.expectedCustomerId === null
+          ? null
+          : shipmentId(row.expectedCustomerId),
+    };
+  });
+  if (new Set(shipments.map(({ id }) => id)).size !== shipments.length)
+    invalid();
+  return {
+    customerId,
+    shipments,
+    confirmReassignment: raw.confirmReassignment,
+  };
 }

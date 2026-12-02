@@ -1,4 +1,19 @@
-import { Controller, Get, Param, Query, Req } from "@nestjs/common";
+import { OriginGuard } from "../../identity/presentation/origin.guard";
+import {
+  ShipmentCustomerAssignmentDto,
+  ShipmentCustomerAssignmentResultDto,
+} from "./shipment-customer-assignment.dto";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from "@nestjs/common";
 import { ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ApiErrorDto } from "../../http";
@@ -18,6 +33,24 @@ type ActorRequest = Request & { user: { id: string } };
 @Controller("shipments")
 export class ShipmentController {
   constructor(private readonly service: ShipmentService) {}
+  @Post("customer-assignment")
+  @UseGuards(OriginGuard)
+  @HttpCode(200)
+  @ApiResponse({ status: 200, type: ShipmentCustomerAssignmentResultDto })
+  @ApiResponse({ status: 403, type: ApiErrorDto })
+  @ApiResponse({ status: 404, type: ApiErrorDto })
+  @ApiResponse({
+    status: 409,
+    type: ApiErrorDto,
+    description:
+      "Inactive Customer, stale assignment, or unconfirmed reassignment",
+  })
+  assignCustomer(
+    @Req() req: ActorRequest,
+    @Body() command: ShipmentCustomerAssignmentDto,
+  ) {
+    return this.service.assignCustomer(req.user, command);
+  }
   @Get()
   @ApiResponse({ status: 200, type: ShipmentPageDto })
   @ApiResponse({

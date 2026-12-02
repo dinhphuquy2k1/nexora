@@ -1,3 +1,4 @@
+import type { CustomerStatusCode } from "@nexora/shared";
 import type {
   ShipmentWeightUnitCode,
   LogisticsStageCode,
@@ -8,6 +9,8 @@ export interface ShipmentQuery {
   page: number;
   pageSize: number;
   q?: string;
+  hasCustomer?: boolean;
+  searchPhone?: string;
   stage?: LogisticsStageCode;
 }
 export interface Pagination {
@@ -34,6 +37,7 @@ export interface ShipmentSummary {
   providerStatus: string | null;
   providerClaimStatus: string | null;
   customerId: string | null;
+  customer: ShipmentCustomerSummary | null;
   originWarehouse: string | null;
   weightKg: string | null;
   packageCount: number | null;
@@ -158,4 +162,11 @@ export abstract class ShipmentReadPort {
     id: string,
     query: ShipmentQuery,
   ): Promise<ShipmentHistoryPage>;
+}
+
+export interface ShipmentCustomerSummary {
+  id: string;
+  code: string;
+  name: string;
+  status: CustomerStatusCode;
 }

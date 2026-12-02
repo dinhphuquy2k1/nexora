@@ -127,3 +127,36 @@ test("ShipmentChargeSummary contract exposes required amount summaries for all f
   for (const key of ["insurance", "counting", "woodPacking", "bubbleWrap"])
     assert.match(block[0], new RegExp(`\\b${key}:`));
 });
+
+test("Shipment Customer assignment is additive, bounded and nullable where required", () => {
+  const list = api.paths["/api/shipments"].get;
+  const linked = list.parameters.find(({ name }) => name === "hasCustomer");
+  assert.equal(linked.required, false);
+  assert.equal(linked.schema.type, "boolean");
+  const post = api.paths["/api/shipments/customer-assignment"].post;
+  assert.ok(post.responses["200"]);
+  assert.ok(post.responses["409"]);
+  assert.equal(post.responses["201"], undefined);
+  const schemas = api.components.schemas;
+  assert.ok(schemas.ShipmentSummaryDto.required.includes("customer"));
+  assert.equal(schemas.ShipmentSummaryDto.properties.customer.nullable, true);
+  const items = schemas.ShipmentCustomerAssignmentDto.properties.shipments;
+  assert.equal(items.minItems, 1);
+  assert.equal(items.maxItems, 100);
+  assert.ok(
+    schemas.ShipmentCustomerAssignmentDto.required.includes(
+      "confirmReassignment",
+    ),
+  );
+  assert.ok(
+    schemas.ShipmentAssignmentItemDto.required.includes("expectedCustomerId"),
+  );
+  assert.equal(
+    schemas.ShipmentAssignmentItemDto.properties.expectedCustomerId.nullable,
+    true,
+  );
+  assert.deepEqual(
+    schemas.ShipmentAssignmentOutcomeDto.properties.action.enum,
+    ["ASSIGNED", "REASSIGNED", "UNCHANGED"],
+  );
+});

@@ -1,3 +1,17 @@
+import { isCustomerStatus } from "@nexora/shared";
+import {
+  planCustomerAssignment,
+  ShipmentCustomerAssignmentAction,
+  type ShipmentCustomerAssignmentCommand,
+} from "../domain/shipment-customer-assignment";
+import type {
+  ShipmentCustomerAssignmentResult,
+  ShipmentWritePort,
+} from "../application/shipment-write.port";
+import {
+  shipmentLinkFilter,
+  shipmentSearch,
+} from "./queries/shipment-search.queries";
 import { createDatabase, Prisma, type PrismaClient } from "@nexora/database";
 import {
   LogisticsStage,
@@ -15,6 +29,7 @@ import {
   ShipmentReadPort,
   type ShipmentQuery,
   type ShipmentSummary,
+  type ShipmentCustomerSummary,
   type ShipmentDetail,
   type ShipmentChargeView,
   type ShipmentHistoryView,
@@ -58,6 +73,9 @@ const summary = Prisma.raw(`
   s.provider_status AS "providerStatus",
   s.provider_claim_status AS "providerClaimStatus",
   s.customer_id AS "customerId",
+  CASE WHEN c.id IS NOT NULL THEN
+    jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name, 'status', c.status)
+  END AS customer,
   s.total_amount::text AS "totalAmount",
   s.total_currency AS "totalCurrency",
   s.created_at AS "createdAt",
@@ -69,6 +87,16 @@ const summary = Prisma.raw(`
   s.declared_value::text AS "declaredValue",
   s.declared_currency AS "declaredCurrency"
 `);
+const customerJoin = Prisma.sql`
+  LEFT JOIN customers c
+    ON c.id = s.customer_id
+    AND c.owner_user_id = s.owner_user_id
+`;
+function checkedCustomer<T extends ShipmentCustomerSummary>(customer: T): T {
+  if (!isCustomerStatus(customer.status))
+    throw new Error("Invalid stored Customer status");
+  return customer;
+}
 const detail = Prisma.sql`
   ${summary},
   ${Prisma.raw(`
@@ -98,8 +126,16 @@ function attributes(row: {
   }
 }
 function rootProjection<
-  T extends { providerAttributes: unknown; provider: string | null },
+  T extends {
+    providerAttributes: unknown;
+    provider: string | null;
+    customerId: string | null;
+    customer: ShipmentCustomerSummary | null;
+  },
 >(row: T, selected = attributes(row)) {
+  if (row.customerId !== null && !row.customer)
+    throw new Error("Inconsistent stored Shipment Customer ownership");
+  if (row.customer) checkedCustomer(row.customer);
   const { providerAttributes: _private, ...root } = row;
   void _private;
   return { ...root, freightUnitPrice: selected.freightUnitPrice ?? null };
@@ -175,7 +211,10 @@ function pagination(q: ShipmentQuery, total: number): Pagination {
     totalPages: Math.ceil(total / q.pageSize),
   };
 }
-export class ShipmentAdapter extends ShipmentReadPort {
+export class ShipmentAdapter
+  extends ShipmentReadPort
+  implements ShipmentWritePort
+{
   private instance?: PrismaClient;
   constructor(private readonly url: string) {
     super();
@@ -206,24 +245,91 @@ export class ShipmentAdapter extends ShipmentReadPort {
       return fn(tx);
     });
   }
+  async assignCustomer(
+    owner: string,
+    command: ShipmentCustomerAssignmentCommand,
+  ): Promise<ShipmentCustomerAssignmentResult> {
+    return this.transaction(owner, async (tx) => {
+      // Serialize eligibility with Customer mutations under the existing owner lock.
+      const [target] = await tx.$queryRaw<ShipmentCustomerSummary[]>`
+        SELECT id, code, name, status
+        FROM customers
+        WHERE id = ${command.customerId}::uuid
+          AND owner_user_id = ${owner}::uuid
+        FOR UPDATE
+      `;
+      if (!target) throw new ShipmentError("NOT_FOUND");
+      const customer = checkedCustomer(target);
+      const ids = command.shipments.map(({ id }) => id);
+      // Stable root order preserves lock ordering when a batch overlaps other writes.
+      const locked = await tx.$queryRaw<
+        { id: string; customerId: string | null }[]
+      >`
+        SELECT id, customer_id AS "customerId"
+        FROM shipments
+        WHERE owner_user_id = ${owner}::uuid
+          AND sync_hidden_at IS NULL
+          AND id = ANY(${ids}::uuid[])
+        ORDER BY id
+        FOR UPDATE
+      `;
+      const results = planCustomerAssignment(customer, locked, command);
+      const counts = { ASSIGNED: 0, REASSIGNED: 0, UNCHANGED: 0 };
+      const changedIds = [];
+      for (const item of results) {
+        counts[item.action]++;
+        if (item.action !== ShipmentCustomerAssignmentAction.UNCHANGED)
+          changedIds.push(item.shipmentId);
+      }
+      if (changedIds.length) {
+        const updated = await tx.$queryRaw<{ id: string }[]>`
+          UPDATE shipments
+          SET customer_id = ${customer.id}::uuid,
+              updated_by_user_id = ${owner}::uuid,
+              updated_at = clock_timestamp()
+          WHERE owner_user_id = ${owner}::uuid
+            AND sync_hidden_at IS NULL
+            AND id = ANY(${changedIds}::uuid[])
+            AND customer_id IS DISTINCT FROM ${customer.id}::uuid
+          RETURNING id
+        `;
+        const returned = new Set(updated.map(({ id }) => id));
+        if (
+          returned.size !== changedIds.length ||
+          changedIds.some((id) => !returned.has(id))
+        )
+          throw new Error("Incomplete Shipment Customer assignment");
+      }
+      return {
+        requestedCount: results.length,
+        assignedCount: counts.ASSIGNED,
+        reassignedCount: counts.REASSIGNED,
+        unchangedCount: counts.UNCHANGED,
+        updatedCount: changedIds.length,
+        customer,
+        results,
+      };
+    });
+  }
   async list(owner: string, q: ShipmentQuery) {
     return this.transaction(owner, async (tx) => {
-      const pattern = "%" + (q.q ?? "").replace(/[\\%_]/g, "\\$&") + "%";
       const base = Prisma.sql`
         s.sync_hidden_at IS NULL
         AND s.owner_user_id = ${owner}::uuid
-        AND s.tracking_code ILIKE ${pattern}
+        ${shipmentSearch(q)}
       `;
-      const where = q.stage
+      const stageScope = q.stage
         ? Prisma.sql`
             ${base}
             AND s.logistics_stage = ${q.stage}
           `
         : base;
+      const where = Prisma.sql`${stageScope} ${shipmentLinkFilter(q.hasCustomer)}`;
       const shipments = await tx.$queryRaw<RootSummary[]>(
         Prisma.sql`
           SELECT ${summary}
           FROM shipments s
+          ${customerJoin}
           WHERE ${where}
           ORDER BY
             s.created_at DESC,
@@ -328,9 +434,18 @@ export class ShipmentAdapter extends ShipmentReadPort {
         byStage[row.stage] = row.count;
         total += row.count;
       }
+      let filteredTotal = q.stage ? byStage[q.stage] : total;
+      if (q.hasCustomer !== undefined) {
+        const [count] = await tx.$queryRaw<{ total: number }[]>`
+          SELECT count(*)::int AS total
+          FROM shipments s
+          WHERE ${where}
+        `;
+        filteredTotal = count.total;
+      }
       return {
         shipments: projected,
-        pagination: pagination(q, q.stage ? byStage[q.stage] : total),
+        pagination: pagination(q, filteredTotal),
         stats: { total, byStage, claims: null },
         claimFilterAvailable: false as const,
       };
@@ -358,6 +473,7 @@ export class ShipmentAdapter extends ShipmentReadPort {
         Prisma.sql`
           SELECT ${detail}
           FROM shipments s
+          ${customerJoin}
           WHERE s.sync_hidden_at IS NULL
             AND s.id = ${id}::uuid
             AND s.owner_user_id = ${owner}::uuid

@@ -1,3 +1,4 @@
+import { ShipmentWritePort } from "./shipment/application/shipment-write.port";
 import { ShipmentController } from "./shipment/presentation/shipment.controller";
 import { ShipmentService } from "./shipment/application/shipment.service";
 import { ShipmentReadPort } from "./shipment/application/shipment-read.port";
@@ -68,6 +69,7 @@ export const CONFIG = "CONFIG";
       useFactory: (c: ReturnType<typeof loadConfig>) =>
         new ShipmentAdapter(c.DATABASE_URL),
     },
+    { provide: ShipmentWritePort, useExisting: ShipmentReadPort },
     ShipmentService,
     {
       provide: SyncPort,

@@ -671,3 +671,15 @@ still records POLICY_NOT_CONFIGURED without hide/restore; no production threshol
 are supplied. The first live manual sync, three-parcel timezone comparison, remaining
 external semantics and owner-approved AUTO/reconciliation gates remain separate in
 [the activation runbook](../tasks/evidence/NEXORA-058/external-gates-and-runbook.md).
+
+## NEXORA-076 Customer assignment
+
+Shipment owns its nullable Customer reference. A single command assigns or
+reassigns 1–100 visible Shipment roots for the owner. The target must be an
+ACTIVE Customer of that owner. Each Shipment supplies its previously observed
+Customer ID, including null. All snapshots must match before persistence.
+Moving a Shipment from another Customer requires explicit confirmation.
+Already linked roots are unchanged, including updater and timestamp.
+The API serializes assignment, eligibility and visibility with the existing
+owner-first lock order. Provider ingestion and reconciliation retain ownership
+of their existing fields and preserve Customer links.

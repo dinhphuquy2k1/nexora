@@ -18,6 +18,18 @@ const errors: Record<
     status: HttpStatus.UNPROCESSABLE_ENTITY,
     message: GENERIC_ERROR_MESSAGE,
   },
+  CUSTOMER_INACTIVE: {
+    status: HttpStatus.CONFLICT,
+    message: GENERIC_ERROR_MESSAGE,
+  },
+  CUSTOMER_REASSIGNMENT_CONFIRMATION_REQUIRED: {
+    status: HttpStatus.CONFLICT,
+    message: GENERIC_ERROR_MESSAGE,
+  },
+  SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT: {
+    status: HttpStatus.CONFLICT,
+    message: GENERIC_ERROR_MESSAGE,
+  },
 };
 export function mapShipmentError(error: ShipmentError): HttpException {
   const { status, message } = errors[error.code];

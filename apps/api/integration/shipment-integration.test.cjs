@@ -680,6 +680,7 @@ test(
         );
       process.env.DATABASE_URL = appUrl;
       process.env.STORAGE_ROOT = storage;
+      process.env.ALLOWED_ORIGINS = "http://localhost:3001";
       app = await NestFactory.create(AppModule, {
         logger: false,
         abortOnError: false,
@@ -1369,6 +1370,17 @@ test(
         finish,
         req,
         foreignToken: tokens[1],
+      });
+      await require("./fixtures/shipment-customer-assignment.cjs")(t, {
+        db,
+        owner,
+        other,
+        base,
+        req,
+        token: tokens[0],
+        otherToken: tokens[1],
+        updateProvider: async (key, trackingCode) =>
+          run(payload({ trackingCode }), key),
       });
     } finally {
       await app?.close();

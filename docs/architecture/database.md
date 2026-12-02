@@ -418,7 +418,7 @@ Money/rate/weight use exact NUMERIC. Domain rejects excess scale before typmod
 rounding; physical checks reject NaN, negative weight/counts and invalid currency.
 Current fees reconcile by position, without bulk reinsertion or computed totals.
 
-API role has SELECT only on the three new tables. Worker root INSERT allows trusted
+NEXORA-050 granted the API SELECT on the three new tables. NEXORA-076 adds the narrowly scoped Shipment root grant described below. Worker root INSERT allows trusted
 identity on creation plus provider fields; root UPDATE permits provider fields only.
 No worker INSERT/UPDATE of customer_id, assignee_user_id, internal_note or
 updated_by_user_id; no UPDATE of root identity/owner/source/code; no root DELETE.
@@ -549,7 +549,7 @@ bootstrap; historical061 summaries are not reconciliation evidence.
 
 Worker provisioning grants UPDATE only sync_hidden_at/missing_streak in addition to
 its existing approved provider columns; no table-wide UPDATE or local/root identity
-writes/DELETE. API keeps SELECT-only on Shipment. Repeat provisioning revokes stale
+writes/DELETE. API assignment authority follows the NEXORA-076 grant below. Repeat provisioning revokes stale
 broad/column ACLs before reapplying. No new index: existing scoped source unique and
 Shipment source/owner/PK indexes are assessed by actual EXPLAIN, not assumption.
 
@@ -587,3 +587,12 @@ Staged migration tests preserve data across19→20→21, separately inspect20→
 deploy/drift and provisioning. Drain writers and deploy matching API/Worker revision
 after migration/provisioning: old02c2d05 binary calls the removed loader and is
 incompatible. Never restore permissive capability or run that binary against21.
+
+## NEXORA-076 Shipment runtime permissions
+
+Current provisioning grants `nexora_app` UPDATE only on Shipment
+`customer_id`, `updated_by_user_id` and `updated_at`. The existing column
+ACL reset revokes stale grants before reapplying the permitted columns.
+The Worker retains provider and visibility authority. It cannot insert or
+update Customer linkage or updater attribution. Assignment uses the existing
+foreign key and an owner-scoped lock on both the Customer and Shipment roots.

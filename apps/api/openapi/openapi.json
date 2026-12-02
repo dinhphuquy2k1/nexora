@@ -1,6 +1,97 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/shipments/customer-assignment": {
+      "post": {
+        "operationId": "ShipmentController_assignCustomer",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipmentCustomerAssignmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShipmentCustomerAssignmentResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Inactive Customer, stale assignment, or unconfirmed reassignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Shipments"
+        ]
+      }
+    },
     "/api/shipments": {
       "get": {
         "operationId": "ShipmentController_list",
@@ -31,9 +122,19 @@
             "name": "q",
             "required": false,
             "in": "query",
+            "description": "Search tracking code, product name, or linked Customer name, code or phone",
             "schema": {
               "maxLength": 256,
               "type": "string"
+            }
+          },
+          {
+            "name": "hasCustomer",
+            "required": false,
+            "in": "query",
+            "description": "Filter by whether a Customer is assigned",
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -2583,6 +2684,141 @@
           "requestId"
         ]
       },
+      "ShipmentAssignmentItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedCustomerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "expectedCustomerId"
+        ]
+      },
+      "ShipmentCustomerAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shipments": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipmentAssignmentItemDto"
+            }
+          },
+          "confirmReassignment": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customerId",
+          "shipments",
+          "confirmReassignment"
+        ]
+      },
+      "ShipmentCustomerSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "status"
+        ]
+      },
+      "ShipmentAssignmentOutcomeDto": {
+        "type": "object",
+        "properties": {
+          "shipmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ASSIGNED",
+              "REASSIGNED",
+              "UNCHANGED"
+            ]
+          }
+        },
+        "required": [
+          "shipmentId",
+          "action"
+        ]
+      },
+      "ShipmentCustomerAssignmentResultDto": {
+        "type": "object",
+        "properties": {
+          "requestedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "assignedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reassignedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unchangedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "updatedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "customer": {
+            "$ref": "#/components/schemas/ShipmentCustomerSummaryDto"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipmentAssignmentOutcomeDto"
+            }
+          }
+        },
+        "required": [
+          "requestedCount",
+          "assignedCount",
+          "reassignedCount",
+          "unchangedCount",
+          "updatedCount",
+          "customer",
+          "results"
+        ]
+      },
       "ShipmentFreightUnitPriceDto": {
         "type": "object",
         "properties": {
@@ -2877,6 +3113,15 @@
             "nullable": true,
             "format": "uuid"
           },
+          "customer": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShipmentCustomerSummaryDto"
+              }
+            ]
+          },
           "totalAmount": {
             "type": "string",
             "nullable": true,
@@ -2918,6 +3163,7 @@
           "providerStatus",
           "providerClaimStatus",
           "customerId",
+          "customer",
           "totalAmount",
           "totalCurrency",
           "createdAt",
@@ -3384,6 +3630,15 @@
             "nullable": true,
             "format": "uuid"
           },
+          "customer": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ShipmentCustomerSummaryDto"
+              }
+            ]
+          },
           "totalAmount": {
             "type": "string",
             "nullable": true,
@@ -3509,6 +3764,7 @@
           "providerStatus",
           "providerClaimStatus",
           "customerId",
+          "customer",
           "totalAmount",
           "totalCurrency",
           "createdAt",

@@ -1,3 +1,4 @@
+import { CustomerStatus } from "@nexora/shared";
 import { PaginationLimits } from "@nexora/shared/validation";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
@@ -23,7 +24,18 @@ export class ShipmentQueryDto {
     default: PaginationLimits.DEFAULT_PAGE_SIZE,
   })
   pageSize?: string;
-  @ApiPropertyOptional({ type: String, maxLength: 256 }) q?: string;
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: 256,
+    description:
+      "Search tracking code, product name, or linked Customer name, code or phone",
+  })
+  q?: string;
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: "Filter by whether a Customer is assigned",
+  })
+  hasCustomer?: string;
   @ApiPropertyOptional({ type: String, enum: Object.values(LogisticsStage) })
   stage?: string;
   @ApiPropertyOptional({ type: String, enum: ["open"] }) claim?: string;
@@ -175,6 +187,16 @@ export class ShipmentFreightUnitPriceDto {
   @ApiProperty({ type: String, enum: [ShipmentWeightUnit.KILOGRAM] })
   unit!: string;
 }
+export class ShipmentCustomerSummaryDto {
+  @ApiProperty({ type: String, format: "uuid" })
+  id!: string;
+  @ApiProperty({ type: String })
+  code!: string;
+  @ApiProperty({ type: String })
+  name!: string;
+  @ApiProperty({ enum: Object.values(CustomerStatus) })
+  status!: string;
+}
 export class ShipmentSummaryDto {
   @ApiProperty({
     type: "integer",
@@ -244,6 +266,8 @@ export class ShipmentSummaryDto {
   @ApiProperty({ type: String, nullable: true, format: "uuid" }) customerId!:
     | string
     | null;
+  @ApiProperty({ type: () => ShipmentCustomerSummaryDto, nullable: true })
+  customer!: ShipmentCustomerSummaryDto | null;
   @ApiProperty({
     type: String,
     nullable: true,
