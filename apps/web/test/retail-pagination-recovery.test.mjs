@@ -49,6 +49,7 @@ function recover({
       if (name === "react")
         return {
           useState: (initial) => [state++ === 3 ? draft : initial, () => {}],
+          useLayoutEffect: () => {},
           useId: () => "fixture-customer-menu",
           useCallback: (fn) => fn,
           useMemo: (fn) => fn(),

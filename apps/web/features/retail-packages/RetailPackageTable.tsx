@@ -650,24 +650,27 @@ export function RetailPackageTable({
             <div
               key={pkg.id}
               className={styles.mobileCard}
-              onClick={() => onDetail(pkg)}
-              role="button"
-              tabIndex={0}
-              aria-label={`Xem chi tiết kiện hàng ${pkg.trackingCode}`}
-              onKeyDown={(e) => {
+              data-mobile-shipment
+              onClick={(event) => {
                 if (
-                  e.target === e.currentTarget &&
-                  (e.key === "Enter" || e.key === " ")
-                ) {
-                  e.preventDefault();
+                  event.target instanceof Element &&
+                  !event.target.closest("[data-mobile-customer]")
+                )
                   onDetail(pkg);
-                }
               }}
             >
               <div className={styles.mobileCardHeader}>
-                <span className={styles.mobileCardTracking}>
+                <button
+                  type="button"
+                  className={styles.mobileCardTracking}
+                  aria-label={`Xem chi tiết kiện hàng ${pkg.trackingCode}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDetail(pkg);
+                  }}
+                >
                   {pkg.trackingCode}
-                </span>
+                </button>
                 <StatusBadge status={pkg.status} label={pkg.statusText} />
               </div>
               <p className={styles.mobileCardProduct}>{pkg.productName}</p>

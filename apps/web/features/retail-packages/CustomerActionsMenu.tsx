@@ -9,6 +9,15 @@ import { useDismissable } from "../../lib/hooks/use-dismissable.ts";
 import type { CustomerMenuAnchor } from "./CustomerCell.tsx";
 import styles from "./CustomerActionsMenu.module.css";
 
+type PhoneState =
+  | { status: "loading" | "error" }
+  | { status: "ready"; phone: string };
+
+const phoneLabels = {
+  loading: "Đang tải số điện thoại…",
+  error: "Chưa tải được số điện thoại",
+};
+
 const unavailable = [
   { label: "Xem tất cả kiện của khách hàng", Icon: Filter },
   { label: "Chia sẻ toàn bộ kiện hàng", Icon: Share2 },
@@ -41,7 +50,7 @@ export function CustomerActionsMenu({
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(trigger);
   const linkRef = useRef<HTMLAnchorElement>(null);
-  const [phone, setPhone] = useState<string | null | undefined>();
+  const [phone, setPhone] = useState<PhoneState>({ status: "loading" });
   useDismissable({ panelRef, triggerRef, onClose });
 
   useEffect(() => {
@@ -51,14 +60,16 @@ export function CustomerActionsMenu({
       !controller.signal.aborted && epoch === getCurrentSessionEpoch();
     void customerApi.get(customer.id, controller.signal).then(
       (detail) => {
-        if (current())
-          setPhone(detail.id === customer.id ? detail.phone : null);
+        if (!current()) return;
+        if (detail.id !== customer.id || !detail.phone.trim())
+          setPhone({ status: "error" });
+        else setPhone({ status: "ready", phone: detail.phone });
       },
       (error: unknown) => {
         if (!current()) return;
         if (error instanceof CustomerApiError && error.status === 401)
           onClose();
-        else setPhone(null);
+        else setPhone({ status: "error" });
       },
     );
     return () => controller.abort();
@@ -66,7 +77,8 @@ export function CustomerActionsMenu({
 
   useLayoutEffect(() => {
     const panel = panelRef.current;
-    if (!panel) return;
+    if (!panel || !trigger.isConnected || !trigger.getClientRects().length)
+      return;
     const rect = trigger.getBoundingClientRect();
     const width = panel.offsetWidth;
     const height = panel.offsetHeight;
@@ -81,10 +93,11 @@ export function CustomerActionsMenu({
   }, [trigger, phone]);
 
   useLayoutEffect(() => {
-    linkRef.current?.focus({ preventScroll: true });
-  }, []);
+    if (trigger.isConnected && trigger.getClientRects().length)
+      linkRef.current?.focus({ preventScroll: true });
+  }, [trigger]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const closeOnScroll = (event: Event) => {
       if (
         !(
@@ -94,13 +107,24 @@ export function CustomerActionsMenu({
       )
         onClose();
     };
+    const closeOnFocusOutside = (event: FocusEvent) => {
+      const next = event.target;
+      if (
+        next instanceof Node &&
+        next !== trigger &&
+        !panelRef.current?.contains(next)
+      )
+        onClose();
+    };
+    document.addEventListener("focusin", closeOnFocusOutside);
     window.addEventListener("scroll", closeOnScroll, true);
     window.addEventListener("resize", onClose);
     return () => {
+      document.removeEventListener("focusin", closeOnFocusOutside);
       window.removeEventListener("scroll", closeOnScroll, true);
       window.removeEventListener("resize", onClose);
     };
-  }, [onClose]);
+  }, [onClose, trigger]);
 
   return createPortal(
     <div
@@ -110,6 +134,14 @@ export function CustomerActionsMenu({
       role="group"
       aria-label={`Thao tác khách hàng ${customer.name}`}
       onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        if (event.shiftKey) event.preventDefault();
+        // Resume native forward traversal from the trigger, outside the portal.
+        if (trigger.isConnected && trigger.getClientRects().length)
+          trigger.focus({ preventScroll: true });
+        onClose();
+      }}
     >
       <div className={styles.header}>
         <div title={customer.name} className={styles.name}>
@@ -119,9 +151,7 @@ export function CustomerActionsMenu({
           <span>{customer.code}</span>
           <span aria-hidden="true">·</span>
           <span>
-            {phone === undefined
-              ? "Đang tải số điện thoại…"
-              : phone || "Không có số điện thoại"}
+            {phone.status === "ready" ? phone.phone : phoneLabels[phone.status]}
           </span>
         </div>
       </div>

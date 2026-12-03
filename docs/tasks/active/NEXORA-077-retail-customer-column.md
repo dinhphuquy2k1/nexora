@@ -51,10 +51,33 @@ Compare frontend ownership text with the production component and run
 
 ## Evidence
 
-| Claim                          | Evidence                                                                                                                                                                                                                                                        | Date       | Result |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Prototype identity             | `sha256sum` on the supplied ZIP, digest `4a24d731bad3cf38a8f072904ba91bdec32b517158fe16bf3c255762a5943d97`; inspected original CustomerCell, menu and parent view                                                                                               | 2026-12-03 | PASS   |
-| Customer column and disclosure | Local Chromium fixture, implementation commit `b8b4223d32f79881a43ddf4088862d5e0e7ea6d6`, receipt `RETAIL_CUSTOMER_COLUMN_AND_MENU` around 09:48 UTC. Measured 210px Customer, 150px tracking, 68px linked row (baseline 68px), 36px icon controls, 268px menu. | 2026-12-03 | PASS   |
+| Claim                              | Evidence                                                                                                                                                                                                                                                                                                                                                                | Date       | Result |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Prototype identity                 | `sha256sum` on the supplied ZIP, digest `4a24d731bad3cf38a8f072904ba91bdec32b517158fe16bf3c255762a5943d97`; inspected original CustomerCell, menu and parent view                                                                                                                                                                                                       | 2026-12-03 | PASS   |
+| Customer column and disclosure     | Local Chromium fixture, implementation commit `b8b4223d32f79881a43ddf4088862d5e0e7ea6d6`, receipt `RETAIL_CUSTOMER_COLUMN_AND_MENU` around 09:48 UTC. Measured 210px Customer, 150px tracking, 68px linked row (baseline 68px), 36px icon controls, 268px menu.                                                                                                         | 2026-12-03 | PASS   |
+| Reviewed-source Preflight          | [47079903447 / 144160800963](https://github.com/dinhphuquy2k1/nexora/actions/runs/47079903447/job/144160800963), reviewed HEAD `4f530e7e319939e39b7d4ab9fa625b75835451c7`                                                                                                                                                                                               | 2026-12-03 | PASS   |
+| Reviewed-source hosted Foundation  | [47079903439](https://github.com/dinhphuquy2k1/nexora/actions/runs/47079903439), checkout `12276e23f104099fae155ddc14ddb690f29d4f62`, Fast-static 144160800968, Development 144160800475, Release 144160800893 and gate 144171612906 (10:08:24 UTC). [Retail browser artifact](https://github.com/dinhphuquy2k1/nexora/actions/runs/47079903439/artifacts/15706971887). | 2026-12-03 | PASS   |
+| F01 RED on reviewed implementation | Chromium at 13:10:14 UTC, fixture built from reviewed implementation `b8b4223d32f79881a43ddf4088862d5e0e7ea6d6` (same mobile card at reviewed HEAD `4f530e7`); Customer region has a `role=button` ancestor.                                                                                                                                                            | 2026-12-03 | FAIL   |
+| F03 RED on reviewed implementation | Chromium fixture at 13:15:09 UTC, same `b8b4223` build; HTTP 500 incorrectly renders the empty-phone label.                                                                                                                                                                                                                                                             | 2026-12-03 | FAIL   |
 
 Hosted receipts and independent review are tracked in the PR. The recorded
 geometry does not substitute for whole-workspace visual acceptance.
+
+## Review remediation F01–F05
+
+Reviewed HEAD `4f530e7e319939e39b7d4ab9fa625b75835451c7`.
+The v1 scope and snapshot remain applicable. The mobile tracking display
+becomes a native detail button in the existing card. Pointer handling remains
+on the card's Shipment content and excludes the whole Customer region.
+The body portal retains useDismissable. Tab leaves from the trigger's native
+tab position, Shift+Tab returns to the trigger, and focus leaving both closes
+the disclosure. The page uses the existing skeleton policy and validates the
+anchor after commit. The existing Customer API supplies a discriminated phone
+state. A blank phone is a read error because Customer Detail requires a phone.
+The existing transport contracts and shared controls retain their scope. Verify through native browser input, geometry, deterministic Customer
+responses and exact-revision quality/hosted receipts. Keep historical receipts
+at their original revisions and place final hosted receipts in PR #77.
+
+The existing `scripts/retail-loading-checks.mjs` card selector also changes
+to measure the native card container. Its mobile skeleton geometry assertions
+and tolerances stay intact.

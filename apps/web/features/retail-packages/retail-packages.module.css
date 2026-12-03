@@ -1006,10 +1006,21 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 }
 
 .mobileCardTracking {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  line-height: inherit;
   font-family: ui-monospace, monospace;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
   color: var(--color-primary);
+}
+
+.mobileCardTracking:focus-visible {
+  outline: 2px solid var(--focus-ring-on-light);
+  border-radius: var(--radius-xs);
 }
 
 .mobileCardProduct {

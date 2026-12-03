@@ -1,4 +1,5 @@
 "use client";
+import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
 import { RefreshButton } from "../../components/list/RefreshButton.tsx";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
@@ -7,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -279,22 +281,34 @@ export function RetailPackageListPage({
   );
   const menuCustomer =
     menu && rows.find((row) => row.id === menu.shipmentId)?.customer;
+  const skeleton = shouldShowListSkeleton({
+    loading: read.loading,
+    manualRefreshing,
+    hasRows: rows.length > 0,
+  });
   const activeMenu =
     menu &&
     menu.identity === identity &&
     !invalid &&
     !read.error &&
     visibility.customer !== false &&
-    menu.trigger.isConnected &&
+    !skeleton &&
     menuCustomer?.id === menu.customer.id &&
     menuCustomer.name === menu.customer.name &&
     menuCustomer.code === menu.customer.code &&
     menuCustomer.status === menu.customer.status
       ? menu
       : null;
-  useEffect(() => {
-    if (menu && !activeMenu) closeCustomerMenu();
-  }, [menu, activeMenu, closeCustomerMenu]);
+  useLayoutEffect(() => {
+    if (
+      menu &&
+      (!activeMenu ||
+        !menu.trigger.isConnected ||
+        !menu.trigger.getClientRects().length)
+    ) {
+      closeCustomerMenu();
+    }
+  });
   const page = data?.pagination.page ?? query.page;
   const counts = Object.fromEntries(
     STATUS_TABS.map((tab) => {
@@ -447,7 +461,10 @@ export function RetailPackageListPage({
               <>
                 <RetailColumnPicker
                   visibility={visibility}
-                  onChange={setVisibility}
+                  onChange={(next) => {
+                    closeCustomerMenu();
+                    setVisibility(next);
+                  }}
                 />
 
                 <RefreshButton

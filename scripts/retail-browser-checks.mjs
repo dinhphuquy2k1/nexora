@@ -121,13 +121,14 @@ export async function verifyRetailBrowser({
       Escape: 27,
       Tab: 9,
       Enter: 13,
+      " ": 32,
       ArrowRight: 39,
       ArrowLeft: 37,
     }[key];
     await send("Input.dispatchKeyEvent", {
       type: "keyDown",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
       modifiers: shift ? 8 : 0,
       ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}),
@@ -135,7 +136,7 @@ export async function verifyRetailBrowser({
     await send("Input.dispatchKeyEvent", {
       type: "keyUp",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
       modifiers: shift ? 8 : 0,
     });
@@ -418,8 +419,18 @@ export async function verifyRetailBrowser({
     ]);
     await readFile(files.get("/bundle.js")); // Missing real compiled fixture is a failure, not a skip.
     const customerRequests = [];
+    let phoneCase = "ready";
     server = createServer((req, res) => {
       const path = new URL(req.url, "http://localhost").pathname;
+      if (
+        req.method === "GET" &&
+        /^\/customers\/10000000-0000-4000-8000-00000000010[01]$/.test(path)
+      ) {
+        res
+          .writeHead(200, { "content-type": "text/html" })
+          .end("<title>Fixture Customer Detail</title>");
+        return;
+      }
       const customerMatch =
         /^\/api\/customers\/(10000000-0000-4000-8000-00000000010[01])$/.exec(
           path,
@@ -428,16 +439,38 @@ export async function verifyRetailBrowser({
         const id = customerMatch[1];
         const index = Number(id.at(-1));
         customerRequests.push(id);
+        const outcome = phoneCase;
         const timer = setTimeout(
           () => {
             res.setHeader("content-type", "application/json");
+            if (["500", "401"].includes(outcome)) {
+              res.writeHead(Number(outcome)).end(
+                JSON.stringify({
+                  code: outcome === "401" ? "UNAUTHORIZED" : "INTERNAL_ERROR",
+                }),
+              );
+              return;
+            }
+            if (outcome === "network") {
+              res.destroy();
+              return;
+            }
+            if (outcome === "malformed") {
+              res.end("{}");
+              return;
+            }
             res.end(
               JSON.stringify({
                 customer: {
-                  id,
+                  id: outcome === "mismatch" ? id.slice(0, -1) + "9" : id,
                   name: "Khách hàng tổng hợp",
                   code: `KH00000${index + 1}`,
-                  phone: index === 0 ? "0900000001" : "0900000002",
+                  phone:
+                    outcome === "blank"
+                      ? ""
+                      : index === 0
+                        ? "0900000001"
+                        : "0900000002",
                   status: "ACTIVE",
                   statusLabel: "Đang hoạt động",
                   email: null,
@@ -449,7 +482,7 @@ export async function verifyRetailBrowser({
               }),
             );
           },
-          index ? 100 : 1300,
+          index || outcome !== "ready" ? 100 : 1300,
         );
         res.on("close", () => clearTimeout(timer));
         return;
@@ -524,6 +557,10 @@ export async function verifyRetailBrowser({
       return {
         width:bounds(a).width, rowHeight:bounds(a.parentElement).height,
         trackingWidth:bounds(a.previousElementSibling).width,
+        unlinkedRowHeight:bounds(c.parentElement).height,
+        codeVisible:!!a.querySelector('[title=KH000001]')?.getClientRects().length,
+        noOverflow:a.firstElementChild.scrollWidth===a.firstElementChild.clientWidth,
+        stickyOffset:bounds(a.previousElementSibling).left-bounds(a.previousElementSibling.previousElementSibling).left,
         title:link.title, clipped:link.scrollWidth>link.clientWidth,
         hrefs:[a,b].map(e=>e.querySelector('a').getAttribute('href')),
         icons:[...a.querySelectorAll('button')].map(e=>[bounds(e).width,bounds(e).height,!!e.querySelector('svg'),bounds(e).right<=bounds(a).right]),
@@ -533,6 +570,14 @@ export async function verifyRetailBrowser({
     assert.equal(customerGeometry.width, 210);
     assert.equal(customerGeometry.trackingWidth, 150);
     assert.equal(customerGeometry.clipped, true);
+    assert.equal(customerGeometry.rowHeight, 68);
+    assert.ok(
+      customerGeometry.unlinkedRowHeight >= 68 &&
+        customerGeometry.unlinkedRowHeight <= 71,
+    );
+    assert.equal(customerGeometry.codeVisible, true);
+    assert.equal(customerGeometry.noOverflow, true);
+    assert.equal(customerGeometry.stickyOffset, 40);
     assert.ok(customerGeometry.title.length > 40);
     assert.deepEqual(customerGeometry.icons, [
       [36, 36, true, true],
@@ -540,7 +585,54 @@ export async function verifyRetailBrowser({
     ]);
     assert.equal(new Set(customerGeometry.hrefs).size, 2);
     assert.equal(customerGeometry.unlinked, true);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('[data-mobile-customer]').closest('[role=button],button,a') === null",
+      ),
+      true,
+      "Customer region has independent mobile semantics",
+    );
     await captureCustomer("column");
+    const customerTrigger = (index) =>
+      `${cell} button[aria-expanded][aria-label$="FIXTURE000${index}"]`;
+    const panelMissing = `!document.querySelector(${JSON.stringify(panel)})`;
+    const firstLink = `${cell} a`;
+    await evaluate(
+      `document.querySelector(${JSON.stringify(firstLink)}).focus();true`,
+    );
+    await key("Tab");
+    await until(
+      `document.activeElement===document.querySelector(${JSON.stringify(customerTrigger(0))})`,
+    );
+    await key("Enter");
+    await until(hasPhone("Đang tải số điện thoại"));
+    assert.equal(
+      await evaluate(
+        `document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`,
+      ),
+      true,
+    );
+    await key("Tab");
+    await until(
+      `${panelMissing} && document.activeElement!==document.body && !document.activeElement.matches(${JSON.stringify(customerTrigger(0))})`,
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(customerTrigger(0))}).focus();true`,
+    );
+    await key(" ");
+    await until(hasPhone("Đang tải số điện thoại"));
+    await key("Tab", true);
+    await until(
+      `${panelMissing} && document.activeElement===document.querySelector(${JSON.stringify(customerTrigger(0))})`,
+    );
+    await key("Enter");
+    await until(hasPhone("Đang tải số điện thoại"));
+    await evaluate(
+      `document.querySelector(${JSON.stringify(customerTrigger(0))}).focus();document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]').focus();true`,
+    );
+    await until(
+      `${panelMissing} && document.activeElement.getAttribute('aria-label')==='Tìm kiếm kiện lẻ'`,
+    );
     await openCustomer(0);
     await until(hasPhone("Đang tải số điện thoại"));
     await captureCustomer("loading");
@@ -554,9 +646,12 @@ export async function verifyRetailBrowser({
       [true, 4, customerGeometry.hrefs[1], true, 268],
     );
     await captureCustomer("phone");
+    await pickerPointer(send, evaluate, customerTrigger(0));
+    await until(hasPhone("0900000001"));
+    assert.equal(await evaluate(hasPhone("0900000002")), false);
     await key("Escape");
     await until(
-      `!document.querySelector(${JSON.stringify(panel)})&&document.activeElement===document.querySelectorAll(${JSON.stringify(trigger)})[1]`,
+      `!document.querySelector(${JSON.stringify(panel)})&&document.activeElement===document.querySelectorAll(${JSON.stringify(trigger)})[0]`,
     );
     await openCustomer(0);
     await openCustomer(0);
@@ -570,8 +665,40 @@ export async function verifyRetailBrowser({
     await captureCustomer("scroll-closed");
     await openCustomer(0);
     await until(hasPhone("Đang tải số điện thoại"));
+    await pickerPointer(send, evaluate, "#retail-packages-heading");
+    await until(panelMissing);
+    for (const outcome of [
+      "500",
+      "network",
+      "malformed",
+      "mismatch",
+      "blank",
+      "401",
+    ]) {
+      phoneCase = outcome;
+      await openCustomer(0);
+      if (outcome === "401") {
+        await until(panelMissing);
+      } else {
+        await until(hasPhone("Chưa tải được số điện thoại"));
+        assert.equal(await evaluate(hasPhone("KH000001")), true);
+        if (outcome === "500") await captureCustomer("error");
+        await key("Escape");
+        await until(panelMissing);
+      }
+    }
+    phoneCase = "ready";
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
     await evaluate(
-      "document.querySelector('#retail-packages-heading').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));true",
+      `window.__retailFixture.hold();document.querySelector('button[aria-label="Làm mới dữ liệu"]').click();true`,
+    );
+    await until(
+      `${panelMissing} && !!document.querySelector('[data-skeleton=true]')`,
+    );
+    await evaluate("window.__retailFixture.release();true");
+    await until(
+      `!!document.querySelector(${JSON.stringify(customerTrigger(0))})`,
     );
     await until(`!document.querySelector(${JSON.stringify(panel)})`);
     await click("Tùy chỉnh cột hiển thị");
@@ -580,10 +707,14 @@ export async function verifyRetailBrowser({
       "document.querySelectorAll('[role=dialog] input[type=checkbox]').length===1",
     );
     await captureCustomer("picker");
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
     await evaluate(
       "document.querySelector('[role=dialog] input[type=checkbox]').click();true",
     );
-    await until(`!document.querySelector(${JSON.stringify(cell)})`);
+    await until(
+      `${panelMissing} && !document.querySelector(${JSON.stringify(cell)})`,
+    );
     await click("Đã xong");
     await captureCustomer("hidden");
     await click("Tùy chỉnh cột hiển thị");
@@ -603,7 +734,7 @@ export async function verifyRetailBrowser({
       `document.querySelector(${JSON.stringify(mobileTrigger)}).scrollIntoView({block:'end'});true`,
     );
     await delay(150);
-    await openCustomer(0, mobileTrigger);
+    await pickerPointer(send, evaluate, mobileTrigger);
     await until(hasPhone("Đang tải số điện thoại"));
     await delay(120);
     const viewport = await evaluate(`(()=>{
@@ -617,6 +748,50 @@ export async function verifyRetailBrowser({
         viewport.bottom <= viewport.height - 9,
     );
     await captureCustomer("mobile");
+    const activeMobile = `${mobileTrigger}[aria-expanded=true]`;
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(activeMobile)}).getBoundingClientRect().top > document.querySelector(${JSON.stringify(panel)}).getBoundingClientRect().bottom`,
+      ),
+      true,
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 375,
+      height: 230,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await until(panelMissing);
+    await evaluate(
+      `document.querySelector(${JSON.stringify(mobileTrigger)}).scrollIntoView({block:'center'});true`,
+    );
+    await delay(150);
+    await openCustomer(0, mobileTrigger);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await delay(150);
+    await pickerPointer(send, evaluate, panel, "wheel");
+    await until(
+      `document.querySelector(${JSON.stringify(panel)})?.scrollTop > 0`,
+    );
+    await captureCustomer("internal-scroll");
+    assert.equal(
+      await evaluate(`!document.querySelector('dialog[open]')`),
+      true,
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await until(panelMissing);
+    await openCustomer(1);
+    await until(hasPhone("0900000002"));
+    await pickerPointer(send, evaluate, `${panel} a`);
+    await until(
+      `location.pathname===${JSON.stringify(customerGeometry.hrefs[1])}`,
+    );
+
     checks.step("RETAIL_CUSTOMER_COLUMN_AND_MENU");
     console.log(
       "RETAIL_CUSTOMER_GEOMETRY",

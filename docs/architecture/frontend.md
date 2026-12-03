@@ -621,3 +621,11 @@ One page-owned disclosure presents the linked Customer's actions. An open
 disclosure reads Customer Detail for the phone using the existing workspace
 client. Switching or closing aborts the previous read. Assignment, exact
 Customer filtering and sharing remain visible as unavailable actions.
+
+Mobile Retail cards expose a native tracking-code detail button alongside the
+Customer actions. Card pointer interaction observes that boundary. The
+Customer disclosure closes when focus leaves, and Tab continues from its
+trigger's position in the page. A skeleton transition closes the disclosure
+before an outdated anchor can be used. Phone lookup distinguishes loading, a successful result and a read error.
+Customer Detail requires a nonblank phone, so blank or mismatched data is a
+read error.

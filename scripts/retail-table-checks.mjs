@@ -357,7 +357,8 @@ export async function verifyRetailNumeric({
     mobile: false,
   });
   await frames(evaluate);
-  const card = '[role=button][aria-label="Xem chi tiết kiện hàng FIXTURE0002"]';
+  const tracking = 'button[aria-label="Xem chi tiết kiện hàng FIXTURE0002"]';
+  const card = `[data-mobile-shipment]:has(${tracking})`;
   const text = await evaluate(
     `document.querySelector(${JSON.stringify(card)}).textContent`,
   );
@@ -378,7 +379,6 @@ export async function verifyRetailNumeric({
   );
   // A coordinate at the card center can hit the new disabled Customer action.
   // Target the tracking display to verify the existing pointer-to-drawer path.
-  const tracking = `${card} > div:first-child > span:first-child`;
   await pickerPointer(send, evaluate, tracking);
   await until(
     "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
@@ -389,6 +389,17 @@ export async function verifyRetailNumeric({
   assert.ok(detail.includes("2.999 kg"));
   assert.ok(detail.includes("¥1,250.99/kg"));
   assert.ok(detail.includes("25.000,5 đ"));
+  for (const activation of ["Enter", " "]) {
+    await key("Escape");
+    await until("!document.querySelector('dialog[open]')");
+    await evaluate(
+      `document.querySelector(${JSON.stringify(tracking)}).focus();true`,
+    );
+    await key(activation);
+    await until(
+      "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
+    );
+  }
   await key("Escape");
   await until("!document.querySelector('dialog[open]')");
   await send("Emulation.setDeviceMetricsOverride", {

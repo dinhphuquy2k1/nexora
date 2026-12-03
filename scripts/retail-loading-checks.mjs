@@ -22,7 +22,7 @@ export async function verifyRetailLoading({
     const find=name=>root.querySelector('[class*="'+name+'"]');
     const header=root.querySelector('thead');
     const skeleton=[...root.querySelectorAll('tbody tr[data-skeleton]')];
-    const firstCard=root.querySelector('[data-skeleton-card], [class*="mobileCard"][role="button"]');
+    const firstCard=root.querySelector('[data-skeleton-card], [data-mobile-shipment]');
     const cardBounds=firstCard?{...rect(firstCard),product:rect(firstCard.querySelector('[class*="mobileCardProduct"]')),meta:rect(firstCard.querySelector('[class*="mobileCardMeta"]'))}:null;
     return {
       requestCount:(window.__retailFixture?.events??[]).filter(e=>e.method==='list').length,
