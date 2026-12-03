@@ -364,7 +364,22 @@ export async function verifyRetailNumeric({
   assert.match(text, /2 kg/);
   assert.doesNotMatch(text, /2\.999 kg/);
   assert.ok(text.includes("25.000đ"));
-  await pickerPointer(send, evaluate, card);
+  const assignment = `${card} [data-mobile-customer] button:disabled`;
+  assert.equal(
+    await evaluate(
+      `document.querySelector(${JSON.stringify(assignment)})?.textContent.trim()`,
+    ),
+    "Gắn khách hàng",
+  );
+  await pickerPointer(send, evaluate, assignment);
+  assert.equal(
+    await evaluate("!!document.querySelector('dialog[open]')"),
+    false,
+  );
+  // A coordinate at the card center can hit the new disabled Customer action.
+  // Target the tracking display to verify the existing pointer-to-drawer path.
+  const tracking = `${card} > div:first-child > span:first-child`;
+  await pickerPointer(send, evaluate, tracking);
   await until(
     "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
   );
