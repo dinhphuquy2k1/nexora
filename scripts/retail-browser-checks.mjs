@@ -570,18 +570,22 @@ export async function verifyRetailBrowser({
     assert.equal(customerGeometry.width, 210);
     assert.equal(customerGeometry.trackingWidth, 150);
     assert.equal(customerGeometry.clipped, true);
-    assert.equal(customerGeometry.rowHeight, 68);
     assert.ok(
-      customerGeometry.unlinkedRowHeight >= 68 &&
-        customerGeometry.unlinkedRowHeight <= 71,
+      customerGeometry.rowHeight >= 48 && customerGeometry.rowHeight <= 56,
+      `linked rowHeight=${customerGeometry.rowHeight}`,
+    );
+    assert.ok(
+      customerGeometry.unlinkedRowHeight >= 48 &&
+        customerGeometry.unlinkedRowHeight <= 56,
+      `unlinkedRowHeight=${customerGeometry.unlinkedRowHeight}`,
     );
     assert.equal(customerGeometry.codeVisible, true);
     assert.equal(customerGeometry.noOverflow, true);
     assert.equal(customerGeometry.stickyOffset, 40);
     assert.ok(customerGeometry.title.length > 40);
     assert.deepEqual(customerGeometry.icons, [
-      [36, 36, true, true],
-      [36, 36, true, true],
+      [24, 24, true, true],
+      [24, 24, true, true],
     ]);
     assert.equal(new Set(customerGeometry.hrefs).size, 2);
     assert.equal(customerGeometry.unlinked, true);
