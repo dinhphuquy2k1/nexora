@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Link2, MoreHorizontal, Pencil } from "lucide-react";
-import { Button } from "@nexora/ui";
 import type { RetailRow } from "./types.ts";
 import styles from "./CustomerCell.module.css";
 
@@ -29,9 +28,10 @@ export function CustomerCell({
           title="Chưa triển khai"
           onClick={(event) => event.stopPropagation()}
         >
-          <Button variant="ghost" disabled>
-            <Link2 size={14} aria-hidden="true" /> Gắn khách hàng
-          </Button>
+          <button type="button" disabled className={styles.assignButton}>
+            <Link2 size={12} aria-hidden="true" />
+            <span>Gắn khách hàng</span>
+          </button>
         </span>
         <span className={styles.secondary}>Chưa liên kết</span>
       </div>
@@ -59,19 +59,19 @@ export function CustomerCell({
           title="Thay đổi khách hàng liên kết · Chưa triển khai"
           onClick={(event) => event.stopPropagation()}
         >
-          <Button
-            variant="ghost"
-            icon
+          <button
+            type="button"
             disabled
+            className={styles.iconAction}
             aria-label={`Thay đổi khách hàng liên kết cho kiện ${row.trackingCode}`}
             title="Thay đổi khách hàng liên kết"
           >
             <Pencil size={14} aria-hidden="true" />
-          </Button>
+          </button>
         </span>
-        <Button
-          variant="ghost"
-          icon
+        <button
+          type="button"
+          className={styles.iconAction}
           title="Thao tác khách hàng"
           aria-label={`Mở menu thao tác khách hàng ${customer.name} · ${row.trackingCode}`}
           aria-expanded={expanded}
@@ -90,7 +90,7 @@ export function CustomerCell({
           }}
         >
           <MoreHorizontal size={14} aria-hidden="true" />
-        </Button>
+        </button>
       </div>
     </div>
   );

@@ -107,6 +107,30 @@
   min-height: 0;
 }
 
+.table .tableHead th {
+  padding: 10px var(--space-3);
+  font-size: 11px;
+  letter-spacing: -0.01em;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.table .tableHead th.stickyTracking {
+  border-right: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.table .tableHead th:last-child {
+  border-right: 0;
+}
+
+.table .tableRow td {
+  padding: var(--space-2) var(--space-3);
+  border-right: 1px solid var(--color-border);
+}
+
+.table .tableRow td:last-child {
+  border-right: 0;
+}
+
 .tableHead th.alignRight {
   text-align: right;
 }
@@ -126,14 +150,6 @@
 .indexCell {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.trackingCode {
-  font-family:
-    ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-primary);
-  font-size: var(--font-size-xs);
 }
 
 .productName {
@@ -1100,6 +1116,9 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .tableRow .stickyTracking {
   background-color: var(--_list-row-background);
 }
+.tableRow .stickyTracking {
+  box-shadow: 2px 0 4px -2px rgba(15, 23, 42, 0.08);
+}
 .tableHead .stickyIndex,
 .tableHead .stickyTracking {
   z-index: 4;
@@ -1148,28 +1167,100 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .trackingActions {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 6px;
   min-width: 0;
 }
 .trackingAction {
-  padding-inline: var(--space-1);
-  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
   min-width: 0;
-  max-width: calc(100% - var(--control-size-default) - var(--space-1));
+  max-width: calc(100% - 26px);
+  border-radius: var(--radius-xs);
+}
+.trackingAction:focus-visible,
+.copyAction:focus-visible,
+.indexAction:focus-visible {
+  outline: 2px solid var(--focus-ring-on-light);
+  outline-offset: 1px;
 }
 .trackingCode {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-accent-text);
+  font-family:
+    ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-bold);
+  color: var(--amber-700);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+  transition: color 0.15s ease;
+}
+.trackingAction:hover .trackingCode {
+  color: var(--brand-orange);
+}
+.copyAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--gray-400);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+.copyAction:hover {
+  color: var(--color-primary);
+  background: var(--gray-100);
+}
+.copySuccess {
+  color: var(--emerald-600);
 }
 .trackingMeta {
-  font-size: var(--font-size-2xs);
-  color: var(--color-text-muted);
+  font-size: 10.5px;
+  line-height: 1.25;
+  margin-top: 2px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--gray-700);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.indexAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+.indexAction:hover {
+  color: var(--color-primary);
+  background: var(--gray-100);
 }
 .tableRow .indexCell {
   padding-block: var(--space-2);
@@ -1214,7 +1305,7 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   margin-inline: auto;
 }
 .skeletonRow {
-  height: 66px;
+  height: 52px;
 }
 .skeletonCell[data-placeholder="index"] {
   width: 24px;

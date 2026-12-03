@@ -1,6 +1,6 @@
 # NEXORA-077 — Customer Column & Customer Actions Menu Migration
 
-Status: VERIFICATION PENDING
+Status: IN PROGRESS
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -8,10 +8,10 @@ Verification: PARTIALLY VERIFIED
 
 Task ID: NEXORA-077
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-03-retail-customer-column-v1
-Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-03-retail-customer-column-v1.md
-Design SHA-256: e28bc3bf943e01bed549265aebb50e710b497324845ffeb070977833920df4da
-Reviewed baseline: 0d797bed57d081519601a3f2848c96fefb5b5417
+Plan revision: rev-2026-12-03-retail-customer-column-v2
+Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-03-retail-customer-column-v2.md
+Design SHA-256: a64985adfdc108992d23724f8e5331eaf19e566b1c9dbdfbc2a840e8ec212edf
+Reviewed baseline: a1687d6463e7fcdd48cde293b6927efc6527317c
 
 | Component       | Existing implementations                   | Domain owner  | Reuse alternatives                     | Selected approach                           | Rationale                                    | Risks                           | Verification                     |
 | --------------- | ------------------------------------------ | ------------- | -------------------------------------- | ------------------------------------------- | -------------------------------------------- | ------------------------------- | -------------------------------- |

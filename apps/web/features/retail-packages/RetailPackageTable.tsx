@@ -10,7 +10,6 @@ import {
   useRef,
   useEffect,
 } from "react";
-import { Button } from "@nexora/ui";
 import { Copy, Check, Eye, AlertTriangle } from "lucide-react";
 import { CustomerCell, type CustomerMenuAnchor } from "./CustomerCell.tsx";
 import type { RetailRow, ColumnConfig } from "./types.ts";
@@ -65,10 +64,9 @@ function CopyButton({ text }: { text: string }) {
   }
 
   return (
-    <Button
-      icon
-      variant="ghost"
+    <button
       type="button"
+      className={`${styles.copyAction} ${copied ? styles.copySuccess : ""}`}
       onClick={handleCopy}
       aria-label={copied ? "Đã sao chép" : `Sao chép ${text}`}
       title={copied ? "Đã sao chép" : "Sao chép mã vận đơn"}
@@ -78,7 +76,7 @@ function CopyButton({ text }: { text: string }) {
       ) : (
         <Copy size={12} aria-hidden="true" />
       )}
-    </Button>
+    </button>
   );
 }
 
@@ -278,14 +276,15 @@ export function RetailPackageTable({
                               .filter(Boolean)
                               .join(" ")}
                           >
-                            <Button
-                              icon
-                              variant="ghost"
+                            <button
+                              type="button"
+                              className={styles.indexAction}
                               onClick={() => onDetail(pkg)}
                               aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
+                              title="Xem chi tiết kiện hàng"
                             >
-                              <Eye size={14} />
-                            </Button>
+                              <Eye size={14} aria-hidden="true" />
+                            </button>
                           </td>
                         );
                       case "trackingCode":
@@ -296,8 +295,8 @@ export function RetailPackageTable({
                             className={getStickyColumnClass(col.id)}
                           >
                             <div className={styles.trackingActions}>
-                              <Button
-                                variant="ghost"
+                              <button
+                                type="button"
                                 className={styles.trackingAction}
                                 onClick={() => onDetail(pkg)}
                                 aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
@@ -308,7 +307,7 @@ export function RetailPackageTable({
                                 >
                                   {pkg.trackingCode}
                                 </span>
-                              </Button>
+                              </button>
                               <CopyButton text={pkg.trackingCode} />
                             </div>
                             <div className={styles.trackingMeta}>
