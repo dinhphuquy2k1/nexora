@@ -1,0 +1,93 @@
+.panel {
+  position: fixed;
+  z-index: 50;
+  width: 268px;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  padding-block: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  animation: enter 100ms ease-out;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation: none;
+  }
+}
+
+.header {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  margin-bottom: 4px;
+}
+
+.name {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 6px;
+  font-family: ui-monospace, monospace;
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  font-size: var(--font-size-base);
+  color: inherit;
+  background: transparent;
+  border: 0;
+}
+
+.item svg {
+  flex-shrink: 0;
+}
+.item small {
+  display: block;
+  font-size: var(--font-size-xs);
+}
+
+.item:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.item:not(:disabled):hover {
+  background: var(--color-surface-subtle);
+}
+.item:focus-visible {
+  outline: 2px solid var(--focus-ring-on-light);
+  outline-offset: -2px;
+}
+
+.divider {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+}

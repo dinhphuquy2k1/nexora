@@ -51,12 +51,28 @@ Object.assign(window, {
     },
   },
 });
+const customerDetails = FIXTURE_DETAILS.slice(0, 3).map((shipment, index) => {
+  if (index === 2) return shipment;
+  const id = `10000000-0000-4000-8000-00000000010${index}`;
+  return {
+    ...shipment,
+    customerId: id,
+    customer: {
+      id,
+      code: `KH00000${index + 1}`,
+      name: "Khách hàng tổng hợp có tên dài để kiểm tra chiều rộng cột và dấu ba chấm",
+      status: "ACTIVE" as const,
+    },
+  };
+});
 const fixtureApi = createRetailFixtureApi(
   location.pathname === "/reference-sample"
     ? REFERENCE_DETAILS
-    : mode === "refresh"
-      ? population
-      : FIXTURE_DETAILS,
+    : mode === "customer"
+      ? customerDetails
+      : mode === "refresh"
+        ? population
+        : FIXTURE_DETAILS,
   mode === "held" ? "ready" : mode,
   events,
 );

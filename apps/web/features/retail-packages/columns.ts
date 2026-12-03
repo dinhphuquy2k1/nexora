@@ -28,6 +28,14 @@ export const RETAIL_PACKAGE_COLUMNS: readonly ColumnConfig[] = [
     align: "left",
   },
   {
+    id: "customer",
+    width: 210,
+    basic: true,
+    label: "KHÁCH HÀNG",
+    defaultVisible: true,
+    align: "left",
+  },
+  {
     id: "carrier",
     width: 170,
     basic: true,

@@ -3,7 +3,14 @@ import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
 import { RefreshButton } from "../../components/list/RefreshButton.tsx";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { ListToolbar } from "../../components/list/ListToolbar.tsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Package,
   Search,
@@ -41,6 +48,8 @@ import { retailListState } from "./list-state.ts";
 import { tabToStage } from "./presentation.ts";
 import { useRetailQuery } from "./useRetailQuery.ts";
 import { RetailColumnPicker } from "./RetailColumnPicker.tsx";
+import type { CustomerMenuAnchor } from "./CustomerCell.tsx";
+import { CustomerActionsMenu } from "./CustomerActionsMenu.tsx";
 import { RetailPackageTable } from "./RetailPackageTable.tsx";
 import { RetailPagination } from "./RetailPagination.tsx";
 import { PackageDetailDrawer } from "./PackageDetailDrawer.tsx";
@@ -106,6 +115,15 @@ export function RetailPackageListPage({
   }, [refresh]);
 
   const identity = JSON.stringify([getCurrentSessionEpoch(), query]);
+  const customerMenuId = useId();
+  const [menu, setMenu] = useState<
+    (CustomerMenuAnchor & { identity: string }) | null
+  >(null);
+  const closeCustomerMenu = useCallback(() => setMenu(null), []);
+  const openCustomerMenu = (anchor: CustomerMenuAnchor) =>
+    setMenu((current) =>
+      current?.trigger === anchor.trigger ? null : { ...anchor, identity },
+    );
   const [manualIntent, setManualIntent] = useState<{
     identity: string;
     api: ShipmentApi;
@@ -259,6 +277,24 @@ export function RetailPackageListPage({
       data?.shipments.map((shipment) => toRetailRow(shipment, "integer")) ?? [],
     [data],
   );
+  const menuCustomer =
+    menu && rows.find((row) => row.id === menu.shipmentId)?.customer;
+  const activeMenu =
+    menu &&
+    menu.identity === identity &&
+    !invalid &&
+    !read.error &&
+    visibility.customer !== false &&
+    menu.trigger.isConnected &&
+    menuCustomer?.id === menu.customer.id &&
+    menuCustomer.name === menu.customer.name &&
+    menuCustomer.code === menu.customer.code &&
+    menuCustomer.status === menu.customer.status
+      ? menu
+      : null;
+  useEffect(() => {
+    if (menu && !activeMenu) closeCustomerMenu();
+  }, [menu, activeMenu, closeCustomerMenu]);
   const page = data?.pagination.page ?? query.page;
   const counts = Object.fromEntries(
     STATUS_TABS.map((tab) => {
@@ -487,6 +523,9 @@ export function RetailPackageListPage({
           paginated={rows}
           visibleColumns={visibleColumns(visibility)}
           onDetail={(row) => setDetail(row.id)}
+          customerMenuId={customerMenuId}
+          customerMenuAnchor={activeMenu}
+          onOpenCustomerMenu={openCustomerMenu}
           unavailable={unavailable}
           notice={
             !!stats?.byStage.UNKNOWN && (
@@ -511,6 +550,14 @@ export function RetailPackageListPage({
           onSize={(pageSize) => change({ pageSize, page: 1 })}
         />
       </section>
+      {activeMenu && (
+        <CustomerActionsMenu
+          key={activeMenu.shipmentId}
+          anchor={activeMenu}
+          id={customerMenuId}
+          onClose={closeCustomerMenu}
+        />
+      )}
       {detail && (
         <PackageDetailDrawer
           key={`${detail}:${detailRevision}`}

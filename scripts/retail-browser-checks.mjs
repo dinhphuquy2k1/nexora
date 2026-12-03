@@ -23,6 +23,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { clearTimeout, setTimeout } from "node:timers";
 import { setTimeout as delay } from "node:timers/promises";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const viewports = [
@@ -272,7 +273,7 @@ export async function verifyRetailBrowser({
       );
       assert.equal(
         await evaluate("document.querySelectorAll('colgroup col').length"),
-        19,
+        20,
       );
       assert.equal(
         await evaluate(
@@ -416,8 +417,43 @@ export async function verifyRetailBrowser({
       ],
     ]);
     await readFile(files.get("/bundle.js")); // Missing real compiled fixture is a failure, not a skip.
+    const customerRequests = [];
     server = createServer((req, res) => {
       const path = new URL(req.url, "http://localhost").pathname;
+      const customerMatch =
+        /^\/api\/customers\/(10000000-0000-4000-8000-00000000010[01])$/.exec(
+          path,
+        );
+      if (req.method === "GET" && customerMatch) {
+        const id = customerMatch[1];
+        const index = Number(id.at(-1));
+        customerRequests.push(id);
+        const timer = setTimeout(
+          () => {
+            res.setHeader("content-type", "application/json");
+            res.end(
+              JSON.stringify({
+                customer: {
+                  id,
+                  name: "Khách hàng tổng hợp",
+                  code: `KH00000${index + 1}`,
+                  phone: index === 0 ? "0900000001" : "0900000002",
+                  status: "ACTIVE",
+                  statusLabel: "Đang hoạt động",
+                  email: null,
+                  note: null,
+                  addresses: [],
+                  createdAt: "2026-12-03T00:00:00Z",
+                  updatedAt: "2026-12-03T00:00:00Z",
+                },
+              }),
+            );
+          },
+          index ? 100 : 1300,
+        );
+        res.on("close", () => clearTimeout(timer));
+        return;
+      }
       const file = files.get(path);
       if (!file || !["GET", "HEAD"].includes(req.method)) {
         res.writeHead(404);
@@ -447,6 +483,149 @@ export async function verifyRetailBrowser({
     await navigate(fixtureOrigin + "/fixture");
     await until(
       "!!document.querySelector('[data-retail-fixture]')&&document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await navigate(fixtureOrigin + "/fixture?fixtureMode=customer");
+    const cell = "tbody [data-column=customer]";
+    const panel = "[role=group][aria-label^='Thao tác khách hàng']";
+    const trigger = `${cell} button[aria-expanded]`;
+    const captureCustomer = async (name) => {
+      if (!evidenceDirectory) return;
+      await mkdir(evidenceDirectory, { recursive: true });
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        resolve(evidenceDirectory, `${prefix}-customer-${name}.png`),
+        Buffer.from(shot.data, "base64"),
+      );
+    };
+    const openCustomer = (index, selector = trigger) =>
+      evaluate(
+        `document.querySelectorAll(${JSON.stringify(selector)})[${index}].click();true`,
+      );
+    const hasPhone = (value) =>
+      `document.querySelector(${JSON.stringify(panel)})?.textContent.includes(${JSON.stringify(value)})`;
+    await until(
+      `document.querySelectorAll(${JSON.stringify(cell)}).length===3`,
+    );
+    assert.deepEqual(
+      customerRequests,
+      [],
+      "rows must not fetch Customer Detail",
+    );
+    const customerGeometry = await evaluate(`(()=>{
+      const [a,b,c]=document.querySelectorAll(${JSON.stringify(cell)});
+      const bounds=e=>e.getBoundingClientRect();
+      const link=a.querySelector('a');
+      return {
+        width:bounds(a).width, rowHeight:bounds(a.parentElement).height,
+        trackingWidth:bounds(a.previousElementSibling).width,
+        title:link.title, clipped:link.scrollWidth>link.clientWidth,
+        hrefs:[a,b].map(e=>e.querySelector('a').getAttribute('href')),
+        icons:[...a.querySelectorAll('button')].map(e=>[bounds(e).width,bounds(e).height,!!e.querySelector('svg'),bounds(e).right<=bounds(a).right]),
+        unlinked:c.textContent.includes('Chưa liên kết') && c.querySelector('button').disabled,
+      };
+    })()`);
+    assert.equal(customerGeometry.width, 210);
+    assert.equal(customerGeometry.trackingWidth, 150);
+    assert.equal(customerGeometry.clipped, true);
+    assert.ok(customerGeometry.title.length > 40);
+    assert.deepEqual(customerGeometry.icons, [
+      [36, 36, true, true],
+      [36, 36, true, true],
+    ]);
+    assert.equal(new Set(customerGeometry.hrefs).size, 2);
+    assert.equal(customerGeometry.unlinked, true);
+    await captureCustomer("column");
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await captureCustomer("loading");
+    await openCustomer(1);
+    await until(hasPhone("0900000002"));
+    assert.equal(await evaluate(hasPhone("0900000001")), false);
+    assert.deepEqual(
+      await evaluate(
+        `(()=>{const p=document.querySelector(${JSON.stringify(panel)});return [[...p.querySelectorAll('button')].every(b=>b.disabled),p.querySelectorAll('button').length,p.querySelector('a').getAttribute('href'),document.activeElement===p.querySelector('a'),Math.round(p.getBoundingClientRect().width)];})()`,
+      ),
+      [true, 4, customerGeometry.hrefs[1], true, 268],
+    );
+    await captureCustomer("phone");
+    await key("Escape");
+    await until(
+      `!document.querySelector(${JSON.stringify(panel)})&&document.activeElement===document.querySelectorAll(${JSON.stringify(trigger)})[1]`,
+    );
+    await openCustomer(0);
+    await openCustomer(0);
+    await until(`!document.querySelector(${JSON.stringify(panel)})`);
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await evaluate(
+      "document.querySelector('table').parentElement.dispatchEvent(new Event('scroll'));true",
+    );
+    await until(`!document.querySelector(${JSON.stringify(panel)})`);
+    await captureCustomer("scroll-closed");
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await evaluate(
+      "document.querySelector('#retail-packages-heading').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));true",
+    );
+    await until(`!document.querySelector(${JSON.stringify(panel)})`);
+    await click("Tùy chỉnh cột hiển thị");
+    await type("Tìm tên cột", "KHÁCH HÀNG");
+    await until(
+      "document.querySelectorAll('[role=dialog] input[type=checkbox]').length===1",
+    );
+    await captureCustomer("picker");
+    await evaluate(
+      "document.querySelector('[role=dialog] input[type=checkbox]').click();true",
+    );
+    await until(`!document.querySelector(${JSON.stringify(cell)})`);
+    await click("Đã xong");
+    await captureCustomer("hidden");
+    await click("Tùy chỉnh cột hiển thị");
+    await click("Cơ bản");
+    await until(`!!document.querySelector(${JSON.stringify(cell)})`);
+    await click("Mặc định");
+    await click("Đã xong");
+
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 375,
+      height: 640,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const mobileTrigger = "[data-mobile-customer] button[aria-expanded]";
+    await evaluate(
+      `document.querySelector(${JSON.stringify(mobileTrigger)}).scrollIntoView({block:'end'});true`,
+    );
+    await delay(150);
+    await openCustomer(0, mobileTrigger);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await delay(120);
+    const viewport = await evaluate(`(()=>{
+      const p=document.querySelector(${JSON.stringify(panel)}).getBoundingClientRect();
+      return {top:p.top,left:p.left,right:p.right,bottom:p.bottom,width:innerWidth,height:innerHeight};
+    })()`);
+    assert.ok(
+      viewport.left >= 9 &&
+        viewport.top >= 9 &&
+        viewport.right <= viewport.width - 9 &&
+        viewport.bottom <= viewport.height - 9,
+    );
+    await captureCustomer("mobile");
+    checks.step("RETAIL_CUSTOMER_COLUMN_AND_MENU");
+    console.log(
+      "RETAIL_CUSTOMER_GEOMETRY",
+      JSON.stringify({ customerGeometry, viewport }),
+    );
+    await send("Emulation.clearDeviceMetricsOverride");
+    await navigate(fixtureOrigin + "/fixture");
+    await until(
+      "document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
     );
     // Owner-requested v2: inspect actual header stacking before claiming its cause.
     const trackingHeader = await evaluate(`(()=>{
@@ -725,7 +904,7 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      19,
+      20,
     );
 
     await inspectRetailColumnPicker(evaluate);
@@ -734,7 +913,7 @@ export async function verifyRetailBrowser({
     await click("Cơ bản");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      7,
+      8,
     );
     assert.equal(
       await evaluate(
@@ -786,10 +965,10 @@ export async function verifyRetailBrowser({
 
     checks.step("RETAIL_COLUMNS_PRESET_ALL");
     await click("Tất cả");
-    await until("document.querySelectorAll('colgroup col').length===20");
+    await until("document.querySelectorAll('colgroup col').length===21");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      20,
+      21,
     );
     assert.equal(
       await evaluate(
@@ -887,8 +1066,8 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       afterClear.checkboxCount,
-      20,
-      "all 20 column options must be restored after clearing search",
+      21,
+      "all 21 column options must be restored after clearing search",
     );
 
     assert.equal(
@@ -918,7 +1097,7 @@ export async function verifyRetailBrowser({
       await evaluate(
         "document.querySelectorAll('[role=dialog] input[type=checkbox]').length",
       ),
-      20,
+      21,
     );
     assert.deepEqual(
       await evaluate(
@@ -936,7 +1115,7 @@ export async function verifyRetailBrowser({
     await click("Tất cả");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      20,
+      21,
     );
     await type("Tìm tên cột", "HÃNG VẬN CHUYỂN");
     await evaluate(
@@ -945,7 +1124,7 @@ export async function verifyRetailBrowser({
     await type("Tìm tên cột", "");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      19,
+      20,
       "unchecking column in search filter preserves all out-of-filter columns",
     );
 

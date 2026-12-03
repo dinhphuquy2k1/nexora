@@ -1,3 +1,4 @@
+import { isCustomerStatus } from "@nexora/shared";
 import { isDecimalString as decimal } from "@nexora/shared/numeric";
 import {
   ShipmentWeightUnit,
@@ -51,12 +52,27 @@ function amount(x: unknown): boolean {
     x.currency === null
   );
 }
+function validCustomerPair(id: unknown, customer: unknown): boolean {
+  if (id === null) return customer === null;
+  return (
+    isUuid(id) &&
+    record(customer) &&
+    customer.id === id &&
+    text(customer.code) &&
+    customer.code.trim().length > 0 &&
+    text(customer.name) &&
+    customer.name.trim().length > 0 &&
+    isCustomerStatus(customer.status)
+  );
+}
+
 function isSummary(x: unknown): x is ShipmentSummary {
   if (
     !record(x) ||
     !fields(x, ["id", "code", "trackingCode"], text) ||
     x.shipmentKind !== ShipmentKind.RETAIL_PARCEL ||
     !stage(x.logisticsStage) ||
+    !validCustomerPair(x.customerId, x.customer) ||
     !(
       x.freightUnitPrice === null ||
       (record(x.freightUnitPrice) &&
@@ -70,7 +86,6 @@ function isSummary(x: unknown): x is ShipmentSummary {
         "provider",
         "providerStatus",
         "providerClaimStatus",
-        "customerId",
         "originWarehouse",
         "destinationWarehouse",
         "totalCurrency",

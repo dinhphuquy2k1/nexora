@@ -607,3 +607,17 @@ Every successful feature history write notifies once; no history monkey patch/gl
 URL store. Invalid queries stay fail closed, with existing reset/security actions.
 Retail badgeStats versus scoped UNKNOWN and Customer owner/q/phone statistics remain
 unchanged. Stage-empty Retail has no navigation action or replacement CTA.
+
+### Retail Shipment Customer column — NEXORA-077
+
+Retail displays the nullable Shipment Customer projection after the tracking
+code. The optional column is visible by default and in the basic preset. Its
+two-line cell presents either the linked Customer's name and code or the
+unlinked state. The name links to the existing Customer detail route by UUID.
+List and Detail both reject missing or inconsistent Customer projections as
+malformed responses.
+
+One page-owned disclosure presents the linked Customer's actions. An open
+disclosure reads Customer Detail for the phone using the existing workspace
+client. Switching or closing aborts the previous read. Assignment, exact
+Customer filtering and sharing remain visible as unavailable actions.

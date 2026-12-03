@@ -12,6 +12,7 @@ const summary = () => ({
   providerStatus: null,
   providerClaimStatus: null,
   customerId: null,
+  customer: null,
   totalAmount: "1234567890123456.78",
   totalCurrency: "VND",
   createdAt: "2026-11-14T00:00:00Z",

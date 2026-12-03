@@ -12,6 +12,7 @@ import {
 } from "react";
 import { Button } from "@nexora/ui";
 import { Copy, Check, Eye, AlertTriangle } from "lucide-react";
+import { CustomerCell, type CustomerMenuAnchor } from "./CustomerCell.tsx";
 import type { RetailRow, ColumnConfig } from "./types.ts";
 import styles from "./retail-packages.module.css";
 function getStickyColumnClass(id: ColumnConfig["id"]): string | undefined {
@@ -104,6 +105,9 @@ export function RetailPackageTable({
   paginated,
   visibleColumns,
   onDetail,
+  customerMenuId,
+  customerMenuAnchor,
+  onOpenCustomerMenu,
   unavailable,
   emptyMessage: message,
   emptyState,
@@ -115,6 +119,9 @@ export function RetailPackageTable({
   paginated: readonly RetailRow[];
   visibleColumns: readonly ColumnConfig[];
   onDetail: (p: RetailRow) => void;
+  customerMenuId: string;
+  customerMenuAnchor: CustomerMenuAnchor | null;
+  onOpenCustomerMenu: (anchor: CustomerMenuAnchor) => void;
   unavailable: boolean;
   emptyMessage?: string;
   emptyState?: ReactNode;
@@ -123,6 +130,20 @@ export function RetailPackageTable({
   failed?: boolean;
   notice?: ReactNode;
 }) {
+  const renderCustomer = (row: RetailRow, mobile = false) => (
+    <CustomerCell
+      row={row}
+      menuId={customerMenuId}
+      expanded={
+        customerMenuAnchor?.shipmentId === row.id &&
+        Boolean(
+          customerMenuAnchor?.trigger.closest("[data-mobile-customer]"),
+        ) === mobile
+      }
+      onOpen={onOpenCustomerMenu}
+    />
+  );
+  const showCustomer = visibleColumns.some(({ id }) => id === "customer");
   const emptyMessage =
     message ??
     (unavailable
@@ -217,7 +238,7 @@ export function RetailPackageTable({
                         className={`${listTable.skeleton} ${styles.skeletonCell}`}
                         data-placeholder={col.id}
                       />
-                      {col.id === "trackingCode" && (
+                      {(col.id === "trackingCode" || col.id === "customer") && (
                         <span
                           className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonMeta}`}
                         />
@@ -293,6 +314,12 @@ export function RetailPackageTable({
                             <div className={styles.trackingMeta}>
                               {pkg.carrierLabel}
                             </div>
+                          </td>
+                        );
+                      case "customer":
+                        return (
+                          <td key={col.id} data-column={col.id}>
+                            {renderCustomer(pkg)}
                           </td>
                         );
                       case "carrier":
@@ -597,6 +624,17 @@ export function RetailPackageTable({
                   data-placeholder="packageCount"
                 />
               </div>
+              {showCustomer && (
+                <div data-mobile-customer>
+                  <span
+                    className={`${listTable.skeleton} ${styles.skeletonCell}`}
+                    data-placeholder="customer"
+                  />
+                  <span
+                    className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonMeta}`}
+                  />
+                </div>
+              )}
               <div className={styles.mobileCardAmount}>
                 <span
                   className={`${listTable.skeleton} ${styles.skeletonCell}`}
@@ -617,7 +655,10 @@ export function RetailPackageTable({
               tabIndex={0}
               aria-label={`Xem chi tiết kiện hàng ${pkg.trackingCode}`}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (
+                  e.target === e.currentTarget &&
+                  (e.key === "Enter" || e.key === " ")
+                ) {
                   e.preventDefault();
                   onDetail(pkg);
                 }
@@ -630,6 +671,9 @@ export function RetailPackageTable({
                 <StatusBadge status={pkg.status} label={pkg.statusText} />
               </div>
               <p className={styles.mobileCardProduct}>{pkg.productName}</p>
+              {showCustomer && (
+                <div data-mobile-customer>{renderCustomer(pkg, true)}</div>
+              )}
               <div className={styles.mobileCardMeta}>
                 <span>{pkg.carrierLabel}</span>
                 <span>

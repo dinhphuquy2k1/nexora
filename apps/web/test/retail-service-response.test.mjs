@@ -177,3 +177,53 @@ test("P2-B rejects an unordered partial collection", () => {
     }),
   );
 });
+
+test("Retail List and Detail validate the same nullable Customer pair", () => {
+  const customer = {
+    id: "00000000-0000-4000-8000-000000000080",
+    name: "Khách hàng",
+    code: "KH000080",
+    status: "ACTIVE",
+  };
+  const check = (projection, valid) => {
+    const shipment = { ...detail(), ...projection };
+    const page = {
+      shipments: [asSummary(shipment)],
+      pagination: { page: 1, pageSize: 10, total: 1, totalPages: 1 },
+      stats: {
+        total: 1,
+        claims: null,
+        byStage: Object.fromEntries(
+          Object.values(LogisticsStage).map((stage) => [stage, 0]),
+        ),
+      },
+      claimFilterAvailable: false,
+    };
+    for (const read of [
+      () => readShipment({ shipment }),
+      () => readShipmentPage(page),
+    ]) {
+      if (valid) assert.doesNotThrow(read);
+      else assert.throws(read, /MALFORMED_RESPONSE/);
+    }
+  };
+  check({ customerId: null, customer: null }, true);
+  for (const status of ["ACTIVE", "INACTIVE"]) {
+    check({ customerId: customer.id, customer: { ...customer, status } }, true);
+  }
+  check({ customer: undefined }, false);
+  check({ customerId: customer.id, customer: null }, false);
+  check({ customerId: null, customer }, false);
+  for (const patch of [
+    { id: "bad" },
+    { id: "00000000-0000-4000-8000-000000000081" },
+    { status: "DELETED" },
+    { name: "" },
+    { code: undefined },
+  ]) {
+    check(
+      { customerId: customer.id, customer: { ...customer, ...patch } },
+      false,
+    );
+  }
+});

@@ -17,6 +17,8 @@ import {
   DEFAULT_COLUMN_VISIBILITY,
   PAGE_SIZE,
   PAGE_SIZE_OPTIONS,
+  columnPreset,
+  visibleColumns,
 } from "../features/retail-packages/columns.ts";
 import {
   SYNTHETIC_PACKAGES,
@@ -82,8 +84,20 @@ describe("Retail Packages — column configuration", () => {
     }
   });
 
-  it("has 20 columns (matching reference ZIP)", () => {
-    assert.strictEqual(RETAIL_PACKAGE_COLUMNS.length, 20);
+  it("has 21 columns (matching reference ZIP)", () => {
+    assert.strictEqual(RETAIL_PACKAGE_COLUMNS.length, 21);
+    assert.deepEqual(
+      RETAIL_PACKAGE_COLUMNS.slice(1, 3).map(({ id }) => id),
+      ["trackingCode", "customer"],
+    );
+    assert.equal(RETAIL_PACKAGE_COLUMNS[2].width, 210);
+    for (const preset of ["all", "basic", "default"]) {
+      assert.equal(columnPreset(preset).customer, true);
+    }
+    assert.equal(
+      visibleColumns({ customer: false }).some(({ id }) => id === "customer"),
+      false,
+    );
   });
 
   it("PAGE_SIZE is 10", () => {
@@ -302,7 +316,7 @@ it("production availability cannot become fake data, while available-empty prese
   assert.match(unavailable, /Đang tải danh sách kiện lẻ/);
   assert.doesNotMatch(unavailable, /data-package-id/);
   assert.equal((unavailable.match(/role="tab"/g) || []).length, 7);
-  assert.equal((unavailable.match(/<col(?=[\s/>])/g) || []).length, 19);
+  assert.equal((unavailable.match(/<col(?=[\s/>])/g) || []).length, 20);
   assert.doesNotMatch(unavailable, /NEXORA Linehaul|1900 8829/);
   // Default count badge presentation when unavailable displays em-dash with honest tooltip and sr-only label
   assert.match(
@@ -464,7 +478,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
         import.meta.url,
       ),
     );
-    // Filtered state (19/20 columns)
+    // Filtered state (20/21 columns)
     const filteredHtml = render(
       React.createElement(RetailColumnPicker, {
         visibility: DEFAULT_COLUMN_VISIBILITY,
@@ -473,9 +487,9 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
     );
     assert.match(filteredHtml, /colPickerTrigger_filtered/);
     assert.match(filteredHtml, /colPickerBadge_filtered/);
-    assert.match(filteredHtml, /19\/20/);
+    assert.match(filteredHtml, /20\/21/);
 
-    // Full state (20/20 columns)
+    // Full state (21/21 columns)
     const allVisible = Object.fromEntries(
       RETAIL_PACKAGE_COLUMNS.map((c) => [c.id, true]),
     );
@@ -487,7 +501,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
     );
     assert.match(fullHtml, /colPickerTrigger_full/);
     assert.match(fullHtml, /colPickerBadge_full/);
-    assert.match(fullHtml, /20\/20/);
+    assert.match(fullHtml, /21\/21/);
   });
 
   it("Pagination retains range calculation and labelled shared page-size group", () => {
@@ -601,7 +615,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
       assert.match(triggerHtml, /aria-expanded="false"/);
       assert.match(triggerHtml, /colPickerTriggerLabel/);
       assert.match(triggerHtml, /Cột hiển thị/);
-      assert.match(triggerHtml, /19\/20/);
+      assert.match(triggerHtml, /20\/21/);
     });
 
     it("RetailColumnPicker open popover renders header, SelectButton presets, pinned badge, and 'Đã xong' button", () => {
@@ -648,7 +662,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
       assert.match(popoverHtml, /Cố định/);
 
       // Footer counter and "Đã xong" button
-      assert.match(popoverHtml, /Đang bật: <strong>19<\/strong>\/20 cột/);
+      assert.match(popoverHtml, /Đang bật: <strong>20<\/strong>\/21 cột/);
       assert.match(popoverHtml, /Đã xong/);
     });
 
@@ -660,7 +674,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
       // 1. Basic preset
       const basic = columnPreset("basic");
       const basicCols = visibleColumns(basic);
-      assert.strictEqual(basicCols.length, 7);
+      assert.strictEqual(basicCols.length, 8);
       assert.ok(
         basicCols.some((c) => c.id === "trackingCode"),
         "trackingCode must be in basic preset",
@@ -669,12 +683,12 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
       // 2. Default preset
       const def = columnPreset("default");
       const defCols = visibleColumns(def);
-      assert.strictEqual(defCols.length, 19);
+      assert.strictEqual(defCols.length, 20);
 
       // 3. All preset
       const all = columnPreset("all");
       const allCols = visibleColumns(all);
-      assert.strictEqual(allCols.length, 20);
+      assert.strictEqual(allCols.length, 21);
 
       // 4. Custom selection does not match any preset
       const custom = { ...basic, productName: false };

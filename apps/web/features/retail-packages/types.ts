@@ -29,6 +29,8 @@ export interface TrackingStep {
 export interface RetailRow {
   readonly id: string;
   readonly trackingCode: string;
+  readonly customerId: ShipmentSummary["customerId"];
+  readonly customer: ShipmentSummary["customer"];
   readonly carrierLabel: string;
   readonly productName: string;
   readonly itemCount: string;
