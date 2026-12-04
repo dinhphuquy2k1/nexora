@@ -37,3 +37,7 @@ does not reopen their mappings or certify visual acceptance. See
 ## NEXORA-064 closure follow-up
 
 Retain manual visual acceptance for `NEXORA-064` `v3` design-system refinement (`36/40/48px` controls, `12px` table density, semantic heading/body typography isolation, `RetailColumnPicker` search accessory/typography, rendered segmented controls, `Textarea` `rows=1/2/3/6`, and `44.5px` Customer loading/data row parity) as `PLANNED` / `NOT VERIFIED`. PR #63 (`refactor/design-system-refinement`) merged with `reviews: []` and `comments: []` (pre-merge formal independent review object not recorded; CI Foundation runs `45925007801` and `45928559468` verified automated DOM/CDP assertions only). See [NEXORA-064](../completed/NEXORA-064-design-system-refinement.md) closure evidence.
+
+## NEXORA-077 closure follow-up
+
+Retain manual visual acceptance and approved ZIP (3) source comparison (`e5c253fecd9ee0d9a97b6572d80cd9e704b226182f0466e8acaba3cb78369fe`, deferred F01 and owner visual sign-off) for `NEXORA-077` as `PLANNED` / `NOT VERIFIED`. Automated Chromium and CI checks passed through post-merge `main` Foundation `47310077697`. See [NEXORA-077](../completed/NEXORA-077-retail-customer-column.md) closure evidence.
