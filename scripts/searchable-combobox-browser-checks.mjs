@@ -351,10 +351,19 @@ try {
     const popup = viewport.parentElement;
     const footer = popup.lastElementChild;
     const opt = document.querySelector('[role="listbox"] [role="option"]');
+    const optStyle = getComputedStyle(opt);
+    const optRect = opt.getBoundingClientRect();
+    const richEl = opt.querySelector('[data-rich2-item]');
+    const richRect = richEl ? richEl.getBoundingClientRect() : null;
     return {
+      inputH: Math.round(group.getBoundingClientRect().height * 100) / 100,
       anchorW: Math.round(group.getBoundingClientRect().width),
       popupW: Math.round(popup.getBoundingClientRect().width),
-      optH: Math.round(opt.getBoundingClientRect().height),
+      optDataSize: opt.dataset.size ?? null,
+      optMinHeight: parseFloat(optStyle.minHeight),
+      optH: Math.round(optRect.height * 100) / 100,
+      richContentH: richRect ? Math.round(richRect.height * 100) / 100 : null,
+      optNotClipped: opt.scrollHeight <= opt.clientHeight + 1,
       viewportH: Math.round(viewport.getBoundingClientRect().height),
       footerOutsideViewport: !viewport.contains(footer),
       noHorizontalOverflow: viewport.scrollWidth <= viewport.clientWidth + 1,
@@ -365,9 +374,25 @@ try {
     openGeo.anchorW,
     "popup width equals anchor width",
   );
+  assert.equal(
+    openGeo.optDataSize,
+    "default",
+    "default Combobox.Item propagates data-size=default",
+  );
+  assert.equal(
+    openGeo.optMinHeight,
+    36,
+    "default rich option inherits --control-size-default (36px) min-height",
+  );
   assert.ok(
-    openGeo.optH >= 48,
-    `two-line option height >= 48px (got ${openGeo.optH})`,
+    openGeo.optH > openGeo.optMinHeight &&
+      openGeo.optH >= openGeo.richContentH + 16,
+    `two-line rich option expands naturally beyond content+padding without hardcoded floor (optH=${openGeo.optH}, content=${openGeo.richContentH})`,
+  );
+  assert.equal(
+    openGeo.optNotClipped,
+    true,
+    "rich two-line option is not clipped",
   );
   assert.ok(
     openGeo.viewportH <= 240,
@@ -403,30 +428,35 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true`,
     "reopen for wheel & avatar click",
   );
+  const vpBox = await evaluate(`(() => {
+    const vp = document.querySelector('[role="listbox"]').parentElement;
+    const r = vp.getBoundingClientRect();
+    return {
+      cx: Math.round(r.left + r.width / 2),
+      cy: Math.round(r.top + r.height / 2),
+      sbX: Math.round(r.right - 6),
+      sbY: Math.round(r.top + 60),
+    };
+  })()`);
   await send("Input.dispatchMouseEvent", {
     type: "mouseWheel",
-    x: 240,
-    y: 420,
+    x: vpBox.cx,
+    y: vpBox.cy,
     deltaX: 0,
     deltaY: 160,
   });
   await delay(60);
-  const scrollbarPt = await evaluate(`(() => {
-    const vp = document.querySelector('[role="listbox"]').parentElement;
-    const r = vp.getBoundingClientRect();
-    return { x: Math.round(r.right - 3), y: Math.round(r.top + 60) };
-  })()`);
   await send("Input.dispatchMouseEvent", {
     type: "mousePressed",
-    x: scrollbarPt.x,
-    y: scrollbarPt.y,
+    x: vpBox.sbX,
+    y: vpBox.sbY,
     button: "left",
     clickCount: 1,
   });
   await send("Input.dispatchMouseEvent", {
     type: "mouseReleased",
-    x: scrollbarPt.x,
-    y: scrollbarPt.y,
+    x: vpBox.sbX,
+    y: vpBox.sbY,
     button: "left",
     clickCount: 1,
   });
@@ -438,6 +468,10 @@ try {
     "ent-0002",
     "wheel and scrollbar track interaction must not commit a selection",
   );
+  await evaluate(
+    `document.querySelector('[data-option-avatar="ent-0001"]').scrollIntoView({ block: 'center', inline: 'nearest' })`,
+  );
+  await delay(30);
   await clickCenter('[data-option-avatar="ent-0001"]');
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).selectedId === 'ent-0001'`,
@@ -715,12 +749,255 @@ try {
     "form value serializes stable key",
   );
 
-  // AC24: Native Shared Overlay modal compatibility + 10-inside-dialog
+  // Fixture A: Plain 1-line options across default (36), medium (40), large (48)
+  const measureOpenControl = async (inputSelector) =>
+    evaluate(`(() => {
+      const inp = document.querySelector(${JSON.stringify(inputSelector)});
+      const group = inp.closest('[role="group"]');
+      const listbox = document.querySelector('[role="listbox"]');
+      const viewport = listbox.parentElement;
+      const opt = listbox.querySelector('[role="option"]');
+      const optStyle = getComputedStyle(opt);
+      const optRect = opt.getBoundingClientRect();
+      const indicator = opt.querySelector('[aria-hidden="true"]')?.parentElement;
+      const indRect = indicator ? indicator.getBoundingClientRect() : null;
+      return {
+        inputH: Math.round(group.getBoundingClientRect().height * 100) / 100,
+        optDataSize: opt.dataset.size ?? null,
+        optMinHeight: parseFloat(optStyle.minHeight),
+        optH: Math.round(optRect.height * 100) / 100,
+        optNotClipped: opt.scrollHeight <= opt.clientHeight + 1,
+        indicatorInside: indRect
+          ? indRect.right <= optRect.right + 0.5 &&
+            indRect.bottom <= optRect.bottom + 0.5 &&
+            indRect.top >= optRect.top - 0.5
+          : true,
+        noHorizontalOverflow: viewport.scrollWidth <= viewport.clientWidth + 1,
+      };
+    })()`);
+
+  const plainBaseline = {};
+  for (const [s, expectedPx, snapName] of [
+    ["default", 36, "13-plain-default"],
+    ["medium", 40, "14-plain-medium"],
+    ["large", 48, "15-plain-large"],
+  ]) {
+    await clickCenter(`[data-plain-size-btn="${s}"]`);
+    await clickCenter("#plain-combobox-input");
+    await until(
+      `!!document.querySelector('[role="listbox"] [role="option"]')`,
+      `plain ${s} open`,
+    );
+    const m = await measureOpenControl("#plain-combobox-input");
+    plainBaseline[s] = m;
+    assert.equal(m.optDataSize, s, `plain option data-size=${s}`);
+    assert.equal(m.inputH, expectedPx, `plain ${s} input height ${expectedPx}`);
+    assert.equal(
+      m.optMinHeight,
+      expectedPx,
+      `plain ${s} option minHeight ${expectedPx}`,
+    );
+    assert.equal(
+      Math.round(m.optH),
+      expectedPx,
+      `plain ${s} 1-line option actual height ${expectedPx}px (no 48px bloat)`,
+    );
+    assert.equal(m.noHorizontalOverflow, true);
+    await snap(snapName, "[data-form-harness]");
+    await keyPress("Escape", "Escape", 27);
+    await delay(30);
+  }
+  await clickCenter('[data-plain-size-btn="default"]');
+
+  // Re-enable primary harness to verify Fixture C (rich 3-line) & Fixture D (long wrapping label)
+  await clickCenter('[data-toggle-disabled="primary"]');
+  await clickCenter('[data-layout-btn="primary-rich3"]');
+  await clickCenter("#primary-input");
+  await until(
+    `!!document.querySelector('[data-rich3-item]')`,
+    "rich 3-line open",
+  );
+  // Select item 1 so ItemIndicator renders inside rich 3-line and measure selected + expanded height
+  await clickCenter('[data-rich3-item="ent-0001"]');
+  await clickCenter("#primary-input");
+  await until(
+    `!!document.querySelector('[data-rich3-item="ent-0001"]')`,
+    "rich 3-line reopen with indicator",
+  );
+  const rich3Geo = await measureOpenControl("#primary-input");
+  assert.equal(rich3Geo.optDataSize, "default");
+  assert.equal(rich3Geo.optMinHeight, 36);
+  assert.ok(
+    rich3Geo.optH > openGeo.optH,
+    `rich 3-line height (${rich3Geo.optH}) expands naturally past 2-line (${openGeo.optH})`,
+  );
+  assert.equal(rich3Geo.optNotClipped, true, "rich 3-line not clipped");
+  assert.equal(
+    rich3Geo.indicatorInside,
+    true,
+    "selected indicator fits inside rich 3-line row",
+  );
+  assert.equal(rich3Geo.noHorizontalOverflow, true);
+  await snap("16-rich-3line", '[data-harness="primary"]');
+  await keyPress("Escape", "Escape", 27);
+
+  await clickCenter('[data-layout-btn="primary-long"]');
+  await clickCenter("#primary-input");
+  await until(
+    `!!document.querySelector('[data-long-item]')`,
+    "long wrapping option open",
+  );
+  const longGeo = await measureOpenControl("#primary-input");
+  assert.equal(longGeo.optDataSize, "default");
+  assert.equal(longGeo.optMinHeight, 36);
+  assert.ok(
+    longGeo.optH >= openGeo.optH,
+    `long wrapping label expands naturally (optH=${longGeo.optH})`,
+  );
+  assert.equal(longGeo.optNotClipped, true, "long label not clipped");
+  assert.equal(
+    longGeo.indicatorInside,
+    true,
+    "selected indicator stays aligned on long wrapping row",
+  );
+  assert.equal(longGeo.noHorizontalOverflow, true);
+  await snap("17-long-label", '[data-harness="primary"]');
+  await keyPress("Escape", "Escape", 27);
+  await clickCenter('[data-layout-btn="primary-rich2"]');
+  await clickCenter(
+    '[data-harness="primary"] button[aria-label="Xóa lựa chọn"]',
+  );
+
+  // Dynamic Token Override Tests (mandatory AC-OS11) with exact try/finally inline + priority restoration
+  const tokenMatrix = [
+    ["--control-size-default", "42px", { default: 42, medium: 40, large: 48 }],
+    ["--control-size-medium", "46px", { default: 36, medium: 46, large: 48 }],
+    ["--control-size-large", "54px", { default: 36, medium: 40, large: 54 }],
+  ];
+  const dynamicTokenResults = {};
+  for (const [token, overrideVal, expectedBySize] of tokenMatrix) {
+    const prev = await evaluate(`(() => {
+      const s = document.documentElement.style;
+      const prevVal = s.getPropertyValue(${JSON.stringify(token)});
+      const prevPrio = s.getPropertyPriority(${JSON.stringify(token)});
+      s.setProperty(${JSON.stringify(token)}, ${JSON.stringify(overrideVal)});
+      return { prevVal, prevPrio };
+    })()`);
+    try {
+      const measured = {};
+      for (const s of ["default", "medium", "large"]) {
+        await clickCenter(`[data-plain-size-btn="${s}"]`);
+        await clickCenter("#plain-combobox-input");
+        await until(
+          `!!document.querySelector('[role="listbox"] [role="option"]')`,
+          `override ${token}=${overrideVal} plain ${s}`,
+        );
+        const m = await measureOpenControl("#plain-combobox-input");
+        measured[s] = m;
+        assert.equal(
+          m.inputH,
+          expectedBySize[s],
+          `${token}=${overrideVal} input(${s}) expected ${expectedBySize[s]}, got ${m.inputH}`,
+        );
+        assert.equal(
+          m.optMinHeight,
+          expectedBySize[s],
+          `${token}=${overrideVal} option(${s}) minHeight expected ${expectedBySize[s]}, got ${m.optMinHeight}`,
+        );
+        await keyPress("Escape", "Escape", 27);
+        await delay(20);
+      }
+
+      if (token === "--control-size-default") {
+        // Confirm Portal rich option receives overridden minHeight without squishing content
+        await clickCenter("#primary-input");
+        await until(
+          `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
+          "portal rich open under default override",
+        );
+        const richOver = await measureOpenControl("#primary-input");
+        assert.equal(
+          richOver.optMinHeight,
+          42,
+          "portal rich option receives --control-size-default=42px minHeight",
+        );
+        assert.ok(
+          richOver.optH >= 48 && richOver.optNotClipped,
+          `rich option never squished smaller than content (optH=${richOver.optH})`,
+        );
+        await keyPress("Escape", "Escape", 27);
+      }
+
+      dynamicTokenResults[token] = measured;
+    } finally {
+      await evaluate(`(() => {
+        const s = document.documentElement.style;
+        const prevVal = ${JSON.stringify(prev.prevVal)};
+        const prevPrio = ${JSON.stringify(prev.prevPrio)};
+        if (prevVal) s.setProperty(${JSON.stringify(token)}, prevVal, prevPrio);
+        else s.removeProperty(${JSON.stringify(token)});
+      })()`);
+    }
+
+    // Verify restoration back to baseline (36px / 40px / 48px)
+    await clickCenter('[data-plain-size-btn="default"]');
+    await clickCenter("#plain-combobox-input");
+    await until(
+      `!!document.querySelector('[role="listbox"] [role="option"]')`,
+      `restored check after ${token}`,
+    );
+    const restoredGeo = await measureOpenControl("#plain-combobox-input");
+    assert.equal(
+      restoredGeo.inputH,
+      36,
+      `default input height restored to 36px after ${token}`,
+    );
+    assert.equal(
+      restoredGeo.optMinHeight,
+      36,
+      `default option minHeight restored to 36px after ${token}`,
+    );
+    await keyPress("Escape", "Escape", 27);
+    await delay(20);
+  }
+
+  // AC24 + Fixture E: Native Shared Overlay modal compatibility + size propagation + 10-inside-dialog
   await clickCenter("[data-open-overlay]");
   await until(
     `document.querySelector('dialog')?.open === true`,
     "Overlay opened",
   );
+  await clickCenter('[data-layout-btn="modal-plain"]');
+  const modalSizes = {};
+  for (const [s, expectedPx] of [
+    ["default", 36],
+    ["medium", 40],
+    ["large", 48],
+  ]) {
+    await clickCenter(`[data-size-btn="modal-${s}"]`);
+    await clickCenter("#modal-input");
+    await until(
+      `JSON.parse(document.querySelector('[data-state="modal"]').textContent).statusKind === 'ready'`,
+      `modal plain ${s} loaded`,
+    );
+    const modalGeo = await measureOpenControl("#modal-input");
+    modalSizes[s] = modalGeo;
+    assert.equal(
+      modalGeo.optDataSize,
+      s,
+      `modal portal option preserves data-size=${s}`,
+    );
+    assert.equal(modalGeo.inputH, expectedPx);
+    assert.equal(modalGeo.optMinHeight, expectedPx);
+    assert.equal(Math.round(modalGeo.optH), expectedPx);
+    if (s === "medium") {
+      await snap("18-modal-plain-medium");
+    }
+    await keyPress("Escape", "Escape", 27);
+    await delay(30);
+  }
+  await clickCenter('[data-size-btn="modal-default"]');
+  await clickCenter('[data-layout-btn="modal-rich2"]');
   await clickCenter("#modal-input");
   await until(
     `JSON.parse(document.querySelector('[data-state="modal"]').textContent).statusKind === 'ready'`,
@@ -847,7 +1124,17 @@ try {
   assert.deepEqual(runtimeErrors, [], "Zero runtime exceptions");
   console.log(
     "SEARCHABLE_COMBOBOX_BROWSER_ACCEPTANCE_PASS",
-    JSON.stringify({ baseGeo, openGeo, flipSide, mobileOverflow }),
+    JSON.stringify({
+      baseGeo,
+      openGeo,
+      plainBaseline,
+      rich3Geo,
+      longGeo,
+      dynamicTokenResults,
+      modalSizes,
+      flipSide,
+      mobileOverflow,
+    }),
   );
 } finally {
   if (socket) {

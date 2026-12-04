@@ -410,6 +410,7 @@ export function SearchableCombobox<T>({
                             key={key}
                             value={item}
                             disabled={itemDisabled}
+                            data-size={size}
                             className={styles.option}
                           >
                             <div className={styles.optionContent}>

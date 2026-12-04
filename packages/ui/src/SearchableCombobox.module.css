@@ -283,8 +283,11 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  min-height: 48px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-size-default);
   padding: var(--space-2) var(--space-3);
+  box-sizing: border-box;
   border-bottom: 1px solid var(--color-border);
   background-color: var(--color-surface);
   color: var(--color-text);
@@ -294,6 +297,14 @@
   user-select: none;
   outline: none;
   transition: background-color 0.1s ease;
+}
+
+.option[data-size="medium"] {
+  min-height: var(--control-size-medium);
+}
+
+.option[data-size="large"] {
+  min-height: var(--control-size-large);
 }
 
 .option:last-child {

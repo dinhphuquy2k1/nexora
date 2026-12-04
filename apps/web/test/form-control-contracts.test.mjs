@@ -2507,3 +2507,71 @@ test("List private row surface remains bound to its real shared owner and two co
     "invalid owner binding cannot approve consumer references",
   );
 });
+
+test("Component Consistency: SearchableCombobox option sizing binds strictly to public --control-size-* tokens without hardcoded 48px or fixed heights", () => {
+  const comboboxCssPath = path.join(
+    uiPackageRoot,
+    "src/SearchableCombobox.module.css",
+  );
+  assert.ok(
+    fs.existsSync(comboboxCssPath),
+    "SearchableCombobox.module.css must exist",
+  );
+  const css = fs.readFileSync(comboboxCssPath, "utf8");
+  const declarations = parseCssDeclarations(css);
+
+  const findProp = (selector, prop) =>
+    declarations.find(
+      (d) => d.selector.trim() === selector && d.property === prop,
+    )?.value;
+
+  assert.equal(
+    findProp(".option", "min-height"),
+    "var(--control-size-default)",
+    ".option default min-height must consume --control-size-default",
+  );
+  assert.equal(
+    findProp('.option[data-size="medium"]', "min-height"),
+    "var(--control-size-medium)",
+    '.option[data-size="medium"] must consume --control-size-medium',
+  );
+  assert.equal(
+    findProp('.option[data-size="large"]', "min-height"),
+    "var(--control-size-large)",
+    '.option[data-size="large"] must consume --control-size-large',
+  );
+  assert.equal(
+    findProp(".option", "box-sizing"),
+    "border-box",
+    ".option must use border-box sizing",
+  );
+
+  for (const decl of declarations) {
+    if (decl.selector.trim().startsWith(".option")) {
+      assert.notEqual(
+        decl.property,
+        "height",
+        `Selector '${decl.selector}' must not hardcode fixed height`,
+      );
+      assert.notEqual(
+        decl.property,
+        "max-height",
+        `Selector '${decl.selector}' must not clamp option with max-height`,
+      );
+      assert.notEqual(
+        decl.value.trim(),
+        "48px",
+        `Selector '${decl.selector}' must not hardcode 48px`,
+      );
+    }
+    assert.doesNotMatch(
+      `${decl.property}:${decl.value}`,
+      /--_control-/,
+      "SearchableCombobox must not use private Controls.module.css tokens",
+    );
+    assert.ok(
+      !decl.property.startsWith("--control-size-"),
+      `SearchableCombobox must not override root token '${decl.property}'`,
+    );
+  }
+});

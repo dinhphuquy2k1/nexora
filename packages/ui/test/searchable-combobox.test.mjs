@@ -44,16 +44,54 @@ test("AC02/AC03: SearchableCombobox exports from @nexora/ui without Base UI leak
   }
 });
 
-test("AC05/AC06: SearchableCombobox.module.css uses tokens and Base UI positioning variables without raw colors or !important", () => {
+test("AC05/AC06/AC-OS: SearchableCombobox.module.css uses canonical size tokens and Base UI positioning variables without raw colors, !important, or hardcoded 48px options", () => {
   const css = readFileSync(
     resolve(uiRoot, "src/SearchableCombobox.module.css"),
+    "utf8",
+  );
+  const tsx = readFileSync(
+    resolve(uiRoot, "src/SearchableCombobox.tsx"),
     "utf8",
   );
   assert.match(css, /--anchor-width/);
   assert.match(css, /--available-height/);
   assert.match(css, /--available-width/);
   assert.match(css, /--control-size-default/);
+  assert.match(css, /--control-size-medium/);
+  assert.match(css, /--control-size-large/);
   assert.match(css, /--control-radius/);
+  assert.match(
+    css,
+    /\.option\s*\{[^}]*min-height:\s*var\(--control-size-default\)/s,
+  );
+  assert.match(
+    css,
+    /\.option\[data-size="medium"\]\s*\{[^}]*min-height:\s*var\(--control-size-medium\)/s,
+  );
+  assert.match(
+    css,
+    /\.option\[data-size="large"\]\s*\{[^}]*min-height:\s*var\(--control-size-large\)/s,
+  );
+  assert.doesNotMatch(
+    css,
+    /\.option\s*\{[^}]*min-height:\s*48px/s,
+    "must not hardcode 48px on .option",
+  );
+  assert.doesNotMatch(
+    css,
+    /\.option(?:\[[^\]]*\])?\s*\{[^}]*(?:^|;\s*)(?:height|max-height)\s*:/ms,
+    "option must not impose fixed height or max-height",
+  );
+  assert.doesNotMatch(
+    css,
+    /--_control-/,
+    "must not reference or declare private Controls.module.css tokens",
+  );
+  assert.match(
+    tsx,
+    /<Combobox\.Item[^>]*data-size=\{size\}/s,
+    "Combobox.Item must propagate data-size directly for Portal styling",
+  );
   assert.doesNotMatch(css, /!important/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
 });

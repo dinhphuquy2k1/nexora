@@ -1,6 +1,7 @@
 // Isolated actual-component browser fixture; never imported by product routes.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
+import { MapPin } from "lucide-react";
 import {
   Button,
   Overlay,
@@ -106,6 +107,9 @@ function RichComboboxHarness({
   );
   const [disabled, setDisabled] = useState(false);
   const [size, setSize] = useState<ControlSize>("default");
+  const [optionLayout, setOptionLayout] = useState<
+    "rich2" | "rich3" | "long" | "plain"
+  >("rich2");
   const [failInitial, setFailInitial] = useState(false);
   const [failLoadMore, setFailLoadMore] = useState(false);
   const [delayMs] = useState(40);
@@ -407,6 +411,16 @@ function RichComboboxHarness({
             {s}
           </button>
         ))}
+        {(["rich2", "rich3", "long", "plain"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            data-layout-btn={`${idPrefix}-${m}`}
+            onClick={() => setOptionLayout(m)}
+          >
+            {m}
+          </button>
+        ))}
       </div>
 
       <SearchableCombobox<FixtureEntity>
@@ -500,61 +514,225 @@ function RichComboboxHarness({
             </span>
           </div>
         )}
-        renderItem={(item) => (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              minWidth: 0,
-            }}
-          >
-            <span
-              data-option-avatar={item.id}
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: 9999,
-                background:
-                  selected?.id === item.id
-                    ? "#F58A24"
-                    : "var(--color-surface-subtle)",
-                color: selected?.id === item.id ? "#fff" : "#172B4D",
-                fontSize: 11,
-                fontWeight: 700,
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-              }}
-            >
-              {getInitials(item.name)}
-            </span>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  color: "#172B4D",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {item.name}
-              </div>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: "#64748B",
-                  fontFamily: "monospace",
-                }}
-              >
-                {item.code} · {item.phone}
-              </div>
-            </div>
-          </div>
-        )}
+        renderItem={
+          optionLayout === "plain"
+            ? undefined
+            : (item) => {
+                if (optionLayout === "rich3") {
+                  return (
+                    <div
+                      data-rich3-item={item.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 10,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        data-option-avatar={item.id}
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: 9999,
+                          background:
+                            selected?.id === item.id
+                              ? "#F58A24"
+                              : "var(--color-surface-subtle)",
+                          color: selected?.id === item.id ? "#fff" : "#172B4D",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {getInitials(item.name)}
+                      </span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 6,
+                            minWidth: 0,
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: 12,
+                              fontWeight: 600,
+                              color: "#172B4D",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {item.name}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 600,
+                              padding: "1px 6px",
+                              borderRadius: 4,
+                              background: "#F1F5F9",
+                              color: "#475569",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {item.inactive ? "Tạm khóa" : "Hoạt động"}
+                          </span>
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: "#64748B",
+                            fontFamily: "monospace",
+                            marginTop: 2,
+                          }}
+                        >
+                          {item.code} · {item.phone}
+                        </div>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 4,
+                            fontSize: 11,
+                            color: "#475569",
+                            marginTop: 2,
+                          }}
+                        >
+                          <MapPin size={12} aria-hidden="true" />
+                          <span>
+                            Khu vực nhận hàng nhóm {item.group} · Hà Nội
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (optionLayout === "long") {
+                  return (
+                    <div
+                      data-long-item={item.id}
+                      style={{
+                        display: "flex",
+                        alignItems: "flex-start",
+                        gap: 10,
+                        minWidth: 0,
+                      }}
+                    >
+                      <span
+                        data-option-avatar={item.id}
+                        style={{
+                          width: 28,
+                          height: 28,
+                          borderRadius: 9999,
+                          background: "var(--color-surface-subtle)",
+                          color: "#172B4D",
+                          fontSize: 11,
+                          fontWeight: 700,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {getInitials(item.name)}
+                      </span>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: "#172B4D",
+                            whiteSpace: "normal",
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          {item.name} — Công ty TNHH Thương mại & Logistics Quốc
+                          tế Mở rộng Nhiều Dòng Dài
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            color: "#64748B",
+                            fontFamily: "monospace",
+                            marginTop: 2,
+                            whiteSpace: "normal",
+                            wordBreak: "break-word",
+                          }}
+                        >
+                          {item.code} · {item.phone} ·
+                          chi-nhanh-mien-bac-kho-trung-chuyen-01
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    data-rich2-item={item.id}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      minWidth: 0,
+                    }}
+                  >
+                    <span
+                      data-option-avatar={item.id}
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 9999,
+                        background:
+                          selected?.id === item.id
+                            ? "#F58A24"
+                            : "var(--color-surface-subtle)",
+                        color: selected?.id === item.id ? "#fff" : "#172B4D",
+                        fontSize: 11,
+                        fontWeight: 700,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {getInitials(item.name)}
+                    </span>
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: "#172B4D",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {item.name}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 11,
+                          color: "#64748B",
+                          fontFamily: "monospace",
+                        }}
+                      >
+                        {item.code} · {item.phone}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
+        }
       />
 
       <output
@@ -584,6 +762,7 @@ function SimpleFormCombobox() {
   const [val, setVal] = useState<FixtureEntity | null>(null);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
+  const [plainSize, setPlainSize] = useState<ControlSize>("default");
   const [submits, setSubmits] = useState(0);
   const [lastFormValue, setLastFormValue] = useState<string | null>(null);
 
@@ -616,6 +795,18 @@ function SimpleFormCombobox() {
         maxWidth: 460,
       }}
     >
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {(["default", "medium", "large"] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            data-plain-size-btn={s}
+            onClick={() => setPlainSize(s)}
+          >
+            plain-{s}
+          </button>
+        ))}
+      </div>
       <SearchableCombobox<FixtureEntity>
         id="plain-combobox-input"
         name="plainEntity"
@@ -641,6 +832,7 @@ function SimpleFormCombobox() {
         }
         pagination={{ kind: "complete", total: visible.length }}
         datasetKey={`plain|${search}`}
+        size={plainSize}
       />
       <Button type="submit" data-form-submit>
         Gửi Form
