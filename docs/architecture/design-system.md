@@ -59,6 +59,12 @@ have enough separation. Dense desktop table icon actions use 24px. Use the
 Viewport and touch capability are distinct. Retail selects the target by its
 table or card layout.
 
+The Compact subtle foreground resolves through
+`--color-table-action-text-subtle` to Gray 500. At the measured white
+Retail row background, it provides 4.76:1 contrast for the Copy and More
+icons. The disabled Pencil uses the same semantic foreground at the
+existing disabled opacity.
+
 An enabled Compact action gains the subtle surface on hover. Muted and subtle
 glyphs gain the primary foreground. The success glyph retains its semantic
 foreground during hover and keyboard focus.

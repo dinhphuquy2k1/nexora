@@ -303,7 +303,7 @@
   --table-action-icon-touch: var(--table-action-icon-default);
   --table-action-icon-inline: 12px;
   --table-action-inline-gap: 6px;
-  --color-table-action-text-subtle: var(--gray-400);
+  --color-table-action-text-subtle: var(--gray-500);
   --color-table-action-text-strong: var(--amber-700);
   --color-table-action-text-strong-hover: var(--brand-orange);
   --color-table-action-text-success: var(--emerald-600);

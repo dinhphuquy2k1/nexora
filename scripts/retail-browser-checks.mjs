@@ -787,6 +787,45 @@ export async function verifyRetailBrowser({
         browserContrastExpression(assign, { includeOpacity: true }),
       ),
     };
+    const subtleForeground = await evaluate(`(() => {
+      const sample = document.createElement("span");
+      sample.style.color = "var(--gray-500)";
+      document.body.append(sample);
+      const color = getComputedStyle(sample).color;
+      sample.remove();
+      return color;
+    })()`);
+    for (const action of [contrast.enabledCopy, contrast.enabledMore]) {
+      assert.equal(action.color, subtleForeground);
+      assert.ok(action.ratio >= 3, "non-text action contrast");
+    }
+    assert.deepEqual(
+      await evaluate(`(() => {
+      const style = document.documentElement.style;
+      const token = "--color-table-action-text-subtle";
+      const saved = style.getPropertyValue(token), priority = style.getPropertyPriority(token);
+      const actions = [${JSON.stringify(copyButton)}, ${JSON.stringify(focusTargets[4])}]
+        .map(selector => document.querySelector(selector));
+      const savedStyles = actions.map(action => action.getAttribute("style"));
+      try {
+        for (const action of actions) {
+          action.style.transition = "none";
+          getComputedStyle(action).color;
+        }
+        style.setProperty(token, "rgb(29, 78, 216)");
+        return actions.map(action => getComputedStyle(action).color);
+      } finally {
+        if (saved) style.setProperty(token, saved, priority);
+        else style.removeProperty(token);
+        actions.forEach((action, index) => {
+          getComputedStyle(action).color;
+          if (savedStyles[index] === null) action.removeAttribute("style");
+          else action.setAttribute("style", savedStyles[index]);
+        });
+      }
+    })()`),
+      ["rgb(29, 78, 216)", "rgb(29, 78, 216)"],
+    );
     await evaluate(
       `document.querySelector(${JSON.stringify(focusTargets[0])}).focus();true`,
     );
@@ -800,6 +839,11 @@ export async function verifyRetailBrowser({
         return b.left-ring>=port.left&&b.right+ring<=port.right&&e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
       })()`);
       assert.equal(focused, true, `visible compact focus ${target}`);
+      if (target === copyButton || target === focusTargets[4]) {
+        const state = await evaluate(browserContrastExpression(target));
+        assert.equal(state.color, subtleForeground);
+        assert.ok(state.ratio >= 3, "focused non-text action contrast");
+      }
       await captureCustomer(`focus-${i}`);
     }
     contrast.focusVisibleMore = await evaluate(
@@ -821,6 +865,10 @@ export async function verifyRetailBrowser({
       browserContrastExpression(focusTargets[4]),
     );
     assert.equal(contrast.hoverMore.hover, true);
+    await pickerPointer(send, evaluate, copyButton, "hover");
+    contrast.hoverCopy = await evaluate(browserContrastExpression(copyButton));
+    assert.equal(contrast.hoverCopy.hover, true);
+    assert.equal(contrast.hoverCopy.color, contrast.hoverMore.color);
     await evaluate(
       `Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(text){window.__copyText=text;return Promise.resolve();}}});true`,
     );
@@ -854,6 +902,11 @@ export async function verifyRetailBrowser({
       ),
       true,
     );
+    await captureCustomer("copy-success");
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+    contrast.success = await evaluate(browserContrastExpression(copyButton));
+    assert.equal(contrast.success.hover, false);
+    assert.equal(contrast.success.color, resolvedSuccess);
     contrast.hoverSuccess = success;
     console.log("RETAIL_ACTION_CONTRAST", JSON.stringify(contrast));
     if (evidenceDirectory)
@@ -861,7 +914,6 @@ export async function verifyRetailBrowser({
         resolve(evidenceDirectory, `${prefix}-customer-action-contrast.json`),
         JSON.stringify(contrast, null, 2),
       );
-    await captureCustomer("copy-success");
     await until(copyMessage(""));
     assert.equal(
       await evaluate(

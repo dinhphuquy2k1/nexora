@@ -1,6 +1,6 @@
 # NEXORA-077 — Customer Column & Customer Actions Menu Migration
 
-Status: IN PROGRESS
+Status: VERIFICATION PENDING
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -8,10 +8,10 @@ Verification: PARTIALLY VERIFIED
 
 Task ID: NEXORA-077
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-04-final-review-v5
-Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-04-final-review-v5.md
-Design SHA-256: 6f545980ca881937be45cbb3631e1eefe6b4a43610fbdebfcc1c1efb92656b13
-Reviewed baseline: 1c798b6d8a91415284343267bf7f377dc26f372e
+Plan revision: rev-2026-12-04-closeout-v6
+Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-04-closeout-v6.md
+Design SHA-256: 84964f8f75363c13b5974b1bd16c9734df6cdf0a2bc282fe68a11678d6fa5ab3
+Reviewed baseline: b13798f60dc5098502467a25a117bfbd1a6de065
 
 | Component       | Existing implementations                   | Domain owner  | Reuse alternatives                     | Selected approach                           | Rationale                                    | Risks                           | Verification                     |
 | --------------- | ------------------------------------------ | ------------- | -------------------------------------- | ------------------------------------------- | -------------------------------------------- | ------------------------------- | -------------------------------- |
@@ -151,3 +151,29 @@ tracking code while the existing live region announces outcomes.
 
 Final checkout and hosted results are recorded on PR #77. Source visual
 acceptance and independent review of the final remediation remain open.
+
+## Closeout v6
+
+The closeout changes the Compact subtle semantic binding from Gray 400 to
+Gray 500. Copy and More are the enabled consumers. The disabled Pencil
+inherits the semantic foreground with its existing opacity. The existing
+shared Button API and Retail action layout apply.
+
+The shared Chromium fixture covers disabled Standard, Inline and Compact
+inside a form. It tests direct DOM click, native pointer dispatch, skipped Tab
+stops, accessibility-tree state and the absence of callback and submit events.
+
+| Claim                         | Evidence                                                                                                                                                                                                                                       | Date       | Result |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| v6 color regression RED       | The v5 Retail Chromium bundle renders Copy and More with `rgb(148, 163, 184)`. The new computed foreground assertion requires the resolved Gray 500 token.                                                                                     | 2026-12-04 | FAIL   |
+| v6 color and geometry         | Chromium measured 4.76:1 for default Copy and More on white, 12.87:1 in hover and 3.44:1 for hovered success. Dense geometry, mobile targets and skeleton measurements matched v5.                                                             | 2026-12-04 | PASS   |
+| v6 native disabled activation | Pager/filter Chromium exercised disabled Standard, Inline and Compact with direct click and real pointer input. Sequential focus skipped all three, the AX tree exposed their disabled state, and callback and submit counters did not change. | 2026-12-04 | PASS   |
+
+Source fidelity is BLOCKED. The approved ZIP (3) digest is
+`e5c253fecd9ee0d9a97b6572d80cd9e704b226182f0466e8acaba3cb78369fe`.
+The available archive hashes to
+`4a24d731bad3cf38a8f072904ba91bdec32b517158fe16bf3c255762a5943d97`.
+Owner visual acceptance is pending. The existing disabled description remains
+available to assistive technology. Revisit a visible explanation if this PR
+ships independently before assignment. The two existing detail entry points
+remain in scope. Final commit, local and hosted evidence are recorded on PR #77.

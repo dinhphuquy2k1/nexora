@@ -940,16 +940,54 @@ try {
   await key("Tab", 9);
   assert.equal(await evaluate("document.activeElement.id"), "compact-touch");
   await key("Tab", 9);
-  assert.notEqual(
+  assert.equal(
     await evaluate("document.activeElement.id"),
-    "compact-disabled",
+    "after-disabled-actions",
   );
+  await key("Tab", 9, 8);
+  assert.equal(await evaluate("document.activeElement.id"), "compact-touch");
+
+  for (const id of [
+    "compact-disabled",
+    "standard-disabled",
+    "inline-disabled",
+  ]) {
+    const point = await evaluate(`(() => {
+      const button = document.getElementById("${id}");
+      if (!(button instanceof HTMLButtonElement) || !button.disabled || button.form === null) {
+        throw Error("Expected native disabled form control");
+      }
+      button.click();
+      const box = button.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      if (!button.contains(document.elementFromPoint(x, y))) throw Error("Disabled control is occluded");
+      return { x, y };
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", {
+        type,
+        ...point,
+        button: "left",
+        clickCount: 1,
+      });
+    }
+    assert.deepEqual(
+      await evaluate(`[
+      document.getElementById("actions").value,
+      document.getElementById("submits").value
+    ]`),
+      ["3", "0"],
+      id,
+    );
+  }
   const { root } = await send("DOM.getDocument");
   for (const [id, name, disabled] of [
     ["compact-small", "Copy", false],
     ["compact-default", "Edit", false],
     ["inline-action", "Assign", false],
     ["compact-disabled", "Unavailable", true],
+    ["standard-disabled", "Unavailable standard", true],
+    ["inline-disabled", "Unavailable inline", true],
   ]) {
     const { nodeId } = await send("DOM.querySelector", {
       nodeId: root.nodeId,

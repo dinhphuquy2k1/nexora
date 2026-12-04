@@ -390,7 +390,11 @@ function ButtonControlsFixture() {
         <output id="submits">{submits}</output>
       </form>
       {!params.has("standardOnly") && (
-        <div
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSubmits((count) => count + 1);
+          }}
           style={{
             display: "flex",
             alignItems: "center",
@@ -446,11 +450,31 @@ function ButtonControlsFixture() {
           >
             <X aria-hidden="true" />
           </Button>
+          <Button
+            id="standard-disabled"
+            type="submit"
+            disabled
+            onClick={activate}
+          >
+            Unavailable standard
+          </Button>
+          <Button
+            id="inline-disabled"
+            presentation="inline"
+            disabled
+            onClick={activate}
+          >
+            Unavailable inline
+          </Button>
+          <input
+            id="after-disabled-actions"
+            aria-label="After disabled actions"
+          />
           <span id="compact-edit-label" hidden>
             Edit
           </span>
           <output id="actions">{actions}</output>
-        </div>
+        </form>
       )}
     </main>
   );
