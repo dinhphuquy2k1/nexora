@@ -540,3 +540,10 @@ subscribe/unsubscribe. Native pop notification is queued after synchronous featu
 listeners; pending callbacks are suppressed after cleanup. Customer/Retail callers
 retain parsers/history mutations/cancellation and notify after writes once. No
 domain vocabulary, router/API call, cache or history monkey patch is owned here.
+
+### Customer Picker — NEXORA-078
+
+The Customer feature owns `CustomerPicker`. It composes SearchInput and a
+keyboard-accessible listbox inside its parent's Overlay. It reads the existing
+Customer API by active status, server query and page. Selection emits a Customer
+summary keyed by UUID. Retail owns assignment confirmation and submission.

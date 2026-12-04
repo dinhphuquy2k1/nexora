@@ -10,6 +10,8 @@ import {
 } from "@nexora/shared/shipment";
 import { isUuid } from "@nexora/shared/validation";
 import type {
+  AssignmentCommand,
+  AssignmentResult,
   ShipmentSummary,
   ShipmentDetail,
   ShipmentPage,
@@ -301,4 +303,62 @@ export function readShipmentHistory(x: unknown): ShipmentHistoryPage {
   )
     throw Error("MALFORMED_RESPONSE");
   return x as ShipmentHistoryPage;
+}
+
+export function readAssignmentResult(
+  raw: unknown,
+  command: AssignmentCommand,
+): AssignmentResult {
+  const invalid = () => Error("MALFORMED_RESPONSE");
+  if (
+    !record(raw) ||
+    !record(raw.customer) ||
+    raw.customer.status !== "ACTIVE" ||
+    !validCustomerPair(command.customerId, raw.customer) ||
+    !Array.isArray(raw.results) ||
+    raw.results.length !== command.shipments.length ||
+    raw.requestedCount !== command.shipments.length
+  )
+    throw invalid();
+  const counts = { ASSIGNED: 0, REASSIGNED: 0, UNCHANGED: 0 };
+  const seen = new Set<string>();
+  const results = raw.results.map((item: unknown, index) => {
+    const shipment = command.shipments[index]!;
+    const action: AssignmentResult["results"][number]["action"] =
+      shipment.expectedCustomerId === command.customerId
+        ? "UNCHANGED"
+        : shipment.expectedCustomerId === null
+          ? "ASSIGNED"
+          : "REASSIGNED";
+    if (
+      !record(item) ||
+      item.shipmentId !== shipment.id ||
+      !isUuid(item.shipmentId) ||
+      item.action !== action ||
+      seen.has(item.shipmentId)
+    )
+      throw invalid();
+    seen.add(item.shipmentId);
+    counts[action]++;
+    return { shipmentId: item.shipmentId, action };
+  });
+  const updatedCount = counts.ASSIGNED + counts.REASSIGNED;
+  if (
+    raw.assignedCount !== counts.ASSIGNED ||
+    raw.reassignedCount !== counts.REASSIGNED ||
+    raw.unchangedCount !== counts.UNCHANGED ||
+    raw.updatedCount !== updatedCount
+  )
+    throw invalid();
+  const { code, name } = raw.customer;
+  if (!text(code) || !text(name)) throw invalid();
+  return {
+    requestedCount: results.length,
+    assignedCount: counts.ASSIGNED,
+    reassignedCount: counts.REASSIGNED,
+    unchangedCount: counts.UNCHANGED,
+    updatedCount,
+    customer: { id: command.customerId, code, name, status: "ACTIVE" },
+    results,
+  };
 }

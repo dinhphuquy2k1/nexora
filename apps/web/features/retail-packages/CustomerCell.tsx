@@ -13,7 +13,8 @@ export type CustomerMenuAnchor = {
 export function CustomerCell({
   row,
   menuId,
-  assignmentDescriptionId,
+  onAssignmentRequested,
+  assignmentDisabled = false,
   expanded,
   onOpen,
   mobile = false,
@@ -21,7 +22,8 @@ export function CustomerCell({
   row: RetailRow;
   mobile?: boolean;
   menuId: string;
-  assignmentDescriptionId: string;
+  onAssignmentRequested?: (row: RetailRow, trigger: HTMLButtonElement) => void;
+  assignmentDisabled?: boolean;
   expanded: boolean;
   onOpen: (anchor: CustomerMenuAnchor) => void;
 }) {
@@ -30,14 +32,17 @@ export function CustomerCell({
     return (
       <div className={styles.text}>
         <span
-          title="Chưa triển khai"
+          title="Gắn khách hàng"
           onClick={(event) => event.stopPropagation()}
         >
           <Button
             presentation="inline"
             tone="accent"
-            disabled
-            aria-describedby={assignmentDescriptionId}
+            disabled={assignmentDisabled || !onAssignmentRequested}
+            onClick={(event) => {
+              event.stopPropagation();
+              onAssignmentRequested?.(row, event.currentTarget);
+            }}
           >
             <Link2 aria-hidden="true" />
             <span>Gắn khách hàng</span>
@@ -66,14 +71,17 @@ export function CustomerCell({
       </div>
       <div className={styles.actions}>
         <span
-          title="Thay đổi khách hàng liên kết · Chưa triển khai"
+          title="Thay đổi khách hàng liên kết"
           onClick={(event) => event.stopPropagation()}
         >
           <Button
             presentation="compact"
             compactSize={mobile ? "touch" : "default"}
-            disabled
-            aria-describedby={assignmentDescriptionId}
+            disabled={assignmentDisabled || !onAssignmentRequested}
+            onClick={(event) => {
+              event.stopPropagation();
+              onAssignmentRequested?.(row, event.currentTarget);
+            }}
             aria-label={`Thay đổi khách hàng liên kết cho kiện ${row.trackingCode}`}
             title="Thay đổi khách hàng liên kết"
           >

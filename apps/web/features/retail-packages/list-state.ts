@@ -75,6 +75,14 @@ export function retailListState({
       description: "Hãy thử thay đổi hoặc xóa từ khóa tìm kiếm.",
       action: "clearSearch",
     };
+  if (query.hasCustomer !== undefined)
+    return {
+      kind: "filtered",
+      title: query.hasCustomer
+        ? "Không có kiện đã liên kết"
+        : "Không có kiện chưa liên kết",
+      description: "Hãy thử thay đổi bộ lọc liên kết khách hàng.",
+    };
   if (data.stats.total === 0)
     return {
       kind: "global",

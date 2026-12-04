@@ -634,3 +634,18 @@ trigger's position in the page. A skeleton transition closes the disclosure
 before an outdated anchor can be used. Phone lookup distinguishes loading, a successful result and a read error.
 Customer Detail requires a nonblank phone, so blank or mismatched data is a
 read error.
+
+### Shipment Customer assignment — NEXORA-078
+
+Retail owns selection by Shipment UUID and keeps it across pages in the same
+session, stage, search and link filter. Selecting all affects the current page
+and enforces the 100-shipment cap atomically. Single and bulk assignment share a
+native Overlay and one mutation owner. The dialog owns its draft separately
+from table selection. Reassignment confirmation is scoped to the exact
+submitted shipment identities, expected Customer IDs, mode and target.
+
+Assignment uses the existing workspace SDK POST. A confirmed response removes
+the submitted selections and refreshes the authoritative list, statistics and
+open detail. Uncertain outcomes and optimistic conflicts use bounded Shipment
+detail reads. Recovery classifies observed links and requires explicit review
+before a new command. API eligibility and authorization stay on the server.

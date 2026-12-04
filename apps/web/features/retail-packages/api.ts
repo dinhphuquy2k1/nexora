@@ -1,11 +1,12 @@
 import { createWorkspaceApiClient } from "../../lib/api/workspace-client.ts";
 import { ShipmentApiError } from "./errors.ts";
 import {
+  readAssignmentResult,
   readShipmentPage,
   readShipment,
   readShipmentHistory,
 } from "./response.ts";
-import type { ShipmentListQuery } from "./types.ts";
+import type { AssignmentCommand, ShipmentListQuery } from "./types.ts";
 export function createShipmentApi(client = createWorkspaceApiClient()) {
   const result = (r: {
     response: Response;
@@ -16,6 +17,13 @@ export function createShipmentApi(client = createWorkspaceApiClient()) {
     return r.data;
   };
   return {
+    assignCustomer: async (body: AssignmentCommand) =>
+      readAssignmentResult(
+        result(
+          await client.POST("/api/shipments/customer-assignment", { body }),
+        ),
+        body,
+      ),
     list: async (query: ShipmentListQuery, signal?: AbortSignal) =>
       readShipmentPage(
         result(
@@ -24,6 +32,9 @@ export function createShipmentApi(client = createWorkspaceApiClient()) {
               query: {
                 ...(query.stage ? { stage: query.stage } : {}),
                 ...(query.q ? { q: query.q } : {}),
+                ...(query.hasCustomer === undefined
+                  ? {}
+                  : { hasCustomer: query.hasCustomer }),
                 page: query.page,
                 pageSize: query.pageSize,
               },

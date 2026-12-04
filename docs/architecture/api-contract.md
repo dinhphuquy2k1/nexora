@@ -300,3 +300,12 @@ resources return 404. Inactive target, stale linkage or missing reassignment
 confirmation return 409. Each batch is atomic, and unchanged roots retain
 their original timestamps and updater. The snapshot checks current linkage
 and does not detect an intervening change that reverted to the same value.
+
+### Retail Web assignment consumption — NEXORA-078
+
+Retail forwards the optional `hasCustomer` boolean through the generated
+Shipment list client. Pagination and rows follow this filter. Stage statistics
+retain their server-defined scope. Assignment uses the existing atomic POST
+contract with expected Customer IDs and deliberate reassignment confirmation.
+The Web validates identities, ordered outcomes and counts before reporting
+confirmed success. An invalid success payload triggers read-only reconciliation.

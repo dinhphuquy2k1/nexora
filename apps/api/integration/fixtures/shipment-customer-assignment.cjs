@@ -321,6 +321,30 @@ module.exports = async function verifyShipmentCustomerAssignment(
         command,
         req,
       });
+      await suite.test(
+        "Web SDK adapter against authenticated Shipment and Customer HTTP",
+        async () => {
+          const { verifyWebShipmentAssignment } = await import(
+            "../../../../scripts/shipment-assignment-web-runtime.mjs"
+          );
+          const rows = [];
+          for (const suffix of ["first", "second", "third"]) {
+            rows.push(await shipment(owner, `web-assignment-proof-${suffix}`));
+          }
+          await verifyWebShipmentAssignment({
+            base,
+            origin: "http://localhost:3001",
+            token,
+            ownerShipments: rows.map(({ id }) => id),
+            foreignShipment: foreignShipment.id,
+            targetId: second.id,
+            targetQuery: second.name,
+            inactiveId: former.id,
+            replacementId: (await customer(owner, "Web Assignment Replacement"))
+              .id,
+          });
+        },
+      );
       const disabled = await changeWhileAssignmentWaits(
         () =>
           post(

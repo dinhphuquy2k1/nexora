@@ -1,12 +1,11 @@
 "use client";
 import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import listTable from "../../components/list/ListTable.module.css";
-import { Button, EmptyState } from "@nexora/ui";
+import { Button, Checkbox, EmptyState } from "@nexora/ui";
 import { ShipmentWeightUnit } from "@nexora/shared/shipment";
 import {
   type ReactNode,
   type CSSProperties,
-  useId,
   useState,
   useRef,
   useLayoutEffect,
@@ -130,6 +129,8 @@ export function RetailPackageTable({
   customerMenuId,
   customerMenuAnchor,
   onOpenCustomerMenu,
+  onAssignmentRequested,
+  selection,
   unavailable,
   emptyMessage: message,
   emptyState,
@@ -144,6 +145,13 @@ export function RetailPackageTable({
   customerMenuId: string;
   customerMenuAnchor: CustomerMenuAnchor | null;
   onOpenCustomerMenu: (anchor: CustomerMenuAnchor) => void;
+  onAssignmentRequested?: (row: RetailRow, trigger: HTMLButtonElement) => void;
+  selection?: {
+    ids: ReadonlySet<string>;
+    disabled: boolean;
+    onToggle: (row: RetailRow, checked: boolean) => void;
+    onPage: (checked: boolean) => void;
+  };
   unavailable: boolean;
   emptyMessage?: string;
   emptyState?: ReactNode;
@@ -152,13 +160,27 @@ export function RetailPackageTable({
   failed?: boolean;
   notice?: ReactNode;
 }) {
-  const customerAssignmentDescriptionId = useId();
+  const selectedOnPage = paginated.filter((row) =>
+    selection?.ids.has(row.id),
+  ).length;
+  const selectAll = selectedOnPage > 0 && selectedOnPage === paginated.length;
+  const pickRow = (row: RetailRow) =>
+    selection && (
+      <Checkbox
+        aria-label={`Chọn kiện ${row.trackingCode}`}
+        checked={selection.ids.has(row.id)}
+        disabled={selection.disabled}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => selection.onToggle(row, event.target.checked)}
+      />
+    );
   const renderCustomer = (row: RetailRow, mobile = false) => (
     <CustomerCell
       row={row}
       mobile={mobile}
       menuId={customerMenuId}
-      assignmentDescriptionId={customerAssignmentDescriptionId}
+      onAssignmentRequested={onAssignmentRequested}
+      assignmentDisabled={loading || failed}
       expanded={
         customerMenuAnchor?.shipmentId === row.id &&
         Boolean(
@@ -181,7 +203,11 @@ export function RetailPackageTable({
     manualRefreshing,
     hasRows: paginated.length > 0,
   });
-  const minTableWidth = visibleColumns.reduce((n, c) => n + c.width, 0);
+  const minTableWidth = visibleColumns.reduce(
+    (n, c) => n + c.width,
+    selection ? 52 : 0,
+  );
+  const columnCount = visibleColumns.length + Number(Boolean(selection));
   // Colgroup widths are exact in measured overflow states; expansion has natural flow.
   const configuredIndexWidth =
     visibleColumns.find((column) => column.id === "index")?.width ?? 0;
@@ -190,11 +216,6 @@ export function RetailPackageTable({
       {busy && (
         <span role="status" className={styles.srOnly}>
           Đang tải danh sách kiện lẻ…
-        </span>
-      )}
-      {showCustomer && paginated.length > 0 && !skeleton && (
-        <span id={customerAssignmentDescriptionId} className={styles.srOnly}>
-          Chức năng gắn và thay đổi khách hàng chưa được triển khai.
         </span>
       )}
       {/* Desktop table */}
@@ -213,12 +234,28 @@ export function RetailPackageTable({
           data-stale={paginated.length > 0 && (loading || failed)}
         >
           <colgroup>
+            {selection && <col style={{ width: 52 }} />}
             {visibleColumns.map((col) => (
               <col key={col.id} style={{ width: col.width }} />
             ))}
           </colgroup>
           <thead className={styles.tableHead}>
             <tr>
+              {selection && (
+                <th scope="col" className={styles.alignCenter}>
+                  <Checkbox
+                    aria-label="Chọn tất cả kiện trên trang"
+                    checked={selectAll}
+                    disabled={selection.disabled || paginated.length === 0}
+                    ref={(checkbox) => {
+                      if (checkbox)
+                        checkbox.indeterminate =
+                          selectedOnPage > 0 && !selectAll;
+                    }}
+                    onChange={(event) => selection.onPage(event.target.checked)}
+                  />
+                </th>
+              )}
               {visibleColumns.map((col) => (
                 <th
                   key={col.id}
@@ -240,7 +277,7 @@ export function RetailPackageTable({
           <tbody>
             {notice && (
               <tr data-read-notice="true">
-                <td colSpan={visibleColumns.length}>{notice}</td>
+                <td colSpan={columnCount}>{notice}</td>
               </tr>
             )}
             {skeleton ? (
@@ -251,6 +288,7 @@ export function RetailPackageTable({
                   data-skeleton="true"
                   aria-hidden="true"
                 >
+                  {selection && <td />}
                   {visibleColumns.map((col) => (
                     <td
                       key={col.id}
@@ -280,10 +318,7 @@ export function RetailPackageTable({
               ))
             ) : paginated.length === 0 ? (
               <tr>
-                <td
-                  colSpan={visibleColumns.length}
-                  className={styles.stateCell}
-                >
+                <td colSpan={columnCount} className={styles.stateCell}>
                   <div className={styles.statePanel}>{state}</div>
                 </td>
               </tr>
@@ -293,7 +328,11 @@ export function RetailPackageTable({
                   key={pkg.id}
                   className={`${listTable.row} ${styles.tableRow}`}
                   data-package-id={pkg.id}
+                  data-selected={selection?.ids.has(pkg.id) || undefined}
                 >
+                  {selection && (
+                    <td className={styles.alignCenter}>{pickRow(pkg)}</td>
+                  )}
                   {visibleColumns.map((col) => {
                     switch (col.id) {
                       case "index":
@@ -687,15 +726,17 @@ export function RetailPackageTable({
               key={pkg.id}
               className={styles.mobileCard}
               data-mobile-shipment
+              data-selected={selection?.ids.has(pkg.id) || undefined}
               onClick={(event) => {
                 if (
                   event.target instanceof Element &&
-                  !event.target.closest("[data-mobile-customer]")
+                  !event.target.closest("[data-mobile-customer],input,button,a")
                 )
                   onDetail(pkg);
               }}
             >
               <div className={styles.mobileCardHeader}>
+                {pickRow(pkg)}
                 <button
                   type="button"
                   className={styles.mobileCardTracking}

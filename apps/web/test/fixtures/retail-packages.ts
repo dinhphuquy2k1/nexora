@@ -375,6 +375,58 @@ export function createRetailFixtureApi(
       signal?.addEventListener("abort", abort, { once: true });
     });
   return {
+    async assignCustomer(command) {
+      await wait();
+      const customer = {
+        id: command.customerId,
+        name: "Khách hàng thử nghiệm gắn kiện",
+        code: "KH999999",
+        status: "ACTIVE" as const,
+      };
+      const rows = command.shipments.map((item) => {
+        const row = details.find((entry) => entry.id === item.id);
+        if (!row) throw new ShipmentApiError(404, { code: "NOT_FOUND" });
+        if (row.customerId !== item.expectedCustomerId)
+          throw new ShipmentApiError(409, {
+            code: "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT",
+          });
+        if (
+          row.customerId &&
+          row.customerId !== customer.id &&
+          !command.confirmReassignment
+        )
+          throw new ShipmentApiError(409, {
+            code: "CUSTOMER_REASSIGNMENT_CONFIRMATION_REQUIRED",
+          });
+        return row;
+      });
+      const actions = rows.map((row) => {
+        const action =
+          row.customerId === customer.id
+            ? "UNCHANGED"
+            : row.customerId === null
+              ? "ASSIGNED"
+              : "REASSIGNED";
+        row.customerId = customer.id;
+        row.customer = customer;
+        return { shipmentId: row.id, action } as const;
+      });
+      const assignedCount = actions.filter(
+        ({ action }) => action === "ASSIGNED",
+      ).length;
+      const reassignedCount = actions.filter(
+        ({ action }) => action === "REASSIGNED",
+      ).length;
+      return {
+        requestedCount: rows.length,
+        assignedCount,
+        reassignedCount,
+        unchangedCount: rows.length - assignedCount - reassignedCount,
+        updatedCount: assignedCount + reassignedCount,
+        customer,
+        results: actions,
+      };
+    },
     async list(query, signal) {
       events.push({ method: "list", query: { ...query } });
       await wait(signal);
@@ -397,9 +449,12 @@ export function createRetailFixtureApi(
           searched.filter((d) => d.logisticsStage === stage).length,
         ]),
       ) as ShipmentPage["stats"]["byStage"];
-      const filtered = query.stage
-        ? searched.filter((d) => d.logisticsStage === query.stage)
-        : searched;
+      const filtered = searched.filter(
+        (d) =>
+          (!query.stage || d.logisticsStage === query.stage) &&
+          (query.hasCustomer === undefined ||
+            query.hasCustomer === (d.customerId !== null)),
+      );
       return readShipmentPage({
         shipments: filtered
           .slice((query.page - 1) * query.pageSize, query.page * query.pageSize)

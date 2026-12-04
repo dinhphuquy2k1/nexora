@@ -32,12 +32,13 @@ import {
   Button,
   EmptyState,
   SearchInput,
+  Select,
   TabBar,
   TabCountBadge,
   type TabBarItem,
   type CssTokenReference,
 } from "@nexora/ui";
-import type { ColumnVisibility, RetailTabKey } from "./types.ts";
+import type { ColumnVisibility, RetailRow, RetailTabKey } from "./types.ts";
 import {
   STATUS_TABS,
   DEFAULT_COLUMN_VISIBILITY,
@@ -55,6 +56,12 @@ import { CustomerActionsMenu } from "./CustomerActionsMenu.tsx";
 import { RetailPackageTable } from "./RetailPackageTable.tsx";
 import { RetailPagination } from "./RetailPagination.tsx";
 import { PackageDetailDrawer } from "./PackageDetailDrawer.tsx";
+import { CustomerAssignmentDialog } from "./assignment/CustomerAssignmentDialog.tsx";
+import {
+  snapshotShipment,
+  updateSelection,
+  type AssignmentShipmentSnapshot,
+} from "./assignment/assignment-plan.ts";
 import styles from "./retail-packages.module.css";
 export interface RetailPackageListPageProps {
   api?: ShipmentApi;
@@ -279,6 +286,90 @@ export function RetailPackageListPage({
       data?.shipments.map((shipment) => toRetailRow(shipment, "integer")) ?? [],
     [data],
   );
+  const epoch = getCurrentSessionEpoch();
+  const scope = JSON.stringify([
+    epoch,
+    query.status,
+    query.search.trim(),
+    query.hasCustomer,
+  ]);
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<{
+    scope: string;
+    rows: ReadonlyMap<string, AssignmentShipmentSnapshot>;
+  } | null>(null);
+  const [assignment, setAssignment] = useState<{
+    scope: string;
+    rows: readonly AssignmentShipmentSnapshot[];
+    bulk: boolean;
+    trigger: HTMLButtonElement;
+  } | null>(null);
+  const filterRef = useRef<HTMLSelectElement>(null);
+  const [selectionError, setSelectionError] = useState("");
+  const [committedRevision, setCommittedRevision] = useState<number | null>(
+    null,
+  );
+  const selected = useMemo(
+    () =>
+      selection?.scope === scope
+        ? selection.rows
+        : new Map<string, AssignmentShipmentSnapshot>(),
+    [selection, scope],
+  );
+  const canAssign =
+    read.status === "ready" && !read.loading && !invalid && !needsCorrection;
+  useEffect(() => {
+    setSelection((current) => (current?.scope === scope ? current : null));
+    setSelectionError("");
+    setAssignment((current) => (current?.scope === scope ? current : null));
+  }, [scope]);
+  useEffect(() => {
+    if (
+      committedRevision !== null &&
+      read.revision >= committedRevision &&
+      read.status === "ready" &&
+      !needsCorrection
+    )
+      setCommittedRevision(null);
+  }, [read.revision, read.status, committedRevision, needsCorrection]);
+  const toggleSelection = (items: readonly RetailRow[], checked: boolean) => {
+    if (!canAssign && checked) return;
+    const next = updateSelection(
+      selected,
+      items.map(snapshotShipment),
+      checked,
+    );
+    if (!next) {
+      setSelectionError(
+        "Chỉ được chọn tối đa 100 kiện. Lựa chọn hiện tại được giữ.",
+      );
+      return;
+    }
+    setSelectionError("");
+    setSelection({ scope, rows: next });
+  };
+  const openAssignment = (
+    items: readonly AssignmentShipmentSnapshot[],
+    bulk: boolean,
+    trigger: HTMLButtonElement,
+  ) => {
+    if (!canAssign || items.length === 0) return;
+    closeCustomerMenu();
+    setAssignment({ scope, rows: items, bulk, trigger });
+  };
+  const closeAssignment = () => {
+    const trigger = assignment?.trigger;
+    setAssignment(null);
+    requestAnimationFrame(() => {
+      if (
+        trigger?.isConnected &&
+        !trigger.disabled &&
+        trigger.getClientRects().length
+      )
+        trigger.focus();
+      else filterRef.current?.focus();
+    });
+  };
   const menuCustomer =
     menu && rows.find((row) => row.id === menu.shipmentId)?.customer;
   const skeleton = shouldShowListSkeleton({
@@ -459,6 +550,39 @@ export function RetailPackageListPage({
             }
             end={
               <>
+                <Select
+                  ref={filterRef}
+                  className={styles.assignmentFilter}
+                  aria-label="Liên kết khách hàng"
+                  value={
+                    query.hasCustomer === undefined
+                      ? "all"
+                      : String(query.hasCustomer)
+                  }
+                  onChange={(event) =>
+                    change({
+                      hasCustomer:
+                        event.target.value === "all"
+                          ? undefined
+                          : event.target.value === "true",
+                      page: 1,
+                    })
+                  }
+                >
+                  <option value="all">Tất cả liên kết</option>
+                  <option value="true">Đã liên kết</option>
+                  <option value="false">Chưa liên kết</option>
+                </Select>
+                <Button
+                  variant="secondary"
+                  aria-pressed={selecting}
+                  onClick={() => {
+                    setSelecting(!selecting);
+                    if (selecting) setSelection(null);
+                  }}
+                >
+                  {selecting ? "Thoát chọn kiện" : "Chọn kiện"}
+                </Button>
                 <RetailColumnPicker
                   visibility={visibility}
                   onChange={(next) => {
@@ -536,6 +660,42 @@ export function RetailPackageListPage({
             Khiếu nại: Chưa hỗ trợ.
           </span>
         )}
+        {selecting && (
+          <div className={styles.assignmentToolbar}>
+            <span role="status">Đã chọn {selected.size} kiện</span>
+            <Button
+              variant="secondary"
+              disabled={!selected.size}
+              onClick={() => {
+                setSelection(null);
+                setSelectionError("");
+              }}
+            >
+              Bỏ chọn toàn bộ
+            </Button>
+            <Button
+              disabled={!canAssign || !selected.size}
+              onClick={(event) =>
+                openAssignment(
+                  [...selected.values()],
+                  true,
+                  event.currentTarget,
+                )
+              }
+            >
+              Gắn khách hàng hàng loạt
+            </Button>
+            {selectionError && <span role="alert">{selectionError}</span>}
+          </div>
+        )}
+        {committedRevision !== null && read.status === "error" && (
+          <p role="alert">
+            Đã cập nhật liên kết nhưng chưa tải lại được danh sách.{" "}
+            <Button onClick={() => setCommittedRevision(refresh())}>
+              Tải lại danh sách
+            </Button>
+          </p>
+        )}
         <RetailPackageTable
           paginated={rows}
           visibleColumns={visibleColumns(visibility)}
@@ -543,6 +703,22 @@ export function RetailPackageListPage({
           customerMenuId={customerMenuId}
           customerMenuAnchor={activeMenu}
           onOpenCustomerMenu={openCustomerMenu}
+          onAssignmentRequested={
+            canAssign
+              ? (row, trigger) =>
+                  openAssignment([snapshotShipment(row)], false, trigger)
+              : undefined
+          }
+          selection={
+            selecting
+              ? {
+                  ids: new Set(selected.keys()),
+                  disabled: !canAssign,
+                  onToggle: (row, checked) => toggleSelection([row], checked),
+                  onPage: (checked) => toggleSelection(rows, checked),
+                }
+              : undefined
+          }
           unavailable={unavailable}
           notice={
             !!stats?.byStage.UNKNOWN && (
@@ -573,6 +749,38 @@ export function RetailPackageListPage({
           anchor={activeMenu}
           id={customerMenuId}
           onClose={closeCustomerMenu}
+        />
+      )}
+      {assignment?.scope === scope && (
+        <CustomerAssignmentDialog
+          shipments={assignment.rows}
+          currentRows={canAssign ? rows.map(snapshotShipment) : []}
+          bulk={assignment.bulk}
+          api={api}
+          onDismiss={closeAssignment}
+          onReconcile={() => {
+            closeCustomerMenu();
+            handleRefresh();
+          }}
+          onSuccess={(result) => {
+            const completed = new Set(
+              result.results.map((row) => row.shipmentId),
+            );
+            setSelection((current) =>
+              current?.scope === scope
+                ? {
+                    scope,
+                    rows: new Map(
+                      [...current.rows].filter(([id]) => !completed.has(id)),
+                    ),
+                  }
+                : current,
+            );
+            closeAssignment();
+            closeCustomerMenu();
+            setCommittedRevision(refresh());
+            setDetailRevision((revision) => revision + 1);
+          }}
         />
       )}
       {detail && (

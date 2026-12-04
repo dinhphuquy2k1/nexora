@@ -30,11 +30,17 @@ const population = [...reviewDetails];
 let failure: boolean | "transport" | "denied" | "malformed" = false;
 const events: { method: string; query?: unknown; aborted?: boolean }[] = [];
 let held = mode === "held";
+let loseAssignmentResponse = false;
+let assignmentCalls = 0;
 const releases = new Set<() => void>();
 Object.assign(window, {
   __retailFixture: {
     events,
     mode,
+    loseAssignmentResponse: () => {
+      loseAssignmentResponse = true;
+    },
+    assignmentCalls: () => assignmentCalls,
     replaceCount: (count: number) => {
       population.splice(0, population.length, ...reviewDetails.slice(0, count));
     },
@@ -84,6 +90,14 @@ const fixtureApi = createRetailFixtureApi(
 );
 const api = {
   ...fixtureApi,
+  assignCustomer: async (
+    ...args: Parameters<typeof fixtureApi.assignCustomer>
+  ) => {
+    assignmentCalls++;
+    const result = await fixtureApi.assignCustomer(...args);
+    if (loseAssignmentResponse) throw new TypeError("Controlled lost response");
+    return result;
+  },
   list: async (...args: Parameters<typeof fixtureApi.list>) => {
     const response = await fixtureApi.list(...args);
     if (held) await new Promise<void>((resolve) => releases.add(resolve));

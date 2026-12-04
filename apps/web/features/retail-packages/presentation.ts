@@ -67,6 +67,9 @@ export function shipmentListQuery(
     ...(stage ? { stage } : {}),
     ...(query.search ? { q: query.search } : {}),
     page: query.page,
+    ...(query.hasCustomer === undefined
+      ? {}
+      : { hasCustomer: query.hasCustomer }),
     pageSize: query.pageSize,
   };
 }

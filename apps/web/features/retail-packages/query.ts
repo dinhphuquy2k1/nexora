@@ -9,7 +9,7 @@ export const DEFAULT_RETAIL_QUERY: RetailQuery = {
   pageSize: PAGE_SIZE,
   filters: [],
 };
-const keys = ["status", "search", "page", "pageSize", "filters"];
+const keys = ["status", "search", "page", "pageSize", "filters", "hasCustomer"];
 export function parseRetailQuery(params: URLSearchParams): RetailQuery {
   if (params.toString().length > 4096) throw Error("INVALID_RETAIL_QUERY");
   for (const key of params.keys())
@@ -27,6 +27,9 @@ export function parseRetailQuery(params: URLSearchParams): RetailQuery {
     !STATUS_TABS.some((t) => t.key === status) ||
     search.length > 200
   )
+    throw Error("INVALID_RETAIL_QUERY");
+  const hasCustomer = params.get("hasCustomer");
+  if (hasCustomer !== null && hasCustomer !== "true" && hasCustomer !== "false")
     throw Error("INVALID_RETAIL_QUERY");
   let filters: readonly FilterCondition[] = [];
   if (params.has("filters")) {
@@ -57,6 +60,7 @@ export function parseRetailQuery(params: URLSearchParams): RetailQuery {
     status: status as RetailTabKey,
     search,
     ...pagination,
+    ...(hasCustomer === null ? {} : { hasCustomer: hasCustomer === "true" }),
     filters,
   };
 }
@@ -66,6 +70,8 @@ export function retailQueryString(query: RetailQuery): string {
     page: String(query.page),
     pageSize: String(query.pageSize),
   });
+  if (query.hasCustomer !== undefined)
+    p.set("hasCustomer", String(query.hasCustomer));
   if (query.search) p.set("search", query.search);
   if (query.filters.length)
     p.set(

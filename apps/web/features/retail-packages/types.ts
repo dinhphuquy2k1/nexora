@@ -1,4 +1,8 @@
 import type { components, paths } from "@nexora/sdk";
+export type AssignmentCommand =
+  components["schemas"]["ShipmentCustomerAssignmentDto"];
+export type AssignmentResult =
+  components["schemas"]["ShipmentCustomerAssignmentResultDto"];
 export type ShipmentSummary = components["schemas"]["ShipmentSummaryDto"];
 export type ShipmentDetail = components["schemas"]["ShipmentDetailDto"];
 export type ShipmentPage = components["schemas"]["ShipmentPageDto"];
@@ -9,7 +13,7 @@ type ApiQuery = NonNullable<
   paths["/api/shipments"]["get"]["parameters"]["query"]
 >;
 export type ShipmentListQuery = Required<Pick<ApiQuery, "page" | "pageSize">> &
-  Pick<ApiQuery, "q" | "stage">;
+  Pick<ApiQuery, "q" | "stage" | "hasCustomer">;
 export type RetailTabKey =
   | "all"
   | "to_origin"
@@ -85,4 +89,5 @@ export interface RetailQuery {
   readonly page: number;
   readonly pageSize: number;
   readonly filters: readonly FilterCondition[];
+  readonly hasCustomer?: boolean;
 }

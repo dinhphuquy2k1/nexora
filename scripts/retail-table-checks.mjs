@@ -389,7 +389,7 @@ export async function verifyRetailNumeric({
   assert.match(text, /2 kg/);
   assert.doesNotMatch(text, /2\.999 kg/);
   assert.ok(text.includes("25.000đ"));
-  const assignment = `${card} [data-mobile-customer] button:disabled`;
+  const assignment = `${card} [data-mobile-customer] button[data-presentation="inline"]`;
   assert.equal(
     await evaluate(
       `document.querySelector(${JSON.stringify(assignment)})?.textContent.trim()`,
@@ -397,12 +397,26 @@ export async function verifyRetailNumeric({
     "Gắn khách hàng",
   );
   await pickerPointer(send, evaluate, assignment);
+  await until(
+    `!!document.querySelector('dialog[open][aria-label="Gắn khách hàng"]')`,
+  );
   assert.equal(
-    await evaluate("!!document.querySelector('dialog[open]')"),
+    await evaluate(`(() => {
+    const modal = document.querySelector("dialog[open]");
+    const bounds = modal.getBoundingClientRect();
+    return bounds.left >= 0 && bounds.right <= innerWidth && bounds.top >= 0 &&
+      bounds.bottom <= innerHeight && modal.scrollWidth <= modal.clientWidth;
+  })()`),
+    true,
+    "mobile assignment dialog fits the viewport",
+  );
+  assert.equal(
+    await evaluate("!!document.querySelector('[data-detail-state]')"),
     false,
   );
-  // A coordinate at the card center can hit the new disabled Customer action.
-  // Target the tracking display to verify the existing pointer-to-drawer path.
+  await key("Escape");
+  await key("Escape");
+  await until("!document.querySelector('dialog[open]')");
   await pickerPointer(send, evaluate, tracking);
   await until(
     "!!document.querySelector('dialog[open] [data-detail-state=ready]')",

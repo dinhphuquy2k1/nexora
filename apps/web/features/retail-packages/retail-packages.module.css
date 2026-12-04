@@ -1329,3 +1329,21 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .mobileCard [data-mobile-customer] .skeletonCell {
   margin-inline: 0;
 }
+
+.assignmentToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+
+.tableRow[data-selected="true"] > td,
+.mobileCard[data-selected="true"] {
+  background-color: var(--color-surface-subtle);
+}
+
+.assignmentFilter {
+  width: auto;
+  max-width: 100%;
+}
