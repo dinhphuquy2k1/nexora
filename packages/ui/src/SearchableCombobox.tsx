@@ -8,15 +8,11 @@ import {
   useMemo,
   useRef,
   useState,
-  type MutableRefObject,
   type ReactNode,
   type Ref,
   type RefCallback,
 } from "react";
-import {
-  Combobox,
-  type ComboboxRootChangeEventReason,
-} from "@base-ui/react/combobox";
+import { Combobox } from "@base-ui/react/combobox";
 import {
   AlertCircle,
   Check,
@@ -108,25 +104,6 @@ export interface SearchableComboboxProps<T> {
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-const USER_SEARCH_REASONS = new Set<ComboboxRootChangeEventReason>([
-  "input-change",
-  "input-clear",
-]);
-
-function extractSearchQueryFromClosedInput(
-  nextInput: string,
-  selectedLabel: string,
-): string {
-  if (!selectedLabel) return nextInput;
-  if (nextInput.startsWith(selectedLabel)) {
-    return nextInput.slice(selectedLabel.length);
-  }
-  if (nextInput === selectedLabel.slice(0, -1)) {
-    return "";
-  }
-  return nextInput;
-}
-
 export function SearchableCombobox<T>({
   label,
   placeholder,
@@ -171,11 +148,15 @@ export function SearchableCombobox<T>({
         node.setAttribute("autofocus", "");
       }
       if (typeof externalInputRef === "function") {
-        externalInputRef(node);
-      } else if (externalInputRef && "current" in externalInputRef) {
-        (
-          externalInputRef as MutableRefObject<HTMLInputElement | null>
-        ).current = node;
+        const cleanup = externalInputRef(node);
+        if (typeof cleanup === "function") {
+          return () => {
+            internalInputRef.current = null;
+            cleanup();
+          };
+        }
+      } else if (externalInputRef) {
+        externalInputRef.current = node;
       }
     },
     [externalInputRef, autoFocus],
@@ -254,11 +235,8 @@ export function SearchableCombobox<T>({
   const hasSelectedOverlay =
     !effectiveOpen && value !== null && Boolean(renderSelected);
 
-  const controlledInputValue = effectiveOpen
-    ? searchValue
-    : value !== null
-      ? getItemLabel(value)
-      : "";
+  const selectedLabel = value === null ? "" : getItemLabel(value);
+  const controlledInputValue = effectiveOpen ? searchValue : selectedLabel;
 
   const canClearSelection =
     !disabled && clearable && !effectiveOpen && value !== null;
@@ -308,59 +286,37 @@ export function SearchableCombobox<T>({
           onOpenChange(nextOpen);
         }}
         onValueChange={(nextValue, eventDetails) => {
-          if (disabled) {
-            eventDetails.cancel();
+          if (
+            !disabled &&
+            eventDetails.reason === "item-press" &&
+            nextValue != null &&
+            !isItemDisabled?.(nextValue)
+          ) {
+            if (value === null || getItemKey(nextValue) !== getItemKey(value)) {
+              onChange(nextValue);
+            }
             return;
           }
-          if (eventDetails.reason === "item-press") {
-            const candidate = nextValue ?? null;
-            if (
-              candidate !== null &&
-              value !== null &&
-              getItemKey(candidate) === getItemKey(value)
-            ) {
-              return;
-            }
-            onChange(candidate);
-            return;
-          }
-          if (eventDetails.reason === "clear-press") {
-            if (!clearable || effectiveOpen || value === null) {
-              eventDetails.cancel();
-              return;
-            }
+          if (eventDetails.reason === "clear-press" && canClearSelection) {
             onChange(null);
             return;
           }
           eventDetails.cancel();
         }}
         onInputValueChange={(nextInput, eventDetails) => {
-          if (disabled) {
-            eventDetails.cancel();
-            return;
+          // Base UI reports text edits as input-change, including edits to empty.
+          if (disabled || eventDetails.reason !== "input-change") return;
+          let query = nextInput;
+          if (!effectiveOpen && selectedLabel) {
+            // The native edit may leave part of the display label around the
+            // new text when the focused input has a caret or partial selection.
+            const event = eventDetails.event;
+            query =
+              "data" in event && typeof event.data === "string"
+                ? event.data
+                : "";
           }
-          if (eventDetails.reason === "clear-press") {
-            if (!clearable || effectiveOpen) {
-              eventDetails.cancel();
-              return;
-            }
-            if (searchValue.length > 0) {
-              onSearchChange("");
-            }
-            return;
-          }
-          if (USER_SEARCH_REASONS.has(eventDetails.reason)) {
-            const query =
-              !effectiveOpen && value !== null
-                ? extractSearchQueryFromClosedInput(
-                    nextInput,
-                    getItemLabel(value),
-                  )
-                : nextInput;
-            if (query !== searchValue || effectiveOpen) {
-              onSearchChange(query);
-            }
-          }
+          if (query !== searchValue) onSearchChange(query);
         }}
       >
         <Combobox.Label
@@ -428,9 +384,6 @@ export function SearchableCombobox<T>({
                 className={styles.clear}
                 aria-label="Xóa lựa chọn"
                 title="Xóa lựa chọn"
-                onClick={() => {
-                  internalInputRef.current?.focus();
-                }}
               >
                 <X aria-hidden="true" />
               </Combobox.Clear>

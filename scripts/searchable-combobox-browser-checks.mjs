@@ -217,8 +217,8 @@ try {
     await delay(40);
   };
 
-  const keyPress = async (key, code, keyCode, shift = false) => {
-    const modifiers = shift ? 8 : 0;
+  const keyPress = async (key, code, keyCode, shift = false, ctrl = false) => {
+    const modifiers = (shift ? 8 : 0) | (ctrl ? 2 : 0);
     const textProps =
       key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {};
     await send("Input.dispatchKeyEvent", {
@@ -657,6 +657,17 @@ try {
   );
   const primaryAx = await getAxCombobox("#primary-input");
   assert.ok(primaryAx, "Chromium AX tree exposes combobox node");
+  const { nodes: axNodes } = await send("Accessibility.getFullAXTree");
+  assert.equal(
+    axNodes.filter(
+      (node) =>
+        !node.ignored &&
+        node.role?.value === "combobox" &&
+        node.name?.value === "Tìm kiếm mục (primary)",
+    ).length,
+    1,
+    "rich presentation exposes one named combobox in the AX tree",
+  );
   assert.equal(primaryAx.name?.value, "Tìm kiếm mục (primary)");
   assert.equal(
     primaryAx.value?.value,
@@ -700,6 +711,19 @@ try {
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true`,
     "reopen while selected",
+  );
+  await typeAll("0988123");
+  await until(
+    `!!document.querySelector('[data-option-avatar="ent-0001"]') && !document.querySelector('[data-option-avatar="ent-0002"]')`,
+    "query returns B and excludes committed A",
+  );
+  const searchingForB = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
+  );
+  assert.equal(searchingForB.selectedId, "ent-0002");
+  assert.equal(searchingForB.changeCount, changesBeforeClosedEsc);
+  await clickCenter(
+    '[data-harness="primary"] button[aria-label="Xóa từ khóa tìm kiếm"]',
   );
   await typeAll("0988777");
   await until(
@@ -757,6 +781,11 @@ try {
   assert.equal(afterClearSearch.state.searchValue, "");
   assert.equal(afterClearSearch.inputVal, "");
   assert.equal(
+    afterClearSearch.state.searchChangeCount,
+    afterPhoneSearch.state.searchChangeCount + 1,
+    "Clear Search emits one search callback",
+  );
+  assert.equal(
     afterClearSearch.state.open,
     true,
     "Clear Search keeps popup open",
@@ -801,6 +830,16 @@ try {
   );
   assert.equal(afterBackspaceEmpty.changeCount, changesBeforeClosedEsc);
 
+  await typeAll("zz");
+  await keyPress("a", "KeyA", 65, false, true);
+  await keyPress("Delete", "Delete", 46);
+  const afterDelete = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
+  );
+  assert.equal(afterDelete.searchValue, "");
+  assert.equal(afterDelete.selectedId, "ent-0002");
+  assert.equal(afterDelete.changeCount, changesBeforeClosedEsc);
+
   // AC-SA04: Escape while open closes popup and restores closed rich presentation of A
   await typeAll("Trần");
   await delay(50);
@@ -841,6 +880,29 @@ try {
     "outside click preserves committed selection",
   );
   assert.equal(afterOutside.changeCount, changesBeforeClosedEsc);
+
+  // Typing at a caret inside the closed display label sends only inserted text.
+  await clickCenter('[data-focus-via-ref="primary"]');
+  await evaluate(
+    `document.querySelector("#primary-input").setSelectionRange(3, 3)`,
+  );
+  await typeAll("0988777");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).searchValue === "0988777" && !!document.querySelector('[data-option-avatar="ent-0002"]')`,
+    "closed-input edit searches only inserted text",
+  );
+  await clickCenter('[data-option-avatar="ent-0002"]');
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === false`,
+    "reselecting the same key closes the popup",
+  );
+  assert.equal(
+    await evaluate(
+      `JSON.parse(document.querySelector('[data-state="primary"]').textContent).changeCount`,
+    ),
+    changesBeforeClosedEsc,
+    "same-key reselection emits zero selection callbacks",
+  );
 
   // AC-SA08 / AC-SA09: clearable=false hides Clear Selection & blocks clear-press, while allowing Clear Search
   await clickCenter('[data-toggle-clearable="primary"]');
@@ -889,8 +951,21 @@ try {
   );
   await clickCenter('[data-toggle-clearable="primary"]');
 
-  // AC-SA06 / AC-SA07: Clear Selection emits null strictly once and focuses input
-  const beforeClearChanges = afterOutside.changeCount;
+  // AC-SA06: A distinct stable key emits one selection callback.
+  await clickCenter("#primary-input");
+  await until(
+    `!!document.querySelector('[data-option-avatar="ent-0001"]')`,
+    "unfiltered results are available for selecting B",
+  );
+  await clickCenter('[data-option-avatar="ent-0001"]');
+  const beforeClear = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
+  );
+  assert.equal(beforeClear.selectedId, "ent-0001");
+  assert.equal(beforeClear.changeCount, afterOutside.changeCount + 1);
+
+  // AC-SA07: Clear Selection emits null strictly once and focuses input.
+  const beforeClearChanges = beforeClear.changeCount;
   await clickCenter(
     '[data-harness="primary"] button[aria-label="Xóa lựa chọn"]',
   );
@@ -901,6 +976,10 @@ try {
   })`);
   assert.equal(afterClear.state.selectedId, null);
   assert.equal(afterClear.state.open, false);
+  assert.equal(
+    afterClear.state.searchChangeCount,
+    beforeClear.searchChangeCount,
+  );
   assert.equal(afterClear.inputVal, "");
   assert.equal(
     afterClear.activeId,
@@ -950,9 +1029,9 @@ try {
     "open for IME",
   );
   await send("Input.imeSetComposition", {
-    text: "Nguy",
-    selectionStart: 4,
-    selectionEnd: 4,
+    text: "Nguyễ",
+    selectionStart: 5,
+    selectionEnd: 5,
   });
   await send("Input.insertText", { text: "Nguyễn" });
   await until(
@@ -1181,12 +1260,39 @@ try {
     `!!document.querySelector('[role="listbox"]')`,
     "plain form combobox opened",
   );
-  // Highlight first option, then open an active IME composition and press Enter -> must NOT commit or submit form
+  await typeAll("khong-co-ket-qua");
+  await until(
+    `document.querySelectorAll('[role="listbox"] [role="option"]').length === 0`,
+    "empty search has no selectable options",
+  );
+  await keyPress("Enter", "Enter", 13);
+  const afterEmptyEnter = await evaluate(
+    `JSON.parse(document.querySelector('[data-form-state]').textContent)`,
+  );
+  assert.equal(afterEmptyEnter.selectedId, null);
+  assert.equal(afterEmptyEnter.submits, 0);
+  await clickCenter("#plain-combobox-input");
+  await clickCenter(
+    '[data-form-harness] button[aria-label="Xóa từ khóa tìm kiếm"]',
+  );
+
+  // Drive a trusted Enter key during an active Vietnamese IME composition.
   await keyPress("ArrowDown", "ArrowDown", 40);
+  await evaluate(`(() => {
+    const input = document.querySelector("#plain-combobox-input");
+    let composing = false;
+    input.addEventListener("compositionstart", () => { composing = true; });
+    input.addEventListener("compositionend", () => { composing = false; });
+    input.addEventListener("keydown", (event) => {
+      if (event.isTrusted && event.code === "Enter" && composing) {
+        input.dataset.imeEnter = "true";
+      }
+    });
+  })()`);
   await send("Input.imeSetComposition", {
-    text: "Nguy",
-    selectionStart: 4,
-    selectionEnd: 4,
+    text: "Nguyễ",
+    selectionStart: 5,
+    selectionEnd: 5,
   });
   await send("Input.dispatchKeyEvent", {
     type: "keyDown",
@@ -1201,7 +1307,14 @@ try {
     windowsVirtualKeyCode: 13,
   });
   await delay(40);
-  // Also simulate browser that dispatches key="Enter" with keyCode=13 while composition is active
+  assert.equal(
+    await evaluate(
+      `document.querySelector("#plain-combobox-input").dataset.imeEnter`,
+    ),
+    "true",
+    "trusted Enter keydown reached the input while composition was active",
+  );
+  // Also cover a browser reporting key="Enter" and isComposing.
   await evaluate(`(() => {
     const el = document.querySelector('#plain-combobox-input');
     const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
