@@ -31,6 +31,27 @@ Button variants primary(default), secondary, ghost and emphasis share size/state
 
 Textarea shares font, padding, radius and states, defaults rows3, honors explicit `rows` (including `rows={1}` and `rows={2}`) and vertical resize, and enforces a three-line minimum (`calc(var(--_control-line-height) * 3 + var(--_control-padding-y) * 2 + 2px)` = `78px` default / `86px` medium / `106px` large) for `.textarea:not([rows="1"]):not([rows="2"])`; it is never forced to 36px tall. Checkbox's label is the interactive target; indicator dimensions are separate. One-line native Input types reuse TextInput; no speculative DatePicker, Radio, Switch, Combobox or multi-select framework. Native multiple Select remains auto-height, not a 36px listbox.
 
+### Button presentations
+
+- Standard is the default. It uses `ControlSize` default, medium, and large at
+  36px, 40px, and 48px. It retains primary, secondary, ghost, and emphasis
+  variants, the `icon` flag, and `pressEffect`.
+- Inline uses `presentation="inline"` and `InlineButtonTone` (`accent` or
+  `accent-strong`). Table typography determines its height. The optional icon
+  measures 12px, and the shared Button owns hover, focus and disabled styles.
+  Inline has no standard size.
+- Compact uses `presentation="compact"` with `CompactButtonSize` and
+  `CompactButtonTone` (`muted`, `subtle`, or `success`). Icon-only actions
+  require an accessible name. Small and default target 20px and 24px
+  with 12px and 14px glyphs. Touch targets the canonical standard default
+  (36px) with the same 14px glyph as compact default. Compact has no standard
+  size or variant.
+
+Retail uses the shared inline and compact Button API for its dense table
+actions. Web tokens own the table target, glyph, gap and tone values. The
+feature owns cell layout, spacing between controls and tracking text
+truncation.
+
 ## Runtime override and migration
 
 Authoritative public sizing/typography points are `--control-size-default/medium/large`, `--control-radius` (`8px`), `--control-font-size(-default/-medium/-large)`, `--control-line-height(-default/-medium/-large)`, and `--icon-control-default/medium/large`. State colors/focus tokens remain semantic public theme controls. Change a root size or typography token to update that variant across actual compatible consumers; other variants retain their own size. Private `--_control-*` mappings resolve at the control rather than inheriting a feature's shadowed defaults.
@@ -68,7 +89,7 @@ The canonical project color specification is owned by this document, and the act
 - **Strict Role-Based Semantics**: Every production color has an explicit design role. Raw colors belong solely in the root foundation palette (`tokens.css`) and must never be hardcoded in feature CSS.
 - **Three-Tier Token Architecture**: Foundation (raw values) → Semantic (application roles) → Component (private consumer mappings).
 - **Prohibition of Automatic Palette Shifting**: Do not automatically darken backgrounds or change white text to navy to satisfy WCAG AA.
-- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with documented 26px Customer `.detailLink` and scoped Retail dense-table `20px`–`24px`/inline-text action exceptions in [NEXORA-077 v3](../tasks/design-reviews/NEXORA-077-rev-2026-12-04-retail-customer-column-v3.md)), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
+- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with documented 26px Customer `.detailLink` and scoped Retail compact `20px`–`24px` and inline-text Button presentations), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
 - **Focus Indication & Non-Interactive Layout Surfaces**: Visible focus rings (`:focus-visible`) belong strictly to interactive controls (buttons, links, inputs, selects, textareas). Non-interactive programmatic focus containers, such as `<main id="workspace-content" tabIndex={-1}>` (`.contentArea`), receive programmatic focus during route transitions and skip-navigation without rendering visual focus outlines (`.contentArea:focus { outline: none; }`). This prevents unintended rectangular border artifacts around the main workspace surface while maintaining accessibility focus management and keyboard navigation flow.
 - **Self-Contained Contract**: This specification is self-contained and independent of any external files or temporary archives.
 

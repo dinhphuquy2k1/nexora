@@ -621,12 +621,29 @@ export async function verifyRetailBrowser({
       const aside=rect(assign), second=rect(label);
       const customer=rows[0].querySelector('[data-column=customer]'), [pencil,more]=customer.querySelectorAll('button');
       const linkedRects=[customer.querySelector('a'),pencil,more].map(rect);
-      return {heading,tracking,body:[...rows[0].cells].map(border),indexPadding:getComputedStyle(rows[0].cells[0]).paddingInlineStart,
+      const eye=rows[0].cells[0].querySelector('button');
+      const [detail,copy]=rows[0].querySelector('[data-column=trackingCode]').querySelectorAll('button');
+      const actions=[assign,pencil,more,eye,detail,copy].map(e=>[
+        e.localName,e.type,e.dataset.presentation,e.dataset.tone,e.dataset.compactSize??null,rect(e).width,
+      ]);
+      return {heading,tracking,actions,body:[...rows[0].cells].map(border),indexPadding:getComputedStyle(rows[0].cells[0]).paddingInlineStart,
         unlinked:{aligned:Math.abs(aside.left-second.left)<=1,padding:getComputedStyle(assign).paddingInlineStart,space:getComputedStyle(assign).whiteSpace,icon:rect(assign.querySelector('svg')).width,disabled:assign.disabled,below:second.top>=aside.bottom,contained:second.bottom<=rect(unlinked).bottom},
         customerInset:linkedRects[0].left-rect(customer).left,
         linked:{separate:linkedRects[0].right<=linkedRects[1].left && linkedRects[1].right<=linkedRects[2].left,icons:[pencil,more].map(e=>rect(e.querySelector('svg')).width)}};
     })()`);
     console.log("RETAIL_DENSE_GEOMETRY", JSON.stringify(denseGeometry));
+    assert.deepEqual(
+      denseGeometry.actions.map((action) => action.slice(0, 5)),
+      [
+        ["button", "button", "inline", "accent", null],
+        ["button", "button", "compact", "subtle", "default"],
+        ["button", "button", "compact", "subtle", "default"],
+        ["button", "button", "compact", "muted", "default"],
+        ["button", "button", "inline", "accent-strong", null],
+        ["button", "button", "compact", "subtle", "small"],
+      ],
+    );
+    assert.equal(denseGeometry.actions[3][5], 24);
     for (const heading of denseGeometry.heading) {
       assert.equal(heading.font, "12px");
       assert.equal(heading.spacing, "normal");

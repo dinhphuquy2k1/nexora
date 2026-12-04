@@ -1,3 +1,4 @@
+import { Button } from "@nexora/ui";
 import Link from "next/link";
 import { Link2, MoreHorizontal, Pencil } from "lucide-react";
 import type { RetailRow } from "./types.ts";
@@ -30,10 +31,10 @@ export function CustomerCell({
           title="Chưa triển khai"
           onClick={(event) => event.stopPropagation()}
         >
-          <button type="button" disabled className={styles.assignButton}>
+          <Button presentation="inline" tone="accent" disabled>
             <Link2 size={12} aria-hidden="true" />
             <span>Gắn khách hàng</span>
-          </button>
+          </Button>
         </span>
         <span className={styles.secondary}>Chưa liên kết</span>
       </div>
@@ -56,26 +57,24 @@ export function CustomerCell({
           {customer.code}
         </span>
       </div>
-      <div
-        className={`${styles.actions} ${mobile ? styles.mobileActions : ""}`}
-      >
+      <div className={styles.actions}>
         <span
           title="Thay đổi khách hàng liên kết · Chưa triển khai"
           onClick={(event) => event.stopPropagation()}
         >
-          <button
-            type="button"
+          <Button
+            presentation="compact"
+            compactSize={mobile ? "touch" : "default"}
             disabled
-            className={styles.iconAction}
             aria-label={`Thay đổi khách hàng liên kết cho kiện ${row.trackingCode}`}
             title="Thay đổi khách hàng liên kết"
           >
             <Pencil size={14} aria-hidden="true" />
-          </button>
+          </Button>
         </span>
-        <button
-          type="button"
-          className={styles.iconAction}
+        <Button
+          presentation="compact"
+          compactSize={mobile ? "touch" : "default"}
           title="Thao tác khách hàng"
           aria-label={`Mở menu thao tác khách hàng ${customer.name} · ${row.trackingCode}`}
           aria-expanded={expanded}
@@ -94,7 +93,7 @@ export function CustomerCell({
           }}
         >
           <MoreHorizontal size={14} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
     </div>
   );

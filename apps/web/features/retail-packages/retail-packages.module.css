@@ -1164,24 +1164,8 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   min-width: 0;
 }
 .trackingAction {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-  min-width: 0;
   flex: 0 1 auto;
-  border-radius: var(--radius-xs);
-}
-.trackingAction:focus-visible,
-.copyAction:focus-visible,
-.indexAction:focus-visible {
-  outline: 2px solid var(--focus-ring-on-light);
-  outline-offset: 1px;
+  min-width: 0;
 }
 .trackingCode {
   min-width: 0;
@@ -1190,43 +1174,11 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   white-space: nowrap;
   font-family:
     ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
-  font-size: var(--font-size-sm);
+  font-size: var(--type-table-cell-size);
   font-weight: var(--font-weight-bold);
-  color: var(--amber-700);
   text-decoration-line: underline;
   text-decoration-style: dotted;
   text-underline-offset: 2px;
-  transition: color 0.15s ease;
-}
-.trackingAction:hover .trackingCode {
-  color: var(--brand-orange);
-}
-.copyAction,
-.indexAction {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.copyAction {
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-xs);
-  color: var(--gray-400);
-  flex-shrink: 0;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
-}
-.copyAction:hover {
-  color: var(--color-primary);
-  background: var(--gray-100);
-}
-.copySuccess {
-  color: var(--emerald-600);
 }
 .trackingMeta {
   font-size: 10.5px;
@@ -1237,19 +1189,6 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.indexAction {
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  color: var(--color-text-muted);
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease;
-}
-.indexAction:hover {
-  color: var(--color-primary);
-  background: var(--gray-100);
 }
 .tableRow .indexCell {
   padding-block: var(--space-2);

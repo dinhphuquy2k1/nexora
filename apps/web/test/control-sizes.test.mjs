@@ -36,6 +36,67 @@ test("all compatible controls render omitted/default/medium/large sizes without 
   assert.match(html, /rows="6"/);
   assert.match(html, /line1\nline2/);
 });
+test("dense Button markup exposes only presentation attributes and preserves native state", () => {
+  const { Button } = controls();
+  const inline = render(
+    createElement(
+      Button,
+      {
+        presentation: "inline",
+        disabled: true,
+        compactSize: undefined,
+        size: undefined,
+        variant: undefined,
+        pressEffect: undefined,
+        icon: undefined,
+      },
+      "Inline",
+    ),
+  );
+  assert.match(
+    inline,
+    /type="button"[^>]*data-presentation="inline" data-tone="accent"/,
+  );
+  assert.match(inline, /disabled/);
+  assert.doesNotMatch(
+    inline,
+    /data-size|data-variant|data-press-effect|data-compact-size|\s(?:presentation|tone|compactsize)=/i,
+  );
+  const compact = render(
+    createElement(Button, {
+      presentation: "compact",
+      compactSize: "touch",
+      tone: "success",
+      "aria-label": "Action",
+      "aria-expanded": false,
+    }),
+  );
+  assert.match(compact, /aria-label="Action" aria-expanded="false"/);
+  assert.match(
+    compact,
+    /data-presentation="compact" data-tone="success" data-compact-size="touch"/,
+  );
+  assert.doesNotMatch(
+    compact,
+    /data-size|data-variant|data-press-effect|\s(?:presentation|tone|compactsize)=/i,
+  );
+  const standard = render(
+    createElement(Button, {
+      type: "submit",
+      compactSize: undefined,
+      tone: undefined,
+    }),
+  );
+  assert.match(
+    standard,
+    /type="submit" data-size="default" data-variant="primary" data-press-effect="scale"/,
+  );
+  assert.doesNotMatch(
+    standard,
+    /data-presentation|data-tone|data-compact-size/,
+  );
+});
+
 test("size and refs have a checked public TypeScript contract, rejecting native numeric size", () => {
   const filename = fileURLToPath(
     new URL(
@@ -51,6 +112,20 @@ test("size and refs have a checked public TypeScript contract, rejecting native 
   const uncontrolled=<SearchInput value="" defaultValue="x" leadingIcon={null}/>;
   // @ts-expect-error size is a control variant, never native numeric size
   const numericSearch=<SearchInput value="" leadingIcon={null} size={12}/>;
+  const inline=<Button presentation="inline" tone="accent-strong" ref={createRef<HTMLButtonElement>()}/>;
+  const compact=<Button presentation="compact" compactSize="touch" aria-labelledby="action-label" ref={createRef<HTMLButtonElement>()}/>;
+  // @ts-expect-error dense actions cannot use a standard size
+  const denseSize=<Button presentation="compact" size="large" aria-label="Action"/>;
+  // @ts-expect-error inline actions cannot use a compact size
+  const inlineSize=<Button presentation="inline" compactSize="small"/>;
+  // @ts-expect-error dense actions cannot submit
+  const submit=<Button presentation="compact" type="submit" aria-label="Action"/>;
+  // @ts-expect-error a title is not a compact accessible name
+  const unnamed=<Button presentation="compact" title="Action"/>;
+  // @ts-expect-error inline cannot use a standard variant
+  const inlineVariant=<Button presentation="inline" variant="primary"/>;
+  // @ts-expect-error standard cannot use dense tone
+  const standardTone=<Button tone="accent"/>;
   const b=<Button size="medium" ref={createRef<HTMLButtonElement>()}/>;
   const i=<TextInput size="large" type="number" ref={createRef<HTMLInputElement>()}/>;
   const s=<Select size="default" ref={createRef<HTMLSelectElement>()}/>;

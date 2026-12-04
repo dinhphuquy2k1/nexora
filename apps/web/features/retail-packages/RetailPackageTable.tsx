@@ -1,7 +1,7 @@
 "use client";
 import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import listTable from "../../components/list/ListTable.module.css";
-import { EmptyState } from "@nexora/ui";
+import { Button, EmptyState } from "@nexora/ui";
 import { ShipmentWeightUnit } from "@nexora/shared/shipment";
 import {
   type ReactNode,
@@ -74,9 +74,10 @@ function CopyButton({ text }: { text: string }) {
   const failure = "Không thể sao chép mã vận đơn";
   return (
     <>
-      <button
-        type="button"
-        className={`${styles.copyAction} ${copied ? styles.copySuccess : ""}`}
+      <Button
+        presentation="compact"
+        compactSize="small"
+        tone={copied ? "success" : "subtle"}
         onClick={() => void handleCopy()}
         aria-label={copied ? "Đã sao chép" : `Sao chép ${text}`}
         title={
@@ -94,7 +95,7 @@ function CopyButton({ text }: { text: string }) {
         ) : (
           <Copy size={12} aria-hidden="true" />
         )}
-      </button>
+      </Button>
       <span role="status" className={styles.srOnly}>
         {copied ? "Đã sao chép mã vận đơn" : result === "failed" ? failure : ""}
       </span>
@@ -300,15 +301,15 @@ export function RetailPackageTable({
                               .filter(Boolean)
                               .join(" ")}
                           >
-                            <button
-                              type="button"
-                              className={styles.indexAction}
+                            <Button
+                              presentation="compact"
+                              tone="muted"
                               onClick={() => onDetail(pkg)}
                               aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
                               title="Xem chi tiết kiện hàng"
                             >
                               <Eye size={14} aria-hidden="true" />
-                            </button>
+                            </Button>
                           </td>
                         );
                       case "trackingCode":
@@ -319,8 +320,9 @@ export function RetailPackageTable({
                             className={getStickyColumnClass(col.id)}
                           >
                             <div className={styles.trackingActions}>
-                              <button
-                                type="button"
+                              <Button
+                                presentation="inline"
+                                tone="accent-strong"
                                 className={styles.trackingAction}
                                 onClick={() => onDetail(pkg)}
                                 aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
@@ -331,7 +333,7 @@ export function RetailPackageTable({
                                 >
                                   {pkg.trackingCode}
                                 </span>
-                              </button>
+                              </Button>
                               <CopyButton
                                 key={pkg.trackingCode}
                                 text={pkg.trackingCode}

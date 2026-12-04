@@ -295,6 +295,19 @@
   /* ==========================================================================
      6. Canonical Form Control Contract Tokens
      ========================================================================== */
+  --table-action-size-small: 20px;
+  --table-action-size-default: 24px;
+  --table-action-size-touch: var(--control-size-default);
+  --table-action-icon-small: 12px;
+  --table-action-icon-default: 14px;
+  --table-action-icon-touch: var(--table-action-icon-default);
+  --table-action-icon-inline: 12px;
+  --table-action-inline-gap: 6px;
+  --color-table-action-text-subtle: var(--gray-400);
+  --color-table-action-text-strong: var(--amber-700);
+  --color-table-action-text-strong-hover: var(--brand-orange);
+  --color-table-action-text-success: var(--emerald-600);
+
   --control-size-default: 36px;
   --control-size-medium: 40px;
   --control-size-large: 48px;

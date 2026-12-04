@@ -223,19 +223,21 @@ try {
     });
     await delay(250);
   }
-  async function key(key, code) {
+  async function key(key, code, modifiers = 0) {
     await send("Input.dispatchKeyEvent", {
       type: "keyDown",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
-      ...(key === "Enter" ? { text: "\r" } : {}),
+      modifiers,
+      ...(key === "Enter" ? { text: "\r" } : key === " " ? { text: " " } : {}),
     });
     await send("Input.dispatchKeyEvent", {
       type: "keyUp",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
+      modifiers,
     });
     await delay(250);
   }
@@ -790,6 +792,153 @@ try {
   await click("#search-native");
   await key("Escape", 27);
   await until("document.querySelector('#search-native').value===''");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await visit("/components?buttonControls&standardOnly");
+  await snap("button-standard", "#standard-controls");
+  for (const [size, height, icon] of [
+    ["default", 36, 16],
+    ["medium", 40, 18],
+    ["large", 48, 20],
+  ]) {
+    assert.deepEqual(
+      await evaluate(`(() => {
+      const button = document.querySelector("#standard-${size}");
+      return [button.offsetWidth, button.offsetHeight, button.querySelector("svg").getBoundingClientRect().width];
+    })()`),
+      [height, height, icon],
+    );
+  }
+  assert.equal(
+    await evaluate('document.querySelector("#styled-link").localName'),
+    "a",
+  );
+  assert.equal(
+    await evaluate('document.querySelector("#styled-link").offsetHeight'),
+    36,
+  );
+  await click("#standard-default");
+  await key("Enter", 13);
+  await until('document.querySelector("#submits").value === "2"');
+
+  await visit("/components?buttonControls");
+  const buttonMetrics = await evaluate(`(() => {
+    const root = document.documentElement.style;
+    const metrics = () => ["inline-action", "compact-small", "compact-default", "compact-touch", "standard-default"]
+      .map((id) => {
+        const button = document.getElementById(id);
+        const icon = button.querySelector("svg").getBoundingClientRect();
+        return [button.offsetWidth, button.offsetHeight, icon.width, icon.height];
+      });
+    const form = () => Array.from(document.querySelectorAll("#standard-controls input, #standard-controls select, #standard-controls textarea"))
+      .map((element) => [element.offsetWidth, element.offsetHeight]);
+    const before = metrics();
+    const formBefore = form();
+    const overrides = [
+      ["--table-action-size-default", "28px"],
+      ["--table-action-icon-default", "16px"],
+      ["--control-size-default", "39px"],
+    ];
+    const oldValues = overrides.map(([name]) => [name, root.getPropertyValue(name), root.getPropertyPriority(name)]);
+    try {
+      for (const [name, value] of overrides.slice(0, 2)) root.setProperty(name, value);
+      const dense = metrics();
+      const formAfterDense = form();
+      root.setProperty(...overrides[2]);
+      return { before, dense, canonical: metrics(), formBefore, formAfterDense };
+    } finally {
+      for (const [name, value, priority] of oldValues) {
+        if (value) root.setProperty(name, value, priority);
+        else root.removeProperty(name);
+      }
+    }
+  })()`);
+  const { before, dense, canonical, formBefore, formAfterDense } =
+    buttonMetrics;
+  assert.ok(before[0][0] > before[0][1] && before[0][1] < 24);
+  assert.deepEqual(before[0].slice(2), [12, 12]);
+  assert.deepEqual(before.slice(1), [
+    [20, 20, 12, 12],
+    [24, 24, 14, 14],
+    [36, 36, 14, 14],
+    [36, 36, 16, 16],
+  ]);
+  assert.deepEqual(dense, [
+    before[0],
+    before[1],
+    [28, 28, 16, 16],
+    [36, 36, 16, 16],
+    before[4],
+  ]);
+  assert.deepEqual(canonical, [
+    ...dense.slice(0, 3),
+    [39, 39, 16, 16],
+    [39, 39, 16, 16],
+  ]);
+  assert.deepEqual(formAfterDense, formBefore);
+  assert.deepEqual(
+    await evaluate(`(() => {
+    const button = document.querySelector("#inline-action");
+    const css = getComputedStyle(button);
+    return [css.paddingInlineStart, css.borderLeftWidth, css.whiteSpace, css.justifyContent, css.fontSize, css.columnGap];
+  })()`),
+    ["0px", "0px", "nowrap", "flex-start", "12px", "6px"],
+  );
+  await click("#inline-action");
+  assert.equal(
+    await evaluate(
+      'document.querySelector("#inline-action").matches(":hover")',
+    ),
+    true,
+  );
+  await key("Tab", 9);
+  assert.deepEqual(
+    await evaluate(`(() => {
+    const button = document.querySelector("#compact-small");
+    return [document.activeElement === button, button.matches(":focus-visible"), getComputedStyle(button).outlineWidth];
+  })()`),
+    [true, true, "2px"],
+  );
+  await key("Enter", 13);
+  await key(" ", 32);
+  await key("Tab", 9, 8);
+  assert.equal(await evaluate("document.activeElement.id"), "inline-action");
+  await key("Tab", 9);
+  await key("Tab", 9);
+  await key("Tab", 9);
+  assert.equal(await evaluate("document.activeElement.id"), "compact-touch");
+  await key("Tab", 9);
+  assert.notEqual(
+    await evaluate("document.activeElement.id"),
+    "compact-disabled",
+  );
+  const { root } = await send("DOM.getDocument");
+  const { nodeId } = await send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector: "#compact-disabled",
+  });
+  const { nodes } = await send("Accessibility.getPartialAXTree", {
+    nodeId,
+    fetchRelatives: false,
+  });
+  assert.equal(nodes[0].role.value, "button");
+  assert.equal(nodes[0].name.value, "Unavailable");
+  assert.equal(
+    nodes[0].properties.find(({ name }) => name === "disabled").value.value,
+    true,
+  );
+  await evaluate('document.querySelector("#compact-disabled").click()');
+  await until('document.querySelector("#actions").value === "3"');
+  await snap("button-presentations");
+  await writeFile(
+    join(output, "button-metrics.json"),
+    JSON.stringify(buttonMetrics, null, 2),
+  );
+  console.log("BUTTON_PRESENTATIONS", JSON.stringify(buttonMetrics));
   assert.deepEqual(errors, []);
   await writeFile(
     join(output, "manifest.json"),

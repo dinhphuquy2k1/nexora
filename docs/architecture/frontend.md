@@ -622,6 +622,11 @@ disclosure reads Customer Detail for the phone using the existing workspace
 client. Switching or closing aborts the previous read. Assignment, exact
 Customer filtering and sharing remain visible as unavailable actions.
 
+Retail composes shared inline and compact Buttons for its desktop tracking
+and index actions, Customer assignment, Edit, and More. Feature styles own
+cell layout and tracking text truncation. The [Design System](design-system.md#button-presentations)
+owns control geometry and states.
+
 Mobile Retail cards expose a native tracking-code detail button alongside the
 Customer actions. Card pointer interaction observes that boundary. The
 Customer disclosure closes when focus leaves, and Tab continues from its

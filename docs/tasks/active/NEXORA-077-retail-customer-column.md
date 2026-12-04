@@ -1,6 +1,6 @@
 # NEXORA-077 — Customer Column & Customer Actions Menu Migration
 
-Status: VERIFICATION PENDING
+Status: IN PROGRESS
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -8,10 +8,10 @@ Verification: PARTIALLY VERIFIED
 
 Task ID: NEXORA-077
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-04-retail-customer-column-v3
-Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-04-retail-customer-column-v3.md
-Design SHA-256: 38b91065afc1bfc44934ec3a870df08ec965f0435e952aee7533e85b0aafe4cc
-Reviewed baseline: 7179c548faa2407c3ab8fdd533830ce62646cd7d
+Plan revision: rev-2026-12-04-shared-button-presentations-v4
+Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-04-shared-button-presentations-v4.md
+Design SHA-256: 02be14f7548fa1c4ae3d3120ba8ae54f5d58ee3259d43f016cb246bf8cce9856
+Reviewed baseline: 3b9e4fdef1543c6eb3158256a23797c22fbf2ec3
 
 | Component       | Existing implementations                   | Domain owner  | Reuse alternatives                     | Selected approach                           | Rationale                                    | Risks                           | Verification                     |
 | --------------- | ------------------------------------------ | ------------- | -------------------------------------- | ------------------------------------------- | -------------------------------------------- | ------------------------------- | -------------------------------- |
@@ -109,3 +109,19 @@ The production browser fixture also exposed a changing scroll range after
 viewport resize. The test waits for finite AppShell animations, captures the
 request when it writes scrollLeft and compares ordinary-cell travel relative
 to the scrollport. This keeps assertions for movement and sticky offsets.
+
+## Shared Button presentation migration
+
+The [v4 plan](../design-reviews/NEXORA-077-rev-2026-12-04-shared-button-presentations-v4.md) records the public Button
+contract and the six Retail consumers. The reviewed v3 Foundation receipt
+[47248152564 / 144763846339](https://github.com/dinhphuquy2k1/nexora/actions/runs/47248152564/job/144763846339)
+belongs to checkout `8fd94fcaac174973dcf6a36a9d69a44a8ab4f5d4` and source
+`3b9e4fdef1543c6eb3158256a23797c22fbf2ec3`.
+
+| Claim                             | Evidence                                                                                                                                                                                                                                                                                                | Date       | Result |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| v4 public props and Retail markup | Existing control-size compiler fixture rejected inline and compact on the reviewed baseline. Focused control-size and visual-contract suites passed after migration.                                                                                                                                    | 2026-12-04 | PASS   |
+| v4 standard appearance            | Before/after Chromium PNG and computed style dump are byte-identical at 1280 × 800 for standard Buttons and representative form controls. Native standard Button click and Enter submit the form on both revisions.                                                                                     | 2026-12-04 | PASS   |
+| v4 token geometry                 | Chromium measured standard targets 36/40/48px with 16/18/20px icons, compact 20/24/36px with 12/14/14px icons, and inline at content height with a 12px icon. A compact default override to 28px leaves standard/form controls unchanged. Setting canonical default to 39px resizes standard and touch. | 2026-12-04 | PASS   |
+
+Hosted v4 acceptance and independent review are tracked on PR #77.

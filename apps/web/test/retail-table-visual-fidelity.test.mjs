@@ -64,7 +64,7 @@ test("F01: Retail table defines feature-local vertical column borders without al
   );
 });
 
-test("F02-F05: Tracking cell uses left-aligned inline native button, dotted underline, compact copy button, and honest carrier label", () => {
+test("F02-F05: Tracking cell uses shared inline Button, dotted underline, compact copy button, and honest carrier label", () => {
   const html = render(
     React.createElement(RetailPackageTable, {
       paginated: [baseRow],
@@ -73,7 +73,7 @@ test("F02-F05: Tracking cell uses left-aligned inline native button, dotted unde
       unavailable: false,
     }),
   );
-  // Tracking button must not use shared 36px data-size="default" Control Button
+  // Dense presentations do not participate in the standard size mapping.
   const trackingCellMatch = html.match(
     /<td[^>]*data-column="trackingCode"[^>]*>([\s\S]*?)<\/td>/,
   );
@@ -98,14 +98,21 @@ test("F02-F05: Tracking cell uses left-aligned inline native button, dotted unde
     /\.trackingCode\s*\{[^}]*text-decoration-style\s*:\s*dotted/s,
   );
   assert.match(
-    retailCss,
-    /\.trackingCode\s*\{[^}]*color\s*:\s*var\(--amber-700\)/s,
+    trackingCellHtml,
+    /data-presentation="inline" data-tone="accent-strong"/,
   );
-  assert.match(retailCss, /\.trackingAction\s*\{[^}]*padding\s*:\s*0/s);
-  assert.match(retailCss, /\.copyAction\s*\{[^}]*width\s*:\s*20px/s);
+  assert.match(
+    trackingCellHtml,
+    /data-presentation="compact" data-tone="subtle" data-compact-size="small"/,
+  );
+  assert.match(retailCss, /\.trackingAction\s*\{[^}]*flex\s*:\s*0 1 auto/s);
+  assert.doesNotMatch(
+    retailCss,
+    /max-width:\s*calc\(100% - 26px\)|\.(indexAction|copyAction)\b/,
+  );
 });
 
-test("F06-F09: CustomerCell and index Eye use compact dense-table native controls and ~52px skeleton height", () => {
+test("F06-F09: CustomerCell and Eye use the shared dense Button and ~52px skeleton height", () => {
   const html = render(
     React.createElement(RetailPackageTable, {
       paginated: [baseRow, linkedRow],
@@ -125,10 +132,34 @@ test("F06-F09: CustomerCell and index Eye use compact dense-table native control
       "CustomerCell dense-table triggers must not use 36px shared Button",
     );
   }
-  assert.match(customerCellCss, /\.assignButton\s*\{[^}]*padding\s*:\s*0/s);
+  assert.match(customerCells[0], /disabled[^>]*data-presentation="inline"/);
+  assert.equal(
+    [
+      ...customerCells[1].matchAll(
+        /data-presentation="compact"[^>]*data-compact-size="default"/g,
+      ),
+    ].length,
+    2,
+  );
   assert.match(
+    html,
+    /data-presentation="compact" data-tone="muted" data-compact-size="default"/,
+  );
+  assert.equal(
+    [
+      ...html.matchAll(
+        /data-presentation="compact"[^>]*data-compact-size="touch"/g,
+      ),
+    ].length,
+    2,
+  );
+  assert.match(
+    customerCells[1],
+    /href="\/customers\/11111111-1111-4111-8111-111111111111"/,
+  );
+  assert.doesNotMatch(
     customerCellCss,
-    /\.iconAction\s*\{[^}]*width\s*:\s*24px[^}]*height\s*:\s*24px/s,
+    /\.(assignButton|iconAction|mobileActions)\b/,
   );
   assert.match(retailCss, /\.skeletonRow\s*\{[^}]*height\s*:\s*52px/s);
 });

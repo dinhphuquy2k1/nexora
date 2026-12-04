@@ -1,7 +1,13 @@
 // Isolated actual-component browser fixture; never imported by product routes.
 import { StrictMode, useRef, useState } from "react";
 import {
+  Button,
+  buttonClassName,
+  Checkbox,
   SearchInput,
+  Select,
+  Textarea,
+  TextInput,
   SelectButton,
   TabBar,
   TabCountBadge,
@@ -337,8 +343,104 @@ function SearchControlsFixture() {
     </main>
   );
 }
+function ButtonControlsFixture() {
+  const [submits, setSubmits] = useState(0);
+  const [actions, setActions] = useState(0);
+  const activate = () => setActions((count) => count + 1);
+  return (
+    <main>
+      <form
+        id="standard-controls"
+        style={{ display: "flex", alignItems: "center", gap: 12 }}
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSubmits((count) => count + 1);
+        }}
+      >
+        <a
+          id="styled-link"
+          href="#standard-controls"
+          className={buttonClassName()}
+          data-size="default"
+        >
+          Link
+        </a>
+        <Button id="standard-default" icon type="submit" aria-label="Save">
+          <Search />
+        </Button>
+        <Button id="standard-medium" size="medium" icon aria-label="Inspect">
+          <Search />
+        </Button>
+        <Button id="standard-large" size="large" icon aria-label="Find">
+          <Search />
+        </Button>
+        <TextInput aria-label="Text input" />
+        <Select aria-label="Select">
+          <option>Choice</option>
+        </Select>
+        <Textarea aria-label="Textarea" />
+        <Checkbox aria-label="Checkbox" />
+        <output id="submits">{submits}</output>
+      </form>
+      {!params.has("standardOnly") && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            marginTop: 24,
+          }}
+        >
+          <Button id="inline-action" presentation="inline" onClick={activate}>
+            <Search /> Assign
+          </Button>
+          <Button
+            id="compact-small"
+            presentation="compact"
+            compactSize="small"
+            aria-label="Copy"
+            onClick={activate}
+          >
+            <Search />
+          </Button>
+          <Button
+            id="compact-default"
+            presentation="compact"
+            compactSize="default"
+            aria-label="Edit"
+            onClick={activate}
+          >
+            <Search />
+          </Button>
+          <Button
+            id="compact-touch"
+            presentation="compact"
+            compactSize="touch"
+            aria-label="Open actions"
+            onClick={activate}
+          >
+            <Search />
+          </Button>
+          <Button
+            id="compact-disabled"
+            presentation="compact"
+            compactSize="default"
+            aria-label="Unavailable"
+            disabled
+            onClick={activate}
+          >
+            <X />
+          </Button>
+          <output id="actions">{actions}</output>
+        </div>
+      )}
+    </main>
+  );
+}
 createRoot(document.getElementById("fixture-root")!).render(
-  params.has("tabOverflow") ? (
+  params.has("buttonControls") ? (
+    <ButtonControlsFixture />
+  ) : params.has("tabOverflow") ? (
     <StrictMode>
       <TabOverflowFixture />
     </StrictMode>

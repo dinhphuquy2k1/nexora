@@ -147,13 +147,28 @@ This registry catalogues canonical, reusable technical components and shared voc
   - Styling: `packages/ui/src/Controls.module.css`
   - Barrel: `packages/ui/src/index.tsx`
 - **Exported Contract**:
-  - `export function Button(props: ButtonProps): JSX.Element`, extending native attributes with optional `variant: primary | secondary | ghost | emphasis` and `icon: boolean`. Primary remains the default for Login/M1.
+  - `Button(props: ButtonProps)` renders a single native button and accepts
+    its native ref. The exported union is `StandardButtonProps` |
+    `InlineButtonProps` | `CompactButtonProps`, discriminated by
+    `ButtonPresentation`. Standard maintains existing native form types,
+    sizes, variants, `icon`, `pressEffect`, and primary default.
+    `buttonClassName` remains available for styling navigation links.
+  - Inline exposes `InlineButtonTone`. Compact exposes `CompactButtonSize`
+    and `CompactButtonTone` and requires `aria-label` or `aria-labelledby`.
+    Both use native `type="button"` and exclude standard variant, size, icon
+    and press-effect props.
   - `export function TextInput(props: TextInputProps): JSX.Element`
   - `export function Textarea(props: TextareaProps): JSX.Element`
   - `export function Checkbox(props: CheckboxProps): JSX.Element`
   - `export function Select(props: SelectProps): JSX.Element`
 - **Intended & Active Consumers**:
-  - Login (`LoginForm`), Setup (`SetupForm`), modal dialogs and Customer M2 forms/filters; future Settings forms.
+  - Login (`LoginForm`), Setup (`SetupForm`), modal dialogs and Customer M2 forms/filters.
+  - Retail uses inline for Customer assignment and tracking detail, and
+    compact for Customer Edit and More, the index Eye, and tracking Copy.
+  - Public table-action tokens live in `apps/web/styles/tokens.css`.
+    `Controls.module.css` maps those tokens to targets and interactive states.
+    The control type fixture, Chromium shared controls suite, and Retail
+    browser suite verify the public contract, runtime sizing and consumers.
 - **Supported Behavior**:
   - **Canonical Sizing & Typography Contract**: `size="default"` → shared `--control-size-default` (`36px`), `size="medium"` → `40px`, `size="large"` → `48px` (used on Login/MFA/Setup primary controls), `border-radius: var(--control-radius)` (default `8px`), `box-sizing: border-box`, and `font-size: var(--_control-font-size)` (`14px` default/medium, `16px` large; button weight `500`, input/textarea weight `400`, shared across `TextInput`, `Button`, and `Textarea` for cohesive typography scaling).
   - **State Parity**: Complete contract covering default, hover, focus/focus-visible, disabled, readonly, invalid (`aria-invalid="true"`), and placeholder.
