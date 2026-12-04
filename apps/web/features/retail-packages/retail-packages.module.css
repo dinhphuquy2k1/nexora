@@ -107,6 +107,26 @@
   min-height: 0;
 }
 
+.table .tableHead th {
+  border-right: 1px solid var(--color-border-on-dark-subtle);
+}
+
+.table .tableHead th.stickyTracking {
+  border-right: 1px solid var(--color-border-on-dark);
+}
+
+.table .tableHead th:last-child {
+  border-right: 0;
+}
+
+.table .tableRow td {
+  border-right: 1px solid var(--color-border);
+}
+
+.table .tableRow td:last-child {
+  border-right: 0;
+}
+
 .tableHead th.alignRight {
   text-align: right;
 }
@@ -126,14 +146,6 @@
 .indexCell {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.trackingCode {
-  font-family:
-    ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-primary);
-  font-size: var(--font-size-xs);
 }
 
 .productName {
@@ -1006,10 +1018,21 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 }
 
 .mobileCardTracking {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  line-height: inherit;
   font-family: ui-monospace, monospace;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
   color: var(--color-primary);
+}
+
+.mobileCardTracking:focus-visible {
+  outline: 2px solid var(--focus-ring-on-light);
+  border-radius: var(--radius-xs);
 }
 
 .mobileCardProduct {
@@ -1137,25 +1160,32 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .trackingActions {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 6px;
   min-width: 0;
 }
 .trackingAction {
-  padding-inline: var(--space-1);
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: calc(100% - var(--control-size-default) - var(--space-1));
 }
 .trackingCode {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-accent-text);
+  font-family:
+    ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, monospace;
+  font-size: var(--type-table-cell-size);
+  font-weight: var(--font-weight-bold);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
 }
 .trackingMeta {
-  font-size: var(--font-size-2xs);
-  color: var(--color-text-muted);
+  font-size: 10.5px;
+  line-height: 1.25;
+  margin-top: 2px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--gray-700);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1202,8 +1232,17 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   height: 16px;
   margin-inline: auto;
 }
+.skeletonRow td[data-align="left"] > .skeletonCell {
+  margin-inline: 0 auto;
+}
+.skeletonRow td[data-align="right"] > .skeletonCell {
+  margin-inline: auto 0;
+}
 .skeletonRow {
-  height: 66px;
+  height: 52px;
+}
+.skeletonRow .skeletonMeta {
+  margin-block-start: var(--space-1);
 }
 .skeletonCell[data-placeholder="index"] {
   width: 24px;
@@ -1278,4 +1317,15 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 }
 .mobileState {
   padding: var(--space-6) var(--space-4);
+}
+
+.mobileCard [data-mobile-customer] {
+  display: flex;
+  min-height: 52px;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.mobileCard [data-mobile-customer] .skeletonCell {
+  margin-inline: 0;
 }

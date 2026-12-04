@@ -91,6 +91,16 @@ async function frames(evaluate) {
     "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))",
   );
 }
+async function settleViewport(evaluate) {
+  await frames(evaluate);
+  // Resize can start finite AppShell transitions that change the scrollport.
+  await evaluate(`Promise.all(document.getAnimations()
+    .filter(animation => animation.playState === 'running' &&
+      animation.effect?.getComputedTiming().endTime < Infinity)
+    .map(animation => animation.finished.catch(() => {}))).then(() => true)`);
+  await frames(evaluate);
+}
+
 async function hoverSample(evaluate) {
   return evaluate(
     `(async()=>{const row=document.querySelector('tbody tr[data-package-id]');if(!row)throw Error('ACTUAL_RETAIL_ROW_REQUIRED');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await Promise.all(row.getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));const table=row.closest('table'),keys=[...table.tHead.rows[0].cells].map(c=>c.dataset.column),probe=document.createElement('span');document.body.append(probe);function token(t){probe.style.backgroundColor='var('+t+')';return getComputedStyle(probe).backgroundColor;}function effective(e){while(e){const color=getComputedStyle(e).backgroundColor;if(color!=='rgba(0, 0, 0, 0)'&&color!=='transparent')return color;e=e.parentElement;}return null;}try{return{hovered:row.matches(':hover'),row:getComputedStyle(row).backgroundColor,index:effective(row.cells[keys.indexOf('index')]),tracking:effective(row.cells[keys.indexOf('trackingCode')]),normal:effective(row.cells[keys.findIndex(k=>!['index','trackingCode'].includes(k))]),trackingOpaque:getComputedStyle(row.cells[keys.indexOf('trackingCode')]).backgroundColor!=='rgba(0, 0, 0, 0)',expected:token(row.matches(':hover')?'--color-surface-subtle':'--color-surface')};}finally{probe.remove();}})()`,
@@ -118,7 +128,7 @@ export async function verifyRetailSticky({
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await frames(evaluate);
+      await settleViewport(evaluate);
       await evaluate(
         "document.querySelector('table').parentElement.scrollLeft=0;true",
       );
@@ -126,16 +136,24 @@ export async function verifyRetailSticky({
       const start = await inspectRetailStickyGeometry(evaluate);
       if (!start.visible) continue;
       for (const portion of [0.5, 1]) {
-        await evaluate(
-          `(()=>{const v=document.querySelector('table').parentElement;v.scrollLeft=(v.scrollWidth-v.clientWidth)*${portion};return true;})()`,
+        const requested = await evaluate(
+          `(()=>{const v=document.querySelector('table').parentElement;const target=(v.scrollWidth-v.clientWidth)*${portion};v.scrollLeft=target;return target;})()`,
         );
         await frames(evaluate);
         const m = await inspectRetailStickyGeometry(evaluate);
         if (m.max > 0) {
-          assert.ok(m.scroll > 0);
+          const travel = m.scroll - start.scroll;
+          const ordinaryTravel =
+            start.ordinary.left -
+            start.viewport.left -
+            (m.ordinary.left - m.viewport.left);
           assert.ok(
-            Math.abs(m.ordinary.left - start.ordinary.left) > 1,
-            "ordinary cells actually scroll",
+            Math.abs(m.scroll - Math.min(requested, m.max)) <= 0.5,
+            `scroll settles at requested offset: ${JSON.stringify({ preset, width, requested, actual: m.scroll })}`,
+          );
+          assert.ok(
+            Math.abs(ordinaryTravel - travel) <= 0.25,
+            `ordinary cell tracks scroll delta: ${JSON.stringify({ preset, width, travel, ordinaryTravel })}`,
           );
         }
         rows.push({
@@ -295,14 +313,20 @@ export async function verifyRetailSticky({
     origin,
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
   });
-  const copy =
-    'tbody tr[data-package-id] td[data-column=trackingCode] button[aria-label^="Sao chép"]';
+  const trackingCell = "tbody tr[data-package-id] td[data-column=trackingCode]";
+  const copy = trackingCell + ' button[data-presentation="compact"]';
   const expected = await evaluate(
-    `document.querySelector(${JSON.stringify(copy)}).getAttribute('aria-label').slice('Sao chép '.length)`,
+    `document.querySelector(${JSON.stringify(trackingCell + ' button[data-presentation="inline"]')}).textContent.trim()`,
   );
   await pickerPointer(send, evaluate, copy);
   await until(
-    "!!document.querySelector('tbody button[aria-label=\"Đã sao chép\"]')",
+    `document.querySelector(${JSON.stringify(trackingCell + " [role=status]")})?.textContent === "Đã sao chép mã vận đơn"`,
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector(${JSON.stringify(copy)}).getAttribute("aria-label")`,
+    ),
+    `Sao chép mã vận đơn ${expected}`,
   );
   assert.equal(await evaluate("navigator.clipboard.readText()"), expected);
   console.log(
@@ -357,14 +381,29 @@ export async function verifyRetailNumeric({
     mobile: false,
   });
   await frames(evaluate);
-  const card = '[role=button][aria-label="Xem chi tiết kiện hàng FIXTURE0002"]';
+  const tracking = 'button[aria-label="Xem chi tiết kiện hàng FIXTURE0002"]';
+  const card = `[data-mobile-shipment]:has(${tracking})`;
   const text = await evaluate(
     `document.querySelector(${JSON.stringify(card)}).textContent`,
   );
   assert.match(text, /2 kg/);
   assert.doesNotMatch(text, /2\.999 kg/);
   assert.ok(text.includes("25.000đ"));
-  await pickerPointer(send, evaluate, card);
+  const assignment = `${card} [data-mobile-customer] button:disabled`;
+  assert.equal(
+    await evaluate(
+      `document.querySelector(${JSON.stringify(assignment)})?.textContent.trim()`,
+    ),
+    "Gắn khách hàng",
+  );
+  await pickerPointer(send, evaluate, assignment);
+  assert.equal(
+    await evaluate("!!document.querySelector('dialog[open]')"),
+    false,
+  );
+  // A coordinate at the card center can hit the new disabled Customer action.
+  // Target the tracking display to verify the existing pointer-to-drawer path.
+  await pickerPointer(send, evaluate, tracking);
   await until(
     "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
   );
@@ -374,6 +413,17 @@ export async function verifyRetailNumeric({
   assert.ok(detail.includes("2.999 kg"));
   assert.ok(detail.includes("¥1,250.99/kg"));
   assert.ok(detail.includes("25.000,5 đ"));
+  for (const activation of ["Enter", " "]) {
+    await key("Escape");
+    await until("!document.querySelector('dialog[open]')");
+    await evaluate(
+      `document.querySelector(${JSON.stringify(tracking)}).focus();true`,
+    );
+    await key(activation);
+    await until(
+      "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
+    );
+  }
   await key("Escape");
   await until("!document.querySelector('dialog[open]')");
   await send("Emulation.setDeviceMetricsOverride", {

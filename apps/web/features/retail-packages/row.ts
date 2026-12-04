@@ -31,6 +31,8 @@ export function toRetailRow(
   return {
     id: s.id,
     trackingCode: s.trackingCode,
+    customerId: s.customerId,
+    customer: s.customer,
     carrierLabel: providerLabel(s.provider),
     productName:
       s.itemSummary.firstName === null

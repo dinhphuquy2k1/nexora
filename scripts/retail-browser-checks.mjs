@@ -8,6 +8,7 @@ import {
   verifyRetailNumeric,
 } from "./retail-table-checks.mjs";
 import { createRetailFixtureApi } from "../apps/web/test/fixtures/retail-packages.ts";
+import { browserContrastExpression } from "./browser-contrast.mjs";
 import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 import { verifyRetailRefresh } from "./retail-refresh-checks.mjs";
 import { verifyRetailLoading } from "./retail-loading-checks.mjs";
@@ -23,6 +24,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { clearTimeout, setTimeout } from "node:timers";
 import { setTimeout as delay } from "node:timers/promises";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const viewports = [
@@ -120,13 +122,14 @@ export async function verifyRetailBrowser({
       Escape: 27,
       Tab: 9,
       Enter: 13,
+      " ": 32,
       ArrowRight: 39,
       ArrowLeft: 37,
     }[key];
     await send("Input.dispatchKeyEvent", {
       type: "keyDown",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
       modifiers: shift ? 8 : 0,
       ...(key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}),
@@ -134,7 +137,7 @@ export async function verifyRetailBrowser({
     await send("Input.dispatchKeyEvent", {
       type: "keyUp",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
       modifiers: shift ? 8 : 0,
     });
@@ -272,7 +275,7 @@ export async function verifyRetailBrowser({
       );
       assert.equal(
         await evaluate("document.querySelectorAll('colgroup col').length"),
-        19,
+        20,
       );
       assert.equal(
         await evaluate(
@@ -416,8 +419,75 @@ export async function verifyRetailBrowser({
       ],
     ]);
     await readFile(files.get("/bundle.js")); // Missing real compiled fixture is a failure, not a skip.
+    const customerRequests = [];
+    let phoneCase = "ready";
     server = createServer((req, res) => {
       const path = new URL(req.url, "http://localhost").pathname;
+      if (
+        req.method === "GET" &&
+        /^\/customers\/10000000-0000-4000-8000-00000000010[01]$/.test(path)
+      ) {
+        res
+          .writeHead(200, { "content-type": "text/html" })
+          .end("<title>Fixture Customer Detail</title>");
+        return;
+      }
+      const customerMatch =
+        /^\/api\/customers\/(10000000-0000-4000-8000-00000000010[01])$/.exec(
+          path,
+        );
+      if (req.method === "GET" && customerMatch) {
+        const id = customerMatch[1];
+        const index = Number(id.at(-1));
+        customerRequests.push(id);
+        const outcome = phoneCase;
+        const timer = setTimeout(
+          () => {
+            res.setHeader("content-type", "application/json");
+            if (["500", "401"].includes(outcome)) {
+              res.writeHead(Number(outcome)).end(
+                JSON.stringify({
+                  code: outcome === "401" ? "UNAUTHORIZED" : "INTERNAL_ERROR",
+                }),
+              );
+              return;
+            }
+            if (outcome === "network") {
+              res.destroy();
+              return;
+            }
+            if (outcome === "malformed") {
+              res.end("{}");
+              return;
+            }
+            res.end(
+              JSON.stringify({
+                customer: {
+                  id: outcome === "mismatch" ? id.slice(0, -1) + "9" : id,
+                  name: "Khách hàng tổng hợp",
+                  code: `KH00000${index + 1}`,
+                  phone:
+                    outcome === "blank"
+                      ? ""
+                      : index === 0
+                        ? "0900000001"
+                        : "0900000002",
+                  status: "ACTIVE",
+                  statusLabel: "Đang hoạt động",
+                  email: null,
+                  note: null,
+                  addresses: [],
+                  createdAt: "2026-12-03T00:00:00Z",
+                  updatedAt: "2026-12-03T00:00:00Z",
+                },
+              }),
+            );
+          },
+          index || outcome !== "ready" ? 100 : 1300,
+        );
+        res.on("close", () => clearTimeout(timer));
+        return;
+      }
       const file = files.get(path);
       if (!file || !["GET", "HEAD"].includes(req.method)) {
         res.writeHead(404);
@@ -447,6 +517,804 @@ export async function verifyRetailBrowser({
     await navigate(fixtureOrigin + "/fixture");
     await until(
       "!!document.querySelector('[data-retail-fixture]')&&document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await navigate(fixtureOrigin + "/fixture?fixtureMode=customer");
+    const cell = "tbody [data-column=customer]";
+    const panel = "[role=group][aria-label^='Thao tác khách hàng']";
+    const trigger = `${cell} button[aria-expanded]`;
+    const captureCustomer = async (name) => {
+      if (!evidenceDirectory) return;
+      await mkdir(evidenceDirectory, { recursive: true });
+      const shot = await send("Page.captureScreenshot", { format: "png" });
+      await writeFile(
+        resolve(evidenceDirectory, `${prefix}-customer-${name}.png`),
+        Buffer.from(shot.data, "base64"),
+      );
+    };
+    const openCustomer = (index, selector = trigger) =>
+      evaluate(
+        `document.querySelectorAll(${JSON.stringify(selector)})[${index}].click();true`,
+      );
+    const hasPhone = (value) =>
+      `document.querySelector(${JSON.stringify(panel)})?.textContent.includes(${JSON.stringify(value)})`;
+    await until(
+      `document.querySelectorAll(${JSON.stringify(cell)}).length===3`,
+    );
+    assert.deepEqual(
+      customerRequests,
+      [],
+      "rows must not fetch Customer Detail",
+    );
+    const customerGeometry = await evaluate(`(()=>{
+      const [a,b,c]=document.querySelectorAll(${JSON.stringify(cell)});
+      const bounds=e=>e.getBoundingClientRect();
+      const link=a.querySelector('a');
+      return {
+        width:bounds(a).width, rowHeight:bounds(a.parentElement).height,
+        trackingWidth:bounds(a.previousElementSibling).width,
+        unlinkedRowHeight:bounds(c.parentElement).height,
+        codeVisible:!!a.querySelector('[title=KH000001]')?.getClientRects().length,
+        noOverflow:a.firstElementChild.scrollWidth===a.firstElementChild.clientWidth,
+        stickyOffset:bounds(a.previousElementSibling).left-bounds(a.previousElementSibling.previousElementSibling).left,
+        title:link.title, clipped:link.scrollWidth>link.clientWidth,
+        hrefs:[a,b].map(e=>e.querySelector('a').getAttribute('href')),
+        icons:[...a.querySelectorAll('button')].map(e=>[bounds(e).width,bounds(e).height,!!e.querySelector('svg'),bounds(e).right<=bounds(a).right]),
+        unlinked:c.textContent.includes('Chưa liên kết') && c.querySelector('button').disabled,
+      };
+    })()`);
+    assert.equal(customerGeometry.width, 210);
+    assert.equal(customerGeometry.trackingWidth, 150);
+    assert.equal(customerGeometry.clipped, true);
+    assert.ok(
+      customerGeometry.rowHeight >= 48 && customerGeometry.rowHeight <= 56,
+      `linked rowHeight=${customerGeometry.rowHeight}`,
+    );
+    assert.ok(
+      customerGeometry.unlinkedRowHeight >= 48 &&
+        customerGeometry.unlinkedRowHeight <= 56,
+      `unlinkedRowHeight=${customerGeometry.unlinkedRowHeight}`,
+    );
+    assert.equal(customerGeometry.codeVisible, true);
+    assert.equal(customerGeometry.noOverflow, true);
+    assert.equal(customerGeometry.stickyOffset, 40);
+    assert.ok(customerGeometry.title.length > 40);
+    assert.deepEqual(customerGeometry.icons, [
+      [24, 24, true, true],
+      [24, 24, true, true],
+    ]);
+    assert.equal(new Set(customerGeometry.hrefs).size, 2);
+    assert.equal(customerGeometry.unlinked, true);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('[data-mobile-customer]').closest('[role=button],button,a') === null",
+      ),
+      true,
+      "Customer region has independent mobile semantics",
+    );
+    const denseGeometry = await evaluate(`(()=>{
+      const table = document.querySelector('table');
+      const rect = e => e.getBoundingClientRect();
+      const border = e => {
+        const s = getComputedStyle(e);
+        return [s.borderRightWidth,s.borderRightStyle,s.borderRightColor];
+      };
+      const heading = [...table.tHead.rows[0].cells].map(e=>{
+        const s=getComputedStyle(e), range=document.createRange();
+        range.selectNodeContents(e);
+        return {id:e.dataset.column,font:s.fontSize,spacing:s.letterSpacing,padding:[s.paddingTop,s.paddingRight],height:rect(e).height,width:rect(e).width,textWidth:range.getBoundingClientRect().width,alignment:s.textAlign,position:s.position,contained:range.getBoundingClientRect().right<=rect(e).right+0.5,border:border(e)};
+      });
+      const rows=[...table.querySelectorAll('tbody tr[data-package-id]')];
+      const tracking=rows.map(row=>{
+        const td=row.querySelector('[data-column=trackingCode]');
+        const [action,copy]=td.querySelectorAll('button');
+        const text=action.querySelector('span'), meta=td.lastElementChild;
+        const s=getComputedStyle(text);
+        return {textInset:rect(text).left-rect(td).left,align:rect(text).left-rect(meta).left,gap:rect(copy).left-rect(action).right,copyWidth:rect(copy).width,contained:rect(copy).right<=rect(td).right-2,remaining:rect(td).right-rect(copy).right,clipped:text.scrollWidth>text.clientWidth,font:s.fontSize,weight:s.fontWeight,family:s.fontFamily,line:s.textDecorationLine,decoration:s.textDecorationStyle,space:s.whiteSpace,overflow:s.overflow,ellipsis:s.textOverflow};
+      });
+      const unlinked=rows.at(-1).querySelector('[data-column=customer]');
+      const assign=unlinked.querySelector('button'), label=unlinked.lastElementChild.lastElementChild;
+      const aside=rect(assign), second=rect(label);
+      const customer=rows[0].querySelector('[data-column=customer]'), [pencil,more]=customer.querySelectorAll('button');
+      const linkedRects=[customer.querySelector('a'),pencil,more].map(rect);
+      const eye=rows[0].cells[0].querySelector('button');
+      const [detail,copy]=rows[0].querySelector('[data-column=trackingCode]').querySelectorAll('button');
+      const actions=[assign,pencil,more,eye,detail,copy].map(e=>[
+        e.localName,e.type,e.dataset.presentation,e.dataset.tone,e.dataset.compactSize??null,rect(e).width,
+      ]);
+      return {heading,tracking,actions,body:[...rows[0].cells].map(border),indexPadding:getComputedStyle(rows[0].cells[0]).paddingInlineStart,
+        unlinked:{aligned:Math.abs(aside.left-second.left)<=1,padding:getComputedStyle(assign).paddingInlineStart,space:getComputedStyle(assign).whiteSpace,icon:rect(assign.querySelector('svg')).width,disabled:assign.disabled,below:second.top>=aside.bottom,contained:second.bottom<=rect(unlinked).bottom},
+        customerInset:linkedRects[0].left-rect(customer).left,
+        linked:{separate:linkedRects[0].right<=linkedRects[1].left && linkedRects[1].right<=linkedRects[2].left,icons:[pencil,more].map(e=>rect(e.querySelector('svg')).width)}};
+    })()`);
+    console.log("RETAIL_DENSE_GEOMETRY", JSON.stringify(denseGeometry));
+    assert.deepEqual(
+      denseGeometry.actions.map((action) => action.slice(0, 5)),
+      [
+        ["button", "button", "inline", "accent", null],
+        ["button", "button", "compact", "subtle", "default"],
+        ["button", "button", "compact", "subtle", "default"],
+        ["button", "button", "compact", "muted", "default"],
+        ["button", "button", "inline", "accent-strong", null],
+        ["button", "button", "compact", "subtle", "small"],
+      ],
+    );
+    assert.equal(denseGeometry.actions[3][5], 24);
+    for (const heading of denseGeometry.heading) {
+      assert.equal(heading.font, "12px");
+      assert.equal(heading.spacing, "normal");
+      assert.deepEqual(heading.padding, ["8px", "12px"]);
+      assert.ok(heading.contained, `header ${heading.id} overflow`);
+      assert.equal(
+        heading.border[0],
+        heading === denseGeometry.heading.at(-1) ? "0px" : "1px",
+      );
+      if (heading.border[0] === "1px") {
+        assert.equal(heading.border[1], "solid");
+        assert.match(
+          heading.border[2],
+          heading.id === "trackingCode" ? /0\.15\)$/ : /0\.1\)$/,
+        );
+      }
+    }
+    assert.deepEqual(
+      denseGeometry.body.map(([width, style]) => [width, style]),
+      denseGeometry.body.map((_, i) =>
+        i === denseGeometry.body.length - 1
+          ? ["0px", "none"]
+          : ["1px", "solid"],
+      ),
+    );
+    for (const tracking of denseGeometry.tracking) {
+      assert.ok(Math.abs(tracking.align) <= 1);
+      assert.ok(Math.abs(tracking.gap - 6) <= 0.25);
+      assert.equal(tracking.copyWidth, 20);
+      assert.equal(tracking.contained, true);
+      assert.equal(tracking.font, "12px");
+      assert.equal(tracking.weight, "700");
+      assert.match(tracking.family, /mono/);
+      assert.equal(tracking.line, "underline");
+      assert.equal(tracking.decoration, "dotted");
+      assert.equal(tracking.space, "nowrap");
+      assert.equal(tracking.overflow, "hidden");
+      assert.equal(tracking.ellipsis, "ellipsis");
+    }
+    assert.ok(
+      denseGeometry.tracking[0].remaining >
+        denseGeometry.tracking.at(-1).remaining,
+    );
+    assert.equal(denseGeometry.tracking[1].clipped, true);
+    assert.equal(denseGeometry.tracking.at(-1).clipped, true);
+    assert.deepEqual(denseGeometry.linked, { separate: true, icons: [14, 14] });
+    assert.equal(denseGeometry.unlinked.aligned, true);
+    assert.equal(denseGeometry.unlinked.padding, "0px");
+    assert.equal(denseGeometry.unlinked.space, "nowrap");
+    assert.equal(denseGeometry.unlinked.icon, 12);
+    assert.equal(denseGeometry.unlinked.disabled, true);
+    assert.equal(denseGeometry.unlinked.below, true);
+    assert.equal(denseGeometry.unlinked.contained, true);
+    assert.equal(denseGeometry.indexPadding, "4px");
+    await captureCustomer("column");
+    await evaluate(
+      "document.querySelector('table').parentElement.scrollLeft=180;true",
+    );
+    await until(
+      "document.querySelector('table').parentElement.scrollLeft===180",
+    );
+    await captureCustomer("sticky");
+    await evaluate(
+      "document.querySelector('table').parentElement.scrollLeft=0;true",
+    );
+    await until("document.querySelector('table').parentElement.scrollLeft===0");
+
+    const rowPrefix = "tbody tr[data-package-id]:first-of-type";
+    const copyButton = `${rowPrefix} [data-column=trackingCode] button:nth-of-type(2)`;
+    const trackingStatus = `${rowPrefix} [data-column=trackingCode] [role=status]`;
+    const copyMessage = (message) =>
+      `document.querySelector(${JSON.stringify(trackingStatus)})?.textContent===${JSON.stringify(message)}`;
+    const focusTargets = [
+      `${rowPrefix} [data-column=index] button`,
+      `${rowPrefix} [data-column=trackingCode] button:first-of-type`,
+      copyButton,
+      `${rowPrefix} [data-column=customer] a`,
+      `${rowPrefix} [data-column=customer] button[aria-expanded]`,
+    ];
+    const pencil = `${rowPrefix} [data-column=customer] button:disabled`;
+    const assign =
+      "tbody tr[data-package-id]:last-of-type [data-column=customer] button:disabled";
+    const { root: axRoot } = await send("DOM.getDocument");
+    const actionAX = async (selector) => {
+      const { nodeId } = await send("DOM.querySelector", {
+        nodeId: axRoot.nodeId,
+        selector,
+      });
+      const {
+        nodes: [node],
+      } = await send("Accessibility.getPartialAXTree", {
+        nodeId,
+        fetchRelatives: false,
+      });
+      assert.equal(node.role.value, "button", selector);
+      assert.ok(node.name.value.trim(), selector);
+      return {
+        name: node.name.value,
+        description: node.description?.value,
+        disabled:
+          node.properties.find((property) => property.name === "disabled")
+            ?.value.value ?? false,
+      };
+    };
+    const trackingCode = await evaluate(
+      `document.querySelector(${JSON.stringify(focusTargets[1])}).textContent.trim()`,
+    );
+    for (const [selector, name, disabled] of [
+      [focusTargets[0], `Xem lộ trình: ${trackingCode}`, false],
+      [focusTargets[1], `Xem lộ trình: ${trackingCode}`, false],
+      [copyButton, `Sao chép mã vận đơn ${trackingCode}`, false],
+      [pencil, `Thay đổi khách hàng liên kết cho kiện ${trackingCode}`, true],
+      [
+        focusTargets[4],
+        `Mở menu thao tác khách hàng ${customerGeometry.title} · ${trackingCode}`,
+        false,
+      ],
+      [assign, "Gắn khách hàng", true],
+    ]) {
+      const action = await actionAX(selector);
+      assert.equal(action.name, name);
+      assert.equal(action.disabled, disabled);
+      if (disabled)
+        assert.equal(
+          action.description,
+          "Chức năng gắn và thay đổi khách hàng chưa được triển khai.",
+        );
+    }
+    const contrast = {
+      enabledEye: await evaluate(browserContrastExpression(focusTargets[0])),
+      enabledTracking: await evaluate(
+        browserContrastExpression(focusTargets[1]),
+      ),
+      enabledCopy: await evaluate(browserContrastExpression(copyButton)),
+      enabledMore: await evaluate(browserContrastExpression(focusTargets[4])),
+      disabledPencil: await evaluate(
+        browserContrastExpression(pencil, { includeOpacity: true }),
+      ),
+      disabledAssign: await evaluate(
+        browserContrastExpression(assign, { includeOpacity: true }),
+      ),
+    };
+    const subtleForeground = await evaluate(`(() => {
+      const sample = document.createElement("span");
+      sample.style.color = "var(--gray-500)";
+      document.body.append(sample);
+      const color = getComputedStyle(sample).color;
+      sample.remove();
+      return color;
+    })()`);
+    for (const action of [contrast.enabledCopy, contrast.enabledMore]) {
+      assert.equal(action.color, subtleForeground);
+      assert.ok(action.ratio >= 3, "non-text action contrast");
+    }
+    assert.deepEqual(
+      await evaluate(`(() => {
+      const style = document.documentElement.style;
+      const token = "--color-table-action-text-subtle";
+      const saved = style.getPropertyValue(token), priority = style.getPropertyPriority(token);
+      const actions = [${JSON.stringify(copyButton)}, ${JSON.stringify(focusTargets[4])}]
+        .map(selector => document.querySelector(selector));
+      const savedStyles = actions.map(action => action.getAttribute("style"));
+      try {
+        for (const action of actions) {
+          action.style.transition = "none";
+          getComputedStyle(action).color;
+        }
+        style.setProperty(token, "rgb(29, 78, 216)");
+        return actions.map(action => getComputedStyle(action).color);
+      } finally {
+        if (saved) style.setProperty(token, saved, priority);
+        else style.removeProperty(token);
+        actions.forEach((action, index) => {
+          getComputedStyle(action).color;
+          if (savedStyles[index] === null) action.removeAttribute("style");
+          else action.setAttribute("style", savedStyles[index]);
+        });
+      }
+    })()`),
+      ["rgb(29, 78, 216)", "rgb(29, 78, 216)"],
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(focusTargets[0])}).focus();true`,
+    );
+    await key("Tab", true);
+    for (const [i, target] of focusTargets.entries()) {
+      await key("Tab");
+      const focused = await evaluate(`(()=>{
+        const e=document.querySelector(${JSON.stringify(target)}), c=e.closest('td'), b=e.getBoundingClientRect(), outer=c.getBoundingClientRect(), s=getComputedStyle(e);
+        const ring=parseFloat(s.outlineWidth)+Math.max(0,parseFloat(s.outlineOffset));
+        const port=c.closest('table').parentElement.getBoundingClientRect();
+        return b.left-ring>=port.left&&b.right+ring<=port.right&&e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
+      })()`);
+      assert.equal(focused, true, `visible compact focus ${target}`);
+      if (target === copyButton || target === focusTargets[4]) {
+        const state = await evaluate(browserContrastExpression(target));
+        assert.equal(state.color, subtleForeground);
+        assert.ok(state.ratio >= 3, "focused non-text action contrast");
+      }
+      await captureCustomer(`focus-${i}`);
+    }
+    contrast.focusVisibleMore = await evaluate(
+      browserContrastExpression(focusTargets[4]),
+    );
+    await pickerPointer(send, evaluate, focusTargets[0], "hover");
+    contrast.enabledMoreOnHoveredRow = await evaluate(
+      browserContrastExpression(focusTargets[4]),
+    );
+    assert.equal(contrast.enabledMoreOnHoveredRow.hover, false);
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(rowPrefix)}).matches(":hover")`,
+      ),
+      true,
+    );
+    await pickerPointer(send, evaluate, focusTargets[4], "hover");
+    contrast.hoverMore = await evaluate(
+      browserContrastExpression(focusTargets[4]),
+    );
+    assert.equal(contrast.hoverMore.hover, true);
+    await pickerPointer(send, evaluate, copyButton, "hover");
+    contrast.hoverCopy = await evaluate(browserContrastExpression(copyButton));
+    assert.equal(contrast.hoverCopy.hover, true);
+    assert.equal(contrast.hoverCopy.color, contrast.hoverMore.color);
+    await evaluate(
+      `Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(text){window.__copyText=text;return Promise.resolve();}}});true`,
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await until(copyMessage("Đã sao chép mã vận đơn"));
+    assert.equal(await evaluate("window.__copyText"), "FIXTURE0000");
+    const success = await evaluate(browserContrastExpression(copyButton));
+    assert.equal(success.hover, true);
+    const resolvedSuccess = await evaluate(`(() => {
+      const sample = document.createElement("span");
+      sample.style.color = "var(--color-table-action-text-success)";
+      document.body.append(sample);
+      const color = getComputedStyle(sample).color;
+      sample.remove();
+      return color;
+    })()`);
+    assert.equal(success.color, resolvedSuccess);
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(copyButton)}).dataset.tone`,
+      ),
+      "success",
+    );
+    assert.equal(
+      (await actionAX(copyButton)).name,
+      `Sao chép mã vận đơn ${trackingCode}`,
+    );
+    assert.equal(
+      await evaluate(
+        `!!document.querySelector(${JSON.stringify(copyButton + " svg.lucide-check")})`,
+      ),
+      true,
+    );
+    await captureCustomer("copy-success");
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
+    contrast.success = await evaluate(browserContrastExpression(copyButton));
+    assert.equal(contrast.success.hover, false);
+    assert.equal(contrast.success.color, resolvedSuccess);
+    contrast.hoverSuccess = success;
+    console.log("RETAIL_ACTION_CONTRAST", JSON.stringify(contrast));
+    if (evidenceDirectory)
+      await writeFile(
+        resolve(evidenceDirectory, `${prefix}-customer-action-contrast.json`),
+        JSON.stringify(contrast, null, 2),
+      );
+    await until(copyMessage(""));
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(copyButton)}).dataset.tone`,
+      ),
+      "subtle",
+    );
+    await evaluate(
+      `Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(){return Promise.reject(new Error('denied'));}}});true`,
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await until(copyMessage("Không thể sao chép mã vận đơn"));
+    await captureCustomer("copy-error");
+    await until(copyMessage(""));
+    await evaluate(
+      "Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});true",
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await until(copyMessage("Không thể sao chép mã vận đơn"));
+    await evaluate(
+      `window.__copyPending=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(){return new Promise((resolve,reject)=>window.__copyPending.push({resolve,reject}));}}});true`,
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await pickerPointer(send, evaluate, copyButton);
+    await evaluate(
+      "window.__copyPending[1].reject(Error('denied'));window.__copyPending[0].resolve();true",
+    );
+    await until(copyMessage("Không thể sao chép mã vận đơn"));
+    await pickerPointer(send, evaluate, copyButton);
+    await evaluate(
+      "window.__retailFixture.hold();document.querySelector('button[aria-label=\"Làm mới dữ liệu\"]').click();true",
+    );
+    await until("!!document.querySelector('[data-skeleton=true]')");
+    const skeletonContract = await evaluate(`(()=>{
+      const row=document.querySelector('tr[data-skeleton]'), rect=e=>e.getBoundingClientRect();
+      return {height:rect(row).height,cells:[...row.cells].map((c,i)=>({
+        id:c.dataset.column,align:c.dataset.align,width:rect(c).width,border:getComputedStyle(c).borderRightWidth,
+        lineGap:c.children.length>1?rect(c.children[1]).top-rect(c.children[0]).bottom:null,
+        offsets:[...c.children].map(s=>[rect(s).left-rect(c).left,rect(c).right-rect(s).right])
+      }))};
+    })()`);
+    assert.ok(skeletonContract.height >= 48 && skeletonContract.height <= 56);
+    for (const item of skeletonContract.cells) {
+      if (item.lineGap !== null) assert.equal(item.lineGap, 4);
+      assert.equal(
+        item.border,
+        item === skeletonContract.cells.at(-1) ? "0px" : "1px",
+      );
+      for (const [left, right] of item.offsets) {
+        assert.ok(left >= 0 && right >= 0);
+        if (item.align === "left") {
+          const inset =
+            item.id === "trackingCode"
+              ? denseGeometry.tracking[0].textInset
+              : item.id === "customer"
+                ? denseGeometry.customerInset
+                : 12;
+          assert.ok(Math.abs(left - inset) <= 0.5);
+        }
+        if (item.align === "center") assert.ok(Math.abs(left - right) <= 1.5);
+        if (item.align === "right")
+          assert.ok(Math.abs(right - (item.border === "1px" ? 13 : 12)) <= 0.5);
+      }
+    }
+    console.log("RETAIL_DENSE_SKELETON", JSON.stringify(skeletonContract));
+    await captureCustomer("aligned-skeleton");
+    await evaluate(
+      "window.__copyPending[2].resolve();delete navigator.clipboard;window.__retailFixture.release();true",
+    );
+    await until(copyMessage(""));
+
+    const customerTrigger = (index) =>
+      `${cell} button[aria-expanded][aria-label$="FIXTURE000${index}"]`;
+    const panelMissing = `!document.querySelector(${JSON.stringify(panel)})`;
+    const firstLink = `${cell} a`;
+    await evaluate(
+      `document.querySelector(${JSON.stringify(firstLink)}).focus();true`,
+    );
+    await key("Tab");
+    await until(
+      `document.activeElement===document.querySelector(${JSON.stringify(customerTrigger(0))})`,
+    );
+    await key("Enter");
+    await until(hasPhone("Đang tải số điện thoại"));
+    assert.equal(
+      await evaluate(
+        `document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`,
+      ),
+      true,
+    );
+    await key("Tab");
+    await until(
+      `${panelMissing} && document.activeElement!==document.body && !document.activeElement.matches(${JSON.stringify(customerTrigger(0))})`,
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(customerTrigger(0))}).focus();true`,
+    );
+    await key(" ");
+    await until(hasPhone("Đang tải số điện thoại"));
+    await key("Tab", true);
+    await until(
+      `${panelMissing} && document.activeElement===document.querySelector(${JSON.stringify(customerTrigger(0))})`,
+    );
+    await key("Enter");
+    await until(hasPhone("Đang tải số điện thoại"));
+    await evaluate(
+      `document.querySelector(${JSON.stringify(customerTrigger(0))}).focus();document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]').focus();true`,
+    );
+    await until(
+      `${panelMissing} && document.activeElement.getAttribute('aria-label')==='Tìm kiếm kiện lẻ'`,
+    );
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await captureCustomer("loading");
+    await openCustomer(1);
+    await until(hasPhone("0900000002"));
+    assert.equal(await evaluate(hasPhone("0900000001")), false);
+    assert.deepEqual(
+      await evaluate(
+        `(()=>{const p=document.querySelector(${JSON.stringify(panel)});return [[...p.querySelectorAll('button')].every(b=>b.disabled),p.querySelectorAll('button').length,p.querySelector('a').getAttribute('href'),document.activeElement===p.querySelector('a'),Math.round(p.getBoundingClientRect().width)];})()`,
+      ),
+      [true, 4, customerGeometry.hrefs[1], true, 268],
+    );
+    await captureCustomer("phone");
+    await pickerPointer(send, evaluate, customerTrigger(0));
+    await until(hasPhone("0900000001"));
+    assert.equal(await evaluate(hasPhone("0900000002")), false);
+    await key("Escape");
+    await until(
+      `!document.querySelector(${JSON.stringify(panel)})&&document.activeElement===document.querySelectorAll(${JSON.stringify(trigger)})[0]`,
+    );
+    await openCustomer(0);
+    await openCustomer(0);
+    await until(`!document.querySelector(${JSON.stringify(panel)})`);
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await evaluate(
+      "document.querySelector('table').parentElement.dispatchEvent(new Event('scroll'));true",
+    );
+    await until(`!document.querySelector(${JSON.stringify(panel)})`);
+    await captureCustomer("scroll-closed");
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await pickerPointer(send, evaluate, "#retail-packages-heading");
+    await until(panelMissing);
+    for (const outcome of [
+      "500",
+      "network",
+      "malformed",
+      "mismatch",
+      "blank",
+      "401",
+    ]) {
+      phoneCase = outcome;
+      await openCustomer(0);
+      if (outcome === "401") {
+        await until(panelMissing);
+      } else {
+        await until(hasPhone("Chưa tải được số điện thoại"));
+        assert.equal(await evaluate(hasPhone("KH000001")), true);
+        if (outcome === "500") await captureCustomer("error");
+        await key("Escape");
+        await until(panelMissing);
+      }
+    }
+    phoneCase = "ready";
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await evaluate(
+      `window.__retailFixture.hold();document.querySelector('button[aria-label="Làm mới dữ liệu"]').click();true`,
+    );
+    await until(
+      `${panelMissing} && !!document.querySelector('[data-skeleton=true]')`,
+    );
+    await evaluate("window.__retailFixture.release();true");
+    await until(
+      `!!document.querySelector(${JSON.stringify(customerTrigger(0))})`,
+    );
+    await until(`!document.querySelector(${JSON.stringify(panel)})`);
+    await click("Tùy chỉnh cột hiển thị");
+    await type("Tìm tên cột", "KHÁCH HÀNG");
+    await until(
+      "document.querySelectorAll('[role=dialog] input[type=checkbox]').length===1",
+    );
+    await captureCustomer("picker");
+    await openCustomer(0);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await evaluate(
+      "document.querySelector('[role=dialog] input[type=checkbox]').click();true",
+    );
+    await until(
+      `${panelMissing} && !document.querySelector(${JSON.stringify(cell)})`,
+    );
+    await click("Đã xong");
+    await captureCustomer("hidden");
+    await click("Tùy chỉnh cột hiển thị");
+    await click("Cơ bản");
+    await until(`!!document.querySelector(${JSON.stringify(cell)})`);
+    await click("Mặc định");
+    await click("Đã xong");
+
+    const tap = async (selector) => {
+      const point = await evaluate(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)});
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const bounds = element.getBoundingClientRect();
+        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+      })()`);
+      await send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point],
+      });
+      await send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    };
+    await send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 1,
+    });
+    try {
+      assert.equal(await evaluate("innerWidth"), 1280);
+      assert.equal(await evaluate("navigator.maxTouchPoints"), 1);
+      await pickerPointer(send, evaluate, pencil);
+      assert.equal(await evaluate(panelMissing), true);
+      assert.equal(
+        await evaluate(
+          `document.activeElement.matches(${JSON.stringify(pencil)})`,
+        ),
+        false,
+      );
+      await tap(pencil);
+      assert.equal(await evaluate(panelMissing), true);
+      const disabledActivations = await evaluate(`(() => {
+        document.activeElement.blur();
+        window.disabledCustomerActivations = 0;
+        for (const selector of [${JSON.stringify(pencil)}, ${JSON.stringify(assign)}]) {
+          const action = document.querySelector(selector);
+          action.addEventListener("click", () => window.disabledCustomerActivations++);
+          action.focus();
+          if (document.activeElement === action) return false;
+        }
+        return true;
+      })()`);
+      assert.equal(disabledActivations, true);
+      await key("Enter");
+      await key(" ");
+      assert.equal(await evaluate("window.disabledCustomerActivations"), 0);
+      assert.equal(await evaluate(panelMissing), true);
+      await tap(customerTrigger(0));
+      await until(
+        `document.querySelector(${JSON.stringify(customerTrigger(0))}).getAttribute('aria-expanded')==='true'`,
+      );
+      const desktopTouch = await evaluate(`(() => {
+        const more = document.querySelector(${JSON.stringify(customerTrigger(0))});
+        const edit = more.parentElement.querySelector("button:disabled");
+        const link = more.closest("td").querySelector("a");
+        const code = link.nextElementSibling;
+        const menu = document.querySelector(${JSON.stringify(panel)});
+        const r = menu.getBoundingClientRect();
+        const a = more.getBoundingClientRect(), b = edit.getBoundingClientRect();
+        return {
+          widths: [b.width, a.width], heights: [b.height, a.height],
+          gap: a.left - b.right,
+          inViewport: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          textClear: [link, code].every(element => element.getBoundingClientRect().right <= b.left),
+          nested: more.parentElement.closest("button,a,[role=button]") !== null,
+          trackingSticky: getComputedStyle(more.closest("tr").querySelector('[data-column=trackingCode]')).position === "sticky",
+          detailOpen: document.querySelector('[role=dialog]') !== null,
+        };
+      })()`);
+      assert.deepEqual(desktopTouch, {
+        widths: [24, 24],
+        heights: [24, 24],
+        gap: 2,
+        inViewport: true,
+        textClear: true,
+        nested: false,
+        trackingSticky: true,
+        detailOpen: false,
+      });
+      console.log("RETAIL_DESKTOP_TOUCH", JSON.stringify(desktopTouch));
+      await captureCustomer("desktop-touch");
+      await key("Escape");
+      await until(panelMissing);
+    } finally {
+      await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    }
+
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 375,
+      height: 640,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const mobileDetail =
+      "[data-mobile-shipment] button[aria-label^='Xem chi tiết']";
+    await evaluate(
+      `document.querySelector(${JSON.stringify(mobileDetail)}).focus();true`,
+    );
+    await key("Tab", true);
+    await key("Tab");
+    assert.equal(
+      await evaluate(
+        `document.activeElement.matches(${JSON.stringify(mobileDetail)}) && document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle!=='none'`,
+      ),
+      true,
+    );
+    await captureCustomer("mobile-detail-focus");
+    const mobileTrigger = "[data-mobile-customer] button[aria-expanded]";
+    await evaluate(
+      `document.querySelector(${JSON.stringify(mobileTrigger)}).scrollIntoView({block:'end'});true`,
+    );
+    await delay(150);
+    await send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 1,
+    });
+    await tap(mobileTrigger);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await delay(120);
+    const viewport = await evaluate(`(()=>{
+      const p=document.querySelector(${JSON.stringify(panel)}).getBoundingClientRect();
+      return {top:p.top,left:p.left,right:p.right,bottom:p.bottom,width:innerWidth,height:innerHeight};
+    })()`);
+    assert.ok(
+      viewport.left >= 9 &&
+        viewport.top >= 9 &&
+        viewport.right <= viewport.width - 9 &&
+        viewport.bottom <= viewport.height - 9,
+    );
+    const mobileGeometry = await evaluate(`(()=>{
+      const actions=[...document.querySelector('[data-mobile-customer]').querySelectorAll('button')];
+      const r=actions.map(e=>e.getBoundingClientRect());
+      return {targets:r.map(e=>[e.width,e.height]),gap:r[1].left-r[0].right,icons:actions.map(e=>e.querySelector('svg').getBoundingClientRect().width)};
+    })()`);
+    assert.deepEqual(mobileGeometry, {
+      targets: [
+        [36, 36],
+        [36, 36],
+      ],
+      gap: 2,
+      icons: [14, 14],
+    });
+    console.log("RETAIL_MOBILE_TARGETS", JSON.stringify(mobileGeometry));
+    await captureCustomer("mobile");
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    const activeMobile = `${mobileTrigger}[aria-expanded=true]`;
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(activeMobile)}).getBoundingClientRect().top > document.querySelector(${JSON.stringify(panel)}).getBoundingClientRect().bottom`,
+      ),
+      true,
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 375,
+      height: 230,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await until(panelMissing);
+    await evaluate(
+      `document.querySelector(${JSON.stringify(mobileTrigger)}).scrollIntoView({block:'center'});true`,
+    );
+    await delay(150);
+    await openCustomer(0, mobileTrigger);
+    await until(hasPhone("Đang tải số điện thoại"));
+    await delay(150);
+    await pickerPointer(send, evaluate, panel, "wheel");
+    await until(
+      `document.querySelector(${JSON.stringify(panel)})?.scrollTop > 0`,
+    );
+    await captureCustomer("internal-scroll");
+    assert.equal(
+      await evaluate(`!document.querySelector('dialog[open]')`),
+      true,
+    );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await until(panelMissing);
+    await openCustomer(1);
+    await until(hasPhone("0900000002"));
+    await pickerPointer(send, evaluate, `${panel} a`);
+    await until(
+      `location.pathname===${JSON.stringify(customerGeometry.hrefs[1])}`,
+    );
+
+    checks.step("RETAIL_CUSTOMER_COLUMN_AND_MENU");
+    console.log(
+      "RETAIL_CUSTOMER_GEOMETRY",
+      JSON.stringify({ customerGeometry, viewport }),
+    );
+    await send("Emulation.clearDeviceMetricsOverride");
+    await navigate(fixtureOrigin + "/fixture");
+    await until(
+      "document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
     );
     // Owner-requested v2: inspect actual header stacking before claiming its cause.
     const trackingHeader = await evaluate(`(()=>{
@@ -725,7 +1593,7 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      19,
+      20,
     );
 
     await inspectRetailColumnPicker(evaluate);
@@ -734,7 +1602,7 @@ export async function verifyRetailBrowser({
     await click("Cơ bản");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      7,
+      8,
     );
     assert.equal(
       await evaluate(
@@ -786,10 +1654,10 @@ export async function verifyRetailBrowser({
 
     checks.step("RETAIL_COLUMNS_PRESET_ALL");
     await click("Tất cả");
-    await until("document.querySelectorAll('colgroup col').length===20");
+    await until("document.querySelectorAll('colgroup col').length===21");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      20,
+      21,
     );
     assert.equal(
       await evaluate(
@@ -887,8 +1755,8 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       afterClear.checkboxCount,
-      20,
-      "all 20 column options must be restored after clearing search",
+      21,
+      "all 21 column options must be restored after clearing search",
     );
 
     assert.equal(
@@ -918,7 +1786,7 @@ export async function verifyRetailBrowser({
       await evaluate(
         "document.querySelectorAll('[role=dialog] input[type=checkbox]').length",
       ),
-      20,
+      21,
     );
     assert.deepEqual(
       await evaluate(
@@ -936,7 +1804,7 @@ export async function verifyRetailBrowser({
     await click("Tất cả");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      20,
+      21,
     );
     await type("Tìm tên cột", "HÃNG VẬN CHUYỂN");
     await evaluate(
@@ -945,7 +1813,7 @@ export async function verifyRetailBrowser({
     await type("Tìm tên cột", "");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      19,
+      20,
       "unchecking column in search filter preserves all out-of-filter columns",
     );
 
@@ -1185,6 +2053,17 @@ export async function verifyRetailBrowser({
       "window.__retailFixture.events.filter(e=>e.method==='list').length===2&&document.querySelector('[data-read-state]').dataset.readState==='error'",
     );
     await navigate(fixtureOrigin + "/fixture?fixtureMode=empty");
+    await until(
+      "!!document.querySelector('tbody td[colspan] [data-empty-state]')",
+    );
+    assert.equal(
+      await evaluate(`(()=>{
+      const e=document.querySelector('tbody td[colspan]');
+      return e.colSpan===document.querySelector('table').tHead.rows[0].cells.length && getComputedStyle(e).borderRightWidth==='0px';
+    })()`),
+      true,
+    );
+
     await until(
       "document.querySelector('[data-retail-count]').textContent==='0 kiện lẻ'",
     );

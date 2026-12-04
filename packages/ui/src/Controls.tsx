@@ -4,12 +4,47 @@ export type ControlSize = "default" | "medium" | "large";
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "emphasis";
 type SizeProps = { size?: ControlSize };
 export type PressEffect = "scale" | "none";
-export type ButtonProps = ComponentPropsWithRef<"button"> &
+export type ButtonPresentation = "standard" | "inline" | "compact";
+export type CompactButtonSize = "small" | "default" | "touch";
+export type InlineButtonTone = "accent" | "accent-strong";
+export type CompactButtonTone = "muted" | "subtle" | "success";
+
+type NativeButtonProps = ComponentPropsWithRef<"button">;
+type NativeActionProps = Omit<NativeButtonProps, "type"> & { type?: "button" };
+type DenseActionProps = NativeActionProps & {
+  size?: never;
+  variant?: never;
+  icon?: never;
+  pressEffect?: never;
+};
+type CompactAccessibleName =
+  | { "aria-label": string; "aria-labelledby"?: string }
+  | { "aria-label"?: string; "aria-labelledby": string };
+
+export type StandardButtonProps = NativeButtonProps &
   SizeProps & {
+    presentation?: "standard";
     variant?: ButtonVariant;
     icon?: boolean;
     pressEffect?: PressEffect;
+    compactSize?: never;
+    tone?: never;
   };
+export type InlineButtonProps = DenseActionProps & {
+  presentation: "inline";
+  tone?: InlineButtonTone;
+  compactSize?: never;
+};
+export type CompactButtonProps = DenseActionProps &
+  CompactAccessibleName & {
+    presentation: "compact";
+    compactSize?: CompactButtonSize;
+    tone?: CompactButtonTone;
+  };
+export type ButtonProps =
+  | StandardButtonProps
+  | InlineButtonProps
+  | CompactButtonProps;
 export type TextInputProps = Omit<ComponentPropsWithRef<"input">, "size"> &
   SizeProps;
 export type SelectProps = Omit<ComponentPropsWithRef<"select">, "size"> &
@@ -28,18 +63,36 @@ export function buttonClassName(
   return `${styles.size} ${styles.button} ${variant !== "primary" ? styles[variant] : ""} ${icon ? styles.icon : ""} ${pressEffect === "none" ? styles.noPress : ""} ${className}`.trim();
 }
 export function Button({
+  presentation,
   className = "",
   type = "button",
   variant = "primary",
   size = "default",
   icon = false,
   pressEffect = "scale",
+  compactSize,
+  tone,
   ...props
 }: ButtonProps) {
+  if (presentation === "inline" || presentation === "compact") {
+    const compact = presentation === "compact";
+    return (
+      <button
+        {...props}
+        type="button"
+        data-presentation={presentation}
+        data-tone={tone ?? (compact ? "subtle" : "accent")}
+        data-compact-size={compact ? (compactSize ?? "default") : undefined}
+        className={`${styles.denseAction} ${compact ? styles.compactAction : styles.inlineAction} ${className}`.trim()}
+      />
+    );
+  }
+
   return (
     <button
       {...props}
       type={type}
+      data-presentation={presentation}
       data-size={size}
       data-variant={variant}
       data-press-effect={pressEffect}

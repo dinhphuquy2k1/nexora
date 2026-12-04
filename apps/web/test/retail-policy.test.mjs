@@ -100,9 +100,9 @@ test("query round-trip, bounded invalid inputs, duplicates and unknowns fail clo
   );
 });
 test("column presets have one registry, required tracking survives every visibility choice", () => {
-  assert.equal(visibleColumns(columnPreset("all")).length, 20);
-  assert.equal(visibleColumns(columnPreset("default")).length, 19);
-  assert.equal(visibleColumns(columnPreset("basic")).length, 7);
+  assert.equal(visibleColumns(columnPreset("all")).length, 21);
+  assert.equal(visibleColumns(columnPreset("default")).length, 20);
+  assert.equal(visibleColumns(columnPreset("basic")).length, 8);
   assert.ok(
     visibleColumns({ trackingCode: false }).some(
       (c) => c.id === "trackingCode",

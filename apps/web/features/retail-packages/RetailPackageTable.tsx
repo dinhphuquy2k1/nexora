@@ -1,17 +1,18 @@
 "use client";
 import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import listTable from "../../components/list/ListTable.module.css";
-import { EmptyState } from "@nexora/ui";
+import { Button, EmptyState } from "@nexora/ui";
 import { ShipmentWeightUnit } from "@nexora/shared/shipment";
 import {
   type ReactNode,
   type CSSProperties,
+  useId,
   useState,
   useRef,
-  useEffect,
+  useLayoutEffect,
 } from "react";
-import { Button } from "@nexora/ui";
 import { Copy, Check, Eye, AlertTriangle } from "lucide-react";
+import { CustomerCell, type CustomerMenuAnchor } from "./CustomerCell.tsx";
 import type { RetailRow, ColumnConfig } from "./types.ts";
 import styles from "./retail-packages.module.css";
 function getStickyColumnClass(id: ColumnConfig["id"]): string | undefined {
@@ -40,44 +41,66 @@ function getStatusClass(status: string | null): string {
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<"idle" | "copied" | "failed">("idle");
+  const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  function handleCopy() {
-    void navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopied(true);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
-          setCopied(false);
-          timer.current = null;
-        }, 1500);
-      })
-      .catch(() => setCopied(false));
+  useLayoutEffect(() => {
+    return () => {
+      request.current++;
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    const attempt = ++request.current;
+    if (timer.current !== null) clearTimeout(timer.current);
+    setResult("idle");
+    let outcome: "copied" | "failed";
+    try {
+      await navigator.clipboard.writeText(text);
+      outcome = "copied";
+    } catch {
+      outcome = "failed";
+    }
+    if (attempt !== request.current) return;
+    setResult(outcome);
+    timer.current = setTimeout(() => {
+      setResult("idle");
+      timer.current = null;
+    }, 1500);
   }
 
+  const copied = result === "copied";
+  const failure = "Không thể sao chép mã vận đơn";
   return (
-    <Button
-      icon
-      variant="ghost"
-      type="button"
-      onClick={handleCopy}
-      aria-label={copied ? "Đã sao chép" : `Sao chép ${text}`}
-      title={copied ? "Đã sao chép" : "Sao chép mã vận đơn"}
-    >
-      {copied ? (
-        <Check size={12} aria-hidden="true" />
-      ) : (
-        <Copy size={12} aria-hidden="true" />
-      )}
-    </Button>
+    <>
+      <Button
+        presentation="compact"
+        compactSize="small"
+        tone={copied ? "success" : "subtle"}
+        onClick={() => void handleCopy()}
+        aria-label={`Sao chép mã vận đơn ${text}`}
+        title={
+          copied
+            ? "Đã sao chép"
+            : result === "failed"
+              ? failure
+              : "Sao chép mã vận đơn"
+        }
+      >
+        {copied ? (
+          <Check aria-hidden="true" />
+        ) : result === "failed" ? (
+          <AlertTriangle aria-hidden="true" />
+        ) : (
+          <Copy aria-hidden="true" />
+        )}
+      </Button>
+      <span role="status" className={styles.srOnly}>
+        {copied ? "Đã sao chép mã vận đơn" : result === "failed" ? failure : ""}
+      </span>
+    </>
   );
 }
 
@@ -104,6 +127,9 @@ export function RetailPackageTable({
   paginated,
   visibleColumns,
   onDetail,
+  customerMenuId,
+  customerMenuAnchor,
+  onOpenCustomerMenu,
   unavailable,
   emptyMessage: message,
   emptyState,
@@ -115,6 +141,9 @@ export function RetailPackageTable({
   paginated: readonly RetailRow[];
   visibleColumns: readonly ColumnConfig[];
   onDetail: (p: RetailRow) => void;
+  customerMenuId: string;
+  customerMenuAnchor: CustomerMenuAnchor | null;
+  onOpenCustomerMenu: (anchor: CustomerMenuAnchor) => void;
   unavailable: boolean;
   emptyMessage?: string;
   emptyState?: ReactNode;
@@ -123,6 +152,23 @@ export function RetailPackageTable({
   failed?: boolean;
   notice?: ReactNode;
 }) {
+  const customerAssignmentDescriptionId = useId();
+  const renderCustomer = (row: RetailRow, mobile = false) => (
+    <CustomerCell
+      row={row}
+      mobile={mobile}
+      menuId={customerMenuId}
+      assignmentDescriptionId={customerAssignmentDescriptionId}
+      expanded={
+        customerMenuAnchor?.shipmentId === row.id &&
+        Boolean(
+          customerMenuAnchor?.trigger.closest("[data-mobile-customer]"),
+        ) === mobile
+      }
+      onOpen={onOpenCustomerMenu}
+    />
+  );
+  const showCustomer = visibleColumns.some(({ id }) => id === "customer");
   const emptyMessage =
     message ??
     (unavailable
@@ -144,6 +190,11 @@ export function RetailPackageTable({
       {busy && (
         <span role="status" className={styles.srOnly}>
           Đang tải danh sách kiện lẻ…
+        </span>
+      )}
+      {showCustomer && paginated.length > 0 && !skeleton && (
+        <span id={customerAssignmentDescriptionId} className={styles.srOnly}>
+          Chức năng gắn và thay đổi khách hàng chưa được triển khai.
         </span>
       )}
       {/* Desktop table */}
@@ -204,6 +255,7 @@ export function RetailPackageTable({
                     <td
                       key={col.id}
                       data-column={col.id}
+                      data-align={col.align ?? "left"}
                       className={[
                         getStickyColumnClass(col.id),
                         col.id === "index" ? styles.indexCell : undefined,
@@ -217,7 +269,7 @@ export function RetailPackageTable({
                         className={`${listTable.skeleton} ${styles.skeletonCell}`}
                         data-placeholder={col.id}
                       />
-                      {col.id === "trackingCode" && (
+                      {(col.id === "trackingCode" || col.id === "customer") && (
                         <span
                           className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonMeta}`}
                         />
@@ -258,12 +310,13 @@ export function RetailPackageTable({
                               .join(" ")}
                           >
                             <Button
-                              icon
-                              variant="ghost"
+                              presentation="compact"
+                              tone="muted"
                               onClick={() => onDetail(pkg)}
                               aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
+                              title="Xem chi tiết kiện hàng"
                             >
-                              <Eye size={14} />
+                              <Eye aria-hidden="true" />
                             </Button>
                           </td>
                         );
@@ -276,7 +329,8 @@ export function RetailPackageTable({
                           >
                             <div className={styles.trackingActions}>
                               <Button
-                                variant="ghost"
+                                presentation="inline"
+                                tone="accent-strong"
                                 className={styles.trackingAction}
                                 onClick={() => onDetail(pkg)}
                                 aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
@@ -288,11 +342,20 @@ export function RetailPackageTable({
                                   {pkg.trackingCode}
                                 </span>
                               </Button>
-                              <CopyButton text={pkg.trackingCode} />
+                              <CopyButton
+                                key={pkg.trackingCode}
+                                text={pkg.trackingCode}
+                              />
                             </div>
                             <div className={styles.trackingMeta}>
                               {pkg.carrierLabel}
                             </div>
+                          </td>
+                        );
+                      case "customer":
+                        return (
+                          <td key={col.id} data-column={col.id}>
+                            {renderCustomer(pkg)}
                           </td>
                         );
                       case "carrier":
@@ -597,6 +660,17 @@ export function RetailPackageTable({
                   data-placeholder="packageCount"
                 />
               </div>
+              {showCustomer && (
+                <div data-mobile-customer>
+                  <span
+                    className={`${listTable.skeleton} ${styles.skeletonCell}`}
+                    data-placeholder="customer"
+                  />
+                  <span
+                    className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonMeta}`}
+                  />
+                </div>
+              )}
               <div className={styles.mobileCardAmount}>
                 <span
                   className={`${listTable.skeleton} ${styles.skeletonCell}`}
@@ -612,24 +686,33 @@ export function RetailPackageTable({
             <div
               key={pkg.id}
               className={styles.mobileCard}
-              onClick={() => onDetail(pkg)}
-              role="button"
-              tabIndex={0}
-              aria-label={`Xem chi tiết kiện hàng ${pkg.trackingCode}`}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
+              data-mobile-shipment
+              onClick={(event) => {
+                if (
+                  event.target instanceof Element &&
+                  !event.target.closest("[data-mobile-customer]")
+                )
                   onDetail(pkg);
-                }
               }}
             >
               <div className={styles.mobileCardHeader}>
-                <span className={styles.mobileCardTracking}>
+                <button
+                  type="button"
+                  className={styles.mobileCardTracking}
+                  aria-label={`Xem chi tiết kiện hàng ${pkg.trackingCode}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDetail(pkg);
+                  }}
+                >
                   {pkg.trackingCode}
-                </span>
+                </button>
                 <StatusBadge status={pkg.status} label={pkg.statusText} />
               </div>
               <p className={styles.mobileCardProduct}>{pkg.productName}</p>
+              {showCustomer && (
+                <div data-mobile-customer>{renderCustomer(pkg, true)}</div>
+              )}
               <div className={styles.mobileCardMeta}>
                 <span>{pkg.carrierLabel}</span>
                 <span>

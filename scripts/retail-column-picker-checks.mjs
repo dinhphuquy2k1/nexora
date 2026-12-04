@@ -75,7 +75,7 @@ export async function inspectRetailColumnPicker(evaluate) {
     );
   }
   assert.ok(m.presets.filter((p) => p.pressed === "true").length <= 1);
-  const presetCount = [20, 7, 19][
+  const presetCount = [21, 8, 20][
     m.presets.findIndex((p) => p.pressed === "true")
   ];
   if (presetCount !== undefined) assert.equal(m.count, presetCount);
@@ -144,7 +144,7 @@ export async function inspectRetailColumnPicker(evaluate) {
   assert.equal(m.footer.size, "11px");
   assert.equal(
     m.footer.text.replace(/\s+/g, " ").trim(),
-    `Đang bật: ${m.count}/20 cột`,
+    `Đang bật: ${m.count}/21 cột`,
   );
   assert.equal(
     Math.round(m.footer.button.height),

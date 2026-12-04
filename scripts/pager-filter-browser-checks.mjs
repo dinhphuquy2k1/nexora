@@ -223,19 +223,21 @@ try {
     });
     await delay(250);
   }
-  async function key(key, code) {
+  async function key(key, code, modifiers = 0) {
     await send("Input.dispatchKeyEvent", {
       type: "keyDown",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
-      ...(key === "Enter" ? { text: "\r" } : {}),
+      modifiers,
+      ...(key === "Enter" ? { text: "\r" } : key === " " ? { text: " " } : {}),
     });
     await send("Input.dispatchKeyEvent", {
       type: "keyUp",
       key,
-      code: key,
+      code: key === " " ? "Space" : key,
       windowsVirtualKeyCode: code,
+      modifiers,
     });
     await delay(250);
   }
@@ -790,6 +792,317 @@ try {
   await click("#search-native");
   await key("Escape", 27);
   await until("document.querySelector('#search-native').value===''");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1280,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await visit("/components?buttonControls&standardOnly");
+  await snap("button-standard", "#standard-controls");
+  for (const [size, height, icon] of [
+    ["default", 36, 16],
+    ["medium", 40, 18],
+    ["large", 48, 20],
+  ]) {
+    assert.deepEqual(
+      await evaluate(`(() => {
+      const button = document.querySelector("#standard-${size}");
+      return [button.offsetWidth, button.offsetHeight, button.querySelector("svg").getBoundingClientRect().width];
+    })()`),
+      [height, height, icon],
+    );
+  }
+  assert.equal(
+    await evaluate('document.querySelector("#styled-link").localName'),
+    "a",
+  );
+  assert.equal(
+    await evaluate('document.querySelector("#styled-link").offsetHeight'),
+    36,
+  );
+  await click("#standard-default");
+  await key("Enter", 13);
+  await until('document.querySelector("#submits").value === "2"');
+
+  assert.equal(
+    await evaluate(
+      'document.querySelector("#standard-reset").dataset.presentation',
+    ),
+    "standard",
+  );
+  await click("#button-form-input");
+  await key("a", 65, 2);
+  await send("Input.insertText", { text: "Changed" });
+  await until(
+    'document.querySelector("#button-form-input").value === "Changed"',
+  );
+  await click("#standard-reset");
+  await until(
+    'document.querySelector("#button-form-input").value === "Initial"',
+  );
+  assert.equal(await evaluate('document.querySelector("#submits").value'), "2");
+
+  await visit("/components?buttonControls");
+  const buttonMetrics = await evaluate(`(() => {
+    const root = document.documentElement.style;
+    const metrics = () => ["inline-action", "compact-small", "compact-default", "compact-touch", "standard-default"]
+      .map((id) => {
+        const button = document.getElementById(id);
+        const icon = button.querySelector("svg").getBoundingClientRect();
+        return [button.offsetWidth, button.offsetHeight, icon.width, icon.height];
+      });
+    const form = () => Array.from(document.querySelectorAll("#standard-controls input, #standard-controls select, #standard-controls textarea"))
+      .map((element) => [element.offsetWidth, element.offsetHeight]);
+    const before = metrics();
+    const formBefore = form();
+    const overrides = [
+      ["--table-action-size-default", "28px"],
+      ["--table-action-icon-default", "16px"],
+      ["--control-size-default", "39px"],
+    ];
+    const oldValues = overrides.map(([name]) => [name, root.getPropertyValue(name), root.getPropertyPriority(name)]);
+    try {
+      for (const [name, value] of overrides.slice(0, 2)) root.setProperty(name, value);
+      const dense = metrics();
+      const formAfterDense = form();
+      root.setProperty(...overrides[2]);
+      return { before, dense, canonical: metrics(), formBefore, formAfterDense };
+    } finally {
+      for (const [name, value, priority] of oldValues) {
+        if (value) root.setProperty(name, value, priority);
+        else root.removeProperty(name);
+      }
+    }
+  })()`);
+  const { before, dense, canonical, formBefore, formAfterDense } =
+    buttonMetrics;
+  assert.ok(before[0][0] > before[0][1] && before[0][1] < 24);
+  assert.deepEqual(before[0].slice(2), [12, 12]);
+  assert.deepEqual(before.slice(1), [
+    [20, 20, 12, 12],
+    [24, 24, 14, 14],
+    [36, 36, 14, 14],
+    [36, 36, 16, 16],
+  ]);
+  assert.deepEqual(dense, [
+    before[0],
+    before[1],
+    [28, 28, 16, 16],
+    [36, 36, 16, 16],
+    before[4],
+  ]);
+  assert.deepEqual(canonical, [
+    ...dense.slice(0, 3),
+    [39, 39, 16, 16],
+    [39, 39, 16, 16],
+  ]);
+  assert.deepEqual(formAfterDense, formBefore);
+  assert.deepEqual(
+    await evaluate(`(() => {
+    const button = document.querySelector("#inline-action");
+    const css = getComputedStyle(button);
+    const originalStyle = button.getAttribute("style");
+    try {
+      button.style.width = "160px";
+      const bounds = button.getBoundingClientRect();
+      const icon = button.querySelector("svg").getBoundingClientRect();
+      return [css.paddingInlineStart, css.borderLeftWidth, css.whiteSpace, css.fontSize, css.columnGap,
+        bounds.width === 160 && icon.left === bounds.left];
+    } finally {
+      if (originalStyle === null) button.removeAttribute("style");
+      else button.setAttribute("style", originalStyle);
+    }
+  })()`),
+    ["0px", "0px", "nowrap", "12px", "6px", true],
+  );
+  await click("#inline-action");
+  assert.equal(
+    await evaluate(
+      'document.querySelector("#inline-action").matches(":hover")',
+    ),
+    true,
+  );
+  await key("Tab", 9);
+  assert.deepEqual(
+    await evaluate(`(() => {
+    const button = document.querySelector("#compact-small");
+    return [document.activeElement === button, button.matches(":focus-visible"), getComputedStyle(button).outlineWidth];
+  })()`),
+    [true, true, "2px"],
+  );
+  await key("Enter", 13);
+  await key(" ", 32);
+  await key("Tab", 9, 8);
+  assert.equal(await evaluate("document.activeElement.id"), "inline-action");
+  await key("Tab", 9);
+  await key("Tab", 9);
+  await key("Tab", 9);
+  assert.equal(await evaluate("document.activeElement.id"), "compact-touch");
+  await key("Tab", 9);
+  assert.equal(
+    await evaluate("document.activeElement.id"),
+    "after-disabled-actions",
+  );
+  await key("Tab", 9, 8);
+  assert.equal(await evaluate("document.activeElement.id"), "compact-touch");
+
+  for (const id of [
+    "compact-disabled",
+    "standard-disabled",
+    "inline-disabled",
+  ]) {
+    const point = await evaluate(`(() => {
+      const button = document.getElementById("${id}");
+      if (!(button instanceof HTMLButtonElement) || !button.disabled || button.form === null) {
+        throw Error("Expected native disabled form control");
+      }
+      button.click();
+      const box = button.getBoundingClientRect();
+      const x = box.left + box.width / 2, y = box.top + box.height / 2;
+      if (!button.contains(document.elementFromPoint(x, y))) throw Error("Disabled control is occluded");
+      return { x, y };
+    })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", {
+        type,
+        ...point,
+        button: "left",
+        clickCount: 1,
+      });
+    }
+    assert.deepEqual(
+      await evaluate(`[
+      document.getElementById("actions").value,
+      document.getElementById("submits").value
+    ]`),
+      ["3", "0"],
+      id,
+    );
+  }
+  const { root } = await send("DOM.getDocument");
+  for (const [id, name, disabled] of [
+    ["compact-small", "Copy", false],
+    ["compact-default", "Edit", false],
+    ["inline-action", "Assign", false],
+    ["compact-disabled", "Unavailable", true],
+    ["standard-disabled", "Unavailable standard", true],
+    ["inline-disabled", "Unavailable inline", true],
+  ]) {
+    const { nodeId } = await send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: "#" + id,
+    });
+    const {
+      nodes: [node],
+    } = await send("Accessibility.getPartialAXTree", {
+      nodeId,
+      fetchRelatives: false,
+    });
+    assert.equal(node.role.value, "button");
+    assert.equal(node.name.value, name);
+    assert.equal(
+      node.properties.find((entry) => entry.name === "disabled")?.value.value ??
+        false,
+      disabled,
+    );
+  }
+  assert.equal(
+    await evaluate(
+      'document.querySelector("#compact-touch").dataset.nativeRef',
+    ),
+    "true",
+  );
+  await until('document.querySelector("#actions").value === "3"');
+
+  await send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  try {
+    assert.equal(
+      await evaluate(
+        'getComputedStyle(document.querySelector("#compact-touch")).transitionDuration',
+      ),
+      "0s",
+    );
+    assert.equal(
+      await evaluate(
+        'getComputedStyle(document.querySelector("#inline-action")).transitionDuration',
+      ),
+      "0s",
+    );
+    for (const [id, foreground] of [
+      ["compact-touch", "--color-table-action-text-success"],
+      ["compact-small", "--color-primary"],
+      ["compact-default", "--color-primary"],
+      ["compact-disabled", "--color-table-action-text-subtle"],
+    ]) {
+      const point = await evaluate(`(() => {
+        const bounds = document.getElementById("${id}").getBoundingClientRect();
+        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+      })()`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      const style = await evaluate(`(() => {
+        const button = document.getElementById("${id}");
+        const actual = getComputedStyle(button);
+        const probe = document.createElement("span");
+        probe.style.color = "var(${foreground})";
+        probe.style.backgroundColor = "var(--color-surface-subtle)";
+        document.body.append(probe);
+        const expected = getComputedStyle(probe);
+        const result = [button.matches(":hover"), actual.color, expected.color,
+          actual.backgroundColor, button.disabled ? "rgba(0, 0, 0, 0)" : expected.backgroundColor];
+        probe.remove();
+        return result;
+      })()`);
+      assert.equal(style[0], true, id);
+      assert.equal(style[1], style[2], id + " hover foreground");
+      assert.equal(style[3], style[4], id + " hover background");
+    }
+    await click("#compact-default");
+    await key("Tab", 9);
+    assert.equal(
+      await evaluate(`(() => {
+      const e = document.getElementById("compact-touch");
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-table-action-text-success)";
+      document.body.append(probe);
+      const correct = e.matches(":focus-visible") && getComputedStyle(e).color === getComputedStyle(probe).color;
+      probe.remove();
+      return correct;
+    })()`),
+      true,
+    );
+  } finally {
+    await send("Emulation.setEmulatedMedia", { features: [] });
+  }
+  assert.deepEqual(
+    await evaluate(`(() => {
+    const ids = ["compact-small", "compact-default", "compact-touch"];
+    const row = document.getElementById(ids[0]).parentElement;
+    const style = row.getAttribute("style");
+    try {
+      row.style.width = "80px";
+      return ids.map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return [r.width, r.height];
+      });
+    } finally {
+      row.setAttribute("style", style);
+    }
+  })()`),
+    [
+      [20, 20],
+      [24, 24],
+      [36, 36],
+    ],
+  );
+  await snap("button-presentations");
+  await writeFile(
+    join(output, "button-metrics.json"),
+    JSON.stringify(buttonMetrics, null, 2),
+  );
+  console.log("BUTTON_PRESENTATIONS", JSON.stringify(buttonMetrics));
   assert.deepEqual(errors, []);
   await writeFile(
     join(output, "manifest.json"),

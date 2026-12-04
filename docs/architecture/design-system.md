@@ -31,6 +31,49 @@ Button variants primary(default), secondary, ghost and emphasis share size/state
 
 Textarea shares font, padding, radius and states, defaults rows3, honors explicit `rows` (including `rows={1}` and `rows={2}`) and vertical resize, and enforces a three-line minimum (`calc(var(--_control-line-height) * 3 + var(--_control-padding-y) * 2 + 2px)` = `78px` default / `86px` medium / `106px` large) for `.textarea:not([rows="1"]):not([rows="2"])`; it is never forced to 36px tall. Checkbox's label is the interactive target; indicator dimensions are separate. One-line native Input types reuse TextInput; no speculative DatePicker, Radio, Switch, Combobox or multi-select framework. Native multiple Select remains auto-height, not a 36px listbox.
 
+### Button presentations
+
+- Standard is the default. It uses `ControlSize` default, medium, and large at
+  36px, 40px, and 48px. It retains primary, secondary, ghost, and emphasis
+  variants, the `icon` flag, and `pressEffect`.
+- Inline uses `presentation="inline"` and `InlineButtonTone` (`accent` or
+  `accent-strong`). Table typography determines its height. The optional icon
+  measures 12px, and the shared Button owns hover, focus and disabled styles.
+  Inline has no standard size.
+- Compact uses `presentation="compact"` with `CompactButtonSize` and
+  `CompactButtonTone` (`muted`, `subtle`, or `success`). Icon-only actions
+  require an accessible name. Small and default target 20px and 24px
+  with 12px and 14px glyphs. Touch targets the canonical standard default
+  (36px) with the same 14px glyph as compact default. Compact has no standard
+  size or variant.
+
+Use Standard for forms, toolbars, dialogs, drawers and ordinary workflow
+actions. Use Inline for text actions in a dense layout. Compact contains one
+decorative icon with `aria-hidden="true"` and gives its accessible name to the
+button. Use text in Standard or Inline and keep interactive descendants outside
+the button. Shared Button CSS and public tokens own icon dimensions.
+
+Reserve 20px for secondary actions such as tracking Copy when adjacent targets
+have enough separation. Dense desktop table icon actions use 24px. Use the
+36px touch target in mobile cards or contexts that need a larger target.
+Viewport and touch capability are distinct. Retail selects the target by its
+table or card layout.
+
+The Compact subtle foreground resolves through
+`--color-table-action-text-subtle` to Gray 500. At the measured white
+Retail row background, it provides 4.76:1 contrast for the Copy and More
+icons. The disabled Pencil uses the same semantic foreground at the
+existing disabled opacity.
+
+An enabled Compact action gains the subtle surface on hover. Muted and subtle
+glyphs gain the primary foreground. The success glyph retains its semantic
+foreground during hover and keyboard focus.
+
+Retail uses the shared inline and compact Button API for its dense table
+actions. Web tokens own the table target, glyph, gap and tone values. The
+feature owns cell layout, spacing between controls and tracking text
+truncation.
+
 ## Runtime override and migration
 
 Authoritative public sizing/typography points are `--control-size-default/medium/large`, `--control-radius` (`8px`), `--control-font-size(-default/-medium/-large)`, `--control-line-height(-default/-medium/-large)`, and `--icon-control-default/medium/large`. State colors/focus tokens remain semantic public theme controls. Change a root size or typography token to update that variant across actual compatible consumers; other variants retain their own size. Private `--_control-*` mappings resolve at the control rather than inheriting a feature's shadowed defaults.
@@ -68,7 +111,7 @@ The canonical project color specification is owned by this document, and the act
 - **Strict Role-Based Semantics**: Every production color has an explicit design role. Raw colors belong solely in the root foundation palette (`tokens.css`) and must never be hardcoded in feature CSS.
 - **Three-Tier Token Architecture**: Foundation (raw values) → Semantic (application roles) → Component (private consumer mappings).
 - **Prohibition of Automatic Palette Shifting**: Do not automatically darken backgrounds or change white text to navy to satisfy WCAG AA.
-- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with documented 26px Customer `.detailLink` dense-table exception), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
+- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with documented 26px Customer `.detailLink` and scoped Retail compact `20px`–`24px` and inline-text Button presentations), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
 - **Focus Indication & Non-Interactive Layout Surfaces**: Visible focus rings (`:focus-visible`) belong strictly to interactive controls (buttons, links, inputs, selects, textareas). Non-interactive programmatic focus containers, such as `<main id="workspace-content" tabIndex={-1}>` (`.contentArea`), receive programmatic focus during route transitions and skip-navigation without rendering visual focus outlines (`.contentArea:focus { outline: none; }`). This prevents unintended rectangular border artifacts around the main workspace surface while maintaining accessibility focus management and keyboard navigation flow.
 - **Self-Contained Contract**: This specification is self-contained and independent of any external files or temporary archives.
 
@@ -174,7 +217,7 @@ immutable NEXORA-031 snapshots, not a parallel active visual requirement.
 
 #### Search, Filter Chip & Table Geometry
 
-Customer search icon uses `--color-search-icon` (`#94A3B8`); search input uses shared `--control-bg` and `--control-border` (with normal shared focus semantics). Customer status dots use `--color-status-success-dot`/`--color-status-pending-dot`; these are semantic roles mapped to the same existing foundation colors. Table header and cells retain only horizontal bottom-row separators; no vertical gridlines. The table's scroll region keeps its `:focus-visible` indicator, separate from non-interactive main content.
+Customer search icon uses `--color-search-icon` (`#94A3B8`); search input uses shared `--control-bg` and `--control-border` (with normal shared focus semantics). Customer status dots use `--color-status-success-dot`/`--color-status-pending-dot`; these are semantic roles mapped to the same existing foundation colors. Shared `ListTable` and Customer table header and cells retain only horizontal bottom-row separators; no vertical gridlines. The Retail Packages table (`retail-packages.module.css`) applies feature-local vertical column dividers (`1px solid color-mix(in srgb, var(--color-white) 10%, transparent)` / `15%` on `th`, `1px solid var(--color-border)` on `td`) per [NEXORA-077 v2](../tasks/design-reviews/NEXORA-077-rev-2026-12-03-retail-customer-column-v2.md). The table's scroll region keeps its `:focus-visible` indicator, separate from non-interactive main content.
 
 | Element                      | Background Token         | Background Value            | Foreground Token            | Foreground Value            | Border Token / Value                                                      |
 | :--------------------------- | :----------------------- | :-------------------------- | :-------------------------- | :-------------------------- | :------------------------------------------------------------------------ |
@@ -393,3 +436,13 @@ colors,36px control size, padding/placement and all list geometry remain unchang
 Reduced motion disables rotation. Initial/query/background reads do not activate
 the manual icon. Badges never gain spinner/stale text or changed visual treatment.
 Stage-empty Retail retains its existing icon/title/description, without an All CTA.
+
+### Retail table visual contract — NEXORA-077 v3
+
+Retail uses the shared 12px header with 8px × 12px padding and normal letter
+spacing. Retail owns its vertical dividers, using the existing on-dark border
+tokens. Tracking and Customer remain 150px and 210px. The destination receipt,
+destination dispatch, and weight columns use 132px, 130px, and 125px to contain
+their full headings. Desktop Customer icon targets are 24px. Mobile Customer
+icon targets are 36px, with 14px glyphs in both contexts. Skeleton placeholders
+follow each column's alignment and retain the existing loading policy.
