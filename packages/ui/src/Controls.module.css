@@ -439,35 +439,41 @@
 }
 
 .compactAction[data-compact-size="small"] {
-  --_table-action-size: var(--table-action-size-small);
-  --_table-action-icon: var(--table-action-icon-small);
+  width: var(--table-action-size-small);
+  height: var(--table-action-size-small);
   border-radius: var(--radius-xs);
 }
 
 .compactAction[data-compact-size="default"] {
-  --_table-action-size: var(--table-action-size-default);
-  --_table-action-icon: var(--table-action-icon-default);
+  width: var(--table-action-size-default);
+  height: var(--table-action-size-default);
 }
 
 .compactAction[data-compact-size="touch"] {
-  --_table-action-size: var(--table-action-size-touch);
-  --_table-action-icon: var(--table-action-icon-touch);
+  width: var(--table-action-size-touch);
+  height: var(--table-action-size-touch);
 }
 
 .compactAction {
   justify-content: center;
-  width: var(--_table-action-size);
-  min-width: var(--_table-action-size);
-  height: var(--_table-action-size);
-  min-height: var(--_table-action-size);
   flex-shrink: 0;
   border-radius: var(--radius-sm);
   color: var(--color-table-action-text-subtle);
 }
 
-.compactAction svg {
-  width: var(--_table-action-icon);
-  height: var(--_table-action-icon);
+.compactAction[data-compact-size="small"] svg {
+  width: var(--table-action-icon-small);
+  height: var(--table-action-icon-small);
+}
+
+.compactAction[data-compact-size="default"] svg {
+  width: var(--table-action-icon-default);
+  height: var(--table-action-icon-default);
+}
+
+.compactAction[data-compact-size="touch"] svg {
+  width: var(--table-action-icon-touch);
+  height: var(--table-action-icon-touch);
 }
 
 .compactAction[data-tone="muted"] {
