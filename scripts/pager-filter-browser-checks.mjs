@@ -884,9 +884,19 @@ try {
     await evaluate(`(() => {
     const button = document.querySelector("#inline-action");
     const css = getComputedStyle(button);
-    return [css.paddingInlineStart, css.borderLeftWidth, css.whiteSpace, css.justifyContent, css.fontSize, css.columnGap];
+    const originalStyle = button.getAttribute("style");
+    try {
+      button.style.width = "160px";
+      const bounds = button.getBoundingClientRect();
+      const icon = button.querySelector("svg").getBoundingClientRect();
+      return [css.paddingInlineStart, css.borderLeftWidth, css.whiteSpace, css.fontSize, css.columnGap,
+        bounds.width === 160 && icon.left === bounds.left];
+    } finally {
+      if (originalStyle === null) button.removeAttribute("style");
+      else button.setAttribute("style", originalStyle);
+    }
   })()`),
-    ["0px", "0px", "nowrap", "flex-start", "12px", "6px"],
+    ["0px", "0px", "nowrap", "12px", "6px", true],
   );
   await click("#inline-action");
   assert.equal(
