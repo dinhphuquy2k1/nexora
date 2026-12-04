@@ -219,12 +219,15 @@ try {
 
   const keyPress = async (key, code, keyCode, shift = false) => {
     const modifiers = shift ? 8 : 0;
+    const textProps =
+      key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {};
     await send("Input.dispatchKeyEvent", {
       type: "keyDown",
       key,
       code,
       windowsVirtualKeyCode: keyCode,
       modifiers,
+      ...textProps,
     });
     await send("Input.dispatchKeyEvent", {
       type: "keyUp",
@@ -305,23 +308,39 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'error'`,
     "initial error state rendered",
   );
-  // Click initial retry button -> transitions back to ready 20 rows
-  const initRetryPt = await evaluate(`(() => {
+  // Verify Shared Button secondary retry (R06), capture error screenshot, and activate
+  const initRetryMeta = await evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Thử lại');
     const r = btn.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return {
+      variant: btn.dataset.variant ?? null,
+      height: Math.round(r.height),
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+    };
   })()`);
+  assert.equal(
+    initRetryMeta.variant,
+    "secondary",
+    "initial retry uses Shared secondary Button",
+  );
+  assert.equal(
+    initRetryMeta.height,
+    36,
+    "Shared secondary Button uses canonical 36px height",
+  );
+  await snap("07b-initial-error", '[data-harness="primary"]');
   await send("Input.dispatchMouseEvent", {
     type: "mousePressed",
-    x: initRetryPt.x,
-    y: initRetryPt.y,
+    x: initRetryMeta.x,
+    y: initRetryMeta.y,
     button: "left",
     clickCount: 1,
   });
   await send("Input.dispatchMouseEvent", {
     type: "mouseReleased",
-    x: initRetryPt.x,
-    y: initRetryPt.y,
+    x: initRetryMeta.x,
+    y: initRetryMeta.y,
     button: "left",
     clickCount: 1,
   });
@@ -410,17 +429,96 @@ try {
   );
   await snap("02-open", '[data-harness="primary"]');
 
-  // Keyboard highlight -> 05-highlighted & duplicate-label selection (item 2)
+  // Verify Base UI state forwarding (highlighted, disabled, selected, selected+highlighted)
   await keyPress("ArrowDown", "ArrowDown", 40);
   await delay(30);
+  const hl1 = await evaluate(`({
+    s1: JSON.parse(document.querySelector('[data-option-state-id="ent-0001"]').dataset.optionState),
+    s2: JSON.parse(document.querySelector('[data-option-state-id="ent-0002"]').dataset.optionState),
+    s3: JSON.parse(document.querySelector('[data-option-state-id="ent-0003"]').dataset.optionState),
+  })`);
+  assert.deepEqual(hl1.s1, {
+    selected: false,
+    highlighted: true,
+    disabled: false,
+  });
+  assert.deepEqual(hl1.s2, {
+    selected: false,
+    highlighted: false,
+    disabled: false,
+  });
+  assert.equal(
+    hl1.s3.disabled,
+    true,
+    "disabled custom option receives disabled:true",
+  );
   await snap("05-highlighted", '[data-harness="primary"]');
   await keyPress("ArrowDown", "ArrowDown", 40); // highlights ent-0002 ("Nguyễn Thị Lan" #2)
+  const hl2 = await evaluate(`({
+    s1: JSON.parse(document.querySelector('[data-option-state-id="ent-0001"]').dataset.optionState),
+    s2: JSON.parse(document.querySelector('[data-option-state-id="ent-0002"]').dataset.optionState),
+  })`);
+  assert.equal(hl2.s1.highlighted, false);
+  assert.equal(hl2.s2.highlighted, true);
   await keyPress("Enter", "Enter", 13);
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).selectedId === 'ent-0002'`,
     "select duplicate-named item #2",
   );
   await snap("03-selected", '[data-harness="primary"]');
+
+  // Reopen & inspect selected + selected+highlighted simultaneous states (R04 & R10)
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true && !!document.querySelector('[data-option-state-id="ent-0002"]')`,
+    "reopen to inspect selected option state",
+  );
+  const selOnlyBeforeMove = await evaluate(
+    `JSON.parse(document.querySelector('[data-option-state-id="ent-0002"]').dataset.optionState)`,
+  );
+  assert.equal(
+    selOnlyBeforeMove.selected,
+    true,
+    "ent-0002 receives selected:true",
+  );
+  await keyPress("ArrowUp", "ArrowUp", 38); // moves highlight to ent-0001 -> ent-0002 becomes selected-only
+  const selUnhighlighted = await evaluate(
+    `JSON.parse(document.querySelector('[data-option-state-id="ent-0002"]').dataset.optionState)`,
+  );
+  assert.deepEqual(
+    selUnhighlighted,
+    { selected: true, highlighted: false, disabled: false },
+    "ent-0002 preserves selected:true when highlight moves away",
+  );
+  await keyPress("ArrowDown", "ArrowDown", 40); // highlights ent-0002 again (selected + highlighted)
+  const selAndHl = await evaluate(`(() => {
+    const el = document.querySelector('[data-option-state-id="ent-0002"]');
+    const opt = el.closest('[role="option"]');
+    const st = getComputedStyle(opt);
+    return {
+      state: JSON.parse(el.dataset.optionState),
+      boxShadow: st.boxShadow,
+      hasIndicatorSvg: !!opt.querySelector('svg[aria-hidden="true"]'),
+    };
+  })()`);
+  assert.deepEqual(
+    selAndHl.state,
+    { selected: true, highlighted: true, disabled: false },
+    "Base UI passes both selected:true and highlighted:true simultaneously",
+  );
+  assert.notEqual(
+    selAndHl.boxShadow,
+    "none",
+    "selected+highlighted retains distinct keyboard accent indicator shadow",
+  );
+  assert.equal(
+    selAndHl.hasIndicatorSvg,
+    true,
+    "selected indicator visible while highlighted",
+  );
+  await snap("19-selected-highlighted", '[data-harness="primary"]');
+  await keyPress("Escape", "Escape", 27);
+  await delay(30);
 
   // Wheel scroll + clicking nested avatar inside custom option (AC22 / AC29 / AC38)
   await clickCenter("#primary-input");
@@ -620,28 +718,64 @@ try {
     "20 loaded options retained on load-more error",
   );
   await snap("09-load-more-error", '[data-harness="primary"]');
-  const retryPt = await evaluate(`(() => {
+  const retryBtnMeta = await evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Thử lại');
     const r = btn.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return {
+      presentation: btn.dataset.presentation ?? null,
+      tone: btn.dataset.tone ?? null,
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+    };
   })()`);
+  assert.equal(retryBtnMeta.presentation, "inline");
+  assert.equal(retryBtnMeta.tone, "accent-strong");
   await send("Input.dispatchMouseEvent", {
     type: "mousePressed",
-    x: retryPt.x,
-    y: retryPt.y,
+    x: retryBtnMeta.x,
+    y: retryBtnMeta.y,
     button: "left",
     clickCount: 1,
   });
   await send("Input.dispatchMouseEvent", {
     type: "mouseReleased",
-    x: retryPt.x,
-    y: retryPt.y,
+    x: retryBtnMeta.x,
+    y: retryBtnMeta.y,
     button: "left",
     clickCount: 1,
   });
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 40`,
     "retry loaded page 2 (40 rows)",
+  );
+  // Keyboard activation of Shared inline Button "Tải thêm" inside popup keeps popup open
+  const loadMoreBtnMeta = await evaluate(`(() => {
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Tải thêm');
+    btn.focus();
+    return {
+      presentation: btn.dataset.presentation ?? null,
+      tone: btn.dataset.tone ?? null,
+      focusedText: document.activeElement?.textContent?.trim() ?? null,
+    };
+  })()`);
+  assert.equal(loadMoreBtnMeta.presentation, "inline");
+  assert.equal(loadMoreBtnMeta.tone, "accent");
+  assert.equal(
+    loadMoreBtnMeta.focusedText,
+    "Tải thêm",
+    "Shared Button inside popup can hold keyboard focus",
+  );
+  await keyPress("Enter", "Enter", 13);
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 60`,
+    "keyboard Enter on Shared Button 'Tải thêm' loaded page 3 (60 rows)",
+  );
+  assert.equal(
+    await evaluate(
+      `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open`,
+    ),
+    true,
+    "popup remains open after Shared Button activation inside popup",
   );
 
   // AC18: Filter change + reopen resets scrollTop to 0 and dataset to 20 beta items

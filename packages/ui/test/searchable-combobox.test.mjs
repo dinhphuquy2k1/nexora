@@ -88,9 +88,47 @@ test("AC05/AC06/AC-OS: SearchableCombobox.module.css uses canonical size tokens 
     "must not reference or declare private Controls.module.css tokens",
   );
   assert.match(
+    css,
+    /\.label\s*\{[^}]*font-weight:\s*var\(--font-weight-medium\)/s,
+    ".label must match canonical Form Label medium weight token",
+  );
+  assert.match(
+    css,
+    /\.clear svg,\s*\.triggerIcon svg\s*\{[^}]*width:\s*var\(--icon-control-default\)/s,
+    "clear and trigger SVG icons must consume --icon-control-* tokens",
+  );
+  assert.match(
+    css,
+    /\.itemIndicator svg\s*\{[^}]*width:\s*var\(--icon-control-default\)/s,
+    "selected indicator must consume --icon-control-* tokens",
+  );
+  for (const stateRule of [
+    /\.option\[data-highlighted\]:not\(\[data-disabled\]\):not\(\[data-selected\]\)/,
+    /\.option\[data-selected\]:not\(\[data-highlighted\]\):not\(\[data-disabled\]\)/,
+    /\.option\[data-selected\]\[data-highlighted\]:not\(\[data-disabled\]\)/,
+    /\.option\[data-disabled\]:not\(\[data-selected\]\)/,
+    /\.option\[data-selected\]\[data-disabled\]/,
+  ]) {
+    assert.match(
+      css,
+      stateRule,
+      `must explicitly style option state ${stateRule}`,
+    );
+  }
+  assert.doesNotMatch(
+    css,
+    /\.retryButton|\.footerAction|\.footerRetry/,
+    "must reuse Shared Button without duplicated local button CSS",
+  );
+  assert.match(
     tsx,
-    /<Combobox\.Item[^>]*data-size=\{size\}/s,
-    "Combobox.Item must propagate data-size directly for Portal styling",
+    /<Combobox\.Item[^>]*data-size=\{size\}[^>]*render=\{/s,
+    "Combobox.Item must propagate data-size and use Base UI render callback for ComboboxOptionState",
+  );
+  assert.match(
+    tsx,
+    /import\s+\{\s*Button,\s*type ControlSize\s*\}\s+from\s+"\.\/Controls"/,
+    "must reuse Button directly from ./Controls",
   );
   assert.doesNotMatch(css, /!important/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);

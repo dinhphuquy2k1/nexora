@@ -19,7 +19,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import type { ControlSize } from "./Controls";
+import { Button, type ControlSize } from "./Controls";
 import { useComboboxLoadMore } from "./useComboboxLoadMore";
 import styles from "./SearchableCombobox.module.css";
 
@@ -50,6 +50,12 @@ export type ComboboxPagination = {
     }
 );
 
+export interface ComboboxOptionState {
+  selected: boolean;
+  highlighted: boolean;
+  disabled: boolean;
+}
+
 export interface SearchableComboboxProps<T> {
   label: string;
   placeholder?: string;
@@ -68,7 +74,7 @@ export interface SearchableComboboxProps<T> {
   getItemKey: (item: T) => string;
   getItemLabel: (item: T) => string;
 
-  renderItem?: (item: T) => ReactNode;
+  renderItem?: (item: T, state: ComboboxOptionState) => ReactNode;
   renderSelected?: (item: T) => ReactNode;
 
   isItemDisabled?: (item: T) => boolean;
@@ -310,7 +316,7 @@ export function SearchableCombobox<T>({
                 aria-label="Xóa lựa chọn"
                 title="Xóa lựa chọn"
               >
-                <X size={14} aria-hidden="true" />
+                <X aria-hidden="true" />
               </Combobox.Clear>
             )}
             {canClearSearch && (
@@ -329,7 +335,7 @@ export function SearchableCombobox<T>({
                   inputRef.current?.focus();
                 }}
               >
-                <X size={14} aria-hidden="true" />
+                <X aria-hidden="true" />
               </button>
             )}
             <Combobox.Trigger
@@ -339,7 +345,7 @@ export function SearchableCombobox<T>({
               disabled={disabled}
             >
               <Combobox.Icon className={styles.triggerIcon}>
-                <ChevronDown size={16} aria-hidden="true" />
+                <ChevronDown aria-hidden="true" />
               </Combobox.Icon>
             </Combobox.Trigger>
           </div>
@@ -363,29 +369,28 @@ export function SearchableCombobox<T>({
 
               {status.kind === "loading" && (
                 <div className={`${styles.feedback} ${styles.feedbackInline}`}>
-                  <Loader2
-                    size={16}
-                    className={styles.spin}
-                    aria-hidden="true"
-                  />
+                  <Loader2 className={styles.spin} aria-hidden="true" />
                   <span>Đang tải dữ liệu...</span>
                 </div>
               )}
 
               {status.kind === "error" && (
                 <div className={styles.feedback} role="alert">
-                  <AlertCircle size={18} aria-hidden="true" />
+                  <AlertCircle
+                    className={styles.errorIcon}
+                    aria-hidden="true"
+                  />
                   <p className={styles.errorText}>{status.message}</p>
                   {status.onRetry && (
-                    <button
+                    <Button
                       type="button"
-                      className={styles.retryButton}
+                      variant="secondary"
                       disabled={disabled}
                       onClick={status.onRetry}
                     >
-                      <RefreshCw size={14} aria-hidden="true" />
+                      <RefreshCw aria-hidden="true" />
                       <span>Thử lại</span>
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
@@ -412,18 +417,28 @@ export function SearchableCombobox<T>({
                             disabled={itemDisabled}
                             data-size={size}
                             className={styles.option}
-                          >
-                            <div className={styles.optionContent}>
-                              {renderItem
-                                ? renderItem(item)
-                                : getItemLabel(item)}
-                            </div>
-                            <Combobox.ItemIndicator
-                              className={styles.itemIndicator}
-                            >
-                              <Check size={16} aria-hidden="true" />
-                            </Combobox.ItemIndicator>
-                          </Combobox.Item>
+                            render={(itemProps, itemState) => {
+                              const optionState: ComboboxOptionState = {
+                                selected: itemState.selected,
+                                highlighted: itemState.highlighted,
+                                disabled: itemState.disabled,
+                              };
+                              return (
+                                <div {...itemProps}>
+                                  <div className={styles.optionContent}>
+                                    {renderItem
+                                      ? renderItem(item, optionState)
+                                      : getItemLabel(item)}
+                                  </div>
+                                  <Combobox.ItemIndicator
+                                    className={styles.itemIndicator}
+                                  >
+                                    <Check aria-hidden="true" />
+                                  </Combobox.ItemIndicator>
+                                </div>
+                              );
+                            }}
+                          />
                         );
                       }}
                     </Combobox.List>
@@ -446,26 +461,23 @@ export function SearchableCombobox<T>({
 
                   {pagination.kind === "loading-more" && (
                     <span className={styles.footerStatus} role="status">
-                      <Loader2
-                        size={12}
-                        className={styles.spin}
-                        aria-hidden="true"
-                      />
+                      <Loader2 className={styles.spin} aria-hidden="true" />
                       <span>Đang tải thêm...</span>
                     </span>
                   )}
 
                   {pagination.kind === "has-more" && (
-                    <button
+                    <Button
                       type="button"
-                      className={styles.footerAction}
+                      presentation="inline"
+                      tone="accent"
                       disabled={disabled}
                       onClick={() => {
                         triggerLoadMore();
                       }}
                     >
                       Tải thêm
-                    </button>
+                    </Button>
                   )}
 
                   {pagination.kind === "load-more-error" && (
@@ -473,14 +485,15 @@ export function SearchableCombobox<T>({
                       <span className={styles.footerError} role="alert">
                         {pagination.message}
                       </span>
-                      <button
+                      <Button
                         type="button"
-                        className={styles.footerRetry}
+                        presentation="inline"
+                        tone="accent-strong"
                         disabled={disabled}
                         onClick={pagination.onRetry}
                       >
                         Thử lại
-                      </button>
+                      </Button>
                     </div>
                   )}
 

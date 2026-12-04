@@ -2545,9 +2545,20 @@ test("Component Consistency: SearchableCombobox option sizing binds strictly to 
     "border-box",
     ".option must use border-box sizing",
   );
+  assert.equal(
+    findProp(".label", "font-weight"),
+    "var(--font-weight-medium)",
+    ".label must use canonical Form Label font-weight-medium token",
+  );
+  assert.equal(
+    findProp(".itemIndicator svg", "width"),
+    "var(--icon-control-default)",
+    ".itemIndicator svg must consume --icon-control-default",
+  );
 
   for (const decl of declarations) {
-    if (decl.selector.trim().startsWith(".option")) {
+    const sel = decl.selector.trim();
+    if (/^\.option(?:\[[^\]]*\])?(?::[^\s]+)*$/.test(sel)) {
       assert.notEqual(
         decl.property,
         "height",
@@ -2564,6 +2575,18 @@ test("Component Consistency: SearchableCombobox option sizing binds strictly to 
         `Selector '${decl.selector}' must not hardcode 48px`,
       );
     }
+    if ([".clear", ".trigger"].includes(decl.selector.trim())) {
+      assert.notEqual(
+        decl.value.trim(),
+        "24px",
+        `Selector '${decl.selector}' must derive target dimensions from semantic tokens, not raw 24px`,
+      );
+    }
+    assert.equal(
+      /\.(?:retryButton|footerAction|footerRetry)\b/.test(decl.selector),
+      false,
+      `Duplicated button CSS '${decl.selector}' must be replaced by Shared Button`,
+    );
     assert.doesNotMatch(
       `${decl.property}:${decl.value}`,
       /--_control-/,

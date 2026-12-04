@@ -6,6 +6,7 @@ import {
   Button,
   Overlay,
   SearchableCombobox,
+  type ComboboxOptionState,
   type ComboboxPagination,
   type ControlSize,
   type SearchableComboboxStatus,
@@ -517,11 +518,13 @@ function RichComboboxHarness({
         renderItem={
           optionLayout === "plain"
             ? undefined
-            : (item) => {
+            : (item, state: ComboboxOptionState) => {
                 if (optionLayout === "rich3") {
                   return (
                     <div
                       data-rich3-item={item.id}
+                      data-option-state-id={item.id}
+                      data-option-state={JSON.stringify(state)}
                       style={{
                         display: "flex",
                         alignItems: "flex-start",
@@ -535,11 +538,10 @@ function RichComboboxHarness({
                           width: 28,
                           height: 28,
                           borderRadius: 9999,
-                          background:
-                            selected?.id === item.id
-                              ? "#F58A24"
-                              : "var(--color-surface-subtle)",
-                          color: selected?.id === item.id ? "#fff" : "#172B4D",
+                          background: state.selected
+                            ? "#F58A24"
+                            : "var(--color-surface-subtle)",
+                          color: state.selected ? "#fff" : "#172B4D",
                           fontSize: 11,
                           fontWeight: 700,
                           display: "inline-flex",
@@ -563,7 +565,7 @@ function RichComboboxHarness({
                             style={{
                               fontSize: 12,
                               fontWeight: 600,
-                              color: "#172B4D",
+                              color: state.selected ? "#F58A24" : "#172B4D",
                               overflow: "hidden",
                               textOverflow: "ellipsis",
                               whiteSpace: "nowrap",
@@ -619,6 +621,8 @@ function RichComboboxHarness({
                   return (
                     <div
                       data-long-item={item.id}
+                      data-option-state-id={item.id}
+                      data-option-state={JSON.stringify(state)}
                       style={{
                         display: "flex",
                         alignItems: "flex-start",
@@ -632,8 +636,10 @@ function RichComboboxHarness({
                           width: 28,
                           height: 28,
                           borderRadius: 9999,
-                          background: "var(--color-surface-subtle)",
-                          color: "#172B4D",
+                          background: state.selected
+                            ? "#F58A24"
+                            : "var(--color-surface-subtle)",
+                          color: state.selected ? "#fff" : "#172B4D",
                           fontSize: 11,
                           fontWeight: 700,
                           display: "inline-flex",
@@ -649,7 +655,7 @@ function RichComboboxHarness({
                           style={{
                             fontSize: 12,
                             fontWeight: 600,
-                            color: "#172B4D",
+                            color: state.selected ? "#F58A24" : "#172B4D",
                             whiteSpace: "normal",
                             wordBreak: "break-word",
                           }}
@@ -678,6 +684,8 @@ function RichComboboxHarness({
                 return (
                   <div
                     data-rich2-item={item.id}
+                    data-option-state-id={item.id}
+                    data-option-state={JSON.stringify(state)}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -691,11 +699,10 @@ function RichComboboxHarness({
                         width: 28,
                         height: 28,
                         borderRadius: 9999,
-                        background:
-                          selected?.id === item.id
-                            ? "#F58A24"
-                            : "var(--color-surface-subtle)",
-                        color: selected?.id === item.id ? "#fff" : "#172B4D",
+                        background: state.selected
+                          ? "#F58A24"
+                          : "var(--color-surface-subtle)",
+                        color: state.selected ? "#fff" : "#172B4D",
                         fontSize: 11,
                         fontWeight: 700,
                         display: "inline-flex",
@@ -709,15 +716,44 @@ function RichComboboxHarness({
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div
                         style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: "#172B4D",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 6,
+                          minWidth: 0,
                         }}
                       >
-                        {item.name}
+                        <span
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 600,
+                            color: state.selected
+                              ? "#F58A24"
+                              : state.highlighted
+                                ? "var(--color-primary-strong)"
+                                : "#172B4D",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {item.name}
+                        </span>
+                        {item.inactive && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 500,
+                              padding: "1px 6px",
+                              borderRadius: 4,
+                              background: "#F1F5F9",
+                              color: "#475569",
+                              border: "1px solid #E2E8F0",
+                              flexShrink: 0,
+                            }}
+                          >
+                            Ngừng HĐ
+                          </span>
+                        )}
                       </div>
                       <div
                         style={{
