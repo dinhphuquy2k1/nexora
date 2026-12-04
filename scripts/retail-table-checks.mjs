@@ -132,10 +132,16 @@ export async function verifyRetailSticky({
         await frames(evaluate);
         const m = await inspectRetailStickyGeometry(evaluate);
         if (m.max > 0) {
-          assert.ok(m.scroll > 0);
+          const requested = m.max * portion;
+          const travel = m.scroll - start.scroll;
+          const ordinaryTravel = start.ordinary.left - m.ordinary.left;
           assert.ok(
-            Math.abs(m.ordinary.left - start.ordinary.left) > 1,
-            "ordinary cells actually scroll",
+            Math.abs(m.scroll - requested) <= 0.5,
+            `scroll settles at requested offset: ${JSON.stringify({ preset, width, requested, actual: m.scroll })}`,
+          );
+          assert.ok(
+            Math.abs(ordinaryTravel - travel) <= 0.25,
+            `ordinary cell tracks scroll delta: ${JSON.stringify({ preset, width, travel, ordinaryTravel })}`,
           );
         }
         rows.push({

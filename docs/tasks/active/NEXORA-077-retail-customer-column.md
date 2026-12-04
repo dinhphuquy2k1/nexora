@@ -64,6 +64,7 @@ Compare frontend ownership text with the production component and run
 | Reviewed v2 hosted verification    | Reviewed HEAD `7179c548faa2407c3ab8fdd533830ce62646cd7d`, checkout `0a59b3778fa6dfc2e368697f568cc9e4268604f8`. [Preflight 47133516285](https://github.com/dinhphuquy2k1/nexora/actions/runs/47133516285) and [Foundation 47133516074](https://github.com/dinhphuquy2k1/nexora/actions/runs/47133516074), jobs 144349299316, 144349298925, 144349298663 and gate 144360290403. [Retail capture](https://github.com/dinhphuquy2k1/nexora/actions/runs/47133516074/artifacts/15740186521). | 2026-12-04 | PASS   |
 | v3 semantic token RED              | `node --test test/retail-table-visual-fidelity.test.mjs` with the new assertion on reviewed implementation `7179c54`; computed roles were still declared as feature-local mixes.                                                                                                                                                                                                                                                                                                        | 2026-12-04 | FAIL   |
 | v3 Retail browser regression       | Existing `verifyRetailBrowser` Chromium suite at 01:41:54 UTC against `e7a87ea35c25b479adb4a340e206e01235b97d82`. Matched 1280px fixture: tracking 150px, Customer 210px, index padding 4px, header 35px, linked/unlinked rows 53.5/52.94px, skeleton 52px and true column alignment, native focus/touch, clipboard error and stale completion.                                                                                                                                         | 2026-12-04 | PASS   |
+| v3 initial hosted Release          | [Foundation 47245863766 / Release 144748863634](https://github.com/dinhphuquy2k1/nexora/actions/runs/47245863766/job/144748863634), source `131653918da11c91816f0416a581e77a6f1f18ec`, checkout `dd3dd6ffbe9adb18b6b9f3b54ec2e0e80f708db6`. At 01:49:21 UTC the old strict >1px ordinary displacement assertion failed in production synthetic presentation.                                                                                                                            | 2026-12-04 | FAIL   |
 
 Hosted receipts and independent review are tracked in the PR. The recorded
 geometry does not substitute for whole-workspace visual acceptance.
@@ -92,3 +93,13 @@ and tolerances stay intact.
 The [v3 plan](../design-reviews/NEXORA-077-rev-2026-12-04-retail-customer-column-v3.md) records F01–F09,
 the shared header contract, and the scoped mobile targets. Historical v1 and
 v2 remain in the design record. Exact final hosted receipts belong in PR #77.
+
+The Release evidence exposed a hardware-independent geometry assertion that
+required more than 1px of movement for every nonzero horizontal scroll range.
+`scripts/retail-table-checks.mjs` now verifies the requested scroll offset and
+the actual matching ordinary-cell displacement, including one-pixel ranges.
+Existing sticky alignment and fixed-column assertions remain part of the test.
+
+The one-pixel case was reproduced with the actual Basic Retail table at
+1280px. Chromium measured scroll range 1px, `scrollLeft` 0→1px, and ordinary
+cell left edge 207→206px. The old threshold rejects that observed result.
