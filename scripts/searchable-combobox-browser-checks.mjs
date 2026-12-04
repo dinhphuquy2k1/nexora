@@ -246,6 +246,33 @@ try {
 
   await send("Page.enable");
   await send("Runtime.enable");
+  await send("DOM.enable");
+  await send("Accessibility.enable");
+
+  const getAxCombobox = async (selector) => {
+    const { root } = await send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector,
+    });
+    const { nodes } = await send("Accessibility.getPartialAXTree", {
+      nodeId,
+      fetchRelatives: true,
+    });
+    return (
+      nodes.find((n) => !n.ignored && n.role?.value === "combobox") ?? null
+    );
+  };
+
+  const hasNonIgnoredAxText = async (needle) => {
+    const { nodes } = await send("Accessibility.getFullAXTree");
+    return nodes.some(
+      (n) =>
+        !n.ignored &&
+        typeof n.name?.value === "string" &&
+        n.name.value.includes(needle),
+    );
+  };
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
     height: 900,
@@ -588,7 +615,87 @@ try {
     "restored ent-0002",
   );
 
-  // AC13: Search text independent from selected value
+  // AC-SA11 / AC-SA12 / AC-SA13: Closed rich selected AX semantics & Focus via inputRef
+  await clickCenter('[data-focus-via-ref="primary"]');
+  await delay(40);
+  const focusRefCheck = await evaluate(`({
+    activeId: document.activeElement?.id ?? null,
+    open: JSON.parse(document.querySelector('[data-state="primary"]').textContent).open,
+    inputVal: document.querySelector('#primary-input').value,
+    selectedAriaHidden: document.querySelector('[data-harness="primary"] div[aria-hidden="true"]')?.textContent ?? null,
+    hasClearSel: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa lựa chọn"]'),
+    hasClearSearch: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa từ khóa tìm kiếm"]'),
+  })`);
+  assert.equal(
+    focusRefCheck.activeId,
+    "primary-input",
+    "inputRef.current.focus() focuses combobox input",
+  );
+  assert.equal(
+    focusRefCheck.open,
+    false,
+    "programmatic focus via inputRef does not auto-open closed popup",
+  );
+  assert.equal(
+    focusRefCheck.inputVal,
+    "Nguyễn Thị Lan",
+    "closed rich selected combobox input keeps getItemLabel(value)",
+  );
+  assert.ok(
+    focusRefCheck.selectedAriaHidden?.includes("(ENT-0002)"),
+    "rich selected overlay carries aria-hidden=true",
+  );
+  assert.equal(
+    focusRefCheck.hasClearSel,
+    true,
+    "closed clearable selected combobox shows Clear Selection",
+  );
+  assert.equal(
+    focusRefCheck.hasClearSearch,
+    false,
+    "closed combobox never shows Clear Search",
+  );
+  const primaryAx = await getAxCombobox("#primary-input");
+  assert.ok(primaryAx, "Chromium AX tree exposes combobox node");
+  assert.equal(primaryAx.name?.value, "Tìm kiếm mục (primary)");
+  assert.equal(
+    primaryAx.value?.value,
+    "Nguyễn Thị Lan",
+    "AX value equals selected item label on closed rich selection",
+  );
+  assert.equal(
+    primaryAx.description?.value,
+    "Mô tả trợ giúp chọn mục (primary)",
+    "aria-describedby wired to AX description",
+  );
+  assert.equal(
+    await hasNonIgnoredAxText("(ENT-0002)"),
+    false,
+    "rich selected visual overlay is hidden from accessibility tree",
+  );
+  await snap("21-closed-rich-selected", '[data-harness="primary"]');
+
+  // Escape while CLOSED must preserve committed selection (AC-SA04)
+  const changesBeforeClosedEsc = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).changeCount`,
+  );
+  await keyPress("Escape", "Escape", 27);
+  await delay(40);
+  const afterClosedEsc = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
+  );
+  assert.equal(
+    afterClosedEsc.selectedId,
+    "ent-0002",
+    "Escape while closed preserves committed selection",
+  );
+  assert.equal(
+    afterClosedEsc.changeCount,
+    changesBeforeClosedEsc,
+    "Escape while closed emits zero onChange calls",
+  );
+
+  // AC13 / AC-SA01..AC-SA05: Search text independent from selected value, Clear Search preserves A, Backspace/Escape/Outside preserve A
   await clickCenter("#primary-input");
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true`,
@@ -599,28 +706,241 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 1`,
     "server phone search returns ENT-0002",
   );
-  const afterPhoneSearch = await evaluate(
-    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
-  );
+  const afterPhoneSearch = await evaluate(`({
+    state: JSON.parse(document.querySelector('[data-state="primary"]').textContent),
+    hasClearSearch: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa từ khóa tìm kiếm"]'),
+    hasClearSel: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa lựa chọn"]'),
+    inputVal: document.querySelector('#primary-input').value,
+  })`);
   assert.equal(
-    afterPhoneSearch.selectedId,
+    afterPhoneSearch.state.selectedId,
     "ent-0002",
     "typing search text must not alter selectedId",
   );
+  assert.equal(
+    afterPhoneSearch.state.changeCount,
+    changesBeforeClosedEsc,
+    "typing search text emits zero onChange calls",
+  );
+  assert.equal(
+    afterPhoneSearch.inputVal,
+    "0988777",
+    "open input shows typed query while committed selection stays ent-0002",
+  );
+  assert.equal(
+    afterPhoneSearch.hasClearSearch,
+    true,
+    "open + non-empty search displays Clear Search button",
+  );
+  assert.equal(
+    afterPhoneSearch.hasClearSel,
+    false,
+    "Clear Selection hidden while open",
+  );
+  await snap("20-open-clear-search", '[data-harness="primary"]');
 
-  // AC10: Clear emits null strictly once
-  const beforeClearChanges = afterPhoneSearch.changeCount;
+  // AC-SA01 / AC-SA02: Click Clear Search -> clears searchValue, keeps open, preserves selection, keeps focus
+  await clickCenter(
+    '[data-harness="primary"] button[aria-label="Xóa từ khóa tìm kiếm"]',
+  );
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 20`,
+    "Clear Search reloads unfiltered list",
+  );
+  const afterClearSearch = await evaluate(`({
+    state: JSON.parse(document.querySelector('[data-state="primary"]').textContent),
+    activeId: document.activeElement?.id ?? null,
+    inputVal: document.querySelector('#primary-input').value,
+    hasClearSearch: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa từ khóa tìm kiếm"]'),
+    hasClearSel: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa lựa chọn"]'),
+  })`);
+  assert.equal(afterClearSearch.state.searchValue, "");
+  assert.equal(afterClearSearch.inputVal, "");
+  assert.equal(
+    afterClearSearch.state.open,
+    true,
+    "Clear Search keeps popup open",
+  );
+  assert.equal(
+    afterClearSearch.state.selectedId,
+    "ent-0002",
+    "Clear Search preserves committed selection",
+  );
+  assert.equal(
+    afterClearSearch.state.changeCount,
+    changesBeforeClosedEsc,
+    "Clear Search must never emit onChange",
+  );
+  assert.equal(
+    afterClearSearch.activeId,
+    "primary-input",
+    "Clear Search keeps focus on input",
+  );
+  assert.equal(afterClearSearch.hasClearSearch, false);
+  assert.equal(afterClearSearch.hasClearSel, false);
+
+  // AC-SA03: Backspace to empty search preserves committed selection A
+  await typeAll("zz");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).searchValue === 'zz'`,
+    "typed zz",
+  );
+  await keyPress("Backspace", "Backspace", 8);
+  await keyPress("Backspace", "Backspace", 8);
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).searchValue === ''`,
+    "backspace emptied search",
+  );
+  const afterBackspaceEmpty = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
+  );
+  assert.equal(
+    afterBackspaceEmpty.selectedId,
+    "ent-0002",
+    "emptying search via Backspace preserves committed selection",
+  );
+  assert.equal(afterBackspaceEmpty.changeCount, changesBeforeClosedEsc);
+
+  // AC-SA04: Escape while open closes popup and restores closed rich presentation of A
+  await typeAll("Trần");
+  await delay(50);
+  await keyPress("Escape", "Escape", 27);
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === false`,
+    "Escape closed open search popup",
+  );
+  const afterOpenEsc = await evaluate(`({
+    state: JSON.parse(document.querySelector('[data-state="primary"]').textContent),
+    inputVal: document.querySelector('#primary-input').value,
+    hasOverlayText: document.querySelector('[data-harness="primary"] div[aria-hidden="true"]')?.textContent ?? '',
+  })`);
+  assert.equal(afterOpenEsc.state.selectedId, "ent-0002");
+  assert.equal(afterOpenEsc.state.changeCount, changesBeforeClosedEsc);
+  assert.equal(afterOpenEsc.inputVal, "Nguyễn Thị Lan");
+  assert.ok(afterOpenEsc.hasOverlayText.includes("(ENT-0002)"));
+
+  // AC-SA05: Click outside while searching preserves committed selection A
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true`,
+    "reopen before outside click",
+  );
+  await typeAll("Trần");
+  await delay(50);
+  await clickCenter("h1");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === false`,
+    "outside click closed popup",
+  );
+  const afterOutside = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
+  );
+  assert.equal(
+    afterOutside.selectedId,
+    "ent-0002",
+    "outside click preserves committed selection",
+  );
+  assert.equal(afterOutside.changeCount, changesBeforeClosedEsc);
+
+  // AC-SA08 / AC-SA09: clearable=false hides Clear Selection & blocks clear-press, while allowing Clear Search
+  await clickCenter('[data-toggle-clearable="primary"]');
+  assert.equal(
+    await evaluate(
+      `!!document.querySelector('[data-harness="primary"] button[aria-label="Xóa lựa chọn"]')`,
+    ),
+    false,
+    "clearable=false hides Clear Selection",
+  );
+  await clickCenter('[data-focus-via-ref="primary"]');
+  await keyPress("Escape", "Escape", 27);
+  assert.equal(
+    await evaluate(
+      `JSON.parse(document.querySelector('[data-state="primary"]').textContent).selectedId`,
+    ),
+    "ent-0002",
+  );
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true`,
+    "open while clearable=false",
+  );
+  await typeAll("Lan");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).searchValue === 'Lan'`,
+    "typed while clearable=false",
+  );
+  await clickCenter(
+    '[data-harness="primary"] button[aria-label="Xóa từ khóa tìm kiếm"]',
+  );
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).searchValue === ''`,
+    "Clear Search still works when clearable=false",
+  );
+  assert.equal(
+    await evaluate(
+      `JSON.parse(document.querySelector('[data-state="primary"]').textContent).selectedId`,
+    ),
+    "ent-0002",
+  );
+  await keyPress("Escape", "Escape", 27);
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === false`,
+    "closed after clearable=false test",
+  );
+  await clickCenter('[data-toggle-clearable="primary"]');
+
+  // AC-SA06 / AC-SA07: Clear Selection emits null strictly once and focuses input
+  const beforeClearChanges = afterOutside.changeCount;
   await clickCenter(
     '[data-harness="primary"] button[aria-label="Xóa lựa chọn"]',
   );
-  const afterClear = await evaluate(
-    `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
-  );
-  assert.equal(afterClear.selectedId, null);
+  const afterClear = await evaluate(`({
+    state: JSON.parse(document.querySelector('[data-state="primary"]').textContent),
+    activeId: document.activeElement?.id ?? null,
+    inputVal: document.querySelector('#primary-input').value,
+  })`);
+  assert.equal(afterClear.state.selectedId, null);
+  assert.equal(afterClear.state.open, false);
+  assert.equal(afterClear.inputVal, "");
   assert.equal(
-    afterClear.changeCount,
+    afterClear.activeId,
+    "primary-input",
+    "Clear Selection restores focus to input",
+  );
+  assert.equal(
+    afterClear.state.changeCount,
     beforeClearChanges + 1,
-    "clear emits onChange(null) once",
+    "Clear Selection emits onChange(null) strictly once",
+  );
+
+  // AC-SA10: Consumer external reset value={null} clears UI without feedback loop
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true`,
+    "open to pick ent-0001 for external reset test",
+  );
+  await clickCenter('[data-option-avatar="ent-0001"]');
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).selectedId === 'ent-0001'`,
+    "picked ent-0001",
+  );
+  const beforeResetChanges = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).changeCount`,
+  );
+  await clickCenter('[data-reset-null="primary"]');
+  await delay(40);
+  const afterExternalReset = await evaluate(`({
+    state: JSON.parse(document.querySelector('[data-state="primary"]').textContent),
+    inputVal: document.querySelector('#primary-input').value,
+    hasClearSel: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa lựa chọn"]'),
+  })`);
+  assert.equal(afterExternalReset.state.selectedId, null);
+  assert.equal(afterExternalReset.inputVal, "");
+  assert.equal(afterExternalReset.hasClearSel, false);
+  assert.equal(
+    afterExternalReset.state.changeCount,
+    beforeResetChanges,
+    "external value={null} reset triggers zero feedback onChange calls",
   );
 
   // AC23: Vietnamese IME composition + Empty state (06-empty)
@@ -855,12 +1175,54 @@ try {
   );
   await snap("04-disabled", '[data-harness="primary"]');
 
-  // AC25 & Form serialization: plain combobox inside <form>
+  // AC25 / AC-SA15 / AC-SA16 & Form serialization: IME Enter safety + plain combobox inside <form>
   await clickCenter("#plain-combobox-input");
   await until(
     `!!document.querySelector('[role="listbox"]')`,
     "plain form combobox opened",
   );
+  // Highlight first option, then open an active IME composition and press Enter -> must NOT commit or submit form
+  await keyPress("ArrowDown", "ArrowDown", 40);
+  await send("Input.imeSetComposition", {
+    text: "Nguy",
+    selectionStart: 4,
+    selectionEnd: 4,
+  });
+  await send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Process",
+    code: "Enter",
+    windowsVirtualKeyCode: 229,
+  });
+  await send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+  });
+  await delay(40);
+  // Also simulate browser that dispatches key="Enter" with keyCode=13 while composition is active
+  await evaluate(`(() => {
+    const el = document.querySelector('#plain-combobox-input');
+    const ev = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, isComposing: true });
+    el.dispatchEvent(ev);
+  })()`);
+  await delay(40);
+  const duringImeState = await evaluate(
+    `JSON.parse(document.querySelector('[data-form-state]').textContent)`,
+  );
+  assert.equal(
+    duringImeState.selectedId,
+    null,
+    "Enter during active IME composition must NOT commit highlighted option",
+  );
+  assert.equal(
+    duringImeState.submits,
+    0,
+    "Enter during active IME composition must NOT submit form",
+  );
+  await send("Input.insertText", { text: "Nguyễn" });
+  await delay(40);
   await keyPress("ArrowDown", "ArrowDown", 40);
   await keyPress("Enter", "Enter", 13);
   const formState = await evaluate(
@@ -872,6 +1234,13 @@ try {
     0,
     "Enter to select option must not submit parent form",
   );
+  const plainAx = await getAxCombobox("#plain-combobox-input");
+  assert.equal(
+    plainAx?.value?.value,
+    "Nguyễn Thị Lan",
+    "plain closed selected combobox exposes getItemLabel(value) in AX tree",
+  );
+  await snap("22-closed-plain-selected", "[data-form-harness]");
   await clickCenter("[data-form-submit]");
   const submittedForm = await evaluate(
     `JSON.parse(document.querySelector('[data-form-state]').textContent)`,
@@ -1095,11 +1464,25 @@ try {
     await delay(20);
   }
 
-  // AC24 + Fixture E: Native Shared Overlay modal compatibility + size propagation + 10-inside-dialog
+  // AC24 / AC-SA14 + Fixture E: Native Shared Overlay modal compatibility + autoFocus without premature popup + size propagation
   await clickCenter("[data-open-overlay]");
   await until(
     `document.querySelector('dialog')?.open === true`,
     "Overlay opened",
+  );
+  const modalAutoFocus = await evaluate(`({
+    activeId: document.activeElement?.id ?? null,
+    open: JSON.parse(document.querySelector('[data-state="modal"]').textContent).open,
+  })`);
+  assert.equal(
+    modalAutoFocus.activeId,
+    "modal-input",
+    "autoFocus moves focus onto modal combobox input inside Shared Overlay",
+  );
+  assert.equal(
+    modalAutoFocus.open,
+    false,
+    "autoFocus must not prematurely open popup inside Shared Overlay",
   );
   await clickCenter('[data-layout-btn="modal-plain"]');
   const modalSizes = {};

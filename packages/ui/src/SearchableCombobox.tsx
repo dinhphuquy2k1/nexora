@@ -1,15 +1,22 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type MutableRefObject,
   type ReactNode,
+  type Ref,
+  type RefCallback,
 } from "react";
-import { Combobox } from "@base-ui/react/combobox";
+import {
+  Combobox,
+  type ComboboxRootChangeEventReason,
+} from "@base-ui/react/combobox";
 import {
   AlertCircle,
   Check,
@@ -93,16 +100,32 @@ export interface SearchableComboboxProps<T> {
   name?: string;
   invalid?: boolean;
   className?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  autoFocus?: boolean;
+  "aria-describedby"?: string;
 }
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-const USER_SEARCH_REASONS = new Set<string>([
+const USER_SEARCH_REASONS = new Set<ComboboxRootChangeEventReason>([
   "input-change",
   "input-clear",
-  "clear-press",
 ]);
+
+function extractSearchQueryFromClosedInput(
+  nextInput: string,
+  selectedLabel: string,
+): string {
+  if (!selectedLabel) return nextInput;
+  if (nextInput.startsWith(selectedLabel)) {
+    return nextInput.slice(selectedLabel.length);
+  }
+  if (nextInput === selectedLabel.slice(0, -1)) {
+    return "";
+  }
+  return nextInput;
+}
 
 export function SearchableCombobox<T>({
   label,
@@ -130,13 +153,44 @@ export function SearchableCombobox<T>({
   name,
   invalid = false,
   className = "",
+  inputRef: externalInputRef,
+  autoFocus,
+  "aria-describedby": ariaDescribedBy,
 }: SearchableComboboxProps<T>) {
   const generatedId = useId();
   const inputId = id ?? `${generatedId}-combobox-input`;
 
   const fieldRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const internalInputRef = useRef<HTMLInputElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
+
+  const mergedInputRef: RefCallback<HTMLInputElement> = useCallback(
+    (node) => {
+      internalInputRef.current = node;
+      if (node && autoFocus) {
+        node.setAttribute("autofocus", "");
+      }
+      if (typeof externalInputRef === "function") {
+        externalInputRef(node);
+      } else if (externalInputRef && "current" in externalInputRef) {
+        (
+          externalInputRef as MutableRefObject<HTMLInputElement | null>
+        ).current = node;
+      }
+    },
+    [externalInputRef, autoFocus],
+  );
+
+  // Sync HTML autofocus attribute so native <dialog>.showModal() inside Overlay focuses the input cleanly.
+  useEffect(() => {
+    const el = internalInputRef.current;
+    if (!el) return;
+    if (autoFocus) {
+      el.setAttribute("autofocus", "");
+    } else {
+      el.removeAttribute("autofocus");
+    }
+  }, [autoFocus]);
 
   const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
   const [sentinelEl, setSentinelEl] = useState<HTMLDivElement | null>(null);
@@ -200,14 +254,15 @@ export function SearchableCombobox<T>({
   const hasSelectedOverlay =
     !effectiveOpen && value !== null && Boolean(renderSelected);
 
-  const controlledInputValue =
-    !effectiveOpen && value !== null && !renderSelected
+  const controlledInputValue = effectiveOpen
+    ? searchValue
+    : value !== null
       ? getItemLabel(value)
-      : searchValue;
+      : "";
 
-  const canClearSelection = clearable && value !== null && !disabled;
-  const canClearSearch =
-    !disabled && value === null && effectiveOpen && searchValue.length > 0;
+  const canClearSelection =
+    !disabled && clearable && !effectiveOpen && value !== null;
+  const canClearSearch = !disabled && effectiveOpen && searchValue.length > 0;
 
   let statusAnnouncement = "";
   if (status.kind === "loading") {
@@ -252,15 +307,59 @@ export function SearchableCombobox<T>({
           if (disabled) return;
           onOpenChange(nextOpen);
         }}
-        onValueChange={(nextValue) => {
-          if (disabled) return;
-          if (nextValue === null && value === null) return;
-          onChange(nextValue ?? null);
+        onValueChange={(nextValue, eventDetails) => {
+          if (disabled) {
+            eventDetails.cancel();
+            return;
+          }
+          if (eventDetails.reason === "item-press") {
+            const candidate = nextValue ?? null;
+            if (
+              candidate !== null &&
+              value !== null &&
+              getItemKey(candidate) === getItemKey(value)
+            ) {
+              return;
+            }
+            onChange(candidate);
+            return;
+          }
+          if (eventDetails.reason === "clear-press") {
+            if (!clearable || effectiveOpen || value === null) {
+              eventDetails.cancel();
+              return;
+            }
+            onChange(null);
+            return;
+          }
+          eventDetails.cancel();
         }}
         onInputValueChange={(nextInput, eventDetails) => {
-          if (disabled) return;
+          if (disabled) {
+            eventDetails.cancel();
+            return;
+          }
+          if (eventDetails.reason === "clear-press") {
+            if (!clearable || effectiveOpen) {
+              eventDetails.cancel();
+              return;
+            }
+            if (searchValue.length > 0) {
+              onSearchChange("");
+            }
+            return;
+          }
           if (USER_SEARCH_REASONS.has(eventDetails.reason)) {
-            onSearchChange(nextInput);
+            const query =
+              !effectiveOpen && value !== null
+                ? extractSearchQueryFromClosedInput(
+                    nextInput,
+                    getItemLabel(value),
+                  )
+                : nextInput;
+            if (query !== searchValue || effectiveOpen) {
+              onSearchChange(query);
+            }
           }
         }}
       >
@@ -290,18 +389,32 @@ export function SearchableCombobox<T>({
           )}
 
           {hasSelectedOverlay && value !== null && renderSelected && (
-            <div className={styles.selectedPresentation}>
+            <div className={styles.selectedPresentation} aria-hidden="true">
               {renderSelected(value)}
             </div>
           )}
 
           <Combobox.Input
-            ref={inputRef}
+            ref={mergedInputRef}
             id={inputId}
+            autoFocus={autoFocus}
             placeholder={hasSelectedOverlay ? "" : placeholder}
             aria-invalid={invalid || undefined}
+            aria-describedby={ariaDescribedBy}
             className={`${styles.input} ${hasSelectedOverlay ? styles.inputOverlay : ""}`.trim()}
             onKeyDown={(event) => {
+              const isComposingKey =
+                event.nativeEvent.isComposing ||
+                event.which === 229 ||
+                event.keyCode === 229;
+              if (
+                isComposingKey &&
+                (event.key === "Enter" || event.key === "Escape")
+              ) {
+                event.preventDefault();
+                event.preventBaseUIHandler();
+                return;
+              }
               if (event.key === "Enter" && effectiveOpen) {
                 event.preventDefault();
               }
@@ -315,6 +428,9 @@ export function SearchableCombobox<T>({
                 className={styles.clear}
                 aria-label="Xóa lựa chọn"
                 title="Xóa lựa chọn"
+                onClick={() => {
+                  internalInputRef.current?.focus();
+                }}
               >
                 <X aria-hidden="true" />
               </Combobox.Clear>
@@ -332,7 +448,7 @@ export function SearchableCombobox<T>({
                 }}
                 onClick={() => {
                   onSearchChange("");
-                  inputRef.current?.focus();
+                  internalInputRef.current?.focus();
                 }}
               >
                 <X aria-hidden="true" />

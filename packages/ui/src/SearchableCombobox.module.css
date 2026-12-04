@@ -158,6 +158,7 @@
   width: 100%;
   height: 100%;
   opacity: 0;
+  caret-color: transparent;
   cursor: pointer;
   z-index: 1;
 }

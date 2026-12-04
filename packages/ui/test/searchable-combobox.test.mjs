@@ -193,6 +193,26 @@ test("AC08-AC14/AC34: Renders single combobox input, stable form value, duplicat
   assert.match(closedHtml, /Lê Minh Châu \(id-999\)/);
   assert.match(
     closedHtml,
+    /aria-hidden="true"[^>]*>.*?data-custom-selected="id-999"/s,
+    "rich selected visual overlay must have aria-hidden=true so screen readers use input value cleanly",
+  );
+  assert.match(
+    closedHtml,
+    /<input[^>]*role="combobox"[^>]*value="Lê Minh Châu"/,
+    "closed rich-selected combobox input preserves accessible getItemLabel(value)",
+  );
+  assert.match(
+    closedHtml,
+    /aria-label="Xóa lựa chọn"/,
+    "closed clearable selected combobox exposes Clear Selection button",
+  );
+  assert.doesNotMatch(
+    closedHtml,
+    /aria-label="Xóa từ khóa tìm kiếm"/,
+    "closed combobox must not expose Clear Search button",
+  );
+  assert.match(
+    closedHtml,
     /name="entityId"[^>]*value="id-999"|value="id-999"[^>]*name="entityId"/,
   );
   assert.doesNotMatch(
@@ -206,6 +226,76 @@ test("AC08-AC14/AC34: Renders single combobox input, stable form value, duplicat
     React.createElement(SearchableCombobox, { ...baseProps, disabled: true }),
   );
   assert.match(disabledHtml, /disabled=""/);
+  assert.doesNotMatch(
+    disabledHtml,
+    /aria-label="Xóa lựa chọn"/,
+    "disabled combobox hides Clear Selection button",
+  );
+});
+
+test("AC-SA01..AC-SA14: Clear Search vs Clear Selection semantics, clearable=false, aria-describedby, and autoFocus", () => {
+  const { SearchableCombobox } = ui();
+  const makeHtml = (extra = {}) =>
+    render(
+      React.createElement(SearchableCombobox, {
+        label: "Khách hàng",
+        items: sampleItems,
+        value: outsideSelected,
+        onChange: () => {},
+        searchValue: "abc",
+        onSearchChange: () => {},
+        open: false,
+        onOpenChange: () => {},
+        getItemKey: (item) => item.id,
+        getItemLabel: (item) => item.label,
+        status: { kind: "ready" },
+        pagination: { kind: "complete", total: 3 },
+        datasetKey: "sa-unit",
+        clearable: true,
+        ...extra,
+      }),
+    );
+
+  // Open + non-empty search shows Clear Search, never Clear Selection
+  const openWithQuery = makeHtml({ open: true, searchValue: "abc" });
+  assert.match(openWithQuery, /aria-label="Xóa từ khóa tìm kiếm"/);
+  assert.doesNotMatch(openWithQuery, /aria-label="Xóa lựa chọn"/);
+  assert.match(openWithQuery, /<input[^>]*role="combobox"[^>]*value="abc"/);
+
+  // Open + empty search shows neither clear button even when selected value exists
+  const openEmptyQuery = makeHtml({ open: true, searchValue: "" });
+  assert.doesNotMatch(openEmptyQuery, /aria-label="Xóa từ khóa tìm kiếm"/);
+  assert.doesNotMatch(openEmptyQuery, /aria-label="Xóa lựa chọn"/);
+  assert.match(openEmptyQuery, /<input[^>]*role="combobox"[^>]*value=""/);
+
+  // clearable=false hides Clear Selection when closed, while keeping Clear Search when open
+  const notClearableClosed = makeHtml({ open: false, clearable: false });
+  assert.doesNotMatch(notClearableClosed, /aria-label="Xóa lựa chọn"/);
+  assert.match(
+    notClearableClosed,
+    /<input[^>]*role="combobox"[^>]*value="Lê Minh Châu"/,
+  );
+  const notClearableOpen = makeHtml({
+    open: true,
+    searchValue: "lan",
+    clearable: false,
+  });
+  assert.match(notClearableOpen, /aria-label="Xóa từ khóa tìm kiếm"/);
+
+  // Focus & description props forwarded onto combobox input
+  const describedAutoFocusHtml = makeHtml({
+    open: false,
+    autoFocus: true,
+    "aria-describedby": "combobox-helper-text",
+  });
+  assert.match(
+    describedAutoFocusHtml,
+    /<input[^>]*role="combobox"[^>]*aria-describedby="combobox-helper-text"/,
+  );
+  assert.match(
+    describedAutoFocusHtml,
+    /<input[^>]*role="combobox"[^>]*autofocus=""/i,
+  );
 });
 
 test("AC20-AC22: Open and closed SSR states wire Base UI expanded/disabled semantics cleanly (portal interactions verified in Chromium)", () => {

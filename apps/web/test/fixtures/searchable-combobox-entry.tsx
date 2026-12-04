@@ -94,9 +94,11 @@ const OUTSIDE_ENTITY: FixtureEntity = {
 function RichComboboxHarness({
   idPrefix,
   initialSelected = null,
+  autoFocus = false,
 }: {
   idPrefix: string;
   initialSelected?: FixtureEntity | null;
+  autoFocus?: boolean;
 }) {
   const [selected, setSelected] = useState<FixtureEntity | null>(
     initialSelected,
@@ -107,6 +109,7 @@ function RichComboboxHarness({
     "all",
   );
   const [disabled, setDisabled] = useState(false);
+  const [clearable, setClearable] = useState(true);
   const [size, setSize] = useState<ControlSize>("default");
   const [optionLayout, setOptionLayout] = useState<
     "rich2" | "rich3" | "long" | "plain"
@@ -131,8 +134,10 @@ function RichComboboxHarness({
   );
   const [datasetKey, setDatasetKey] = useState("init");
   const [changeCount, setChangeCount] = useState(0);
+  const [searchChangeCount, setSearchChangeCount] = useState(0);
   const [loadMoreRequests, setLoadMoreRequests] = useState(0);
   const [pageRequests, setPageRequests] = useState(0);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const generationRef = useRef(0);
   const loadMoreLockRef = useRef(false);
@@ -402,6 +407,30 @@ function RichComboboxHarness({
         >
           SetOutsideSelected
         </button>
+        <button
+          type="button"
+          data-reset-null={idPrefix}
+          onClick={() => {
+            setSelected(null);
+            setSearchValue("");
+          }}
+        >
+          ResetExternalNull
+        </button>
+        <button
+          type="button"
+          data-toggle-clearable={idPrefix}
+          onClick={() => setClearable((c) => !c)}
+        >
+          Clearable:{String(clearable)}
+        </button>
+        <button
+          type="button"
+          data-focus-via-ref={idPrefix}
+          onClick={() => inputRef.current?.focus()}
+        >
+          FocusViaRef
+        </button>
         {(["default", "medium", "large"] as const).map((s) => (
           <button
             key={s}
@@ -427,6 +456,9 @@ function RichComboboxHarness({
       <SearchableCombobox<FixtureEntity>
         id={`${idPrefix}-input`}
         name={`${idPrefix}-field`}
+        inputRef={inputRef}
+        autoFocus={autoFocus}
+        aria-describedby={`${idPrefix}-help`}
         label={`Tìm kiếm mục (${idPrefix})`}
         placeholder="Tìm theo tên, mã hoặc số điện thoại..."
         items={items}
@@ -439,6 +471,7 @@ function RichComboboxHarness({
         searchValue={searchValue}
         onSearchChange={(q) => {
           setSearchValue(q);
+          setSearchChangeCount((c) => c + 1);
           if (open) {
             startNewQuery(q, groupFilter, false);
           }
@@ -462,7 +495,7 @@ function RichComboboxHarness({
         datasetKey={datasetKey}
         disabled={disabled}
         required
-        clearable
+        clearable={clearable}
         size={size}
         renderSelected={(item) => (
           <div
@@ -771,6 +804,13 @@ function RichComboboxHarness({
         }
       />
 
+      <p
+        id={`${idPrefix}-help`}
+        style={{ margin: 0, fontSize: 12, color: "#64748B" }}
+      >
+        Mô tả trợ giúp chọn mục ({idPrefix})
+      </p>
+
       <output
         data-state={idPrefix}
         style={{ fontSize: 11, wordBreak: "break-word", color: "#475569" }}
@@ -780,12 +820,14 @@ function RichComboboxHarness({
           selectedName: selected?.name ?? null,
           searchValue,
           open,
+          clearable,
           loadedCount: items.length,
           total,
           hasMore,
           statusKind: status.kind,
           paginationKind: effectivePagination?.kind ?? null,
           changeCount,
+          searchChangeCount,
           loadMoreRequests,
           pageRequests,
         })}
@@ -945,7 +987,7 @@ function App() {
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           <h2 style={{ margin: 0 }}>Kiểm tra trong Shared Overlay</h2>
-          <RichComboboxHarness idPrefix="modal" />
+          <RichComboboxHarness idPrefix="modal" autoFocus />
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
             <Button
               variant="secondary"
