@@ -704,6 +704,12 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
           )
         ? [[".table", "--_retail-tracking-offset", "0px"]]
         : [];
+    const baseUiRuntimeVars =
+      /(?:^|\/)packages\/ui\/src\/SearchableCombobox\.module\.css$/.test(
+        normPath,
+      )
+        ? new Set(["--anchor-width", "--available-width", "--available-height"])
+        : new Set();
     for (const [selector, property, value] of derived) {
       if (
         declarations.some(
@@ -762,7 +768,8 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
         if (
           !declaredTokens.has(token) &&
           !allowlist.has(token) &&
-          !localTokens.has(token)
+          !localTokens.has(token) &&
+          !baseUiRuntimeVars.has(token)
         ) {
           violations.invalidTokens.push({ file: filePath, token });
         }

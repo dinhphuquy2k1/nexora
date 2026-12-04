@@ -51,6 +51,7 @@ export function loadComponent(rawFilename, cache = new Map()) {
       esModuleInterop: true,
     },
   });
+  const fileRequire = createRequire(filename);
   const localRequire = (name) => {
     if (name.endsWith(".css"))
       return new Proxy(
@@ -71,7 +72,19 @@ export function loadComponent(rawFilename, cache = new Map()) {
       if (!file) throw Error("Missing test source dependency");
       return loadComponent(file, cache);
     }
-    return require(name);
+    if (
+      name === "react" ||
+      name === "react-dom" ||
+      name.startsWith("react/") ||
+      name.startsWith("react-dom/")
+    ) {
+      return require(name);
+    }
+    try {
+      return fileRequire(name);
+    } catch {
+      return require(name);
+    }
   };
   vm.runInNewContext(outputText, {
     module,

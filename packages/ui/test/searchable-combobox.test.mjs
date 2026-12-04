@@ -1,0 +1,259 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  loadComponent,
+  React,
+  render,
+} from "../../../scripts/test-helpers/render-component.mjs";
+
+const uiRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ui = () => loadComponent(new URL("../src/index.tsx", import.meta.url));
+
+test("AC02/AC03: SearchableCombobox exports from @nexora/ui without Base UI leakage or domain coupling", () => {
+  const pkg = JSON.parse(readFileSync(resolve(uiRoot, "package.json"), "utf8"));
+  assert.equal(pkg.dependencies["@base-ui/react"], "1.9.0");
+  assert.equal(pkg.dependencies["lucide-react"], "0.546.0");
+
+  const exports = ui();
+  assert.equal(typeof exports.SearchableCombobox, "function");
+  assert.equal(
+    exports.Combobox,
+    undefined,
+    "must not re-export Base UI namespace",
+  );
+  assert.equal(typeof exports.Button, "function");
+  assert.equal(typeof exports.SearchInput, "function");
+  assert.equal(typeof exports.Overlay, "function");
+
+  for (const rel of [
+    "src/SearchableCombobox.tsx",
+    "src/SearchableCombobox.module.css",
+    "src/useComboboxLoadMore.ts",
+  ]) {
+    const abs = resolve(uiRoot, rel);
+    assert.equal(existsSync(abs), true, `${rel} must exist`);
+    const content = readFileSync(abs, "utf8");
+    assert.doesNotMatch(
+      content,
+      /@nexora\/sdk|apps\/web|apps\/api|customer|shipment|uniship/i,
+      `${rel} must remain domain and transport agnostic`,
+    );
+  }
+});
+
+test("AC05/AC06: SearchableCombobox.module.css uses tokens and Base UI positioning variables without raw colors or !important", () => {
+  const css = readFileSync(
+    resolve(uiRoot, "src/SearchableCombobox.module.css"),
+    "utf8",
+  );
+  assert.match(css, /--anchor-width/);
+  assert.match(css, /--available-height/);
+  assert.match(css, /--available-width/);
+  assert.match(css, /--control-size-default/);
+  assert.match(css, /--control-radius/);
+  assert.doesNotMatch(css, /!important/);
+  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b|rgba?\(/);
+});
+
+const sampleItems = [
+  { id: "id-1", label: "Nguyễn Thị Lan", meta: "CODE-001 · 0988 111 222" },
+  { id: "id-2", label: "Nguyễn Thị Lan", meta: "CODE-002 · 0988 333 444" },
+  {
+    id: "id-3",
+    label: "Trần Hoàng Long",
+    meta: "CODE-003 · 0909 555 666",
+    inactive: true,
+  },
+];
+
+const outsideSelected = {
+  id: "id-999",
+  label: "Lê Minh Châu",
+  meta: "CODE-999 · 0912 000 111",
+};
+
+test("AC08-AC14/AC34: Renders single combobox input, stable form value, duplicate labels, custom selected presentation, and disabled safety", () => {
+  const { SearchableCombobox } = ui();
+  const baseProps = {
+    label: "Chọn đối tượng",
+    placeholder: "Tìm theo tên hoặc mã...",
+    items: sampleItems,
+    value: outsideSelected,
+    onChange: () => {},
+    searchValue: "Khác với nhãn đã chọn",
+    onSearchChange: () => {},
+    open: false,
+    onOpenChange: () => {},
+    getItemKey: (item) => item.id,
+    getItemLabel: (item) => item.label,
+    isItemDisabled: (item) => Boolean(item.inactive),
+    status: { kind: "ready" },
+    pagination: { kind: "complete", total: 3 },
+    datasetKey: "q=0",
+    required: true,
+    clearable: true,
+    name: "entityId",
+    id: "combo-a",
+    renderSelected: (item) =>
+      React.createElement(
+        "div",
+        { "data-custom-selected": item.id },
+        `${item.label} (${item.id})`,
+      ),
+  };
+
+  const closedHtml = render(React.createElement(SearchableCombobox, baseProps));
+  assert.equal(
+    (closedHtml.match(/<input[^>]*role="combobox"/g) ?? []).length,
+    1,
+    "exactly one combobox input element",
+  );
+  assert.match(closedHtml, /for="combo-a"/);
+  assert.match(closedHtml, /Chọn đối tượng/);
+  assert.match(closedHtml, /data-custom-selected="id-999"/);
+  assert.match(closedHtml, /Lê Minh Châu \(id-999\)/);
+  assert.match(
+    closedHtml,
+    /name="entityId"[^>]*value="id-999"|value="id-999"[^>]*name="entityId"/,
+  );
+  assert.doesNotMatch(
+    closedHtml,
+    /name="entityId"[^>]*value="Khác với nhãn đã chọn"/,
+    "form value must never serialize search text",
+  );
+
+  // Disabled state hides clear trigger / disables interaction
+  const disabledHtml = render(
+    React.createElement(SearchableCombobox, { ...baseProps, disabled: true }),
+  );
+  assert.match(disabledHtml, /disabled=""/);
+});
+
+test("AC20-AC22: Open and closed SSR states wire Base UI expanded/disabled semantics cleanly (portal interactions verified in Chromium)", () => {
+  const { SearchableCombobox } = ui();
+  const makeHtml = (extra = {}) =>
+    render(
+      React.createElement(SearchableCombobox, {
+        label: "Đối tượng",
+        items: sampleItems,
+        value: null,
+        onChange: () => {},
+        searchValue: "",
+        onSearchChange: () => {},
+        open: true,
+        onOpenChange: () => {},
+        getItemKey: (item) => item.id,
+        getItemLabel: (item) => item.label,
+        isItemDisabled: (item) => Boolean(item.inactive),
+        status: { kind: "ready" },
+        pagination: { kind: "has-more", total: 100, onLoadMore: () => {} },
+        datasetKey: "ds-1",
+        renderItem: (item) =>
+          React.createElement(
+            "span",
+            { "data-item-key": item.id },
+            `${item.label} — ${item.meta}`,
+          ),
+        ...extra,
+      }),
+    );
+
+  const openHtml = makeHtml();
+  assert.match(openHtml, /<input[^>]*role="combobox"[^>]*aria-expanded="true"/);
+
+  const disabledOpenHtml = makeHtml({ disabled: true, open: true });
+  assert.match(
+    disabledOpenHtml,
+    /<input[^>]*role="combobox"[^>]*aria-expanded="false"/,
+    "disabled state forces closed expanded state even if controlled open is true",
+  );
+});
+
+test("AC16: useComboboxLoadMore prevents duplicate synchronous load-more calls per dataset cycle", async () => {
+  const { createLoadMoreGuard } = loadComponent(
+    new URL("../src/useComboboxLoadMore.ts", import.meta.url),
+  );
+  let calls = 0;
+  const guard = createLoadMoreGuard();
+  const fire = () =>
+    guard.tryTrigger({
+      open: true,
+      disabled: false,
+      kind: "has-more",
+      datasetKey: "ds-1",
+      itemCount: 20,
+      onLoadMore: () => {
+        calls += 1;
+      },
+    });
+
+  assert.equal(fire(), true);
+  assert.equal(
+    fire(),
+    false,
+    "second synchronous trigger before settlement blocked",
+  );
+  assert.equal(calls, 1);
+
+  // Blocked while loading-more
+  assert.equal(
+    guard.tryTrigger({
+      open: true,
+      disabled: false,
+      kind: "loading-more",
+      datasetKey: "ds-1",
+      itemCount: 20,
+      onLoadMore: () => {
+        calls += 1;
+      },
+    }),
+    false,
+  );
+
+  // Sync after dataset appends items -> ready for next page
+  guard.syncState({
+    open: true,
+    kind: "has-more",
+    datasetKey: "ds-1",
+    itemCount: 40,
+  });
+  assert.equal(
+    guard.tryTrigger({
+      open: true,
+      disabled: false,
+      kind: "has-more",
+      datasetKey: "ds-1",
+      itemCount: 40,
+      onLoadMore: () => {
+        calls += 1;
+      },
+    }),
+    true,
+  );
+  assert.equal(calls, 2);
+
+  // Changing datasetKey unlocks cleanly
+  guard.syncState({
+    open: true,
+    kind: "has-more",
+    datasetKey: "ds-2",
+    itemCount: 20,
+  });
+  assert.equal(
+    guard.tryTrigger({
+      open: true,
+      disabled: false,
+      kind: "has-more",
+      datasetKey: "ds-2",
+      itemCount: 20,
+      onLoadMore: () => {
+        calls += 1;
+      },
+    }),
+    true,
+  );
+  assert.equal(calls, 3);
+});
