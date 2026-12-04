@@ -1,6 +1,6 @@
 # NEXORA-077 — Customer Column & Customer Actions Menu Migration
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -177,3 +177,14 @@ Owner visual acceptance is pending. The existing disabled description remains
 available to assistive technology. Revisit a visible explanation if this PR
 ships independently before assignment. The two existing detail entry points
 remain in scope. Final commit, local and hosted evidence are recorded on PR #77.
+
+## Rule A closure
+
+| Claim                     | Evidence                                                                                                                                                                                                                                         | Date       | Result |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Merge identity            | [PR #77](https://github.com/dinhphuquy2k1/nexora/pull/77) merged into main as `8606a520cf443f9f68107924a239ea467cb25b3d`.                                                                                                                        | 2026-12-04 | PASS   |
+| Final-source hosted gates | [Foundation 47305966224, gate 144957096148](https://github.com/dinhphuquy2k1/nexora/actions/runs/47305966224/job/144957096148) passed on checkout `4cfcad3b02c6b708269a8312947cb42352c3e266`, source `2feb6bd60fd7cb268391481a1dcc5926e77966d7`. | 2026-12-04 | PASS   |
+
+The [visual follow-up](../active/NEXORA-079-retail-owner-visual-acceptance.md)
+tracks prototype fidelity, manual visual acceptance and the release-dependent
+need for visible disabled-action guidance.

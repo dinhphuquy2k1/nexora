@@ -1,6 +1,6 @@
 # NEXORA-076 — Shipment Customer Assignment Backend
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -93,3 +93,12 @@ integration, contracts, full local quality and final-source Foundation.
 Local canonical Docker remains unavailable within the rootless VFS disk budget.
 Final-source hosted evidence and independent review are recorded in PR #76 as
 they become available. Earlier native receipts identify their own checkout.
+
+## Rule A closure
+
+| Claim          | Evidence                                                                                                                  | Date       | Result |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Merge identity | [PR #76](https://github.com/dinhphuquy2k1/nexora/pull/76) merged into main as `0d797bed57d081519601a3f2848c96fefb5b5417`. | 2026-12-02 | PASS   |
+
+The PR retains the exact-source verification receipts. The local Docker
+limitation is historical. Hosted Docker receipts are the verification record.
