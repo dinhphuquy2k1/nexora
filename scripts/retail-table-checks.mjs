@@ -313,14 +313,20 @@ export async function verifyRetailSticky({
     origin,
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
   });
-  const copy =
-    'tbody tr[data-package-id] td[data-column=trackingCode] button[aria-label^="Sao chép"]';
+  const trackingCell = "tbody tr[data-package-id] td[data-column=trackingCode]";
+  const copy = trackingCell + ' button[data-presentation="compact"]';
   const expected = await evaluate(
-    `document.querySelector(${JSON.stringify(copy)}).getAttribute('aria-label').slice('Sao chép '.length)`,
+    `document.querySelector(${JSON.stringify(trackingCell + ' button[data-presentation="inline"]')}).textContent.trim()`,
   );
   await pickerPointer(send, evaluate, copy);
   await until(
-    "!!document.querySelector('tbody button[aria-label=\"Đã sao chép\"]')",
+    `document.querySelector(${JSON.stringify(trackingCell + " [role=status]")})?.textContent === "Đã sao chép mã vận đơn"`,
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector(${JSON.stringify(copy)}).getAttribute("aria-label")`,
+    ),
+    `Sao chép mã vận đơn ${expected}`,
   );
   assert.equal(await evaluate("navigator.clipboard.readText()"), expected);
   console.log(
