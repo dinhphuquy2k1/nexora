@@ -52,11 +52,11 @@ test("F01: Retail table defines feature-local vertical column borders without al
   assert.doesNotMatch(listTableCss, /border-right\s*:|border-inline-end\s*:/);
   assert.match(
     retailCss,
-    /\.table\s+\.tableHead\s+th\s*\{[^}]*border-right\s*:\s*1px\s+solid\s+color-mix\(in\s+srgb,\s*var\(--color-white\)\s+10%,\s*transparent\)/s,
+    /\.table\s+\.tableHead\s+th\s*\{[^}]*border-right\s*:\s*1px\s+solid\s+var\(--color-border-on-dark-subtle\)/s,
   );
   assert.match(
     retailCss,
-    /\.table\s+\.tableHead\s+th\.stickyTracking\s*\{[^}]*border-right\s*:\s*1px\s+solid\s+color-mix\(in\s+srgb,\s*var\(--color-white\)\s+15%,\s*transparent\)/s,
+    /\.table\s+\.tableHead\s+th\.stickyTracking\s*\{[^}]*border-right\s*:\s*1px\s+solid\s+var\(--color-border-on-dark\)/s,
   );
   assert.match(
     retailCss,

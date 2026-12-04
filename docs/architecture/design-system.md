@@ -68,7 +68,7 @@ The canonical project color specification is owned by this document, and the act
 - **Strict Role-Based Semantics**: Every production color has an explicit design role. Raw colors belong solely in the root foundation palette (`tokens.css`) and must never be hardcoded in feature CSS.
 - **Three-Tier Token Architecture**: Foundation (raw values) → Semantic (application roles) → Component (private consumer mappings).
 - **Prohibition of Automatic Palette Shifting**: Do not automatically darken backgrounds or change white text to navy to satisfy WCAG AA.
-- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with documented 26px Customer `.detailLink` and scoped Retail dense-table `20px`–`24px`/inline-text action exceptions in [NEXORA-077 v2](../tasks/design-reviews/NEXORA-077-rev-2026-12-03-retail-customer-column-v2.md)), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
+- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with documented 26px Customer `.detailLink` and scoped Retail dense-table `20px`–`24px`/inline-text action exceptions in [NEXORA-077 v3](../tasks/design-reviews/NEXORA-077-rev-2026-12-04-retail-customer-column-v3.md)), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
 - **Focus Indication & Non-Interactive Layout Surfaces**: Visible focus rings (`:focus-visible`) belong strictly to interactive controls (buttons, links, inputs, selects, textareas). Non-interactive programmatic focus containers, such as `<main id="workspace-content" tabIndex={-1}>` (`.contentArea`), receive programmatic focus during route transitions and skip-navigation without rendering visual focus outlines (`.contentArea:focus { outline: none; }`). This prevents unintended rectangular border artifacts around the main workspace surface while maintaining accessibility focus management and keyboard navigation flow.
 - **Self-Contained Contract**: This specification is self-contained and independent of any external files or temporary archives.
 
@@ -393,3 +393,13 @@ colors,36px control size, padding/placement and all list geometry remain unchang
 Reduced motion disables rotation. Initial/query/background reads do not activate
 the manual icon. Badges never gain spinner/stale text or changed visual treatment.
 Stage-empty Retail retains its existing icon/title/description, without an All CTA.
+
+### Retail table visual contract — NEXORA-077 v3
+
+Retail uses the shared 12px header with 8px × 12px padding and normal letter
+spacing. Retail owns its vertical dividers, using the existing on-dark border
+tokens. Tracking and Customer remain 150px and 210px. The destination receipt,
+destination dispatch, and weight columns use 132px, 130px, and 125px to contain
+their full headings. Desktop Customer icon targets are 24px. Mobile Customer
+icon targets are 36px, with 14px glyphs in both contexts. Skeleton placeholders
+follow each column's alignment and retain the existing loading policy.

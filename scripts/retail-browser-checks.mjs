@@ -596,7 +596,201 @@ export async function verifyRetailBrowser({
       true,
       "Customer region has independent mobile semantics",
     );
+    const denseGeometry = await evaluate(`(()=>{
+      const table = document.querySelector('table');
+      const rect = e => e.getBoundingClientRect();
+      const border = e => {
+        const s = getComputedStyle(e);
+        return [s.borderRightWidth,s.borderRightStyle,s.borderRightColor];
+      };
+      const heading = [...table.tHead.rows[0].cells].map(e=>{
+        const s=getComputedStyle(e), range=document.createRange();
+        range.selectNodeContents(e);
+        return {id:e.dataset.column,font:s.fontSize,spacing:s.letterSpacing,padding:[s.paddingTop,s.paddingRight],height:rect(e).height,width:rect(e).width,textWidth:range.getBoundingClientRect().width,alignment:s.textAlign,position:s.position,contained:range.getBoundingClientRect().right<=rect(e).right+0.5,border:border(e)};
+      });
+      const rows=[...table.querySelectorAll('tbody tr[data-package-id]')];
+      const tracking=rows.map(row=>{
+        const td=row.querySelector('[data-column=trackingCode]');
+        const [action,copy]=td.querySelectorAll('button');
+        const text=action.querySelector('span'), meta=td.lastElementChild;
+        const s=getComputedStyle(text);
+        return {textInset:rect(text).left-rect(td).left,align:rect(text).left-rect(meta).left,gap:rect(copy).left-rect(action).right,copyWidth:rect(copy).width,contained:rect(copy).right<=rect(td).right-2,remaining:rect(td).right-rect(copy).right,clipped:text.scrollWidth>text.clientWidth,font:s.fontSize,weight:s.fontWeight,family:s.fontFamily,line:s.textDecorationLine,decoration:s.textDecorationStyle,space:s.whiteSpace,overflow:s.overflow,ellipsis:s.textOverflow};
+      });
+      const unlinked=rows.at(-1).querySelector('[data-column=customer]');
+      const assign=unlinked.querySelector('button'), label=unlinked.lastElementChild.lastElementChild;
+      const aside=rect(assign), second=rect(label);
+      const customer=rows[0].querySelector('[data-column=customer]'), [pencil,more]=customer.querySelectorAll('button');
+      const linkedRects=[customer.querySelector('a'),pencil,more].map(rect);
+      return {heading,tracking,body:[...rows[0].cells].map(border),indexPadding:getComputedStyle(rows[0].cells[0]).paddingInlineStart,
+        unlinked:{aligned:Math.abs(aside.left-second.left)<=1,padding:getComputedStyle(assign).paddingInlineStart,space:getComputedStyle(assign).whiteSpace,icon:rect(assign.querySelector('svg')).width,disabled:assign.disabled,below:second.top>=aside.bottom,contained:second.bottom<=rect(unlinked).bottom},
+        customerInset:linkedRects[0].left-rect(customer).left,
+        linked:{separate:linkedRects[0].right<=linkedRects[1].left && linkedRects[1].right<=linkedRects[2].left,icons:[pencil,more].map(e=>rect(e.querySelector('svg')).width)}};
+    })()`);
+    console.log("RETAIL_DENSE_GEOMETRY", JSON.stringify(denseGeometry));
+    for (const heading of denseGeometry.heading) {
+      assert.equal(heading.font, "12px");
+      assert.equal(heading.spacing, "normal");
+      assert.deepEqual(heading.padding, ["8px", "12px"]);
+      assert.ok(heading.contained, `header ${heading.id} overflow`);
+      assert.equal(
+        heading.border[0],
+        heading === denseGeometry.heading.at(-1) ? "0px" : "1px",
+      );
+      if (heading.border[0] === "1px") {
+        assert.equal(heading.border[1], "solid");
+        assert.match(
+          heading.border[2],
+          heading.id === "trackingCode" ? /0\.15\)$/ : /0\.1\)$/,
+        );
+      }
+    }
+    assert.deepEqual(
+      denseGeometry.body.map(([width, style]) => [width, style]),
+      denseGeometry.body.map((_, i) =>
+        i === denseGeometry.body.length - 1
+          ? ["0px", "none"]
+          : ["1px", "solid"],
+      ),
+    );
+    for (const tracking of denseGeometry.tracking) {
+      assert.ok(Math.abs(tracking.align) <= 1);
+      assert.ok(Math.abs(tracking.gap - 6) <= 0.25);
+      assert.equal(tracking.copyWidth, 20);
+      assert.equal(tracking.contained, true);
+      assert.equal(tracking.font, "12px");
+      assert.equal(tracking.weight, "700");
+      assert.match(tracking.family, /mono/);
+      assert.equal(tracking.line, "underline");
+      assert.equal(tracking.decoration, "dotted");
+      assert.equal(tracking.space, "nowrap");
+      assert.equal(tracking.overflow, "hidden");
+      assert.equal(tracking.ellipsis, "ellipsis");
+    }
+    assert.ok(
+      denseGeometry.tracking[0].remaining >
+        denseGeometry.tracking.at(-1).remaining,
+    );
+    assert.equal(denseGeometry.tracking[1].clipped, true);
+    assert.equal(denseGeometry.tracking.at(-1).clipped, true);
+    assert.deepEqual(denseGeometry.linked, { separate: true, icons: [14, 14] });
+    assert.equal(denseGeometry.unlinked.aligned, true);
+    assert.equal(denseGeometry.unlinked.padding, "0px");
+    assert.equal(denseGeometry.unlinked.space, "nowrap");
+    assert.equal(denseGeometry.unlinked.icon, 12);
+    assert.equal(denseGeometry.unlinked.disabled, true);
+    assert.equal(denseGeometry.unlinked.below, true);
+    assert.equal(denseGeometry.unlinked.contained, true);
+    assert.equal(denseGeometry.indexPadding, "4px");
     await captureCustomer("column");
+    await evaluate(
+      "document.querySelector('table').parentElement.scrollLeft=180;true",
+    );
+    await until(
+      "document.querySelector('table').parentElement.scrollLeft===180",
+    );
+    await captureCustomer("sticky");
+    await evaluate(
+      "document.querySelector('table').parentElement.scrollLeft=0;true",
+    );
+    await until("document.querySelector('table').parentElement.scrollLeft===0");
+
+    const rowPrefix = "tbody tr[data-package-id]:first-of-type";
+    const copyButton = `${rowPrefix} [data-column=trackingCode] button:nth-of-type(2)`;
+    const trackingStatus = `${rowPrefix} [data-column=trackingCode] [role=status]`;
+    const copyMessage = (message) =>
+      `document.querySelector(${JSON.stringify(trackingStatus)})?.textContent===${JSON.stringify(message)}`;
+    const focusTargets = [
+      `${rowPrefix} [data-column=index] button`,
+      `${rowPrefix} [data-column=trackingCode] button:first-of-type`,
+      copyButton,
+      `${rowPrefix} [data-column=customer] a`,
+      `${rowPrefix} [data-column=customer] button[aria-expanded]`,
+    ];
+    await evaluate(
+      `document.querySelector(${JSON.stringify(focusTargets[0])}).focus();true`,
+    );
+    await key("Tab", true);
+    for (const [i, target] of focusTargets.entries()) {
+      await key("Tab");
+      const focused = await evaluate(`(()=>{
+        const e=document.querySelector(${JSON.stringify(target)}), c=e.closest('td'), b=e.getBoundingClientRect(), outer=c.getBoundingClientRect(), s=getComputedStyle(e);
+        const ring=parseFloat(s.outlineWidth)+Math.max(0,parseFloat(s.outlineOffset));
+        return e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
+      })()`);
+      assert.equal(focused, true, `visible compact focus ${target}`);
+      await captureCustomer(`focus-${i}`);
+    }
+    await evaluate(
+      `Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(text){window.__copyText=text;return Promise.resolve();}}});true`,
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await until(copyMessage("Đã sao chép mã vận đơn"));
+    assert.equal(await evaluate("window.__copyText"), "FIXTURE0000");
+    await captureCustomer("copy-success");
+    await evaluate(
+      `Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(){return Promise.reject(new Error('denied'));}}});true`,
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await until(copyMessage("Không thể sao chép mã vận đơn"));
+    await captureCustomer("copy-error");
+    await until(copyMessage(""));
+    await evaluate(
+      "Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});true",
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await until(copyMessage("Không thể sao chép mã vận đơn"));
+    await evaluate(
+      `window.__copyPending=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(){return new Promise((resolve,reject)=>window.__copyPending.push({resolve,reject}));}}});true`,
+    );
+    await pickerPointer(send, evaluate, copyButton);
+    await pickerPointer(send, evaluate, copyButton);
+    await evaluate(
+      "window.__copyPending[1].reject(Error('denied'));window.__copyPending[0].resolve();true",
+    );
+    await until(copyMessage("Không thể sao chép mã vận đơn"));
+    await pickerPointer(send, evaluate, copyButton);
+    await evaluate(
+      "window.__retailFixture.hold();document.querySelector('button[aria-label=\"Làm mới dữ liệu\"]').click();true",
+    );
+    await until("!!document.querySelector('[data-skeleton=true]')");
+    const skeletonContract = await evaluate(`(()=>{
+      const row=document.querySelector('tr[data-skeleton]'), rect=e=>e.getBoundingClientRect();
+      return {height:rect(row).height,cells:[...row.cells].map((c,i)=>({
+        id:c.dataset.column,align:c.dataset.align,width:rect(c).width,border:getComputedStyle(c).borderRightWidth,
+        lineGap:c.children.length>1?rect(c.children[1]).top-rect(c.children[0]).bottom:null,
+        offsets:[...c.children].map(s=>[rect(s).left-rect(c).left,rect(c).right-rect(s).right])
+      }))};
+    })()`);
+    assert.ok(skeletonContract.height >= 48 && skeletonContract.height <= 56);
+    for (const item of skeletonContract.cells) {
+      if (item.lineGap !== null) assert.equal(item.lineGap, 4);
+      assert.equal(
+        item.border,
+        item === skeletonContract.cells.at(-1) ? "0px" : "1px",
+      );
+      for (const [left, right] of item.offsets) {
+        assert.ok(left >= 0 && right >= 0);
+        if (item.align === "left") {
+          const inset =
+            item.id === "trackingCode"
+              ? denseGeometry.tracking[0].textInset
+              : item.id === "customer"
+                ? denseGeometry.customerInset
+                : 12;
+          assert.ok(Math.abs(left - inset) <= 0.5);
+        }
+        if (item.align === "center") assert.ok(Math.abs(left - right) <= 1.5);
+        if (item.align === "right")
+          assert.ok(Math.abs(right - (item.border === "1px" ? 13 : 12)) <= 0.5);
+      }
+    }
+    console.log("RETAIL_DENSE_SKELETON", JSON.stringify(skeletonContract));
+    await captureCustomer("aligned-skeleton");
+    await evaluate(
+      "window.__copyPending[2].resolve();delete navigator.clipboard;window.__retailFixture.release();true",
+    );
+    await until(copyMessage(""));
+
     const customerTrigger = (index) =>
       `${cell} button[aria-expanded][aria-label$="FIXTURE000${index}"]`;
     const panelMissing = `!document.querySelector(${JSON.stringify(panel)})`;
@@ -733,12 +927,41 @@ export async function verifyRetailBrowser({
       deviceScaleFactor: 1,
       mobile: false,
     });
+    const mobileDetail =
+      "[data-mobile-shipment] button[aria-label^='Xem chi tiết']";
+    await evaluate(
+      `document.querySelector(${JSON.stringify(mobileDetail)}).focus();true`,
+    );
+    await key("Tab", true);
+    await key("Tab");
+    assert.equal(
+      await evaluate(
+        `document.activeElement.matches(${JSON.stringify(mobileDetail)}) && document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle!=='none'`,
+      ),
+      true,
+    );
+    await captureCustomer("mobile-detail-focus");
     const mobileTrigger = "[data-mobile-customer] button[aria-expanded]";
     await evaluate(
       `document.querySelector(${JSON.stringify(mobileTrigger)}).scrollIntoView({block:'end'});true`,
     );
     await delay(150);
-    await pickerPointer(send, evaluate, mobileTrigger);
+    await send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 1,
+    });
+    const touchPoint = await evaluate(`(()=>{
+      const r=document.querySelector(${JSON.stringify(mobileTrigger)}).getBoundingClientRect();
+      return {x:r.left+r.width/2,y:r.top+r.height/2};
+    })()`);
+    await send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [touchPoint],
+    });
+    await send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
     await until(hasPhone("Đang tải số điện thoại"));
     await delay(120);
     const viewport = await evaluate(`(()=>{
@@ -751,7 +974,22 @@ export async function verifyRetailBrowser({
         viewport.right <= viewport.width - 9 &&
         viewport.bottom <= viewport.height - 9,
     );
+    const mobileGeometry = await evaluate(`(()=>{
+      const actions=[...document.querySelector('[data-mobile-customer]').querySelectorAll('button')];
+      const r=actions.map(e=>e.getBoundingClientRect());
+      return {targets:r.map(e=>[e.width,e.height]),gap:r[1].left-r[0].right,icons:actions.map(e=>e.querySelector('svg').getBoundingClientRect().width)};
+    })()`);
+    assert.deepEqual(mobileGeometry, {
+      targets: [
+        [36, 36],
+        [36, 36],
+      ],
+      gap: 2,
+      icons: [14, 14],
+    });
+    console.log("RETAIL_MOBILE_TARGETS", JSON.stringify(mobileGeometry));
     await captureCustomer("mobile");
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false });
     const activeMobile = `${mobileTrigger}[aria-expanded=true]`;
     assert.equal(
       await evaluate(
@@ -1543,6 +1781,17 @@ export async function verifyRetailBrowser({
       "window.__retailFixture.events.filter(e=>e.method==='list').length===2&&document.querySelector('[data-read-state]').dataset.readState==='error'",
     );
     await navigate(fixtureOrigin + "/fixture?fixtureMode=empty");
+    await until(
+      "!!document.querySelector('tbody td[colspan] [data-empty-state]')",
+    );
+    assert.equal(
+      await evaluate(`(()=>{
+      const e=document.querySelector('tbody td[colspan]');
+      return e.colSpan===document.querySelector('table').tHead.rows[0].cells.length && getComputedStyle(e).borderRightWidth==='0px';
+    })()`),
+      true,
+    );
+
     await until(
       "document.querySelector('[data-retail-count]').textContent==='0 kiện lẻ'",
     );

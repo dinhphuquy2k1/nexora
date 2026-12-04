@@ -14,8 +14,10 @@ export function CustomerCell({
   menuId,
   expanded,
   onOpen,
+  mobile = false,
 }: {
   row: RetailRow;
+  mobile?: boolean;
   menuId: string;
   expanded: boolean;
   onOpen: (anchor: CustomerMenuAnchor) => void;
@@ -54,7 +56,9 @@ export function CustomerCell({
           {customer.code}
         </span>
       </div>
-      <div className={styles.actions}>
+      <div
+        className={`${styles.actions} ${mobile ? styles.mobileActions : ""}`}
+      >
         <span
           title="Thay đổi khách hàng liên kết · Chưa triển khai"
           onClick={(event) => event.stopPropagation()}

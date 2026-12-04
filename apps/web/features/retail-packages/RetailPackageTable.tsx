@@ -8,7 +8,7 @@ import {
   type CSSProperties,
   useState,
   useRef,
-  useEffect,
+  useLayoutEffect,
 } from "react";
 import { Copy, Check, Eye, AlertTriangle } from "lucide-react";
 import { CustomerCell, type CustomerMenuAnchor } from "./CustomerCell.tsx";
@@ -40,43 +40,65 @@ function getStatusClass(status: string | null): string {
 }
 
 function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<"idle" | "copied" | "failed">("idle");
+  const request = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  function handleCopy() {
-    void navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopied(true);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => {
-          setCopied(false);
-          timer.current = null;
-        }, 1500);
-      })
-      .catch(() => setCopied(false));
+  useLayoutEffect(() => {
+    return () => {
+      request.current++;
+      if (timer.current !== null) clearTimeout(timer.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    const attempt = ++request.current;
+    if (timer.current !== null) clearTimeout(timer.current);
+    setResult("idle");
+    let outcome: "copied" | "failed";
+    try {
+      await navigator.clipboard.writeText(text);
+      outcome = "copied";
+    } catch {
+      outcome = "failed";
+    }
+    if (attempt !== request.current) return;
+    setResult(outcome);
+    timer.current = setTimeout(() => {
+      setResult("idle");
+      timer.current = null;
+    }, 1500);
   }
 
+  const copied = result === "copied";
+  const failure = "Không thể sao chép mã vận đơn";
   return (
-    <button
-      type="button"
-      className={`${styles.copyAction} ${copied ? styles.copySuccess : ""}`}
-      onClick={handleCopy}
-      aria-label={copied ? "Đã sao chép" : `Sao chép ${text}`}
-      title={copied ? "Đã sao chép" : "Sao chép mã vận đơn"}
-    >
-      {copied ? (
-        <Check size={12} aria-hidden="true" />
-      ) : (
-        <Copy size={12} aria-hidden="true" />
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        className={`${styles.copyAction} ${copied ? styles.copySuccess : ""}`}
+        onClick={() => void handleCopy()}
+        aria-label={copied ? "Đã sao chép" : `Sao chép ${text}`}
+        title={
+          copied
+            ? "Đã sao chép"
+            : result === "failed"
+              ? failure
+              : "Sao chép mã vận đơn"
+        }
+      >
+        {copied ? (
+          <Check size={12} aria-hidden="true" />
+        ) : result === "failed" ? (
+          <AlertTriangle size={12} aria-hidden="true" />
+        ) : (
+          <Copy size={12} aria-hidden="true" />
+        )}
+      </button>
+      <span role="status" className={styles.srOnly}>
+        {copied ? "Đã sao chép mã vận đơn" : result === "failed" ? failure : ""}
+      </span>
+    </>
   );
 }
 
@@ -131,6 +153,7 @@ export function RetailPackageTable({
   const renderCustomer = (row: RetailRow, mobile = false) => (
     <CustomerCell
       row={row}
+      mobile={mobile}
       menuId={customerMenuId}
       expanded={
         customerMenuAnchor?.shipmentId === row.id &&
@@ -223,6 +246,7 @@ export function RetailPackageTable({
                     <td
                       key={col.id}
                       data-column={col.id}
+                      data-align={col.align ?? "left"}
                       className={[
                         getStickyColumnClass(col.id),
                         col.id === "index" ? styles.indexCell : undefined,
@@ -308,7 +332,10 @@ export function RetailPackageTable({
                                   {pkg.trackingCode}
                                 </span>
                               </button>
-                              <CopyButton text={pkg.trackingCode} />
+                              <CopyButton
+                                key={pkg.trackingCode}
+                                text={pkg.trackingCode}
+                              />
                             </div>
                             <div className={styles.trackingMeta}>
                               {pkg.carrierLabel}

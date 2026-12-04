@@ -69,7 +69,7 @@ export const RETAIL_PACKAGE_COLUMNS: readonly ColumnConfig[] = [
   },
   {
     id: "destWarehouseDate",
-    width: 110,
+    width: 132,
     basic: false,
     label: "NHẬP KHO NHẬN",
     defaultVisible: true,
@@ -77,7 +77,7 @@ export const RETAIL_PACKAGE_COLUMNS: readonly ColumnConfig[] = [
   },
   {
     id: "destWarehouseExportDate",
-    width: 110,
+    width: 130,
     basic: false,
     label: "XUẤT KHO NHẬN",
     defaultVisible: true,
@@ -85,7 +85,7 @@ export const RETAIL_PACKAGE_COLUMNS: readonly ColumnConfig[] = [
   },
   {
     id: "weightKg",
-    width: 105,
+    width: 125,
     basic: true,
     label: "CÂN NẶNG (KG)",
     defaultVisible: true,

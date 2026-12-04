@@ -108,13 +108,11 @@
 }
 
 .table .tableHead th {
-  border-right: 1px solid
-    color-mix(in srgb, var(--color-white) 10%, transparent);
+  border-right: 1px solid var(--color-border-on-dark-subtle);
 }
 
 .table .tableHead th.stickyTracking {
-  border-right: 1px solid
-    color-mix(in srgb, var(--color-white) 15%, transparent);
+  border-right: 1px solid var(--color-border-on-dark);
 }
 
 .table .tableHead th:last-child {
@@ -1176,7 +1174,7 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   text-align: left;
   font: inherit;
   min-width: 0;
-  max-width: calc(100% - 26px);
+  flex: 0 1 auto;
   border-radius: var(--radius-xs);
 }
 .trackingAction:focus-visible,
@@ -1203,18 +1201,21 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .trackingAction:hover .trackingCode {
   color: var(--brand-orange);
 }
-.copyAction {
+.copyAction,
+.indexAction {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--gray-400);
   cursor: pointer;
+}
+.copyAction {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-xs);
+  color: var(--gray-400);
   flex-shrink: 0;
   transition:
     color 0.15s ease,
@@ -1238,17 +1239,10 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   white-space: nowrap;
 }
 .indexAction {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   width: 24px;
   height: 24px;
-  padding: 0;
-  border: 0;
   border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--color-text-muted);
-  cursor: pointer;
   transition:
     color 0.15s ease,
     background-color 0.15s ease;
@@ -1299,8 +1293,17 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   height: 16px;
   margin-inline: auto;
 }
+.skeletonRow td[data-align="left"] > .skeletonCell {
+  margin-inline: 0 auto;
+}
+.skeletonRow td[data-align="right"] > .skeletonCell {
+  margin-inline: auto 0;
+}
 .skeletonRow {
   height: 52px;
+}
+.skeletonRow .skeletonMeta {
+  margin-block-start: var(--space-1);
 }
 .skeletonCell[data-placeholder="index"] {
   width: 24px;

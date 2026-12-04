@@ -74,6 +74,7 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
   line-height: var(--line-height-snug);
+  white-space: nowrap;
   color: var(--color-accent);
   cursor: pointer;
   border-radius: var(--radius-xs);
@@ -116,4 +117,9 @@
 .iconAction:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.mobileActions .iconAction {
+  width: 36px;
+  height: 36px;
 }
