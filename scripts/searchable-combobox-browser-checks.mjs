@@ -1,4 +1,3 @@
-/* global document, window, getComputedStyle, innerWidth, innerHeight */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn, spawnSync } from "node:child_process";
@@ -182,8 +181,7 @@ try {
         const el = document.querySelector(${JSON.stringify(clipSelector)});
         if (!el) return null;
         const b = el.getBoundingClientRect();
-        const opt = document.querySelector('[role="listbox"] [role="option"]');
-    return { x: Math.max(0, b.left - 8), y: Math.max(0, b.top - 8), width: b.width + 16, height: Math.min(880, b.height + 300), scale: 1 };
+        return { x: Math.max(0, b.left - 8), y: Math.max(0, b.top - 8), width: b.width + 16, height: Math.min(880, b.height + 300), scale: 1 };
       })()`);
       if (r && r.width > 0 && r.height > 0) opts.clip = r;
     }
@@ -200,8 +198,7 @@ try {
       if (!el) throw Error("Missing selector: " + ${JSON.stringify(selector)});
       el.scrollIntoView({ block: "nearest", inline: "nearest" });
       const r = el.getBoundingClientRect();
-      const opt = document.querySelector('[role="listbox"] [role="option"]');
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     })()`);
     await send("Input.dispatchMouseEvent", {
       type: "mousePressed",
@@ -261,7 +258,6 @@ try {
     const group = primary.closest('[role="group"]');
     const field = primary.closest('[data-size]');
     const trigger = field.querySelector('button[aria-controls], button[aria-label*="Mở"], button[aria-label*="Đóng"]');
-    const opt = document.querySelector('[role="listbox"] [role="option"]');
     return {
       role: primary.getAttribute('role'),
       comboboxCount: field.querySelectorAll('[role="combobox"]').length,
@@ -748,7 +744,7 @@ try {
     true,
     "Tab moves focus while staying inside native <dialog>",
   );
-  await keyPress("Tab", "Tab", 9, 8); // Shift+Tab back inside dialog
+  await keyPress("Tab", "Tab", 9, true); // Shift+Tab back inside dialog
   await delay(40);
   assert.equal(
     await evaluate(
@@ -857,7 +853,9 @@ try {
   if (socket) {
     try {
       socket.close();
-    } catch {}
+    } catch {
+      /* socket already closed */
+    }
   }
   await terminateChildProcess(child);
   await cleanupBrowserProfile(profile);

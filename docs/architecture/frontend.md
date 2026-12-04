@@ -14,12 +14,12 @@ Nexora enforces three distinct component ownership tiers to prevent component du
 
 ### Tier A: Shared UI Primitives (`packages/ui/`)
 
-Reusable, business-agnostic presentation and interaction primitives (e.g. `Panel`, `StatusBadge`, `Button`, `TextInput`, `Textarea`, `Select`, `TabBar`, `TabCountBadge`):
+Reusable, business-agnostic presentation and interaction primitives (e.g. `Panel`, `StatusBadge`, `Button`, `TextInput`, `Textarea`, `Select`, `TabBar`, `TabCountBadge`, `SearchableCombobox`):
 
-- **Domain Agnostic**: Must never import Shipment, Customer, or Identity domain models.
-- **Transport Agnostic**: Must never call Nexora API endpoints or SDK client factories.
+- **Domain Agnostic**: Must never import Shipment, Customer, or Identity domain models, API endpoints, or SDK clients.
+- **Native-First with Scoped Base UI Foundation ([ADR-012](../decisions/shared-ui-base-ui-foundation.md))**: Simple controls remain native HTML elements. Complex interactive primitives needing ARIA active-descendant state, IME coordination, and floating collision positioning (`SearchableCombobox`) are built on pinned `@base-ui/react` (`1.9.0`) strictly inside `packages/ui`; `apps/web` features must never import `@base-ui/react` directly.
 - **Self-Contained Styling**: Owns its CSS Modules (`*.module.css`) and consumes semantic design tokens. Fallbacks in `packages/ui` are permitted only under a documented standalone consumer contract consistent with root defaults.
-- **Extraction Criterion**: Extract into `packages/ui` only when a primitive has no domain coupling and is actively reused across multiple distinct features or applications.
+- **Extraction Criterion**: Extract into `packages/ui` only when a primitive has no domain coupling and is actively reused across multiple distinct features or applications, or when explicitly authorized as a shared foundational primitive by ADR (e.g. `SearchableCombobox` in ADR-012).
 
 ### Tier B: Application-Level Components (`apps/web/components/`)
 

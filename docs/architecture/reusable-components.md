@@ -540,3 +540,14 @@ subscribe/unsubscribe. Native pop notification is queued after synchronous featu
 listeners; pending callbacks are suppressed after cleanup. Customer/Retail callers
 retain parsers/history mutations/cancellation and notify after writes once. No
 domain vocabulary, router/API call, cache or history monkey patch is owned here.
+
+## Shared SearchableCombobox — NEXORA-079
+
+Canonical reusable server-searchable combobox exported from `@nexora/ui` (`packages/ui/src/SearchableCombobox.tsx`, styled by `SearchableCombobox.module.css`, paired with `packages/ui/src/useComboboxLoadMore.ts`):
+
+- **Foundation & Encapsulation**: Composes `@base-ui/react/combobox` (`@base-ui/react@1.9.0`, `lucide-react@0.546.0`) behind `@nexora/ui` without exposing Base UI imports or option-object references to feature consumers.
+- **Public Contract (`SearchableCombobox<T>`)**: Accepts `items: readonly T[]`, `value: T | null`, `onChange: (next: T | null) => void`, controlled `searchValue`/`onSearchChange`, required `open`/`onOpenChange`, required `datasetKey: string`, identity `getItemKey: (item: T) => string`, label `getItemLabel: (item: T) => string`, optional `isItemDisabled`, async `status: SearchableComboboxStatus` (`idle` | `loading` | `ready` | `empty` | `error`), `pagination?: ComboboxPagination` (`has-more` | `loading-more` | `load-more-error` | `complete`), `name`, `renderItem`, `renderSelected`, `size` (`default` | `medium` | `large`), `clearable`, `required`, and validation state.
+- **External Filtering & Item Stability**: Sets `filter={null}` so client labels never hide server matches (e.g., phone, code, accent/no-accent queries). `filteredItems` passes server rows while `items` preserves the selected `value` when absent from current search pages, keyed strictly by `getItemKey` across duplicate display labels.
+- **Search & Selected Independence**: When `value !== null` and `!open`, renders compact `renderSelected(value)` (or label) overlaid on the field while keeping the real `<input role="combobox">` accessible for focus, clear, and reopening; typing filters without mutating committed `value`. Custom inline search-clear (`value === null && open && searchValue.length > 0`) uses non-focusable mouse prevention so input focus and popup remain open.
+- **Infinite Scroll (`useComboboxLoadMore.ts`)**: Uses an `IntersectionObserver` rooted on the popup viewport (`rootMargin: "0px 0px 80px 0px"`) with synchronous emission locking (`createLoadMoreGuard`) resetting when closing, changing `datasetKey`, or after append completion/kind changes.
+- **Native `Overlay` Portal Containment**: Detects enclosing `<dialog>` (`closest("dialog")`) as `Combobox.Portal container` with `positionMethod="fixed"`, keeping pointer/touch inside native modal top-layer inertia while allowing `Escape` to close the popup before dismissing `<dialog>`.

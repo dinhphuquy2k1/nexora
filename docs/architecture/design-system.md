@@ -446,3 +446,9 @@ destination dispatch, and weight columns use 132px, 130px, and 125px to contain
 their full headings. Desktop Customer icon targets are 24px. Mobile Customer
 icon targets are 36px, with 14px glyphs in both contexts. Skeleton placeholders
 follow each column's alignment and retain the existing loading policy.
+
+### Shared SearchableCombobox visual contract — NEXORA-079
+
+- **Sizing & Typography Alignment**: Combobox input shell consumes canonical `--control-size-default` (`36px`), `--control-size-medium` (`40px`), and `--control-size-large` (`48px`), matching `TextInput`/`SearchInput`/`Select` with `--control-font-size-*` (`14px` default/medium, `16px` large), `font-weight: 400`, `--control-radius`, and shared focus/invalid borders and rings (`--control-focus-border`, `--control-focus-ring`, `--control-invalid-border`, `--control-invalid-focus-ring`).
+- **Base UI Floating Sizing**: `SearchableCombobox.module.css` consumes Base UI runtime variables (`--anchor-width`, `--available-width`, `--available-height`) scoped exclusively inside `packages/ui/src/SearchableCombobox.module.css` (registered in `apps/web/test/form-control-contracts.test.mjs` and `apps/web/test/shared-ui.test.mjs`) so closed width follows container constraints, open popup matches anchor width cleanly up to `--available-width`, and long text truncates safely.
+- **Option & Feedback Geometry**: List rows preserve `>= 48px` hit targets for two-line custom items (avatar + primary + secondary metadata) with `--color-surface-subtle` highlight/hover fills; initial viewport clamps `<= 240px` (`max-height`), keeping the pagination footer pinned outside the scrolling region, inline SVG spinners strictly monochrome, and multiline `renderSelected` slots expandable (`min-height` matching control height). Zero raw hex/rgb colors or `!important` rules are permitted.

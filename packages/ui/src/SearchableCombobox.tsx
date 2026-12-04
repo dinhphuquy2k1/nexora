@@ -362,10 +362,7 @@ export function SearchableCombobox<T>({
               </Combobox.Status>
 
               {status.kind === "loading" && (
-                <div
-                  className={`${styles.feedback} ${styles.feedbackInline}`}
-                  role="status"
-                >
+                <div className={`${styles.feedback} ${styles.feedbackInline}`}>
                   <Loader2
                     size={16}
                     className={styles.spin}
