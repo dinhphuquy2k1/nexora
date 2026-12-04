@@ -8,6 +8,7 @@ import {
   verifyRetailNumeric,
 } from "./retail-table-checks.mjs";
 import { createRetailFixtureApi } from "../apps/web/test/fixtures/retail-packages.ts";
+import { browserContrastExpression } from "./browser-contrast.mjs";
 import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 import { verifyRetailRefresh } from "./retail-refresh-checks.mjs";
 import { verifyRetailLoading } from "./retail-loading-checks.mjs";
@@ -723,6 +724,69 @@ export async function verifyRetailBrowser({
       `${rowPrefix} [data-column=customer] a`,
       `${rowPrefix} [data-column=customer] button[aria-expanded]`,
     ];
+    const pencil = `${rowPrefix} [data-column=customer] button:disabled`;
+    const assign =
+      "tbody tr[data-package-id]:last-of-type [data-column=customer] button:disabled";
+    const { root: axRoot } = await send("DOM.getDocument");
+    const actionAX = async (selector) => {
+      const { nodeId } = await send("DOM.querySelector", {
+        nodeId: axRoot.nodeId,
+        selector,
+      });
+      const {
+        nodes: [node],
+      } = await send("Accessibility.getPartialAXTree", {
+        nodeId,
+        fetchRelatives: false,
+      });
+      assert.equal(node.role.value, "button", selector);
+      assert.ok(node.name.value.trim(), selector);
+      return {
+        name: node.name.value,
+        description: node.description?.value,
+        disabled:
+          node.properties.find((property) => property.name === "disabled")
+            ?.value.value ?? false,
+      };
+    };
+    const trackingCode = await evaluate(
+      `document.querySelector(${JSON.stringify(focusTargets[1])}).textContent.trim()`,
+    );
+    for (const [selector, name, disabled] of [
+      [focusTargets[0], `Xem lộ trình: ${trackingCode}`, false],
+      [focusTargets[1], `Xem lộ trình: ${trackingCode}`, false],
+      [copyButton, `Sao chép mã vận đơn ${trackingCode}`, false],
+      [pencil, `Thay đổi khách hàng liên kết cho kiện ${trackingCode}`, true],
+      [
+        focusTargets[4],
+        `Mở menu thao tác khách hàng ${customerGeometry.title} · ${trackingCode}`,
+        false,
+      ],
+      [assign, "Gắn khách hàng", true],
+    ]) {
+      const action = await actionAX(selector);
+      assert.equal(action.name, name);
+      assert.equal(action.disabled, disabled);
+      if (disabled)
+        assert.equal(
+          action.description,
+          "Chức năng gắn và thay đổi khách hàng chưa được triển khai.",
+        );
+    }
+    const contrast = {
+      enabledEye: await evaluate(browserContrastExpression(focusTargets[0])),
+      enabledTracking: await evaluate(
+        browserContrastExpression(focusTargets[1]),
+      ),
+      enabledCopy: await evaluate(browserContrastExpression(copyButton)),
+      enabledMore: await evaluate(browserContrastExpression(focusTargets[4])),
+      disabledPencil: await evaluate(
+        browserContrastExpression(pencil, { includeOpacity: true }),
+      ),
+      disabledAssign: await evaluate(
+        browserContrastExpression(assign, { includeOpacity: true }),
+      ),
+    };
     await evaluate(
       `document.querySelector(${JSON.stringify(focusTargets[0])}).focus();true`,
     );
@@ -732,18 +796,79 @@ export async function verifyRetailBrowser({
       const focused = await evaluate(`(()=>{
         const e=document.querySelector(${JSON.stringify(target)}), c=e.closest('td'), b=e.getBoundingClientRect(), outer=c.getBoundingClientRect(), s=getComputedStyle(e);
         const ring=parseFloat(s.outlineWidth)+Math.max(0,parseFloat(s.outlineOffset));
-        return e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
+        const port=c.closest('table').parentElement.getBoundingClientRect();
+        return b.left-ring>=port.left&&b.right+ring<=port.right&&e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
       })()`);
       assert.equal(focused, true, `visible compact focus ${target}`);
       await captureCustomer(`focus-${i}`);
     }
+    contrast.focusVisibleMore = await evaluate(
+      browserContrastExpression(focusTargets[4]),
+    );
+    await pickerPointer(send, evaluate, focusTargets[0], "hover");
+    contrast.enabledMoreOnHoveredRow = await evaluate(
+      browserContrastExpression(focusTargets[4]),
+    );
+    assert.equal(contrast.enabledMoreOnHoveredRow.hover, false);
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(rowPrefix)}).matches(":hover")`,
+      ),
+      true,
+    );
+    await pickerPointer(send, evaluate, focusTargets[4], "hover");
+    contrast.hoverMore = await evaluate(
+      browserContrastExpression(focusTargets[4]),
+    );
+    assert.equal(contrast.hoverMore.hover, true);
     await evaluate(
       `Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(text){window.__copyText=text;return Promise.resolve();}}});true`,
     );
     await pickerPointer(send, evaluate, copyButton);
     await until(copyMessage("Đã sao chép mã vận đơn"));
     assert.equal(await evaluate("window.__copyText"), "FIXTURE0000");
+    const success = await evaluate(browserContrastExpression(copyButton));
+    assert.equal(success.hover, true);
+    const resolvedSuccess = await evaluate(`(() => {
+      const sample = document.createElement("span");
+      sample.style.color = "var(--color-table-action-text-success)";
+      document.body.append(sample);
+      const color = getComputedStyle(sample).color;
+      sample.remove();
+      return color;
+    })()`);
+    assert.equal(success.color, resolvedSuccess);
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(copyButton)}).dataset.tone`,
+      ),
+      "success",
+    );
+    assert.equal(
+      (await actionAX(copyButton)).name,
+      `Sao chép mã vận đơn ${trackingCode}`,
+    );
+    assert.equal(
+      await evaluate(
+        `!!document.querySelector(${JSON.stringify(copyButton + " svg.lucide-check")})`,
+      ),
+      true,
+    );
+    contrast.hoverSuccess = success;
+    console.log("RETAIL_ACTION_CONTRAST", JSON.stringify(contrast));
+    if (evidenceDirectory)
+      await writeFile(
+        resolve(evidenceDirectory, `${prefix}-customer-action-contrast.json`),
+        JSON.stringify(contrast, null, 2),
+      );
     await captureCustomer("copy-success");
+    await until(copyMessage(""));
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(copyButton)}).dataset.tone`,
+      ),
+      "subtle",
+    );
     await evaluate(
       `Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText(){return Promise.reject(new Error('denied'));}}});true`,
     );
@@ -938,6 +1063,95 @@ export async function verifyRetailBrowser({
     await click("Mặc định");
     await click("Đã xong");
 
+    const tap = async (selector) => {
+      const point = await evaluate(`(() => {
+        const element = document.querySelector(${JSON.stringify(selector)});
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const bounds = element.getBoundingClientRect();
+        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+      })()`);
+      await send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [point],
+      });
+      await send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+    };
+    await send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 1,
+    });
+    try {
+      assert.equal(await evaluate("innerWidth"), 1280);
+      assert.equal(await evaluate("navigator.maxTouchPoints"), 1);
+      await pickerPointer(send, evaluate, pencil);
+      assert.equal(await evaluate(panelMissing), true);
+      assert.equal(
+        await evaluate(
+          `document.activeElement.matches(${JSON.stringify(pencil)})`,
+        ),
+        false,
+      );
+      await tap(pencil);
+      assert.equal(await evaluate(panelMissing), true);
+      const disabledActivations = await evaluate(`(() => {
+        document.activeElement.blur();
+        window.disabledCustomerActivations = 0;
+        for (const selector of [${JSON.stringify(pencil)}, ${JSON.stringify(assign)}]) {
+          const action = document.querySelector(selector);
+          action.addEventListener("click", () => window.disabledCustomerActivations++);
+          action.focus();
+          if (document.activeElement === action) return false;
+        }
+        return true;
+      })()`);
+      assert.equal(disabledActivations, true);
+      await key("Enter");
+      await key(" ");
+      assert.equal(await evaluate("window.disabledCustomerActivations"), 0);
+      assert.equal(await evaluate(panelMissing), true);
+      await tap(customerTrigger(0));
+      await until(
+        `document.querySelector(${JSON.stringify(customerTrigger(0))}).getAttribute('aria-expanded')==='true'`,
+      );
+      const desktopTouch = await evaluate(`(() => {
+        const more = document.querySelector(${JSON.stringify(customerTrigger(0))});
+        const edit = more.parentElement.querySelector("button:disabled");
+        const link = more.closest("td").querySelector("a");
+        const code = link.nextElementSibling;
+        const menu = document.querySelector(${JSON.stringify(panel)});
+        const r = menu.getBoundingClientRect();
+        const a = more.getBoundingClientRect(), b = edit.getBoundingClientRect();
+        return {
+          widths: [b.width, a.width], heights: [b.height, a.height],
+          gap: a.left - b.right,
+          inViewport: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
+          textClear: [link, code].every(element => element.getBoundingClientRect().right <= b.left),
+          nested: more.parentElement.closest("button,a,[role=button]") !== null,
+          trackingSticky: getComputedStyle(more.closest("tr").querySelector('[data-column=trackingCode]')).position === "sticky",
+          detailOpen: document.querySelector('[role=dialog]') !== null,
+        };
+      })()`);
+      assert.deepEqual(desktopTouch, {
+        widths: [24, 24],
+        heights: [24, 24],
+        gap: 2,
+        inViewport: true,
+        textClear: true,
+        nested: false,
+        trackingSticky: true,
+        detailOpen: false,
+      });
+      console.log("RETAIL_DESKTOP_TOUCH", JSON.stringify(desktopTouch));
+      await captureCustomer("desktop-touch");
+      await key("Escape");
+      await until(panelMissing);
+    } finally {
+      await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    }
+
     await send("Emulation.setDeviceMetricsOverride", {
       width: 375,
       height: 640,
@@ -967,18 +1181,7 @@ export async function verifyRetailBrowser({
       enabled: true,
       maxTouchPoints: 1,
     });
-    const touchPoint = await evaluate(`(()=>{
-      const r=document.querySelector(${JSON.stringify(mobileTrigger)}).getBoundingClientRect();
-      return {x:r.left+r.width/2,y:r.top+r.height/2};
-    })()`);
-    await send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [touchPoint],
-    });
-    await send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
+    await tap(mobileTrigger);
     await until(hasPhone("Đang tải số điện thoại"));
     await delay(120);
     const viewport = await evaluate(`(()=>{

@@ -366,15 +366,22 @@ function ButtonControlsFixture() {
           Link
         </a>
         <Button id="standard-default" icon type="submit" aria-label="Save">
-          <Search />
+          <Search aria-hidden="true" />
         </Button>
         <Button id="standard-medium" size="medium" icon aria-label="Inspect">
-          <Search />
+          <Search aria-hidden="true" />
         </Button>
         <Button id="standard-large" size="large" icon aria-label="Find">
-          <Search />
+          <Search aria-hidden="true" />
         </Button>
-        <TextInput aria-label="Text input" />
+        <TextInput
+          id="button-form-input"
+          aria-label="Text input"
+          defaultValue="Initial"
+        />
+        <Button id="standard-reset" presentation="standard" type="reset">
+          Reset
+        </Button>
         <Select aria-label="Select">
           <option>Choice</option>
         </Select>
@@ -392,7 +399,7 @@ function ButtonControlsFixture() {
           }}
         >
           <Button id="inline-action" presentation="inline" onClick={activate}>
-            <Search /> Assign
+            <Search aria-hidden="true" /> Assign
           </Button>
           <Button
             id="compact-small"
@@ -401,25 +408,33 @@ function ButtonControlsFixture() {
             aria-label="Copy"
             onClick={activate}
           >
-            <Search />
+            <Search aria-hidden="true" />
           </Button>
           <Button
             id="compact-default"
             presentation="compact"
             compactSize="default"
-            aria-label="Edit"
+            tone="muted"
+            aria-labelledby="compact-edit-label"
             onClick={activate}
           >
-            <Search />
+            <Search aria-hidden="true" />
           </Button>
           <Button
             id="compact-touch"
             presentation="compact"
             compactSize="touch"
+            tone="success"
             aria-label="Open actions"
+            ref={(button) => {
+              if (button)
+                button.dataset.nativeRef = String(
+                  button instanceof HTMLButtonElement,
+                );
+            }}
             onClick={activate}
           >
-            <Search />
+            <Search aria-hidden="true" />
           </Button>
           <Button
             id="compact-disabled"
@@ -429,8 +444,11 @@ function ButtonControlsFixture() {
             disabled
             onClick={activate}
           >
-            <X />
+            <X aria-hidden="true" />
           </Button>
+          <span id="compact-edit-label" hidden>
+            Edit
+          </span>
           <output id="actions">{actions}</output>
         </div>
       )}

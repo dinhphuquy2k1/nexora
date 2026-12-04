@@ -6,6 +6,7 @@ import { ShipmentWeightUnit } from "@nexora/shared/shipment";
 import {
   type ReactNode,
   type CSSProperties,
+  useId,
   useState,
   useRef,
   useLayoutEffect,
@@ -79,7 +80,7 @@ function CopyButton({ text }: { text: string }) {
         compactSize="small"
         tone={copied ? "success" : "subtle"}
         onClick={() => void handleCopy()}
-        aria-label={copied ? "Đã sao chép" : `Sao chép ${text}`}
+        aria-label={`Sao chép mã vận đơn ${text}`}
         title={
           copied
             ? "Đã sao chép"
@@ -89,11 +90,11 @@ function CopyButton({ text }: { text: string }) {
         }
       >
         {copied ? (
-          <Check size={12} aria-hidden="true" />
+          <Check aria-hidden="true" />
         ) : result === "failed" ? (
-          <AlertTriangle size={12} aria-hidden="true" />
+          <AlertTriangle aria-hidden="true" />
         ) : (
-          <Copy size={12} aria-hidden="true" />
+          <Copy aria-hidden="true" />
         )}
       </Button>
       <span role="status" className={styles.srOnly}>
@@ -151,11 +152,13 @@ export function RetailPackageTable({
   failed?: boolean;
   notice?: ReactNode;
 }) {
+  const customerAssignmentDescriptionId = useId();
   const renderCustomer = (row: RetailRow, mobile = false) => (
     <CustomerCell
       row={row}
       mobile={mobile}
       menuId={customerMenuId}
+      assignmentDescriptionId={customerAssignmentDescriptionId}
       expanded={
         customerMenuAnchor?.shipmentId === row.id &&
         Boolean(
@@ -187,6 +190,11 @@ export function RetailPackageTable({
       {busy && (
         <span role="status" className={styles.srOnly}>
           Đang tải danh sách kiện lẻ…
+        </span>
+      )}
+      {showCustomer && paginated.length > 0 && !skeleton && (
+        <span id={customerAssignmentDescriptionId} className={styles.srOnly}>
+          Chức năng gắn và thay đổi khách hàng chưa được triển khai.
         </span>
       )}
       {/* Desktop table */}
@@ -308,7 +316,7 @@ export function RetailPackageTable({
                               aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
                               title="Xem chi tiết kiện hàng"
                             >
-                              <Eye size={14} aria-hidden="true" />
+                              <Eye aria-hidden="true" />
                             </Button>
                           </td>
                         );

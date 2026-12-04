@@ -47,6 +47,22 @@ Textarea shares font, padding, radius and states, defaults rows3, honors explici
   (36px) with the same 14px glyph as compact default. Compact has no standard
   size or variant.
 
+Use Standard for forms, toolbars, dialogs, drawers and ordinary workflow
+actions. Use Inline for text actions in a dense layout. Compact contains one
+decorative icon with `aria-hidden="true"` and gives its accessible name to the
+button. Use text in Standard or Inline and keep interactive descendants outside
+the button. Shared Button CSS and public tokens own icon dimensions.
+
+Reserve 20px for secondary actions such as tracking Copy when adjacent targets
+have enough separation. Dense desktop table icon actions use 24px. Use the
+36px touch target in mobile cards or contexts that need a larger target.
+Viewport and touch capability are distinct. Retail selects the target by its
+table or card layout.
+
+An enabled Compact action gains the subtle surface on hover. Muted and subtle
+glyphs gain the primary foreground. The success glyph retains its semantic
+foreground during hover and keyboard focus.
+
 Retail uses the shared inline and compact Button API for its dense table
 actions. Web tokens own the table target, glyph, gap and tone values. The
 feature owns cell layout, spacing between controls and tracking text

@@ -825,6 +825,24 @@ try {
   await key("Enter", 13);
   await until('document.querySelector("#submits").value === "2"');
 
+  assert.equal(
+    await evaluate(
+      'document.querySelector("#standard-reset").dataset.presentation',
+    ),
+    "standard",
+  );
+  await click("#button-form-input");
+  await key("a", 65, 2);
+  await send("Input.insertText", { text: "Changed" });
+  await until(
+    'document.querySelector("#button-form-input").value === "Changed"',
+  );
+  await click("#standard-reset");
+  await until(
+    'document.querySelector("#button-form-input").value === "Initial"',
+  );
+  assert.equal(await evaluate('document.querySelector("#submits").value'), "2");
+
   await visit("/components?buttonControls");
   const buttonMetrics = await evaluate(`(() => {
     const root = document.documentElement.style;
@@ -927,22 +945,120 @@ try {
     "compact-disabled",
   );
   const { root } = await send("DOM.getDocument");
-  const { nodeId } = await send("DOM.querySelector", {
-    nodeId: root.nodeId,
-    selector: "#compact-disabled",
-  });
-  const { nodes } = await send("Accessibility.getPartialAXTree", {
-    nodeId,
-    fetchRelatives: false,
-  });
-  assert.equal(nodes[0].role.value, "button");
-  assert.equal(nodes[0].name.value, "Unavailable");
+  for (const [id, name, disabled] of [
+    ["compact-small", "Copy", false],
+    ["compact-default", "Edit", false],
+    ["inline-action", "Assign", false],
+    ["compact-disabled", "Unavailable", true],
+  ]) {
+    const { nodeId } = await send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: "#" + id,
+    });
+    const {
+      nodes: [node],
+    } = await send("Accessibility.getPartialAXTree", {
+      nodeId,
+      fetchRelatives: false,
+    });
+    assert.equal(node.role.value, "button");
+    assert.equal(node.name.value, name);
+    assert.equal(
+      node.properties.find((entry) => entry.name === "disabled")?.value.value ??
+        false,
+      disabled,
+    );
+  }
   assert.equal(
-    nodes[0].properties.find(({ name }) => name === "disabled").value.value,
-    true,
+    await evaluate(
+      'document.querySelector("#compact-touch").dataset.nativeRef',
+    ),
+    "true",
   );
-  await evaluate('document.querySelector("#compact-disabled").click()');
   await until('document.querySelector("#actions").value === "3"');
+
+  await send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  try {
+    assert.equal(
+      await evaluate(
+        'getComputedStyle(document.querySelector("#compact-touch")).transitionDuration',
+      ),
+      "0s",
+    );
+    assert.equal(
+      await evaluate(
+        'getComputedStyle(document.querySelector("#inline-action")).transitionDuration',
+      ),
+      "0s",
+    );
+    for (const [id, foreground] of [
+      ["compact-touch", "--color-table-action-text-success"],
+      ["compact-small", "--color-primary"],
+      ["compact-default", "--color-primary"],
+      ["compact-disabled", "--color-table-action-text-subtle"],
+    ]) {
+      const point = await evaluate(`(() => {
+        const bounds = document.getElementById("${id}").getBoundingClientRect();
+        return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+      })()`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+      const style = await evaluate(`(() => {
+        const button = document.getElementById("${id}");
+        const actual = getComputedStyle(button);
+        const probe = document.createElement("span");
+        probe.style.color = "var(${foreground})";
+        probe.style.backgroundColor = "var(--color-surface-subtle)";
+        document.body.append(probe);
+        const expected = getComputedStyle(probe);
+        const result = [button.matches(":hover"), actual.color, expected.color,
+          actual.backgroundColor, button.disabled ? "rgba(0, 0, 0, 0)" : expected.backgroundColor];
+        probe.remove();
+        return result;
+      })()`);
+      assert.equal(style[0], true, id);
+      assert.equal(style[1], style[2], id + " hover foreground");
+      assert.equal(style[3], style[4], id + " hover background");
+    }
+    await click("#compact-default");
+    await key("Tab", 9);
+    assert.equal(
+      await evaluate(`(() => {
+      const e = document.getElementById("compact-touch");
+      const probe = document.createElement("span");
+      probe.style.color = "var(--color-table-action-text-success)";
+      document.body.append(probe);
+      const correct = e.matches(":focus-visible") && getComputedStyle(e).color === getComputedStyle(probe).color;
+      probe.remove();
+      return correct;
+    })()`),
+      true,
+    );
+  } finally {
+    await send("Emulation.setEmulatedMedia", { features: [] });
+  }
+  assert.deepEqual(
+    await evaluate(`(() => {
+    const ids = ["compact-small", "compact-default", "compact-touch"];
+    const row = document.getElementById(ids[0]).parentElement;
+    const style = row.getAttribute("style");
+    try {
+      row.style.width = "80px";
+      return ids.map((id) => {
+        const r = document.getElementById(id).getBoundingClientRect();
+        return [r.width, r.height];
+      });
+    } finally {
+      row.setAttribute("style", style);
+    }
+  })()`),
+    [
+      [20, 20],
+      [24, 24],
+      [36, 36],
+    ],
+  );
   await snap("button-presentations");
   await writeFile(
     join(output, "button-metrics.json"),

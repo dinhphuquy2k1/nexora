@@ -485,8 +485,12 @@
 }
 
 .compactAction:hover:not(:disabled) {
-  color: var(--color-primary);
   background: var(--color-surface-subtle);
+}
+
+.compactAction[data-tone="muted"]:hover:not(:disabled),
+.compactAction[data-tone="subtle"]:hover:not(:disabled) {
+  color: var(--color-primary);
 }
 
 .compactAction:disabled {

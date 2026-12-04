@@ -8,10 +8,10 @@ Verification: PARTIALLY VERIFIED
 
 Task ID: NEXORA-077
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-04-shared-button-presentations-v4
-Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-04-shared-button-presentations-v4.md
-Design SHA-256: 02be14f7548fa1c4ae3d3120ba8ae54f5d58ee3259d43f016cb246bf8cce9856
-Reviewed baseline: 3b9e4fdef1543c6eb3158256a23797c22fbf2ec3
+Plan revision: rev-2026-12-04-final-review-v5
+Design Snapshot: docs/tasks/design-reviews/NEXORA-077-rev-2026-12-04-final-review-v5.md
+Design SHA-256: 6f545980ca881937be45cbb3631e1eefe6b4a43610fbdebfcc1c1efb92656b13
+Reviewed baseline: 1c798b6d8a91415284343267bf7f377dc26f372e
 
 | Component       | Existing implementations                   | Domain owner  | Reuse alternatives                     | Selected approach                           | Rationale                                    | Risks                           | Verification                     |
 | --------------- | ------------------------------------------ | ------------- | -------------------------------------- | ------------------------------------------- | -------------------------------------------- | ------------------------------- | -------------------------------- |
@@ -125,3 +125,29 @@ belongs to checkout `8fd94fcaac174973dcf6a36a9d69a44a8ab4f5d4` and source
 | v4 token geometry                 | Chromium measured standard targets 36/40/48px with 16/18/20px icons, compact 20/24/36px with 12/14/14px icons, and inline at content height with a 12px icon. A compact default override to 28px leaves standard/form controls unchanged. Setting canonical default to 39px resizes standard and touch. | 2026-12-04 | PASS   |
 
 Hosted v4 acceptance and independent review are tracked on PR #77.
+
+## Final review remediation v5
+
+The v5 review uses the Shared Button contract at `1c798b6`. Compact hover
+keeps the success foreground. The Retail table provides one description for
+the two native-disabled assignment actions. Copy keeps its action name and
+tracking code while the existing live region announces outcomes.
+
+| Finding | Resolution or owner decision                                                                                                                                             |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| F01     | BLOCKED — approved prototype unavailable. The supplied ZIP digest starts with `4a24d731`. The approved ZIP (3) digest starts with `e5c253fe`.                            |
+| F02–F04 | Design System documents icon content and target ownership. Browser probes cover names, descriptions and dimensions in constrained flex.                                  |
+| F05     | Desktop-width touch and mobile touch use native Chromium input. Retain table and card target sizes.                                                                      |
+| F06     | Record resolved contrast by state in Retail browser evidence. Palette approval is deferred to the Design System owner.                                                   |
+| F07     | Shared Button hover changes the background while preserving success foreground.                                                                                          |
+| F08–F10 | The mobile tracking trigger remains native. Shared CSS sizes decorative icons inside migrated controls. Both desktop detail entry points retain the current workflow.    |
+| F11     | The assignment and edit buttons share a description available to assistive technology. A new visible notice for sighted keyboard and touch users awaits visual approval. |
+| F12     | Extend the existing TypeScript, shared Chromium and Retail Chromium harnesses.                                                                                           |
+
+| Claim                  | Evidence                                                                                                                                     | Date       | Result |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| v5 success-hover RED   | Compiled Chromium fixture against v4 returned navy `rgb(23, 43, 77)` on genuine success hover instead of the resolved emerald success token. | 2026-12-04 | FAIL   |
+| v5 success-hover GREEN | Shared compact fixture verified success hover and focus color, enabled and disabled states, native reset and runtime token overrides.        | 2026-12-04 | PASS   |
+
+Final checkout and hosted results are recorded on PR #77. Source visual
+acceptance and independent review of the final remediation remain open.

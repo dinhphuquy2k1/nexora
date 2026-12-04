@@ -126,7 +126,15 @@ test("size and refs have a checked public TypeScript contract, rejecting native 
   const inlineVariant=<Button presentation="inline" variant="primary"/>;
   // @ts-expect-error standard cannot use dense tone
   const standardTone=<Button tone="accent"/>;
-  const b=<Button size="medium" ref={createRef<HTMLButtonElement>()}/>;
+  // @ts-expect-error inline actions cannot submit
+  const inlineSubmit=<Button presentation="inline" type="submit"/>;
+  // @ts-expect-error inline actions cannot reset
+  const inlineReset=<Button presentation="inline" type="reset"/>;
+  // @ts-expect-error compact actions cannot reset
+  const compactReset=<Button presentation="compact" type="reset" aria-label="Action"/>;
+  const standardSubmit=<Button presentation="standard" type="submit" ref={createRef<HTMLButtonElement>()}/>;
+  const standardReset=<Button presentation="standard" type="reset"/>;
+  const b=<Button size="medium" type="button" ref={createRef<HTMLButtonElement>()}/>;
   const i=<TextInput size="large" type="number" ref={createRef<HTMLInputElement>()}/>;
   const s=<Select size="default" ref={createRef<HTMLSelectElement>()}/>;
   const t=<Textarea size="medium" rows={6}/>; const c=<Checkbox size="large"/>;

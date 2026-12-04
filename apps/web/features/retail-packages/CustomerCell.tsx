@@ -13,6 +13,7 @@ export type CustomerMenuAnchor = {
 export function CustomerCell({
   row,
   menuId,
+  assignmentDescriptionId,
   expanded,
   onOpen,
   mobile = false,
@@ -20,6 +21,7 @@ export function CustomerCell({
   row: RetailRow;
   mobile?: boolean;
   menuId: string;
+  assignmentDescriptionId: string;
   expanded: boolean;
   onOpen: (anchor: CustomerMenuAnchor) => void;
 }) {
@@ -31,8 +33,13 @@ export function CustomerCell({
           title="Chưa triển khai"
           onClick={(event) => event.stopPropagation()}
         >
-          <Button presentation="inline" tone="accent" disabled>
-            <Link2 size={12} aria-hidden="true" />
+          <Button
+            presentation="inline"
+            tone="accent"
+            disabled
+            aria-describedby={assignmentDescriptionId}
+          >
+            <Link2 aria-hidden="true" />
             <span>Gắn khách hàng</span>
           </Button>
         </span>
@@ -66,10 +73,11 @@ export function CustomerCell({
             presentation="compact"
             compactSize={mobile ? "touch" : "default"}
             disabled
+            aria-describedby={assignmentDescriptionId}
             aria-label={`Thay đổi khách hàng liên kết cho kiện ${row.trackingCode}`}
             title="Thay đổi khách hàng liên kết"
           >
-            <Pencil size={14} aria-hidden="true" />
+            <Pencil aria-hidden="true" />
           </Button>
         </span>
         <Button
@@ -92,7 +100,7 @@ export function CustomerCell({
             });
           }}
         >
-          <MoreHorizontal size={14} aria-hidden="true" />
+          <MoreHorizontal aria-hidden="true" />
         </Button>
       </div>
     </div>
