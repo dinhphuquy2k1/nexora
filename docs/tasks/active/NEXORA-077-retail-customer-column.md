@@ -65,6 +65,7 @@ Compare frontend ownership text with the production component and run
 | v3 semantic token RED              | `node --test test/retail-table-visual-fidelity.test.mjs` with the new assertion on reviewed implementation `7179c54`; computed roles were still declared as feature-local mixes.                                                                                                                                                                                                                                                                                                        | 2026-12-04 | FAIL   |
 | v3 Retail browser regression       | Existing `verifyRetailBrowser` Chromium suite at 01:41:54 UTC against `e7a87ea35c25b479adb4a340e206e01235b97d82`. Matched 1280px fixture: tracking 150px, Customer 210px, index padding 4px, header 35px, linked/unlinked rows 53.5/52.94px, skeleton 52px and true column alignment, native focus/touch, clipboard error and stale completion.                                                                                                                                         | 2026-12-04 | PASS   |
 | v3 initial hosted Release          | [Foundation 47245863766 / Release 144748863634](https://github.com/dinhphuquy2k1/nexora/actions/runs/47245863766/job/144748863634), source `131653918da11c91816f0416a581e77a6f1f18ec`, checkout `dd3dd6ffbe9adb18b6b9f3b54ec2e0e80f708db6`. At 01:49:21 UTC the old strict >1px ordinary displacement assertion failed in production synthetic presentation.                                                                                                                            | 2026-12-04 | FAIL   |
+| v3 second hosted Release           | [Foundation 47247021953 / Release 144753169076](https://github.com/dinhphuquy2k1/nexora/actions/runs/47247021953/job/144753169076), source `37992f475d12f649129310b6b74c910485aae1ef`, checkout `8e99ece2b8c6a7d5b6ba491d8067198c10915738`. At 01:57:54 UTC the 1024px Basic preset recorded scrollLeft 189px while the expected value was recomputed as 154.5px from the later range.                                                                                                  | 2026-12-04 | FAIL   |
 
 Hosted receipts and independent review are tracked in the PR. The recorded
 geometry does not substitute for whole-workspace visual acceptance.
@@ -103,3 +104,8 @@ Existing sticky alignment and fixed-column assertions remain part of the test.
 The one-pixel case was reproduced with the actual Basic Retail table at
 1280px. Chromium measured scroll range 1px, `scrollLeft` 0→1px, and ordinary
 cell left edge 207→206px. The old threshold rejects that observed result.
+
+The production browser fixture also exposed a changing scroll range after
+viewport resize. The test waits for finite AppShell animations, captures the
+request when it writes scrollLeft and compares ordinary-cell travel relative
+to the scrollport. This keeps assertions for movement and sticky offsets.

@@ -91,6 +91,16 @@ async function frames(evaluate) {
     "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))",
   );
 }
+async function settleViewport(evaluate) {
+  await frames(evaluate);
+  // Resize can start finite AppShell transitions that change the scrollport.
+  await evaluate(`Promise.all(document.getAnimations()
+    .filter(animation => animation.playState === 'running' &&
+      animation.effect?.getComputedTiming().endTime < Infinity)
+    .map(animation => animation.finished.catch(() => {}))).then(() => true)`);
+  await frames(evaluate);
+}
+
 async function hoverSample(evaluate) {
   return evaluate(
     `(async()=>{const row=document.querySelector('tbody tr[data-package-id]');if(!row)throw Error('ACTUAL_RETAIL_ROW_REQUIRED');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await Promise.all(row.getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));const table=row.closest('table'),keys=[...table.tHead.rows[0].cells].map(c=>c.dataset.column),probe=document.createElement('span');document.body.append(probe);function token(t){probe.style.backgroundColor='var('+t+')';return getComputedStyle(probe).backgroundColor;}function effective(e){while(e){const color=getComputedStyle(e).backgroundColor;if(color!=='rgba(0, 0, 0, 0)'&&color!=='transparent')return color;e=e.parentElement;}return null;}try{return{hovered:row.matches(':hover'),row:getComputedStyle(row).backgroundColor,index:effective(row.cells[keys.indexOf('index')]),tracking:effective(row.cells[keys.indexOf('trackingCode')]),normal:effective(row.cells[keys.findIndex(k=>!['index','trackingCode'].includes(k))]),trackingOpaque:getComputedStyle(row.cells[keys.indexOf('trackingCode')]).backgroundColor!=='rgba(0, 0, 0, 0)',expected:token(row.matches(':hover')?'--color-surface-subtle':'--color-surface')};}finally{probe.remove();}})()`,
@@ -118,7 +128,7 @@ export async function verifyRetailSticky({
         deviceScaleFactor: 1,
         mobile: false,
       });
-      await frames(evaluate);
+      await settleViewport(evaluate);
       await evaluate(
         "document.querySelector('table').parentElement.scrollLeft=0;true",
       );
@@ -126,17 +136,19 @@ export async function verifyRetailSticky({
       const start = await inspectRetailStickyGeometry(evaluate);
       if (!start.visible) continue;
       for (const portion of [0.5, 1]) {
-        await evaluate(
-          `(()=>{const v=document.querySelector('table').parentElement;v.scrollLeft=(v.scrollWidth-v.clientWidth)*${portion};return true;})()`,
+        const requested = await evaluate(
+          `(()=>{const v=document.querySelector('table').parentElement;const target=(v.scrollWidth-v.clientWidth)*${portion};v.scrollLeft=target;return target;})()`,
         );
         await frames(evaluate);
         const m = await inspectRetailStickyGeometry(evaluate);
         if (m.max > 0) {
-          const requested = m.max * portion;
           const travel = m.scroll - start.scroll;
-          const ordinaryTravel = start.ordinary.left - m.ordinary.left;
+          const ordinaryTravel =
+            start.ordinary.left -
+            start.viewport.left -
+            (m.ordinary.left - m.viewport.left);
           assert.ok(
-            Math.abs(m.scroll - requested) <= 0.5,
+            Math.abs(m.scroll - Math.min(requested, m.max)) <= 0.5,
             `scroll settles at requested offset: ${JSON.stringify({ preset, width, requested, actual: m.scroll })}`,
           );
           assert.ok(
