@@ -241,20 +241,23 @@
 .list {
   display: flex;
   flex-direction: column;
+  padding-block: var(--space-1);
   outline: none;
 }
 
 .option {
+  --_combobox-option-gap: 10px;
+  --_combobox-option-divider: var(--color-surface-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--_combobox-option-gap);
   width: 100%;
   min-width: 0;
   min-height: var(--control-size-default);
   padding: var(--space-2) var(--space-3);
   box-sizing: border-box;
-  border-bottom: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--_combobox-option-divider);
   background-color: var(--color-surface);
   color: var(--color-text);
   font-size: var(--font-size-sm);
@@ -279,17 +282,15 @@
 
 .option:hover:not([data-disabled]):not([data-selected]),
 .option[data-highlighted]:not([data-disabled]):not([data-selected]) {
-  background-color: var(--color-surface-subtle);
+  background-color: var(--color-surface-muted);
 }
 
-.option[data-selected]:not([data-highlighted]):not([data-disabled]) {
+.option[data-selected]:not([data-disabled]) {
   background-color: var(--color-accent-light);
 }
 
-.option[data-selected]:hover:not([data-disabled]),
-.option[data-selected][data-highlighted]:not([data-disabled]) {
-  background-color: var(--color-accent-light);
-  box-shadow: inset 2px 0 0 var(--color-accent);
+.option[data-keyboard-highlighted]:not([data-disabled]) {
+  box-shadow: inset 0 0 0 2px var(--focus-ring-on-light);
 }
 
 .option[data-disabled]:not([data-selected]) {

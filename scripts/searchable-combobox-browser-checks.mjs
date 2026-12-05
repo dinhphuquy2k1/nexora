@@ -2033,6 +2033,80 @@ try {
       };
     })()`);
 
+  const alignedVisual = {};
+  const readReferenceSelection = () =>
+    evaluate(
+      `JSON.parse(document.querySelector("[data-reference-selection]").textContent)`,
+    );
+  const measureOptionVisual = (id) =>
+    evaluate(`(() => {
+      const identity = document.querySelector('[data-reference-option="${id}"]');
+      const option = identity.closest('[role="option"]');
+      const list = option.closest('[role="listbox"]');
+      const viewport = list.parentElement;
+      const popup = viewport.parentElement;
+      const avatar = identity.querySelector('[data-reference-option-avatar]');
+      const name = identity.querySelector('[data-reference-option-name]');
+      const metadata = identity.querySelector('[data-reference-option-metadata]');
+      const [code, separator, phone, usernameSeparator, username] = metadata.children;
+      const css = (element) => {
+        if (!element) return null;
+        const s = getComputedStyle(element);
+        const r = element.getBoundingClientRect();
+        return {background:s.backgroundColor, color:s.color, font:s.fontFamily, size:s.fontSize,
+          weight:s.fontWeight, lineHeight:s.lineHeight, gap:s.gap, columnGap:s.columnGap,
+          rowGap:s.rowGap, padding:s.padding, borderBottomColor:s.borderBottomColor,
+          borderBottomWidth:s.borderBottomWidth, shadow:s.boxShadow, width:r.width, height:r.height,
+          maxHeight:s.maxHeight, display:s.display};
+      };
+      return {
+        option: css(option), avatar:css(avatar), identity:css(identity), name:css(name),
+        metadata:css(metadata), code:css(code), separator:css(separator), phone:css(phone),
+        usernameSeparator:css(usernameSeparator), username:css(username), list:css(list),
+        viewport:css(viewport), popup:css(popup), footer:css(popup.lastElementChild),
+        input:css(document.querySelector("#reference-customer-selector")),
+        avatarGap:name.getBoundingClientRect().left-avatar.getBoundingClientRect().right,
+        lineGap:metadata.getBoundingClientRect().top-name.getBoundingClientRect().bottom,
+        avatarInset:avatar.getBoundingClientRect().left-option.getBoundingClientRect().left,
+        separatorHidden:separator.getAttribute("aria-hidden")==="true",
+        indicators:option.querySelectorAll("svg").length,
+        selected:identity.hasAttribute("data-selected"),
+        highlighted:identity.hasAttribute("data-highlighted"),
+        keyboard:option.hasAttribute("data-keyboard-highlighted"),
+        disabled:identity.hasAttribute("data-disabled"),
+      };
+    })()`);
+  const pointerReferenceOption = async (id) => {
+    const point = await evaluate(`(() => {
+      const rect = document.querySelector('[data-reference-option="${id}"]').getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    await delay(150);
+  };
+  const neutralAvatar = (state) => {
+    assert.equal(state.avatar.background, "rgb(238, 242, 246)");
+    assert.equal(state.avatar.color, "rgb(23, 43, 77)");
+    assert.equal(state.indicators, 0);
+    assert.equal(state.selected, false);
+  };
+  const selectedAvatar = (state) => {
+    assert.equal(state.avatar.background, "rgb(245, 138, 36)");
+    assert.equal(state.avatar.color, "rgb(255, 255, 255)");
+    assert.equal(state.name.color, "rgb(194, 65, 12)");
+    assert.equal(state.option.background, "rgb(255, 247, 237)");
+    assert.equal(state.indicators, 1);
+    assert.equal(state.selected, true);
+  };
+  const keyboardRing = (state) => {
+    assert.equal(state.keyboard, true);
+    assert.equal(state.highlighted, true);
+    assert.match(
+      state.option.shadow,
+      /rgb\(194, 65, 12\) 0px 0px 0px 2px inset/,
+    );
+  };
+
   const reviewFooter = {};
   const measureFooter = () =>
     evaluate(`(() => {
@@ -2172,7 +2246,58 @@ try {
     ),
     false,
   );
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 20, y: 20 });
+  await delay(150);
+  alignedVisual.default = await measureOptionVisual("reference-001");
+  const row = alignedVisual.default;
+  neutralAvatar(row);
+  assert.equal(row.option.background, "rgb(255, 255, 255)");
+  assert.equal(row.option.shadow, "none");
+  assert.equal(row.option.padding, "8px 12px");
+  assert.equal(row.option.gap, "10px");
+  assert.equal(row.avatarGap, 10);
+  assert.equal(row.metadata.gap, "6px");
+  assert.ok(Math.abs(row.lineGap - 2) < 0.1);
+  assert.equal(row.option.borderBottomColor, "rgb(241, 245, 249)");
+  assert.equal(row.option.borderBottomWidth, "1px");
+  assert.equal(row.list.padding, "4px 0px");
+  assert.equal(row.viewport.maxHeight, "224px");
+  assert.equal(row.footer.padding, "4px 12px");
+  assert.equal(row.popup.width, 478);
+  assert.deepEqual(
+    [row.avatar.width, row.avatar.height, row.avatar.size, row.avatar.weight],
+    [28, 28, "11px", "700"],
+  );
+  assert.equal(row.name.size, "12px");
+  assert.deepEqual(
+    [row.code.font, row.code.size, row.code.weight, row.code.color],
+    ["monospace", "11px", "500", "rgb(31, 41, 55)"],
+  );
+  assert.deepEqual(
+    [row.phone.font, row.phone.size, row.phone.weight, row.phone.color],
+    ["monospace", "11px", "400", "rgb(100, 116, 139)"],
+  );
+  assert.deepEqual(
+    [
+      row.username.font,
+      row.username.size,
+      row.username.weight,
+      row.username.color,
+    ],
+    [row.name.font, "11px", "400", "rgb(100, 116, 139)"],
+  );
+  assert.equal(row.separator.color, "rgb(203, 213, 225)");
+  assert.equal(row.separatorHidden, true);
   await snap("reference-02-open", "dialog");
+  await snap("visual-alignment-01-default-open");
+  await pointerReferenceOption("reference-001");
+  alignedVisual.pointer = await measureOptionVisual("reference-001");
+  neutralAvatar(alignedVisual.pointer);
+  assert.equal(alignedVisual.pointer.option.background, "rgb(248, 250, 252)");
+  assert.equal(alignedVisual.pointer.option.shadow, "none");
+  assert.equal(alignedVisual.pointer.keyboard, false);
+  assert.deepEqual(await readReferenceSelection(), { id: null, count: 0 });
+  await snap("visual-alignment-02-pointer-hover");
   await checkReviewFooter("desktop-478", true);
   await snap("review-footer-desktop", "dialog");
 
@@ -2240,6 +2365,7 @@ try {
     true,
   );
   await snap("reference-03-selected-compact", "dialog");
+  await snap("visual-alignment-08-compact-selected");
 
   await clickCenter(referenceInput);
   await until(
@@ -2275,30 +2401,118 @@ try {
   });
   assert.equal(await readResultFooter(), referenceCount + resultHint);
   await snap("reference-04-selected-open", "dialog");
-  const hoverReferenceOption = async (number) => {
-    const point = await evaluate(`(() => {
-      const rect = document.querySelector('[data-reference-option="${number}"]').getBoundingClientRect();
-      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-    })()`);
-    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
-    await until(
-      `!!document.querySelector('[data-reference-option="${number}"][data-highlighted]')`,
-      `reference highlights ${number}`,
-    );
-  };
-  await hoverReferenceOption("reference-001");
-  const selectedHighlighted = await evaluate(`(() => {
-    const selected = document.querySelector('${refFirstOption}');
-    return selected.hasAttribute("data-highlighted") && getComputedStyle(selected.closest('[role="option"]')).boxShadow !== "none";
-  })()`);
-  assert.ok(selectedHighlighted);
-  await hoverReferenceOption("reference-002");
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 20, y: 20 });
+  await delay(150);
+  alignedVisual.selected = await measureOptionVisual("reference-001");
+  selectedAvatar(alignedVisual.selected);
+  assert.equal(alignedVisual.selected.option.shadow, "none");
+  await snap("visual-alignment-03-selected-open");
+
+  await pointerReferenceOption("reference-001");
+  alignedVisual.selectedPointer = await measureOptionVisual("reference-001");
+  selectedAvatar(alignedVisual.selectedPointer);
+  assert.equal(alignedVisual.selectedPointer.highlighted, true);
+  assert.equal(alignedVisual.selectedPointer.keyboard, false);
+  assert.equal(alignedVisual.selectedPointer.option.shadow, "none");
   assert.equal(
-    await evaluate(
-      `!!document.querySelector('[data-reference-option="reference-002"][data-highlighted]:not([data-selected])')`,
-    ),
+    alignedVisual.selectedPointer.avatarInset,
+    alignedVisual.selected.avatarInset,
+  );
+  await snap("visual-alignment-04-selected-pointer-hover");
+
+  await pointerReferenceOption("reference-002");
+  const unselectedPointer = await measureOptionVisual("reference-002");
+  neutralAvatar(unselectedPointer);
+  assert.equal(unselectedPointer.highlighted, true);
+
+  await keyPress("ArrowUp", "ArrowUp", 38);
+  await until(
+    `!!document.querySelector('${refFirstOption}[data-highlighted]')`,
+    "keyboard highlights selected row",
+  );
+  alignedVisual.selectedKeyboard = await measureOptionVisual("reference-001");
+  selectedAvatar(alignedVisual.selectedKeyboard);
+  keyboardRing(alignedVisual.selectedKeyboard);
+  await snap("visual-alignment-06-selected-keyboard-highlighted");
+
+  await keyPress("ArrowDown", "ArrowDown", 40);
+  await until(
+    `!!document.querySelector('[data-reference-option="reference-002"][data-highlighted]')`,
+    "keyboard highlights unselected row",
+  );
+  await delay(120);
+  alignedVisual.keyboard = await measureOptionVisual("reference-002");
+  neutralAvatar(alignedVisual.keyboard);
+  keyboardRing(alignedVisual.keyboard);
+  assert.equal(alignedVisual.keyboard.option.background, "rgb(248, 250, 252)");
+  assert.deepEqual(await readReferenceSelection(), {
+    id: "reference-001",
+    count: 1,
+  });
+  await snap("visual-alignment-05-keyboard-highlighted");
+
+  await typeAll("KH000126");
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 1 &&
+    !!document.querySelector('[data-reference-option="reference-002"]')`,
+    "query changes dataset while retaining the keyboard-highlighted stable key",
+  );
+  assert.equal((await measureOptionVisual("reference-002")).keyboard, false);
+  await clickCenter('button[aria-label="Xóa từ khóa tìm kiếm"]');
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 11`,
+    "clear query restores reference list",
+  );
+  assert.equal((await measureOptionVisual("reference-002")).keyboard, false);
+  await keyPress("ArrowDown", "ArrowDown", 40);
+  assert.equal(
+    await evaluate(`!!document.querySelector("[data-keyboard-highlighted]")`),
     true,
   );
+  await keyPress("Escape", "Escape", 27);
+  await until(
+    `document.querySelector("${referenceInput}").getAttribute("aria-expanded")==="false"`,
+    "close after keyboard navigation",
+  );
+  await clickCenter(referenceInput);
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 11`,
+    "reopen with same dataset",
+  );
+  assert.equal(
+    await evaluate(`!!document.querySelector("[data-keyboard-highlighted]")`),
+    false,
+  );
+  assert.deepEqual(await readReferenceSelection(), {
+    id: "reference-001",
+    count: 1,
+  });
+
+  const listBottom = await evaluate(`(() => {
+    const r = document.querySelector('[role="listbox"]').parentElement.getBoundingClientRect();
+    return {x:r.left+30,y:r.top+20};
+  })()`);
+  await send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    deltaX: 0,
+    deltaY: 1000,
+    ...listBottom,
+  });
+  await until(
+    `(() => {
+    const list=document.querySelector('[role="listbox"]');
+    const viewport=list.parentElement;
+    return viewport.scrollTop > 0 &&
+      list.lastElementChild.getBoundingClientRect().bottom < viewport.getBoundingClientRect().bottom;
+  })()`,
+    "native scroll reveals the complete last row and bottom padding",
+  );
+  assert.equal(await readResultFooter(), referenceCount + resultHint);
+  assert.equal(
+    (await measureOptionVisual("reference-011")).option.borderBottomWidth,
+    "0px",
+  );
+  await snap("visual-alignment-11-list-scroll-end");
   await keyPress("Escape", "Escape", 27);
   await until(
     `document.querySelector("${referenceInput}").getAttribute("aria-expanded") === "false"`,
@@ -2339,6 +2553,18 @@ try {
     );
     const popupGeo = await measureReference();
     await checkReviewFooter(`field-${width}`, false);
+    assert.equal(
+      await evaluate(`(() => {
+      const row = document.querySelector('[data-reference-option="reference-011"]').closest('[role="option"]');
+      const indicator = row.querySelector("svg");
+      const metadata = row.querySelector("[data-reference-option-metadata]");
+      return indicator.getBoundingClientRect().right <= row.getBoundingClientRect().right &&
+        metadata.scrollWidth <= metadata.clientWidth + 1;
+    })()`),
+      true,
+      "option metadata and indicator fit the narrow field",
+    );
+    if (width === 280) await snap("visual-alignment-10-field-280");
     if (width !== 320) await snap(`review-footer-field-${width}`, "dialog");
     assert.ok(
       popupGeo.popupFits && popupGeo.widthMatch,
@@ -2404,6 +2630,14 @@ try {
     `!!document.querySelector('[data-reference-option="reference-inactive"][data-disabled]')`,
     "disabled option from Base UI",
   );
+  await pointerReferenceOption("reference-inactive");
+  alignedVisual.disabled = await measureOptionVisual("reference-inactive");
+  neutralAvatar(alignedVisual.disabled);
+  assert.equal(alignedVisual.disabled.disabled, true);
+  assert.equal(alignedVisual.disabled.keyboard, false);
+  assert.equal(alignedVisual.disabled.option.background, "rgb(255, 255, 255)");
+  assert.equal(alignedVisual.disabled.option.shadow, "none");
+  await snap("visual-alignment-07-disabled");
   await clickCenter('[data-reference-option="reference-inactive"]');
   assert.equal(
     await evaluate(
@@ -2417,12 +2651,40 @@ try {
     ),
     true,
   );
+  assert.deepEqual(await readReferenceSelection(), { id: null, count: 0 });
+  await openReference("disabled-selected");
+  await until(
+    `!!document.querySelector('[data-reference-option="reference-inactive"][data-selected]')`,
+    "disabled selection remains presented",
+  );
+  await pointerReferenceOption("reference-inactive");
+  alignedVisual.disabledSelected =
+    await measureOptionVisual("reference-inactive");
+  selectedAvatar(alignedVisual.disabledSelected);
+  assert.equal(alignedVisual.disabledSelected.disabled, true);
+  assert.equal(alignedVisual.disabledSelected.keyboard, false);
+  assert.equal(alignedVisual.disabledSelected.option.shadow, "none");
   await openReference("all-disabled");
   await until(
     `document.querySelectorAll('[role="option"]').length === 1`,
     "all-disabled list",
   );
   assert.equal(await readResultFooter(), "Hiển thị 1 kết quả");
+  // Base UI allows virtual focus on disabled options. Their keyboard activation stays blocked.
+  await clickCenter(referenceInput);
+  if (!(await evaluate(`!!document.querySelector('[role="listbox"]')`)))
+    await clickCenter(referenceInput);
+  await keyPress("ArrowDown", "ArrowDown", 40);
+  await until(
+    `!!document.querySelector('[data-reference-option="reference-inactive"][data-highlighted]')`,
+    "keyboard reaches disabled Base UI item",
+  );
+  alignedVisual.disabledKeyboard =
+    await measureOptionVisual("reference-inactive");
+  assert.equal(alignedVisual.disabledKeyboard.keyboard, false);
+  assert.equal(alignedVisual.disabledKeyboard.option.shadow, "none");
+  await keyPress("Enter", "Enter", 13);
+  assert.deepEqual(await readReferenceSelection(), { id: null, count: 0 });
 
   await openReference("long-count", 240);
   await until(
@@ -2451,7 +2713,10 @@ try {
     assert.ok((await measureReference()).popupFits);
     await checkReviewFooter(`mobile-${width}`, false);
     await snap(`review-footer-mobile-${width}`);
-    if (width === 390) await snap("reference-13-mobile-open");
+    if (width === 390) {
+      await snap("reference-13-mobile-open");
+      await snap("visual-alignment-09-mobile-390");
+    }
   }
 
   await referenceViewport(390, 250);
@@ -2651,6 +2916,7 @@ try {
     scrollSide: referenceFlip.side,
     actionEvidence,
     reviewFooter,
+    alignedVisual,
   };
   await writeFile(
     join(outputDir, "reference-measurements.json"),

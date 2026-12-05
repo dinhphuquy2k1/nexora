@@ -12,10 +12,10 @@ Introduce domain-agnostic `SearchableCombobox<T>` inside `@nexora/ui` (`packages
 
 Task ID: NEXORA-079
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-05-searchable-combobox-v8
+Plan revision: rev-2026-12-05-searchable-combobox-v9
 Reviewed baseline: 8606a520cf443f9f68107924a239ea467cb25b3d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v8.md
-Design SHA-256: 8f0a22b1fd8680eae7bb32ddcf3a1c6b11868e20912da19800d7819d8898b520
+Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v9.md
+Design SHA-256: f12cdc63932d998034e8d4cddbae5940ca0858df3761fe5c3ce4b3123c6a8c7f
 
 | Component                    | Existing implementations                                              | Domain owner            | Reuse alternatives                                | Selected approach                                                                                  | Rationale                                                           | Risks                                 | Verification                                         |
 | ---------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
@@ -35,6 +35,8 @@ Task 03B follows [snapshot v6](../design-reviews/NEXORA-079-rev-2026-12-05-searc
 Task 04 follows [snapshot v7](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v7.md) at baseline `19f82e3`.
 
 Task 04 review fixes follow [snapshot v8](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v8.md) at baseline `d678d42`.
+
+Task 04 visual style alignment follows [snapshot v9](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v9.md) at baseline `b081ceb`.
 
 ## Domain Invariants and Tactical DDD boundaries
 
@@ -140,3 +142,18 @@ Browser measurements and focus destinations are in `reference-measurements.json`
 Activation removed the focused action and Chromium reported `body` as active in all tested cases. Record this for Task 05 lifecycle focus restoration. Task 05 also retains request identity and stale response work. Task 06 retains portal readiness, full form/Overlay and Docker acceptance, manual device keyboard/screen-reader verification, and hosted browser coverage.
 
 Executed `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (49/49), `pnpm --filter @nexora/web typecheck`, Web form-control and shared-UI tests (17/17), `pnpm format:check`, `pnpm lint`, `pnpm test:lint` (70/70), `pnpm docs:check`, `pnpm preflight:check`, `pnpm contracts:check`, the existing fixture builder and Chromium browser acceptance (zero runtime exceptions). Independent review for this follow-up and owner acceptance remain pending.
+
+### Task 04 final visual alignment (v9)
+
+Reviewed baseline `b081ceb59bab228783171ea49120ce0b9e37591d`. The approved ZIP hash was verified as `3bf264fd3234c874a6f3050a4659c7baef3006a4860df47c484f71195e701588`. [Snapshot v9](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v9.md) lists source, measured baseline, targets and decision rationale.
+
+| Acceptance  | Chromium evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-VSA01–08 | Selected option avatar resolves to `#F58A24 / #FFFFFF`; default and unselected hover resolve to `#EEF2F6 / #172B4D`. The selected row keeps `#FFF7ED` and its name `#C2410C`. Selected pointer hover has no shadow and no geometry shift. Keyboard navigation alone adds the full 2 px inset ring using `--focus-ring-on-light`.                                                                                                                                       |
+| AC-VSA09–16 | Avatar/content and content/Check gaps are 10 px. Metadata gap is 6 px and secondary text starts 2 px below the name. Code is 11 px monospace medium, phone is 11 px monospace normal, and username is 11 px Inter normal. The decorative metadata dot is `#CBD5E1`, the option divider is 1 px `#F1F5F9` and the last row has no divider. The list has 4 px vertical padding and its scroll viewport remains 224 px.                                                   |
+| AC-VSA17–21 | Option avatar is 28 px, closed selected avatar is 20 px and compact selected control is 36 px. Footer remains at v8 spacing. At 280/240 px the Check and metadata fit inside the option. At 240 px the reference may hide username first and truncate option phone visually when needed, retaining its text.                                                                                                                                                           |
+| AC-VSA22–26 | Source, baseline and revised reference comparison PNGs have raw dimensions 1440×900, device scale 1. Matched captures use the same modal width, field width, 11 active rows, selected record and list top. The Chromium harness writes 11 state screenshots and computed values in `reference-measurements.json`. Popup ownership and geometry remain in the existing Base UI components. One Check is rendered, and the fixture alone owns customer-specific styling. |
+
+White-on-orange decorative initials measure **2.46:1**. Darker selected-name text on the selected row measures **4.88:1**. The unchanged muted metadata on that surface measures **4.48:1**. These results do not establish universal AA contrast. Inter resolves with different CSS fallback stacks in the source and Nexora. Source opens with its first option highlighted by default, while Nexora keeps Base UI's navigation behavior. Disabled virtual highlighting may be reported by Base UI, but the row receives no active ring and Enter does not commit it.
+
+Local verification used the UI/Web typechecks, UI tests (49/49), form-control and shared-UI tests (17/17), format, lint, lint tests (70/70), docs, preflight, contract reproducibility and the existing fixture build and Chromium regression harness. Independent review and owner visual acceptance remain pending. Stop at Task 04 for review.

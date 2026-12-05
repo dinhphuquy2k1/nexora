@@ -15,7 +15,7 @@ interface ReferenceCustomer {
   name: string;
   customerCode: string;
   phone: string;
-  accountUsername: string;
+  accountUsername?: string;
   inactive?: boolean;
 }
 
@@ -120,6 +120,7 @@ const openScenarios = new Set([
   "complete-default",
   "unknown-total",
   "disabled",
+  "disabled-selected",
   "all-disabled",
   "long-count",
 ]);
@@ -194,10 +195,23 @@ function ReferenceOption({
         </div>
         <div className={styles.optionMetadata} data-reference-option-metadata>
           <span className={styles.optionCode}>{item.customerCode}</span>
-          <span aria-hidden="true">·</span>
+          <span className={styles.metadataSeparator} aria-hidden="true">
+            ·
+          </span>
           <span className={styles.optionPhone}>{item.phone}</span>
-          <span aria-hidden="true">·</span>
-          <span className={styles.optionUsername}>@{item.accountUsername}</span>
+          {item.accountUsername && (
+            <>
+              <span
+                className={`${styles.metadataSeparator} ${styles.usernameSeparator}`}
+                aria-hidden="true"
+              >
+                ·
+              </span>
+              <span className={styles.optionUsername}>
+                @{item.accountUsername}
+              </span>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -214,6 +228,7 @@ export function SearchableComboboxReference({
   const [modalOpen, setModalOpen] = useState(!launchFromButton);
   const [open, setOpen] = useState(openScenarios.has(scenario));
   const [value, setValue] = useState<ReferenceCustomer | null>(() => {
+    if (scenario === "disabled-selected") return inactiveCustomer;
     if (scenario === "long-selected") return customers.at(-1) ?? null;
     if (scenario === "selected" || scenario === "selected-open")
       return customers[0];
@@ -223,17 +238,19 @@ export function SearchableComboboxReference({
     scenario === "empty" ? "Không có hồ sơ này" : "",
   );
   const [retry, setRetry] = useState(false);
+  const [selectionCount, setSelectionCount] = useState(0);
   const normalized = query.trim().toLowerCase();
   let options = customers;
   if (scenario === "all-disabled") options = [inactiveCustomer];
-  if (scenario === "disabled") options = [inactiveCustomer, ...customers];
+  if (scenario === "disabled" || scenario === "disabled-selected")
+    options = [inactiveCustomer, ...customers];
   const visible = options.filter(
     (customer) =>
       getLabel(customer).toLowerCase().includes(normalized) ||
       customer.phone
         .replaceAll(" ", "")
         .includes(normalized.replaceAll(" ", "")) ||
-      customer.accountUsername.includes(normalized),
+      customer.accountUsername?.includes(normalized),
   );
   let status: SearchableComboboxStatus = visible.length
     ? { kind: "ready" }
@@ -269,6 +286,7 @@ export function SearchableComboboxReference({
     scenario === "unknown-total" ||
     scenario === "complete-default" ||
     scenario === "disabled" ||
+    scenario === "disabled-selected" ||
     scenario === "all-disabled" ||
     scenario === "loading-more" ||
     scenario === "load-more-error";
@@ -348,7 +366,10 @@ export function SearchableComboboxReference({
                 : visible
             }
             value={value}
-            onChange={setValue}
+            onChange={(item) => {
+              setValue(item);
+              setSelectionCount((count) => count + 1);
+            }}
             open={open}
             onOpenChange={(nextOpen) => {
               setOpen(nextOpen);
@@ -378,6 +399,9 @@ export function SearchableComboboxReference({
             }
           />
         </div>
+        <output hidden data-reference-selection>
+          {JSON.stringify({ id: value?.id ?? null, count: selectionCount })}
+        </output>
         <footer className={styles.actions} data-reference-actions>
           <Button variant="secondary" onClick={dismiss}>
             Hủy

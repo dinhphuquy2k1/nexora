@@ -117,13 +117,20 @@
 .optionIdentity {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
   flex: 1 1 auto;
   min-width: 0;
 }
 
 .selectedIdentity {
   width: 100%;
+  gap: var(--space-2);
+}
+
+.optionIdentity {
+  --_reference-option-avatar-bg: #eef2f6;
+  --_reference-option-gap: 10px;
+  --_reference-metadata-gap: 6px;
+  gap: var(--_reference-option-gap);
 }
 
 .selectedText,
@@ -131,15 +138,24 @@
 .optionMetadata {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
   min-width: 0;
   white-space: nowrap;
+}
+
+.selectedText,
+.optionPrimary {
+  gap: var(--space-1);
 }
 
 .selectedText,
 .optionText {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.optionText {
+  container-type: inline-size;
+  container-name: reference-option;
 }
 
 .selectedAvatar,
@@ -163,7 +179,7 @@
 .optionAvatar {
   inline-size: 28px;
   block-size: 28px;
-  background: var(--color-surface-subtle);
+  background: var(--_reference-option-avatar-bg);
   color: var(--color-primary);
   font-size: var(--font-size-xs);
 }
@@ -203,6 +219,7 @@
 }
 
 .optionMetadata {
+  gap: var(--_reference-metadata-gap);
   margin-block-start: 2px;
 }
 
@@ -211,9 +228,39 @@
   color: var(--color-text);
 }
 
+.optionPhone,
+.optionUsername {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-muted);
+}
+
+.optionUsername {
+  flex: 0 1 auto;
+  font-family: inherit;
+}
+
+.metadataSeparator {
+  flex: 0 0 auto;
+  color: var(--color-border-subtle);
+}
+
 .optionIdentity[data-selected] .optionAvatar {
   background: var(--color-accent);
-  color: var(--color-primary);
+  color: var(--color-text-on-accent);
+}
+
+@container reference-option (max-width: 160px) {
+  .optionPhone {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .usernameSeparator,
+  .optionUsername {
+    display: none;
+  }
 }
 
 .optionIdentity[data-selected] .optionName {

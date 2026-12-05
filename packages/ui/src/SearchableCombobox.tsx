@@ -110,6 +110,11 @@ export interface SearchableComboboxProps<T> {
   "aria-describedby"?: string;
 }
 
+type KeyboardHighlightPresentation = {
+  datasetKey: string;
+  itemKey: string;
+};
+
 const resultNumberFormat = new Intl.NumberFormat("vi-VN");
 
 const useIsoLayoutEffect =
@@ -154,6 +159,8 @@ export function SearchableCombobox<T>({
   const popupActionRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [inputFocused, setInputFocused] = useState(false);
+  const [keyboardHighlight, setKeyboardHighlight] =
+    useState<KeyboardHighlightPresentation | null>(null);
   const lastOpenRequestEvent = useRef<Event | null>(null);
 
   const mergedInputRef: RefCallback<HTMLInputElement> = useCallback(
@@ -261,6 +268,12 @@ export function SearchableCombobox<T>({
     }
   }, [editingSelection]);
 
+  useIsoLayoutEffect(() => {
+    setKeyboardHighlight((current) =>
+      effectiveOpen && current?.datasetKey === datasetKey ? current : null,
+    );
+  }, [datasetKey, effectiveOpen]);
+
   const hasSelectedOverlay =
     !effectiveOpen &&
     !inputFocused &&
@@ -359,6 +372,13 @@ export function SearchableCombobox<T>({
         isItemEqualToValue={(item, current) =>
           getItemKey(item) === getItemKey(current)
         }
+        onItemHighlighted={(item, eventDetails) => {
+          setKeyboardHighlight(
+            item !== undefined && eventDetails.reason === "keyboard"
+              ? { datasetKey, itemKey: getItemKey(item) }
+              : null,
+          );
+        }}
         onOpenChange={(nextOpen, eventDetails) => {
           requestOpenChange(nextOpen, eventDetails.event);
         }}
@@ -588,8 +608,19 @@ export function SearchableCombobox<T>({
                                 highlighted: itemState.highlighted,
                                 disabled: itemState.disabled,
                               };
+                              const keyboardHighlighted =
+                                effectiveOpen &&
+                                itemState.highlighted &&
+                                !itemState.disabled &&
+                                keyboardHighlight?.datasetKey === datasetKey &&
+                                keyboardHighlight.itemKey === key;
                               return (
-                                <div {...itemProps}>
+                                <div
+                                  {...itemProps}
+                                  data-keyboard-highlighted={
+                                    keyboardHighlighted || undefined
+                                  }
+                                >
                                   <div className={styles.optionContent}>
                                     {renderItem
                                       ? renderItem(item, optionState)

@@ -116,8 +116,8 @@ test("AC05/AC06/AC-OS: SearchableCombobox.module.css uses canonical size tokens 
   );
   for (const stateRule of [
     /\.option\[data-highlighted\]:not\(\[data-disabled\]\):not\(\[data-selected\]\)/,
-    /\.option\[data-selected\]:not\(\[data-highlighted\]\):not\(\[data-disabled\]\)/,
-    /\.option\[data-selected\]\[data-highlighted\]:not\(\[data-disabled\]\)/,
+    /\.option\[data-selected\]:not\(\[data-disabled\]\)/,
+    /\.option\[data-keyboard-highlighted\]:not\(\[data-disabled\]\)/,
     /\.option\[data-disabled\]:not\(\[data-selected\]\)/,
     /\.option\[data-selected\]\[data-disabled\]/,
   ]) {

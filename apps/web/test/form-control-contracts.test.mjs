@@ -736,6 +736,41 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
         }
       }
     }
+    const ownedVisualAliases = ownsCombobox
+      ? new Map([
+          ["--_combobox-option-gap", "10px"],
+          ["--_combobox-option-divider", "var(--color-surface-subtle)"],
+        ])
+      : new Map();
+    const ownsReferenceFixture =
+      /(?:^|\/)apps\/web\/test\/fixtures\/searchable-combobox-reference\.module\.css$/.test(
+        normPath,
+      );
+    const ownedFixtureAliases = ownsReferenceFixture
+      ? new Map([
+          ["--_reference-option-avatar-bg", "#eef2f6"],
+          ["--_reference-option-gap", "10px"],
+          ["--_reference-metadata-gap", "6px"],
+        ])
+      : new Map();
+    // The reference-only color is authorized for this exact fixture role in NEXORA-079 v9.
+    for (const [selector, aliases] of [
+      [".option", ownedVisualAliases],
+      [".optionIdentity", ownedFixtureAliases],
+    ]) {
+      for (const [property, value] of aliases) {
+        const definitions = declarations.filter(
+          (decl) => decl.property === property,
+        );
+        if (
+          definitions.length === 1 &&
+          definitions[0].selector.trim() === selector &&
+          definitions[0].value.trim() === value
+        ) {
+          localTokens.add(property);
+        }
+      }
+    }
     const baseUiRuntimeVars = ownsCombobox
       ? new Set(["--anchor-width", "--available-width", "--available-height"])
       : new Set();
@@ -790,7 +825,8 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
         (prop.startsWith("--_control-") &&
           (!localTokens.has(prop) || !validPrivateDeclaration)) ||
         (prop.startsWith("--_combobox-") &&
-          (!localTokens.has(prop) || !validComboboxDeclaration))
+          (!localTokens.has(prop) ||
+            (!validComboboxDeclaration && !ownedVisualAliases.has(prop))))
       ) {
         violations.sizingOverrides.push({
           file: filePath,
@@ -861,7 +897,15 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
                 token,
               });
             }
-            if (/--color-border|--control-border/.test(token)) {
+            const referenceMetadataDot =
+              ownsReferenceFixture &&
+              selector.trim() === ".metadataSeparator" &&
+              prop === "color" &&
+              val.trim() === "var(--color-border-subtle)";
+            if (
+              !referenceMetadataDot &&
+              /--color-border|--control-border/.test(token)
+            ) {
               violations.semanticMisuse.push({
                 file: filePath,
                 issue: `Border token '${token}' used as text color`,
@@ -1385,6 +1429,30 @@ test("Token Contract: negative validation proves policy violations are detected 
   const r4b = analyzeCssPolicy(borderInTextCss, declaredTokens, allowlist);
   assert.equal(r4b.semanticMisuse.length, 1);
   assert.match(r4b.semanticMisuse[0].issue, /Border token/);
+
+  const referenceFixtureCss = {
+    filePath: "apps/web/test/fixtures/searchable-combobox-reference.module.css",
+    content: ".metadataSeparator { color: var(--color-border-subtle); }",
+  };
+  assert.deepEqual(
+    analyzeCssPolicy([referenceFixtureCss], declaredTokens, allowlist)
+      .semanticMisuse,
+    [],
+  );
+  assert.equal(
+    analyzeCssPolicy(
+      [
+        { ...referenceFixtureCss, filePath: borderInTextCss[0].filePath },
+        {
+          ...referenceFixtureCss,
+          content: ".optionName { color: var(--color-border-subtle); }",
+        },
+      ],
+      declaredTokens,
+      allowlist,
+    ).semanticMisuse.length,
+    2,
+  );
 
   // 4c. Shadow token used as text color
   const shadowInTextCss = [
