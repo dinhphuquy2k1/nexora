@@ -1952,10 +1952,18 @@ try {
       mobile,
     });
 
-  const openReference = async (scenario, field) => {
+  const openReference = async (scenario, field, launch = false) => {
     const params = new URLSearchParams({ mode: "reference", scenario });
     if (field) params.set("field", String(field));
+    if (launch) params.set("launch", "1");
     await send("Page.navigate", { url: `${origin}/?${params}` });
+    if (launch) {
+      await until(
+        `!!document.querySelector("[data-reference-launch]")`,
+        "reference launcher mounted",
+      );
+      await clickCenter("[data-reference-launch]");
+    }
     await until(
       `document.querySelector("dialog")?.open && !!document.querySelector(${JSON.stringify(referenceInput)})`,
       `reference dialog ready: ${scenario}`,
@@ -2025,8 +2033,102 @@ try {
       };
     })()`);
 
+  const reviewFooter = {};
+  const measureFooter = () =>
+    evaluate(`(() => {
+      const list = document.querySelector('[role="listbox"]');
+      const viewport = list.parentElement;
+      const popup = viewport.parentElement;
+      const footer = popup.lastElementChild;
+      const [count, hint] = footer.children;
+      const box = (element) => {
+        const { x, y, width, height, right, bottom } = element.getBoundingClientRect();
+        return { x, y, width, height, right, bottom };
+      };
+      const container = box(footer);
+      const textBoxes = (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return [...range.getClientRects()];
+      };
+      const noClip = (element) =>
+        element.scrollWidth <= element.clientWidth + 1 &&
+        element.scrollHeight <= element.clientHeight + 1 &&
+        textBoxes(element).every((text) =>
+          text.left >= container.x - 1 && text.right <= container.right + 1 &&
+          text.top >= container.y - 1 && text.bottom <= container.bottom + 1);
+      const css = getComputedStyle(footer);
+      const root = getComputedStyle(document.documentElement);
+      const token = (name) => root.getPropertyValue(name).trim();
+      const countBox = box(count);
+      const hintBox = box(hint);
+      return {
+        footer: container,
+        count: { ...countBox, lines: textBoxes(count).length, text: count.textContent },
+        hint: { ...hintBox, lines: textBoxes(hint).length, text: hint.textContent },
+        sameRow: Math.abs(countBox.y - hintBox.y) < 1,
+        padding: [css.paddingTop, css.paddingRight, css.paddingBottom, css.paddingLeft],
+        fontSize: css.fontSize,
+        lineHeight: css.lineHeight,
+        gaps: [css.rowGap, css.columnGap],
+        tokens: {
+          vertical: token("--space-1"),
+          horizontal: token("--space-3"),
+          gap: token("--space-2"),
+          font: token("--font-size-xs"),
+          lineHeight: token("--line-height-snug"),
+        },
+        unclipped: noClip(count) && noClip(hint) &&
+          footer.scrollWidth <= footer.clientWidth + 1 &&
+          container.bottom <= popup.getBoundingClientRect().bottom + 1,
+        outsideViewport: !viewport.contains(footer) && container.y >= viewport.getBoundingClientRect().bottom - 1,
+      };
+    })()`);
+  const checkReviewFooter = async (label, sameRow, long = false) => {
+    const geo = await measureFooter();
+    assert.ok(
+      geo.unclipped && geo.outsideViewport,
+      `${label} footer stays visible outside list scroll`,
+    );
+    assert.equal(
+      geo.sameRow,
+      sameRow,
+      `${label} count and hint wrap at their intrinsic widths`,
+    );
+    assert.equal(geo.hint.lines, 1);
+    assert.equal(geo.hint.text, resultHint);
+    assert.deepEqual(geo.padding, ["4px", "12px", "4px", "12px"]);
+    assert.deepEqual(geo.padding, [
+      geo.tokens.vertical,
+      geo.tokens.horizontal,
+      geo.tokens.vertical,
+      geo.tokens.horizontal,
+    ]);
+    assert.deepEqual(geo.gaps, [geo.tokens.vertical, geo.tokens.gap]);
+    assert.equal(geo.fontSize, "11px");
+    assert.equal(geo.fontSize, geo.tokens.font);
+    assert.ok(
+      Math.abs(
+        parseFloat(geo.lineHeight) -
+          parseFloat(geo.fontSize) * parseFloat(geo.tokens.lineHeight),
+      ) < 0.05,
+    );
+    if (long) {
+      assert.ok(geo.count.lines > 1);
+      assert.match(geo.count.text, /KhachHangKhachHang/);
+    } else {
+      assert.equal(
+        geo.count.lines,
+        1,
+        `${label} keeps the entire ordinary count on one line`,
+      );
+      assert.equal(geo.count.text, referenceCount);
+    }
+    reviewFooter[label] = geo;
+  };
+
   await referenceViewport(1440, 900);
-  await openReference("closed");
+  await openReference("closed", undefined, true);
   assert.equal(
     await evaluate(
       `document.querySelectorAll('[data-state], [data-harness]').length`,
@@ -2071,7 +2173,14 @@ try {
     false,
   );
   await snap("reference-02-open", "dialog");
+  await checkReviewFooter("desktop-478", true);
+  await snap("review-footer-desktop", "dialog");
 
+  await typeAll("KH000125");
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 1 && !!document.querySelector('${refFirstOption}')`,
+    "search finds the single matching customer",
+  );
   await clickCenter(refFirstOption);
   await until(
     `document.activeElement.id === "reference-customer-selector" && document.activeElement.getAttribute("aria-expanded") === "false"`,
@@ -2086,7 +2195,26 @@ try {
     false,
   );
   await snap("reference-05-selected-editing", "dialog");
-  await clickCenter("[data-reference-header] h1");
+  await keyPress("Tab", "Tab", 9);
+  assert.equal(
+    await evaluate(`document.activeElement.getAttribute("aria-label")`),
+    "Xóa lựa chọn",
+  );
+  await until(
+    `!!document.querySelector('[data-reference-selected]')`,
+    "Tab restores selected presentation",
+  );
+  await snap("review-selected-after-tab", "dialog");
+  await keyPress("Tab", "Tab", 9);
+  assert.equal(
+    await evaluate(`document.activeElement.textContent.trim()`),
+    "Hủy",
+  );
+  await keyPress("Tab", "Tab", 9);
+  assert.equal(
+    await evaluate(`document.activeElement.textContent.trim()`),
+    "Gắn khách hàng",
+  );
   await until(
     `!!document.querySelector('[data-reference-selected]')`,
     "selected identity shown on blur",
@@ -2185,7 +2313,7 @@ try {
   );
   await keyPress("Escape", "Escape", 27);
   await until(
-    `!document.querySelector("dialog").open`,
+    `!document.querySelector("dialog")?.open`,
     "second Escape dismisses reference Overlay",
   );
 
@@ -2210,6 +2338,8 @@ try {
       `open narrow field ${width}px`,
     );
     const popupGeo = await measureReference();
+    await checkReviewFooter(`field-${width}`, false);
+    if (width !== 320) await snap(`review-footer-field-${width}`, "dialog");
     assert.ok(
       popupGeo.popupFits && popupGeo.widthMatch,
       `popup fits a ${width}px field`,
@@ -2301,6 +2431,7 @@ try {
   );
   assert.ok((await measureReference()).popupFits);
   assert.match(await readResultFooter(), /KhachHangKhachHang/);
+  await checkReviewFooter("long-formatter-240", false, true);
 
   for (const width of [360, 390]) {
     await referenceViewport(width, 844, true);
@@ -2318,6 +2449,8 @@ try {
       "mobile selected option",
     );
     assert.ok((await measureReference()).popupFits);
+    await checkReviewFooter(`mobile-${width}`, false);
+    await snap(`review-footer-mobile-${width}`);
     if (width === 390) await snap("reference-13-mobile-open");
   }
 
@@ -2336,6 +2469,179 @@ try {
   const referenceFlip = await measureReference();
   assert.ok(referenceFlip.popupFits);
 
+  const actionEvidence = {};
+  const actionSelector = "[data-side] button[data-variant]";
+  const focusedId = () => evaluate("document.activeElement.id");
+  const expectPopupAction = async (name) => {
+    await until(
+      `document.activeElement.matches(${JSON.stringify(actionSelector)}) &&
+        document.activeElement.textContent.trim() === ${JSON.stringify(name)}`,
+      `keyboard focus on ${name}`,
+    );
+  };
+  const actionState = () =>
+    evaluate(
+      `JSON.parse(document.querySelector('[data-popup-action-state]').textContent)`,
+    );
+  const prepareAction = async (scenario, overlay, narrow = false) => {
+    const params = new URLSearchParams({ mode: "popup-actions", scenario });
+    if (overlay) params.set("overlay", "1");
+    if (narrow) params.set("narrow", "1");
+    await send("Page.navigate", { url: `${origin}/?${params}` });
+    if (overlay) {
+      await until(
+        `!!document.querySelector("#action-launch")`,
+        "action fixture launcher",
+      );
+      await clickCenter("#action-launch");
+      await until(
+        `document.querySelector("dialog").open`,
+        "action fixture Overlay opened",
+      );
+    } else {
+      await until(
+        `!!document.querySelector("#action-prev")`,
+        "action form mounted",
+      );
+    }
+    await clickCenter("#action-prev");
+    await keyPress("Tab", "Tab", 9);
+    assert.equal(await focusedId(), "action-input");
+    await keyPress("ArrowDown", "ArrowDown", 40);
+    await until(
+      `document.querySelector("#action-input").getAttribute("aria-expanded") === "true"`,
+      "keyboard opened popup",
+    );
+  };
+
+  await referenceViewport(1440, 900);
+  for (const overlay of [false, true]) {
+    const context = overlay ? "overlay" : "outside";
+    for (const [scenario, name, capture] of [
+      ["initial", "Thử lại", "review-initial-retry-keyboard-focus"],
+      ["load", "Tải thêm", "review-load-more-keyboard-focus"],
+      ["retry", "Thử lại", "review-load-more-retry-keyboard-focus"],
+    ]) {
+      const key = `${context}-${scenario}`;
+      actionEvidence[key] = { activation: {} };
+      await prepareAction(scenario, overlay, scenario === "retry");
+      await keyPress("Tab", "Tab", 9);
+      await expectPopupAction(name);
+      if (overlay) await snap(capture, "dialog");
+      if (scenario === "retry") {
+        const visibleRetry = await evaluate(`(() => {
+          const button = document.activeElement;
+          const row = button.parentElement;
+          const message = row.querySelector('[role="alert"]');
+          const rect = button.getBoundingClientRect();
+          const bounds = row.getBoundingClientRect();
+          return rect.width > 0 && rect.height === 36 &&
+            rect.right <= bounds.right && rect.bottom <= bounds.bottom &&
+            message.scrollWidth <= message.clientWidth + 1 &&
+            row.scrollWidth <= row.clientWidth + 1;
+        })()`);
+        assert.equal(
+          visibleRetry,
+          true,
+          "unbroken error wraps without clipping its Retry button",
+        );
+      }
+      await keyPress("Tab", "Tab", 9, true);
+      assert.equal(await focusedId(), "action-input");
+      await keyPress("Tab", "Tab", 9, true);
+      assert.equal(await focusedId(), "action-prev");
+
+      await keyPress("Tab", "Tab", 9);
+      assert.equal(await focusedId(), "action-input");
+      if (!(await actionState()).open)
+        await keyPress("ArrowDown", "ArrowDown", 40);
+      await keyPress("Tab", "Tab", 9);
+      await expectPopupAction(name);
+      await keyPress("Tab", "Tab", 9);
+      assert.equal(
+        await focusedId(),
+        "action-next",
+        `${key} forward Tab must leave the popup action`,
+      );
+      assert.equal((await actionState()).calls, 0);
+      actionEvidence[key].tab = [
+        "action-prev",
+        "action-input",
+        name,
+        "action-next",
+      ];
+      actionEvidence[key].shiftTab = [name, "action-input", "action-prev"];
+
+      for (const method of ["Enter", "Space", "mouse", "touch"]) {
+        await prepareAction(scenario, overlay);
+        if (method === "Enter" || method === "Space") {
+          await keyPress("Tab", "Tab", 9);
+          await expectPopupAction(name);
+          if (method === "Enter") await keyPress("Enter", "Enter", 13);
+          else await keyPress(" ", "Space", 32);
+        } else if (method === "mouse") {
+          await clickCenter(actionSelector);
+        } else {
+          const point = await evaluate(`(() => {
+            const rect = document.querySelector(${JSON.stringify(actionSelector)}).getBoundingClientRect();
+            return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          })()`);
+          await send("Input.dispatchTouchEvent", {
+            type: "touchStart",
+            touchPoints: [point],
+          });
+          await send("Input.dispatchTouchEvent", {
+            type: "touchEnd",
+            touchPoints: [],
+          });
+        }
+        await until(
+          `JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls > 0`,
+          `${key} ${method} activates`,
+        );
+        await until(
+          `!document.querySelector(${JSON.stringify(actionSelector)})`,
+          "activated button unmounts",
+        );
+        assert.deepEqual(await actionState(), {
+          calls: 1,
+          submits: 0,
+          selections: 0,
+          value: "ent-outside-9999",
+          open: true,
+        });
+        if (overlay)
+          assert.equal(
+            await evaluate(`document.querySelector("dialog").open`),
+            true,
+          );
+        actionEvidence[key].activation[method] = await evaluate(
+          `document.activeElement.id || document.activeElement.tagName.toLowerCase()`,
+        );
+      }
+    }
+
+    await prepareAction("none", overlay);
+    await keyPress("Tab", "Tab", 9);
+    assert.equal(
+      await focusedId(),
+      "action-next",
+      "no popup action preserves native Tab",
+    );
+
+    await prepareAction("initial", overlay);
+    // Public disabled closes the popup. Inject a disabled native action to verify the Tab guard in isolation.
+    await evaluate(
+      `document.querySelector(${JSON.stringify(actionSelector)}).disabled = true`,
+    );
+    await keyPress("Tab", "Tab", 9);
+    assert.equal(
+      await focusedId(),
+      "action-next",
+      "disabled popup action does not consume Tab",
+    );
+  }
+
   const referenceResults = {
     closed: referenceClosed,
     open: referenceOpen,
@@ -2343,6 +2649,8 @@ try {
     selectedOptionVisual,
     narrow: narrowSelected,
     scrollSide: referenceFlip.side,
+    actionEvidence,
+    reviewFooter,
   };
   await writeFile(
     join(outputDir, "reference-measurements.json"),

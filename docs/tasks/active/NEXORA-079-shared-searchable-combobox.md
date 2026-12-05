@@ -12,10 +12,10 @@ Introduce domain-agnostic `SearchableCombobox<T>` inside `@nexora/ui` (`packages
 
 Task ID: NEXORA-079
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-05-searchable-combobox-v7
+Plan revision: rev-2026-12-05-searchable-combobox-v8
 Reviewed baseline: 8606a520cf443f9f68107924a239ea467cb25b3d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v7.md
-Design SHA-256: faedc6ebf8623eac88185ced9c25910d8d5a619da038e355f86b78e964f47e40
+Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v8.md
+Design SHA-256: 8f0a22b1fd8680eae7bb32ddcf3a1c6b11868e20912da19800d7819d8898b520
 
 | Component                    | Existing implementations                                              | Domain owner            | Reuse alternatives                                | Selected approach                                                                                  | Rationale                                                           | Risks                                 | Verification                                         |
 | ---------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
@@ -33,6 +33,8 @@ Task 03 corrections follow [snapshot v5](../design-reviews/NEXORA-079-rev-2026-1
 Task 03B follows [snapshot v6](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v6.md) at baseline `68fc590`.
 
 Task 04 follows [snapshot v7](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v7.md) at baseline `19f82e3`.
+
+Task 04 review fixes follow [snapshot v8](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v8.md) at baseline `d678d42`.
 
 ## Domain Invariants and Tactical DDD boundaries
 
@@ -121,3 +123,20 @@ Visual differences follow Nexora tokens: input typography is 14 px, the default 
 Verification commands: `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (49/49), `pnpm --filter @nexora/web typecheck`, `node --test apps/web/test/form-control-contracts.test.mjs apps/web/test/shared-ui.test.mjs` (17/17), `pnpm format:check`, `pnpm lint`, `pnpm test:lint`, `pnpm docs:check`, `pnpm preflight:check`, `pnpm contracts:check`, `node scripts/build-retail-fixture.mjs artifacts/searchable-combobox-fixture apps/web/test/fixtures/searchable-combobox-entry.tsx` and `node scripts/searchable-combobox-browser-checks.mjs`. The browser harness writes `reference-measurements.json` and the 13 reference PNGs.
 
 Owner visual acceptance and independent review are pending. Task 05 pagination request identity and Task 06 final hosted acceptance remain assigned to their respective review stages.
+
+### Task 04 final review fixes (v8)
+
+Reviewed baseline `d678d42a87e1419e1cf934cf8022b6693d683c9f`. Owner accepted the popup overlapping the modal action footer. [Snapshot v8](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v8.md) records the scoped changes and keyboard reproductions.
+
+| Acceptance                  | Result and evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-F01-01–09 / F02          | PASS. Count and hint remain single-line groups and share the desktop row. Fields 320/280/240 px and mobile 360/390 px wrap the groups independently with no clipping, and the long formatter wraps within the footer. Retry retains its 36 px height with a long unbroken error. Footer stays outside list scroll. Computed padding is 4 px top/bottom and 12 px left/right, gaps 4/8 px and typography 11 px / 14.85 px. Footer height is 23.84 px at desktop and 42.69 px where ordinary groups wrap. |
+| AC-K01–12                   | PASS. Native Tab goes from previous control to input to Initial Retry, Load More or Retry Load More, then to the next eligible control. Shift+Tab returns via input to the previous control. Each path executed inside native Overlay and outside it.                                                                                                                                                                                                                                                   |
+| AC-K13–20                   | PASS. Missing and disabled action cases preserve Tab. Each of 24 Enter, Space, mouse and CDP touch activations emitted one callback, zero submits and zero selection changes. The popup remained open and native Overlay remained open in modal runs. Narrow Retry verified the same forward/reverse paths.                                                                                                                                                                                             |
+| Visual and prior regression | PASS. The reference interaction opened Overlay through its launcher, searched for KH000125, selected the result and used Tab to reach Clear Selection, restoring rich selected presentation with focus visible. Subsequent Tab reached Cancel and Confirm. The complete prior functional and reference suites passed.                                                                                                                                                                                   |
+
+Browser measurements and focus destinations are in `reference-measurements.json`. Nine `review-*.png` captures cover desktop and narrow/mobile footer layout, the three keyboard-focused actions and selected presentation after Tab. Loading/error screenshots initialized from state are presentation evidence. Interaction evidence uses actual pointer and keyboard navigation.
+
+Activation removed the focused action and Chromium reported `body` as active in all tested cases. Record this for Task 05 lifecycle focus restoration. Task 05 also retains request identity and stale response work. Task 06 retains portal readiness, full form/Overlay and Docker acceptance, manual device keyboard/screen-reader verification, and hosted browser coverage.
+
+Executed `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (49/49), `pnpm --filter @nexora/web typecheck`, Web form-control and shared-UI tests (17/17), `pnpm format:check`, `pnpm lint`, `pnpm test:lint` (70/70), `pnpm docs:check`, `pnpm preflight:check`, `pnpm contracts:check`, the existing fixture builder and Chromium browser acceptance (zero runtime exceptions). Independent review for this follow-up and owner acceptance remain pending.

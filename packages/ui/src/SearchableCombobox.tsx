@@ -151,7 +151,7 @@ export function SearchableCombobox<T>({
 
   const fieldRef = useRef<HTMLDivElement>(null);
   const internalInputRef = useRef<HTMLInputElement>(null);
-  const paginationActionRef = useRef<HTMLButtonElement>(null);
+  const popupActionRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [inputFocused, setInputFocused] = useState(false);
   const lastOpenRequestEvent = useRef<Event | null>(null);
@@ -250,7 +250,15 @@ export function SearchableCombobox<T>({
   const editingSelection =
     !disabled && !effectiveOpen && inputFocused && value !== null;
   useIsoLayoutEffect(() => {
-    if (editingSelection) internalInputRef.current?.select();
+    const input = internalInputRef.current;
+    // Base UI can close on native focus-out before React records the blur.
+    if (
+      editingSelection &&
+      input &&
+      input.ownerDocument.activeElement === input
+    ) {
+      input.select();
+    }
   }, [editingSelection]);
 
   const hasSelectedOverlay =
@@ -317,12 +325,17 @@ export function SearchableCombobox<T>({
     }
   }
 
-  function onPaginationActionKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+  function onPopupActionKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
       return;
     // Resume sequential focus from the input's position in the document.
-    internalInputRef.current?.focus();
-    if (event.shiftKey) event.preventDefault();
+    const input = internalInputRef.current;
+    if (!input?.isConnected || input.disabled) return;
+    input.focus();
+    if (event.shiftKey && input.ownerDocument.activeElement === input) {
+      event.preventDefault();
+      if (portalContainer) event.stopPropagation();
+    }
   }
 
   return (
@@ -435,10 +448,14 @@ export function SearchableCombobox<T>({
                 !event.metaKey &&
                 effectiveOpen
               ) {
-                const action = paginationActionRef.current;
-                if (action && !action.disabled) {
-                  event.preventDefault();
+                const action = popupActionRef.current;
+                if (action?.isConnected && !action.matches(":disabled")) {
                   action.focus();
+                  if (action.ownerDocument.activeElement === action) {
+                    event.preventDefault();
+                    // The dialog would wrap again when the portalled action is its last stop.
+                    if (portalContainer) event.stopPropagation();
+                  }
                 }
               }
               if (event.key === "Enter" && effectiveOpen) {
@@ -531,7 +548,9 @@ export function SearchableCombobox<T>({
                     <Button
                       type="button"
                       variant="secondary"
+                      ref={popupActionRef}
                       disabled={disabled}
+                      onKeyDown={onPopupActionKeyDown}
                       onClick={status.onRetry}
                     >
                       <RefreshCw aria-hidden="true" />
@@ -610,9 +629,9 @@ export function SearchableCombobox<T>({
                     <Button
                       type="button"
                       variant="ghost"
-                      ref={paginationActionRef}
+                      ref={popupActionRef}
                       disabled={disabled}
-                      onKeyDown={onPaginationActionKeyDown}
+                      onKeyDown={onPopupActionKeyDown}
                       onClick={triggerLoadMore}
                     >
                       Tải thêm
@@ -627,9 +646,9 @@ export function SearchableCombobox<T>({
                       <Button
                         type="button"
                         variant="ghost"
-                        ref={paginationActionRef}
+                        ref={popupActionRef}
                         disabled={disabled}
-                        onKeyDown={onPaginationActionKeyDown}
+                        onKeyDown={onPopupActionKeyDown}
                         onClick={pagination.onRetry}
                       >
                         Thử lại

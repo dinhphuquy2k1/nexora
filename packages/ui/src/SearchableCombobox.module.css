@@ -376,9 +376,8 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
-  padding: 6px var(--space-3);
+  padding: var(--space-1) var(--space-3);
   background-color: var(--color-surface-muted);
   border-top: 1px solid var(--color-border);
   font-size: var(--font-size-xs);
@@ -386,12 +385,19 @@
 }
 
 .footer {
-  background: var(--color-surface-muted);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: var(--space-1);
   line-height: var(--line-height-snug);
 }
 
 .paginationFeedback {
+  flex-wrap: wrap;
   justify-content: flex-end;
+}
+
+.paginationFeedback > button {
+  flex-shrink: 0;
 }
 
 .footerCount {
@@ -399,8 +405,15 @@
 }
 
 .footerCount,
+.footerHint {
+  flex: 0 1 auto;
+}
+
+.footerCount,
+.footerHint,
 .footerError {
   min-width: 0;
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 
@@ -413,10 +426,6 @@
 .footerError {
   color: var(--color-status-error-text);
   font-weight: var(--font-weight-medium);
-}
-
-.footerHint {
-  color: var(--color-text-muted);
 }
 
 @keyframes comboboxSpin {

@@ -210,7 +210,8 @@ export function SearchableComboboxReference({
   params: URLSearchParams;
 }) {
   const scenario = params.get("scenario") ?? "closed";
-  const [modalOpen, setModalOpen] = useState(true);
+  const launchFromButton = params.get("launch") === "1";
+  const [modalOpen, setModalOpen] = useState(!launchFromButton);
   const [open, setOpen] = useState(openScenarios.has(scenario));
   const [value, setValue] = useState<ReferenceCustomer | null>(() => {
     if (scenario === "long-selected") return customers.at(-1) ?? null;
@@ -278,6 +279,14 @@ export function SearchableComboboxReference({
   function dismiss() {
     setOpen(false);
     setModalOpen(false);
+  }
+
+  if (launchFromButton && !modalOpen) {
+    return (
+      <Button data-reference-launch onClick={() => setModalOpen(true)}>
+        Gắn khách hàng
+      </Button>
+    );
   }
 
   return (

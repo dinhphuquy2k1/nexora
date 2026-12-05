@@ -1045,14 +1045,116 @@ function App() {
   );
 }
 
+function PopupActionHarness({ params }: { params: URLSearchParams }) {
+  const scenario = params.get("scenario");
+  const inOverlay = params.get("overlay") === "1";
+  const [modalOpen, setModalOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<FixtureEntity | null>(
+    OUTSIDE_ENTITY,
+  );
+  const [calls, setCalls] = useState(0);
+  const [submits, setSubmits] = useState(0);
+  const [selections, setSelections] = useState(0);
+  const activate = () => setCalls((count) => count + 1);
+
+  let status: SearchableComboboxStatus = { kind: "ready" };
+  let pagination: ComboboxPagination | undefined;
+  if (scenario === "initial") {
+    status = calls
+      ? { kind: "loading" }
+      : {
+          kind: "error",
+          message: "Không thể tải danh sách",
+          onRetry: activate,
+        };
+  } else if (scenario === "load" || scenario === "retry") {
+    if (calls) pagination = { kind: "loading-more" };
+    else if (scenario === "load")
+      pagination = { kind: "has-more", onLoadMore: activate };
+    else
+      pagination = {
+        kind: "load-more-error",
+        message: `Không thể tải thêm: ${"Dulieutamthoikhongkhaidung".repeat(4)}`,
+        onRetry: activate,
+      };
+  }
+
+  const form = (
+    <form
+      data-popup-action-form
+      style={{
+        display: "grid",
+        gap: 8,
+        maxWidth: params.get("narrow") ? 240 : 380,
+      }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSubmits((count) => count + 1);
+      }}
+    >
+      <Button id="action-prev">Trường trước</Button>
+      <SearchableCombobox
+        id="action-input"
+        name="choice"
+        label="Hồ sơ"
+        items={scenario === "initial" ? [] : DATASET.slice(0, 20)}
+        value={selected}
+        onChange={(next) => {
+          setSelected(next);
+          setSelections((count) => count + 1);
+        }}
+        searchValue={search}
+        onSearchChange={setSearch}
+        open={open}
+        onOpenChange={setOpen}
+        getItemKey={(item) => item.id}
+        getItemLabel={(item) => item.name}
+        status={status}
+        pagination={pagination}
+        datasetKey="action-review"
+      />
+      <Button id="action-next" type="submit">
+        Gửi biểu mẫu
+      </Button>
+      <output hidden data-popup-action-state>
+        {JSON.stringify({
+          calls,
+          submits,
+          selections,
+          value: selected?.id,
+          open,
+        })}
+      </output>
+    </form>
+  );
+
+  if (!inOverlay) return <main>{form}</main>;
+  return (
+    <>
+      <Button id="action-launch" onClick={() => setModalOpen(true)}>
+        Mở biểu mẫu
+      </Button>
+      <Overlay
+        open={modalOpen}
+        onDismiss={() => setModalOpen(false)}
+        label="Kiểm tra thao tác"
+      >
+        {form}
+      </Overlay>
+    </>
+  );
+}
+
 const el = document.getElementById("fixture-root");
 if (el) {
   const params = new URLSearchParams(window.location.search);
-  createRoot(el).render(
-    params.get("mode") === "reference" ? (
-      <SearchableComboboxReference params={params} />
-    ) : (
-      <App />
-    ),
-  );
+  const mode = params.get("mode");
+  const root = createRoot(el);
+  if (mode === "reference")
+    root.render(<SearchableComboboxReference params={params} />);
+  else if (mode === "popup-actions")
+    root.render(<PopupActionHarness params={params} />);
+  else root.render(<App />);
 }
