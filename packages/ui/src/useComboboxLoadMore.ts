@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
 export type LoadMorePaginationKind =
   | "complete"
@@ -8,64 +8,41 @@ export type LoadMorePaginationKind =
   | "loading-more"
   | "load-more-error";
 
-export interface LoadMoreGuardTriggerParams {
-  open: boolean;
-  disabled: boolean;
-  kind: LoadMorePaginationKind | undefined;
+export interface LoadMoreIdentity {
   datasetKey: string;
-  itemCount: number;
-  onLoadMore?: () => void;
-}
-
-export interface LoadMoreGuardSyncParams {
-  open: boolean;
-  kind: LoadMorePaginationKind | undefined;
-  datasetKey: string;
-  itemCount: number;
+  requestKey: string;
 }
 
 export interface LoadMoreGuard {
-  tryTrigger: (params: LoadMoreGuardTriggerParams) => boolean;
-  syncState: (params: LoadMoreGuardSyncParams) => void;
+  setDataset: (datasetKey: string) => void;
+  tryTrigger: (identity: LoadMoreIdentity, onLoadMore: () => void) => boolean;
 }
 
 /**
- * Synchronous emission gate preventing duplicate `onLoadMore()` calls before
- * React re-renders `pagination.kind` to `"loading-more"`.
+ * Identity-based synchronous emission gate preventing duplicate `onLoadMore()`
+ * emissions for the same `(datasetKey, requestKey)` opportunity.
  */
 export function createLoadMoreGuard(): LoadMoreGuard {
-  let inFlight = false;
-  let lastDatasetKey = "";
-  let lastKind: LoadMorePaginationKind | undefined;
-  let lastItemCount = 0;
+  let activeDatasetKey: string | undefined;
+  const emittedRequestKeys = new Set<string>();
 
   return {
-    syncState({ open, kind, datasetKey, itemCount }) {
-      if (!open) {
-        inFlight = false;
+    setDataset(datasetKey: string): void {
+      if (activeDatasetKey === datasetKey) {
+        return;
       }
-      if (datasetKey !== lastDatasetKey) {
-        inFlight = false;
-        lastDatasetKey = datasetKey;
-      } else if (kind !== "has-more") {
-        inFlight = kind === "loading-more";
-      } else if (lastKind === "loading-more" || itemCount > lastItemCount) {
-        inFlight = false;
-      }
-      lastKind = kind;
-      lastItemCount = itemCount;
+      activeDatasetKey = datasetKey;
+      emittedRequestKeys.clear();
     },
-    tryTrigger({ open, disabled, kind, datasetKey, itemCount, onLoadMore }) {
-      if (!open || disabled || kind !== "has-more" || !onLoadMore) {
+
+    tryTrigger(identity: LoadMoreIdentity, onLoadMore: () => void): boolean {
+      if (activeDatasetKey !== identity.datasetKey) {
         return false;
       }
-      if (inFlight && datasetKey === lastDatasetKey) {
+      if (emittedRequestKeys.has(identity.requestKey)) {
         return false;
       }
-      inFlight = true;
-      lastDatasetKey = datasetKey;
-      lastKind = kind;
-      lastItemCount = itemCount;
+      emittedRequestKeys.add(identity.requestKey);
       onLoadMore();
       return true;
     },
@@ -73,54 +50,107 @@ export function createLoadMoreGuard(): LoadMoreGuard {
 }
 
 export interface UseComboboxLoadMoreOptions {
-  open: boolean;
-  disabled: boolean;
-  kind: LoadMorePaginationKind | undefined;
+  enabled: boolean;
   datasetKey: string;
-  itemCount: number;
-  onLoadMore?: () => void;
+  requestKey: string | undefined;
+  onLoadMore: (() => void) | undefined;
   viewport: HTMLElement | null;
   sentinel: HTMLElement | null;
 }
 
-export function useComboboxLoadMore(options: UseComboboxLoadMoreOptions) {
+const useIsoLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+export function useComboboxLoadMore({
+  enabled,
+  datasetKey,
+  requestKey,
+  onLoadMore,
+  viewport,
+  sentinel,
+}: UseComboboxLoadMoreOptions) {
   const guardRef = useRef<LoadMoreGuard | null>(null);
   if (!guardRef.current) {
     guardRef.current = createLoadMoreGuard();
   }
 
-  const latestRef = useRef(options);
-  latestRef.current = options;
+  const committedOptionsRef = useRef<UseComboboxLoadMoreOptions | null>(null);
+  const observerGenerationRef = useRef(0);
 
-  guardRef.current.syncState({
-    open: options.open,
-    kind: options.kind,
-    datasetKey: options.datasetKey,
-    itemCount: options.itemCount,
-  });
+  useIsoLayoutEffect(() => {
+    committedOptionsRef.current = {
+      enabled,
+      datasetKey,
+      requestKey,
+      onLoadMore,
+      viewport,
+      sentinel,
+    };
+    guardRef.current?.setDataset(datasetKey);
+  }, [enabled, datasetKey, requestKey, onLoadMore, viewport, sentinel]);
 
-  useEffect(() => {
-    const { open, disabled, kind, viewport, sentinel } = options;
-    if (!open || disabled || kind !== "has-more" || !viewport || !sentinel) {
+  useIsoLayoutEffect(() => {
+    return () => {
+      committedOptionsRef.current = null;
+    };
+  }, []);
+
+  const triggerCurrentLoadMore = useCallback((): boolean => {
+    const current = committedOptionsRef.current;
+    if (
+      !current?.enabled ||
+      current.requestKey === undefined ||
+      !current.onLoadMore
+    ) {
+      return false;
+    }
+    return (
+      guardRef.current?.tryTrigger(
+        {
+          datasetKey: current.datasetKey,
+          requestKey: current.requestKey,
+        },
+        current.onLoadMore,
+      ) ?? false
+    );
+  }, []);
+
+  useIsoLayoutEffect(() => {
+    if (
+      !enabled ||
+      requestKey === undefined ||
+      !viewport ||
+      !sentinel ||
+      typeof IntersectionObserver === "undefined"
+    ) {
       return;
     }
-    if (typeof IntersectionObserver === "undefined") {
-      return;
-    }
+
+    const generation = ++observerGenerationRef.current;
+    let disposed = false;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const isIntersecting = entries.some((entry) => entry.isIntersecting);
-        if (!isIntersecting) return;
-        const current = latestRef.current;
-        guardRef.current?.tryTrigger({
-          open: current.open,
-          disabled: current.disabled,
-          kind: current.kind,
-          datasetKey: current.datasetKey,
-          itemCount: current.itemCount,
-          onLoadMore: current.onLoadMore,
-        });
+        if (disposed || generation !== observerGenerationRef.current) {
+          return;
+        }
+        const current = committedOptionsRef.current;
+        if (
+          !current?.enabled ||
+          current.datasetKey !== datasetKey ||
+          current.requestKey !== requestKey ||
+          current.viewport !== viewport ||
+          current.sentinel !== sentinel
+        ) {
+          return;
+        }
+        const intersects = entries.some(
+          (entry) => entry.target === sentinel && entry.isIntersecting,
+        );
+        if (!intersects) {
+          return;
+        }
+        triggerCurrentLoadMore();
       },
       {
         root: viewport,
@@ -131,28 +161,20 @@ export function useComboboxLoadMore(options: UseComboboxLoadMoreOptions) {
 
     observer.observe(sentinel);
     return () => {
+      disposed = true;
+      if (observerGenerationRef.current === generation) {
+        observerGenerationRef.current += 1;
+      }
       observer.disconnect();
     };
   }, [
-    options.open,
-    options.disabled,
-    options.kind,
-    options.datasetKey,
-    options.viewport,
-    options.sentinel,
+    enabled,
+    datasetKey,
+    requestKey,
+    viewport,
+    sentinel,
+    triggerCurrentLoadMore,
   ]);
 
-  return () => {
-    const current = latestRef.current;
-    return (
-      guardRef.current?.tryTrigger({
-        open: current.open,
-        disabled: current.disabled,
-        kind: current.kind,
-        datasetKey: current.datasetKey,
-        itemCount: current.itemCount,
-        onLoadMore: current.onLoadMore,
-      }) ?? false
-    );
-  };
+  return triggerCurrentLoadMore;
 }

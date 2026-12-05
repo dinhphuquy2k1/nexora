@@ -92,6 +92,63 @@ const OUTSIDE_ENTITY: FixtureEntity = {
   group: "beta",
 };
 
+interface RequestEvent {
+  generation: number;
+  requestId: number;
+  query: string;
+  group: "all" | "alpha" | "beta";
+  offset: number;
+  kind: "initial" | "append";
+  phase: "started" | "completed" | "applied" | "discarded" | "cancelled";
+}
+
+interface DatasetIdentity {
+  generation: number;
+  datasetKey: string;
+  query: string;
+  group: "all" | "alpha" | "beta";
+}
+
+interface RequestIdentity {
+  generation: number;
+  requestId: number;
+}
+
+type NoProgressMode = "off" | "duplicate" | "empty" | "same-offset";
+
+interface AcceptedDataset {
+  identity: DatasetIdentity;
+  items: FixtureEntity[];
+  total: number;
+  nextOffset: number;
+  hasMore: boolean;
+  attempt: number;
+  loadMoreState:
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | {
+        kind: "error";
+        message: string;
+        failedOffset: number;
+        retryAttempt: number;
+      };
+}
+
+type InitialPhase =
+  | { kind: "idle" }
+  | { kind: "loading"; generation: number }
+  | { kind: "error"; generation: number; message: string }
+  | { kind: "ready"; generation: number };
+
+interface InflightEntry {
+  timer: ReturnType<typeof setTimeout>;
+  req: RequestIdentity;
+  query: string;
+  group: "all" | "alpha" | "beta";
+  offset: number;
+  kind: "initial" | "append";
+}
+
 function RichComboboxHarness({
   idPrefix,
   initialSelected = null,
@@ -119,43 +176,84 @@ function RichComboboxHarness({
   const [failLoadMore, setFailLoadMore] = useState(false);
   const [delayMs] = useState(40);
   const [staleDelayOnFirst, setStaleDelayOnFirst] = useState(false);
+  const [slowAppend, setSlowAppend] = useState(false);
+  const [noProgressMode, setNoProgressMode] = useState<NoProgressMode>("off");
+  const [queryNonce, setQueryNonce] = useState(0);
   const failInitialRef = useRef(false);
   const failLoadMoreRef = useRef(false);
   const staleDelayRef = useRef(false);
+  const slowAppendRef = useRef(false);
+  const noProgressModeRef = useRef<NoProgressMode>("off");
 
-  const [items, setItems] = useState<FixtureEntity[]>([]);
-  const [total, setTotal] = useState(0);
-  const [nextOffset, setNextOffset] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [status, setStatus] = useState<SearchableComboboxStatus>({
+  const [activeIdentity, setActiveIdentity] = useState<DatasetIdentity | null>(
+    null,
+  );
+  const [initialPhase, setInitialPhase] = useState<InitialPhase>({
     kind: "idle",
   });
-  const [pagination, setPagination] = useState<ComboboxPagination | undefined>(
-    undefined,
-  );
-  const [datasetKey, setDatasetKey] = useState("init");
+  const [accepted, setAccepted] = useState<AcceptedDataset | null>(null);
+  const [requestEvents, setRequestEvents] = useState<RequestEvent[]>([]);
   const [changeCount, setChangeCount] = useState(0);
   const [searchChangeCount, setSearchChangeCount] = useState(0);
   const [openChangeCount, setOpenChangeCount] = useState(0);
-  const closedEditQueryRef = useRef<string | null>(null);
   const [loadMoreRequests, setLoadMoreRequests] = useState(0);
   const [pageRequests, setPageRequests] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const generationRef = useRef(0);
-  const loadMoreLockRef = useRef(false);
+  const requestSequenceRef = useRef(0);
+  const loadMoreLockRef = useRef<RequestIdentity | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inflightTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(
-    new Set(),
-  );
+  const inflightMapRef = useRef<Map<number, InflightEntry>>(new Map());
+  const mountedRef = useRef(true);
+  const prevCoordRef = useRef<{
+    active: boolean;
+    group: "all" | "alpha" | "beta";
+    nonce: number;
+  }>({ active: false, group: "all", nonce: 0 });
 
-  function clearAsyncTimers() {
+  function recordEvent(event: RequestEvent) {
+    if (!mountedRef.current) return;
+    setRequestEvents((prev) => [...prev.slice(-49), event]);
+  }
+
+  function releaseLoadMoreLock(request: RequestIdentity): void {
+    const owner = loadMoreLockRef.current;
+    if (
+      owner?.generation === request.generation &&
+      owner.requestId === request.requestId
+    ) {
+      loadMoreLockRef.current = null;
+    }
+  }
+
+  function clearDebounceTimer() {
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
-    for (const t of inflightTimersRef.current) clearTimeout(t);
-    inflightTimersRef.current.clear();
+  }
+
+  function cancelInflightTimers(forceAll: boolean) {
+    for (const [reqId, entry] of inflightMapRef.current.entries()) {
+      if (!forceAll && staleDelayRef.current) {
+        continue;
+      }
+      clearTimeout(entry.timer);
+      inflightMapRef.current.delete(reqId);
+      releaseLoadMoreLock(entry.req);
+      if (mountedRef.current) {
+        recordEvent({
+          generation: entry.req.generation,
+          requestId: entry.req.requestId,
+          query: entry.query,
+          group: entry.group,
+          offset: entry.offset,
+          kind: entry.kind,
+          phase: "cancelled",
+        });
+      }
+    }
   }
 
   function querySource(query: string, group: "all" | "alpha" | "beta") {
@@ -173,159 +271,394 @@ function RichComboboxHarness({
     });
   }
 
-  function fetchPage(
-    gen: number,
-    query: string,
-    group: "all" | "alpha" | "beta",
+  function startRequest(
+    identity: DatasetIdentity,
     offset: number,
-    isAppend: boolean,
+    kind: "initial" | "append",
+    attempt: number,
   ) {
-    const shouldSlowDown =
-      staleDelayRef.current && offset === 0 && query === "99";
-    const wait = shouldSlowDown ? 450 : delayMs;
-    if (isAppend) {
-      setLoadMoreRequests((c) => c + 1);
-      setPagination({ kind: "loading-more", total });
-    } else {
-      setPageRequests((c) => c + 1);
-      setStatus({ kind: "loading" });
-      setPagination(undefined);
+    if (kind === "append") {
+      const owner = loadMoreLockRef.current;
+      if (owner?.generation === identity.generation) {
+        return;
+      }
     }
 
+    const req: RequestIdentity = {
+      generation: identity.generation,
+      requestId: ++requestSequenceRef.current,
+    };
+
+    if (kind === "append") {
+      loadMoreLockRef.current = req;
+      setLoadMoreRequests((c) => c + 1);
+      setAccepted((prev) =>
+        prev?.identity.generation === identity.generation
+          ? { ...prev, loadMoreState: { kind: "loading" } }
+          : prev,
+      );
+    } else {
+      setPageRequests((c) => c + 1);
+    }
+
+    recordEvent({
+      generation: req.generation,
+      requestId: req.requestId,
+      query: identity.query,
+      group: identity.group,
+      offset,
+      kind,
+      phase: "started",
+    });
+
+    const isSlowInitial =
+      staleDelayRef.current && kind === "initial" && identity.query === "99";
+    const appendWait =
+      slowAppendRef.current && kind === "append"
+        ? identity.query === "ENT-0"
+          ? 1100
+          : 800
+        : delayMs;
+    const wait = isSlowInitial ? 450 : kind === "append" ? appendWait : delayMs;
+
     const timer = setTimeout(() => {
-      inflightTimersRef.current.delete(timer);
-      if (gen !== generationRef.current) {
-        if (isAppend) loadMoreLockRef.current = false;
+      inflightMapRef.current.delete(req.requestId);
+      if (!mountedRef.current) return;
+
+      recordEvent({
+        generation: req.generation,
+        requestId: req.requestId,
+        query: identity.query,
+        group: identity.group,
+        offset,
+        kind,
+        phase: "completed",
+      });
+
+      if (req.generation !== generationRef.current) {
+        releaseLoadMoreLock(req);
+        recordEvent({
+          generation: req.generation,
+          requestId: req.requestId,
+          query: identity.query,
+          group: identity.group,
+          offset,
+          kind,
+          phase: "discarded",
+        });
         return;
       }
 
-      if (!isAppend && failInitialRef.current) {
-        setItems([]);
-        setStatus({
+      if (kind === "initial" && failInitialRef.current) {
+        setInitialPhase({
           kind: "error",
+          generation: identity.generation,
           message: "Không thể tải danh sách dữ liệu.",
-          onRetry: () => {
-            failInitialRef.current = false;
-            setFailInitial(false);
-            generationRef.current += 1;
-            const retryGen = generationRef.current;
-            fetchPage(retryGen, query, group, 0, false);
-          },
         });
-        setPagination(undefined);
-        return;
-      }
-
-      if (isAppend && failLoadMoreRef.current) {
-        loadMoreLockRef.current = false;
-        setPagination({
-          kind: "load-more-error",
-          total,
-          message: "Lỗi tải thêm dữ liệu",
-          onRetry: () => {
-            failLoadMoreRef.current = false;
-            setFailLoadMore(false);
-            if (loadMoreLockRef.current) return;
-            loadMoreLockRef.current = true;
-            fetchPage(generationRef.current, query, group, offset, true);
-          },
+        recordEvent({
+          generation: req.generation,
+          requestId: req.requestId,
+          query: identity.query,
+          group: identity.group,
+          offset,
+          kind,
+          phase: "applied",
         });
         return;
       }
 
-      const matched = querySource(query, group);
-      const slice = matched.slice(offset, offset + PAGE_SIZE);
-      const nextMore = offset + slice.length < matched.length;
-      const nextOff = offset + slice.length;
-
-      setTotal(matched.length);
-      setNextOffset(nextOff);
-      setHasMore(nextMore);
-
-      if (isAppend) {
-        setItems((prev) => {
-          const seen = new Set(prev.map((x) => x.id));
-          const appended = slice.filter((x) => !seen.has(x.id));
-          if (appended.length === 0) {
-            return prev;
-          }
-          return [...prev, ...appended];
-        });
-        loadMoreLockRef.current = false;
-      } else {
-        setItems(slice);
-      }
-
-      if (matched.length === 0) {
-        setStatus({
-          kind: "empty",
-          message: "Không tìm thấy bản ghi phù hợp",
-        });
-        setPagination({ kind: "complete", total: 0 });
-      } else {
-        setStatus({ kind: "ready" });
-        setPagination(
-          nextMore
+      if (kind === "append" && failLoadMoreRef.current) {
+        releaseLoadMoreLock(req);
+        setAccepted((prev) =>
+          prev?.identity.generation === identity.generation
             ? {
-                kind: "has-more",
-                total: matched.length,
-                onLoadMore: () => handleLoadMore(query, group, nextOff),
+                ...prev,
+                loadMoreState: {
+                  kind: "error",
+                  message: "Lỗi tải thêm dữ liệu",
+                  failedOffset: offset,
+                  retryAttempt: attempt,
+                },
               }
-            : { kind: "complete", total: matched.length },
+            : prev,
         );
+        recordEvent({
+          generation: req.generation,
+          requestId: req.requestId,
+          query: identity.query,
+          group: identity.group,
+          offset,
+          kind,
+          phase: "applied",
+        });
+        return;
       }
+
+      const matched = querySource(identity.query, identity.group);
+      const rawSlice = matched.slice(offset, offset + PAGE_SIZE);
+      let slice = rawSlice;
+      let nextOff = offset + rawSlice.length;
+      let rawHasMore = nextOff < matched.length;
+
+      if (kind === "append" && noProgressModeRef.current !== "off") {
+        const mode = noProgressModeRef.current;
+        if (mode === "duplicate") {
+          slice = matched.slice(Math.max(0, offset - PAGE_SIZE), offset);
+          nextOff = offset + slice.length;
+          rawHasMore = true;
+        } else if (mode === "empty") {
+          slice = [];
+          nextOff = offset;
+          rawHasMore = true;
+        } else if (mode === "same-offset") {
+          slice = rawSlice;
+          nextOff = offset;
+          rawHasMore = true;
+        }
+      }
+
+      if (kind === "initial") {
+        setAccepted({
+          identity,
+          items: slice,
+          total: matched.length,
+          nextOffset: nextOff,
+          hasMore: rawHasMore,
+          attempt: 1,
+          loadMoreState: { kind: "idle" },
+        });
+        setInitialPhase({ kind: "ready", generation: identity.generation });
+        recordEvent({
+          generation: req.generation,
+          requestId: req.requestId,
+          query: identity.query,
+          group: identity.group,
+          offset,
+          kind,
+          phase: "applied",
+        });
+        return;
+      }
+
+      releaseLoadMoreLock(req);
+      setAccepted((prev) => {
+        if (prev?.identity.generation !== identity.generation) {
+          return prev;
+        }
+        const seen = new Set(prev.items.map((x) => x.id));
+        const appended = slice.filter((x) => !seen.has(x.id));
+        const madeProgress = appended.length > 0 && nextOff > offset;
+
+        if (!madeProgress) {
+          if (rawHasMore || slice.length > 0) {
+            return {
+              ...prev,
+              loadMoreState: {
+                kind: "error",
+                message: "Không có dữ liệu mới để tải thêm",
+                failedOffset: offset,
+                retryAttempt: attempt,
+              },
+            };
+          }
+          return {
+            ...prev,
+            hasMore: false,
+            loadMoreState: { kind: "idle" },
+          };
+        }
+
+        return {
+          ...prev,
+          items: [...prev.items, ...appended],
+          total: matched.length,
+          nextOffset: nextOff,
+          hasMore: rawHasMore,
+          attempt: prev.attempt + 1,
+          loadMoreState: { kind: "idle" },
+        };
+      });
+      recordEvent({
+        generation: req.generation,
+        requestId: req.requestId,
+        query: identity.query,
+        group: identity.group,
+        offset,
+        kind,
+        phase: "applied",
+      });
     }, wait);
-    inflightTimersRef.current.add(timer);
+
+    inflightMapRef.current.set(req.requestId, {
+      timer,
+      req,
+      query: identity.query,
+      group: identity.group,
+      offset,
+      kind,
+    });
+  }
+
+  function handleRetryInitial(identity: DatasetIdentity) {
+    if (identity.generation !== generationRef.current || !open || disabled) {
+      return;
+    }
+    failInitialRef.current = false;
+    setFailInitial(false);
+    setInitialPhase({ kind: "loading", generation: identity.generation });
+    startRequest(identity, 0, "initial", 1);
   }
 
   function handleLoadMore(
-    query: string,
-    group: "all" | "alpha" | "beta",
+    identity: DatasetIdentity,
     offset: number,
+    attempt: number,
   ) {
-    if (loadMoreLockRef.current || !open || disabled) return;
-    loadMoreLockRef.current = true;
-    fetchPage(generationRef.current, query, group, offset, true);
+    if (identity.generation !== generationRef.current || !open || disabled) {
+      return;
+    }
+    startRequest(identity, offset, "append", attempt);
   }
 
-  function startNewQuery(
-    nextQuery: string,
-    nextGroup: "all" | "alpha" | "beta",
-    immediate: boolean,
+  function handleRetryLoadMore(
+    identity: DatasetIdentity,
+    failedOffset: number,
+    nextAttempt: number,
   ) {
-    clearAsyncTimers();
-    generationRef.current += 1;
-    loadMoreLockRef.current = false;
-    const gen = generationRef.current;
-    const nextKey = `${idPrefix}|q=${nextQuery}|g=${nextGroup}|gen=${gen}`;
-    setDatasetKey(nextKey);
-    setItems([]);
-    setNextOffset(0);
-    setHasMore(false);
+    if (identity.generation !== generationRef.current || !open || disabled) {
+      return;
+    }
+    failLoadMoreRef.current = false;
+    setFailLoadMore(false);
+    startRequest(identity, failedOffset, "append", nextAttempt);
+  }
+
+  // Single committed initial-request coordinator driven strictly by committed control state.
+  useEffect(() => {
+    const isActive = open && !disabled;
+    clearDebounceTimer();
+
+    if (!isActive) {
+      generationRef.current += 1;
+      cancelInflightTimers(false);
+      prevCoordRef.current = {
+        active: false,
+        group: groupFilter,
+        nonce: queryNonce,
+      };
+      setActiveIdentity(null);
+      setInitialPhase({ kind: "idle" });
+      return;
+    }
+
+    const prev = prevCoordRef.current;
+    const immediate =
+      !prev.active || prev.group !== groupFilter || prev.nonce !== queryNonce;
+    prevCoordRef.current = {
+      active: true,
+      group: groupFilter,
+      nonce: queryNonce,
+    };
+
+    cancelInflightTimers(false);
+    const gen = ++generationRef.current;
+    const nextIdentity: DatasetIdentity = {
+      generation: gen,
+      datasetKey: `${idPrefix}|q=${searchValue}|g=${groupFilter}|gen=${gen}`,
+      query: searchValue,
+      group: groupFilter,
+    };
+
+    setActiveIdentity(nextIdentity);
+    setInitialPhase({ kind: "loading", generation: gen });
 
     if (immediate) {
-      fetchPage(gen, nextQuery, nextGroup, 0, false);
+      startRequest(nextIdentity, 0, "initial", 1);
     } else {
-      setStatus({ kind: "loading" });
-      setPagination(undefined);
       debounceTimerRef.current = setTimeout(() => {
-        fetchPage(gen, nextQuery, nextGroup, 0, false);
+        debounceTimerRef.current = null;
+        if (generationRef.current !== gen) return;
+        startRequest(nextIdentity, 0, "initial", 1);
       }, 300);
     }
-  }
+  }, [open, disabled, searchValue, groupFilter, queryNonce]);
 
-  useEffect(() => clearAsyncTimers, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearDebounceTimer();
+      cancelInflightTimers(true);
+    };
+  }, []);
 
-  // Keep latest closure onLoadMore fresh after append
-  const effectivePagination: ComboboxPagination | undefined =
-    pagination?.kind === "has-more"
-      ? {
+  const isAcceptedCurrent =
+    activeIdentity !== null &&
+    accepted !== null &&
+    accepted.identity.generation === activeIdentity.generation;
+
+  let derivedStatus: SearchableComboboxStatus = { kind: "idle" };
+  let derivedItems: FixtureEntity[] = [];
+  let derivedPagination: ComboboxPagination | undefined;
+
+  if (activeIdentity !== null) {
+    if (
+      initialPhase.kind === "loading" &&
+      initialPhase.generation === activeIdentity.generation
+    ) {
+      derivedStatus = { kind: "loading" };
+    } else if (
+      initialPhase.kind === "error" &&
+      initialPhase.generation === activeIdentity.generation
+    ) {
+      derivedStatus = {
+        kind: "error",
+        message: initialPhase.message,
+        onRetry: () => handleRetryInitial(activeIdentity),
+      };
+    } else if (!isAcceptedCurrent || accepted === null) {
+      derivedStatus = { kind: "loading" };
+    } else if (accepted.items.length === 0) {
+      derivedStatus = {
+        kind: "empty",
+        message: "Không tìm thấy bản ghi phù hợp",
+      };
+      derivedPagination = { kind: "complete", total: 0 };
+    } else {
+      derivedStatus = { kind: "ready" };
+      derivedItems = accepted.items;
+      if (accepted.loadMoreState.kind === "loading") {
+        derivedPagination = { kind: "loading-more", total: accepted.total };
+      } else if (accepted.loadMoreState.kind === "error") {
+        const { message, failedOffset, retryAttempt } = accepted.loadMoreState;
+        derivedPagination = {
+          kind: "load-more-error",
+          total: accepted.total,
+          message,
+          onRetry: () =>
+            handleRetryLoadMore(
+              accepted.identity,
+              failedOffset,
+              retryAttempt + 1,
+            ),
+        };
+      } else if (accepted.hasMore) {
+        derivedPagination = {
           kind: "has-more",
-          total,
+          total: accepted.total,
+          requestKey: `offset:${accepted.nextOffset}:attempt:${accepted.attempt}`,
           onLoadMore: () =>
-            handleLoadMore(searchValue, groupFilter, nextOffset),
-        }
-      : pagination;
+            handleLoadMore(
+              accepted.identity,
+              accepted.nextOffset,
+              accepted.attempt,
+            ),
+        };
+      } else {
+        derivedPagination = { kind: "complete", total: accepted.total };
+      }
+    }
+  }
 
   return (
     <section
@@ -345,20 +678,14 @@ function RichComboboxHarness({
         <button
           type="button"
           data-filter-btn={`${idPrefix}-all`}
-          onClick={() => {
-            setGroupFilter("all");
-            if (open) startNewQuery(searchValue, "all", true);
-          }}
+          onClick={() => setGroupFilter("all")}
         >
           Filter: All ({groupFilter})
         </button>
         <button
           type="button"
           data-filter-btn={`${idPrefix}-beta`}
-          onClick={() => {
-            setGroupFilter("beta");
-            if (open) startNewQuery(searchValue, "beta", true);
-          }}
+          onClick={() => setGroupFilter("beta")}
         >
           Filter: Beta
         </button>
@@ -376,7 +703,7 @@ function RichComboboxHarness({
             const next = !failInitialRef.current;
             failInitialRef.current = next;
             setFailInitial(next);
-            if (open) startNewQuery(searchValue, groupFilter, true);
+            if (open) setQueryNonce((n) => n + 1);
           }}
         >
           FailInitial:{String(failInitial)}
@@ -402,6 +729,44 @@ function RichComboboxHarness({
           }}
         >
           StaleMode:{String(staleDelayOnFirst)}
+        </button>
+        <button
+          type="button"
+          data-toggle-slow-append={idPrefix}
+          onClick={() => {
+            const next = !slowAppendRef.current;
+            slowAppendRef.current = next;
+            setSlowAppend(next);
+          }}
+        >
+          SlowAppend:{String(slowAppend)}
+        </button>
+        <button
+          type="button"
+          data-cycle-no-progress={idPrefix}
+          onClick={() => {
+            const order: NoProgressMode[] = [
+              "off",
+              "duplicate",
+              "empty",
+              "same-offset",
+            ];
+            const next =
+              order[
+                (order.indexOf(noProgressModeRef.current) + 1) % order.length
+              ];
+            noProgressModeRef.current = next;
+            setNoProgressMode(next);
+          }}
+        >
+          NoProgress:{noProgressMode}
+        </button>
+        <button
+          type="button"
+          data-clear-events={idPrefix}
+          onClick={() => setRequestEvents([])}
+        >
+          ClearEvents
         </button>
         <button
           type="button"
@@ -477,7 +842,7 @@ function RichComboboxHarness({
         aria-describedby={`${idPrefix}-help`}
         label={`Tìm kiếm mục (${idPrefix})`}
         placeholder="Tìm theo tên, mã hoặc số điện thoại..."
-        items={items}
+        items={derivedItems}
         value={selected}
         onChange={(next) => {
           setSelected(next);
@@ -488,32 +853,21 @@ function RichComboboxHarness({
         onSearchChange={(q) => {
           setSearchValue(q);
           setSearchChangeCount((c) => c + 1);
-          if (open) {
-            startNewQuery(q, groupFilter, false);
-          } else {
-            closedEditQueryRef.current = q;
-          }
         }}
         open={open}
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen);
           setOpenChangeCount((c) => c + 1);
-          if (nextOpen) {
-            const query = closedEditQueryRef.current ?? searchValue;
-            closedEditQueryRef.current = null;
-            startNewQuery(query, groupFilter, true);
-          } else {
-            clearAsyncTimers();
-            loadMoreLockRef.current = false;
+          if (!nextOpen) {
             setSearchValue("");
           }
         }}
         getItemKey={(item) => item.id}
         getItemLabel={(item) => item.name}
         isItemDisabled={(item) => Boolean(item.inactive)}
-        status={status}
-        pagination={effectivePagination}
-        datasetKey={datasetKey}
+        status={derivedStatus}
+        pagination={derivedPagination}
+        datasetKey={activeIdentity?.datasetKey ?? "init"}
         disabled={disabled}
         required
         clearable={clearable}
@@ -856,16 +1210,24 @@ function RichComboboxHarness({
           searchValue,
           open,
           clearable,
-          loadedCount: items.length,
-          total,
-          hasMore,
-          statusKind: status.kind,
-          paginationKind: effectivePagination?.kind ?? null,
+          loadedCount: derivedItems.length,
+          total: isAcceptedCurrent && accepted ? accepted.total : 0,
+          hasMore: isAcceptedCurrent && accepted ? accepted.hasMore : false,
+          statusKind: derivedStatus.kind,
+          paginationKind: derivedPagination?.kind ?? null,
+          requestKey:
+            derivedPagination?.kind === "has-more"
+              ? derivedPagination.requestKey
+              : null,
+          activeGeneration: activeIdentity?.generation ?? null,
+          acceptedGeneration: accepted?.identity.generation ?? null,
+          lockOwner: loadMoreLockRef.current,
           changeCount,
           searchChangeCount,
           openChangeCount,
           loadMoreRequests,
           pageRequests,
+          events: requestEvents,
         })}
       </output>
     </section>
@@ -1048,6 +1410,7 @@ function App() {
 function PopupActionHarness({ params }: { params: URLSearchParams }) {
   const scenario = params.get("scenario");
   const inOverlay = params.get("overlay") === "1";
+  const autoExternal = params.get("autoExternal") === "1";
   const [modalOpen, setModalOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -1058,6 +1421,14 @@ function PopupActionHarness({ params }: { params: URLSearchParams }) {
   const [submits, setSubmits] = useState(0);
   const [selections, setSelections] = useState(0);
   const activate = () => setCalls((count) => count + 1);
+
+  useEffect(() => {
+    if (!autoExternal || !open || calls > 0) return;
+    const t = setTimeout(() => {
+      setCalls((c) => c + 1);
+    }, 500);
+    return () => clearTimeout(t);
+  }, [autoExternal, open, calls]);
 
   let status: SearchableComboboxStatus = { kind: "ready" };
   let pagination: ComboboxPagination | undefined;
@@ -1072,7 +1443,11 @@ function PopupActionHarness({ params }: { params: URLSearchParams }) {
   } else if (scenario === "load" || scenario === "retry") {
     if (calls) pagination = { kind: "loading-more" };
     else if (scenario === "load")
-      pagination = { kind: "has-more", onLoadMore: activate };
+      pagination = {
+        kind: "has-more",
+        requestKey: "action-load:attempt:1",
+        onLoadMore: activate,
+      };
     else
       pagination = {
         kind: "load-more-error",
@@ -1118,6 +1493,9 @@ function PopupActionHarness({ params }: { params: URLSearchParams }) {
       <Button id="action-next" type="submit">
         Gửi biểu mẫu
       </Button>
+      <Button id="action-external-transition" type="button" onClick={activate}>
+        Chuyển trạng thái ngoài
+      </Button>
       <output hidden data-popup-action-state>
         {JSON.stringify({
           calls,
@@ -1147,6 +1525,175 @@ function PopupActionHarness({ params }: { params: URLSearchParams }) {
   );
 }
 
+function ObserverProbeHarness({ params }: { params: URLSearchParams }) {
+  const disableObserver = params.get("noObserver") === "1";
+  if (disableObserver && typeof window !== "undefined") {
+    // Test-only harness capability flag verifying manual fallback without IntersectionObserver.
+    (window as { IntersectionObserver?: unknown }).IntersectionObserver =
+      undefined;
+  }
+
+  const [mounted, setMounted] = useState(true);
+  const [open, setOpen] = useState(true);
+  const [pinnedOpen, setPinnedOpen] = useState(true);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<FixtureEntity | null>(null);
+  const [datasetKey, setDatasetKey] = useState("probe-ds-1");
+  const [requestKey, setRequestKey] = useState("req-1");
+  const [cbVersion, setCbVersion] = useState(1);
+  const [pagKind, setPagKind] = useState<"has-more" | "loading-more">(
+    "has-more",
+  );
+  const [statusKind, setStatusKind] = useState<
+    "ready" | "loading" | "error" | "idle" | "empty"
+  >("ready");
+  const [itemCount, setItemCount] = useState(20);
+  const [callLog, setCallLog] = useState<
+    Array<{ datasetKey: string; requestKey: string; cbVersion: number }>
+  >([]);
+
+  const onLoadMore = () => {
+    setCallLog((prev) => [...prev, { datasetKey, requestKey, cbVersion }]);
+    setPagKind("loading-more");
+  };
+
+  return (
+    <main style={{ padding: 20, maxWidth: 460 }}>
+      <div
+        style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}
+      >
+        <input id="probe-outside-input" aria-label="Outside field" />
+        <button
+          type="button"
+          data-probe-close
+          onClick={() => {
+            setPinnedOpen(false);
+            setOpen(false);
+          }}
+        >
+          CloseProbe
+        </button>
+        <button
+          type="button"
+          data-probe-open
+          onClick={() => {
+            setPinnedOpen(true);
+            setOpen(true);
+          }}
+        >
+          OpenProbe
+        </button>
+        <button
+          type="button"
+          data-probe-toggle-mount
+          onClick={() => setMounted((m) => !m)}
+        >
+          ToggleMount
+        </button>
+        <button
+          type="button"
+          data-probe-next-req
+          onClick={() => {
+            setRequestKey("req-2");
+            setPagKind("has-more");
+            setItemCount(40);
+          }}
+        >
+          NextRequest
+        </button>
+        <button
+          type="button"
+          data-probe-restore-same-req
+          onClick={() => setPagKind("has-more")}
+        >
+          RestoreSameReq
+        </button>
+        <button
+          type="button"
+          data-probe-next-ds
+          onClick={() => {
+            setDatasetKey("probe-ds-2");
+            setRequestKey("req-1");
+            setPagKind("has-more");
+            setItemCount(20);
+          }}
+        >
+          NextDataset
+        </button>
+        <button
+          type="button"
+          data-probe-bump-cb
+          onClick={() => setCbVersion((v) => v + 1)}
+        >
+          BumpCallback
+        </button>
+        <button
+          type="button"
+          data-probe-status-loading
+          onClick={() => setStatusKind("loading")}
+        >
+          StatusLoading
+        </button>
+        <button
+          type="button"
+          data-probe-status-ready
+          onClick={() => setStatusKind("ready")}
+        >
+          StatusReady
+        </button>
+      </div>
+      {mounted && (
+        <SearchableCombobox
+          id="probe-input"
+          label="Observer Probe"
+          items={DATASET.slice(0, itemCount)}
+          value={selected}
+          onChange={setSelected}
+          searchValue={search}
+          onSearchChange={setSearch}
+          open={open}
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen && pinnedOpen) return;
+            setOpen(nextOpen);
+          }}
+          getItemKey={(i) => i.id}
+          getItemLabel={(i) => i.name}
+          status={
+            statusKind === "error"
+              ? { kind: "error", message: "Lỗi tải", onRetry: () => {} }
+              : { kind: statusKind }
+          }
+          pagination={
+            pagKind === "has-more"
+              ? {
+                  kind: "has-more",
+                  requestKey,
+                  total: 100,
+                  onLoadMore,
+                }
+              : { kind: "loading-more", total: 100 }
+          }
+          datasetKey={datasetKey}
+        />
+      )}
+      <output data-probe-state>
+        {JSON.stringify({
+          mounted,
+          open,
+          datasetKey,
+          requestKey,
+          cbVersion,
+          pagKind,
+          statusKind,
+          calls: callLog.length,
+          callLog,
+          selectedId: selected?.id ?? null,
+        })}
+      </output>
+    </main>
+  );
+}
+
 const el = document.getElementById("fixture-root");
 if (el) {
   const params = new URLSearchParams(window.location.search);
@@ -1156,5 +1703,7 @@ if (el) {
     root.render(<SearchableComboboxReference params={params} />);
   else if (mode === "popup-actions")
     root.render(<PopupActionHarness params={params} />);
+  else if (mode === "observer-probe")
+    root.render(<ObserverProbeHarness params={params} />);
   else root.render(<App />);
 }

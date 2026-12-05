@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type Ref,
@@ -44,6 +45,7 @@ export type ComboboxPagination = {
   | { kind: "complete" }
   | {
       kind: "has-more";
+      requestKey: string;
       onLoadMore: () => void;
     }
   | { kind: "loading-more" }
@@ -114,6 +116,8 @@ type KeyboardHighlightPresentation = {
   datasetKey: string;
   itemKey: string;
 };
+
+const EMPTY_ITEMS: readonly never[] = [];
 
 const resultNumberFormat = new Intl.NumberFormat("vi-VN");
 
@@ -200,6 +204,12 @@ export function SearchableCombobox<T>({
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
     null,
   );
+  const popupActionFocusOwnedRef = useRef(false);
+  const hadPopupActionRef = useRef(false);
+  const lastScrollResetRef = useRef<{
+    datasetKey: string;
+    viewport: HTMLElement;
+  } | null>(null);
 
   const effectiveOpen = !disabled && open;
 
@@ -209,8 +219,8 @@ export function SearchableCombobox<T>({
     setPortalContainer(dlg instanceof HTMLElement ? dlg : null);
   }, [effectiveOpen]);
 
-  // Deduplicate incoming visible items by stable key to prevent duplicate option keys.
-  const visibleItems = useMemo(() => {
+  // Deduplicate incoming items by stable key to prevent duplicate option keys.
+  const uniqueItems = useMemo(() => {
     const seen = new Set<string>();
     const unique: T[] = [];
     for (const item of items) {
@@ -222,32 +232,49 @@ export function SearchableCombobox<T>({
     return unique;
   }, [items, getItemKey]);
 
-  // Known items retain selected value even when absent from current server search window.
-  const knownItems = useMemo(() => {
-    if (value === null) return visibleItems;
-    const selectedKey = getItemKey(value);
-    if (visibleItems.some((item) => getItemKey(item) === selectedKey)) {
-      return visibleItems;
-    }
-    return [...visibleItems, value];
-  }, [visibleItems, value, getItemKey]);
+  const selectableItems: readonly T[] =
+    status.kind === "ready" ? uniqueItems : EMPTY_ITEMS;
 
-  // Reset scroll offset only when committed search/filter datasetKey changes while open.
-  const lastDatasetKeyRef = useRef(datasetKey);
-  useEffect(() => {
-    if (lastDatasetKeyRef.current === datasetKey) return;
-    lastDatasetKeyRef.current = datasetKey;
-    if (effectiveOpen && viewportEl) {
-      viewportEl.scrollTop = 0;
+  // Known items retain selected value even when absent from current selectable results.
+  const knownItems = useMemo(() => {
+    if (value === null) return selectableItems;
+    const selectedKey = getItemKey(value);
+    if (selectableItems.some((item) => getItemKey(item) === selectedKey)) {
+      return selectableItems;
     }
-  }, [datasetKey, effectiveOpen, viewportEl]);
+    return [...selectableItems, value];
+  }, [selectableItems, value, getItemKey]);
+
+  // Reset scroll offset before observer initialization when dataset and actual viewport commit.
+  useIsoLayoutEffect(() => {
+    if (!effectiveOpen || !viewportEl) {
+      return;
+    }
+    const previous = lastScrollResetRef.current;
+    if (
+      previous?.datasetKey === datasetKey &&
+      previous.viewport === viewportEl
+    ) {
+      return;
+    }
+    viewportEl.scrollTop = 0;
+    lastScrollResetRef.current = {
+      datasetKey,
+      viewport: viewportEl,
+    };
+  }, [effectiveOpen, datasetKey, viewportEl]);
+
+  const canLoadMore =
+    effectiveOpen &&
+    status.kind === "ready" &&
+    selectableItems.length > 0 &&
+    pagination?.kind === "has-more";
 
   const triggerLoadMore = useComboboxLoadMore({
-    open: effectiveOpen,
-    disabled,
-    kind: pagination?.kind,
+    enabled: canLoadMore,
     datasetKey,
-    itemCount: visibleItems.length,
+    requestKey:
+      pagination?.kind === "has-more" ? pagination.requestKey : undefined,
     onLoadMore:
       pagination?.kind === "has-more" ? pagination.onLoadMore : undefined,
     viewport: viewportEl,
@@ -306,19 +333,19 @@ export function SearchableCombobox<T>({
     statusAnnouncement = status.message ?? "Không tìm thấy kết quả phù hợp.";
   } else if (status.kind === "ready") {
     statusAnnouncement =
-      visibleItems.length > 0
-        ? `Có ${visibleItems.length} lựa chọn.`
+      selectableItems.length > 0
+        ? `Có ${selectableItems.length} lựa chọn.`
         : "Không tìm thấy kết quả phù hợp.";
   }
 
   const showEmptyBox =
     status.kind === "empty" ||
-    (status.kind === "ready" && visibleItems.length === 0);
+    (status.kind === "ready" && selectableItems.length === 0);
 
   let resultCount: string | undefined;
-  const showResults = status.kind === "ready" && visibleItems.length > 0;
+  const showResults = status.kind === "ready" && selectableItems.length > 0;
   if (showResults) {
-    const loadedCount = visibleItems.length;
+    const loadedCount = selectableItems.length;
     const total = pagination?.total;
     if (formatResultCount) {
       resultCount = formatResultCount(
@@ -335,6 +362,69 @@ export function SearchableCombobox<T>({
             : `${loaded} / ${resultNumberFormat.format(total)}`;
         resultCount = `Đã tải ${count} kết quả`;
       }
+    }
+  }
+
+  const hasInitialRetryAction =
+    effectiveOpen && status.kind === "error" && Boolean(status.onRetry);
+  const hasLoadMoreAction =
+    effectiveOpen && showResults && pagination?.kind === "has-more";
+  const hasLoadMoreRetryAction =
+    effectiveOpen && showResults && pagination?.kind === "load-more-error";
+  const hasActivePopupAction =
+    hasInitialRetryAction || hasLoadMoreAction || hasLoadMoreRetryAction;
+
+  useIsoLayoutEffect(() => {
+    const hadAction = hadPopupActionRef.current;
+    hadPopupActionRef.current = hasActivePopupAction;
+    if (!hadAction || hasActivePopupAction) {
+      if (!hasActivePopupAction) {
+        popupActionFocusOwnedRef.current = false;
+      }
+      return;
+    }
+    const wasOwned = popupActionFocusOwnedRef.current;
+    popupActionFocusOwnedRef.current = false;
+    const input = internalInputRef.current;
+    if (
+      !wasOwned ||
+      !effectiveOpen ||
+      disabled ||
+      !input?.isConnected ||
+      input.disabled
+    ) {
+      return;
+    }
+    const active = input.ownerDocument.activeElement;
+    if (active === null || active === input.ownerDocument.body) {
+      input.focus();
+    }
+  }, [hasActivePopupAction, effectiveOpen, disabled]);
+
+  function activatePopupAction(action: () => void) {
+    const button = popupActionRef.current;
+    const input = internalInputRef.current;
+    if (
+      effectiveOpen &&
+      !disabled &&
+      button &&
+      input?.isConnected &&
+      !input.disabled &&
+      button.ownerDocument.activeElement === button
+    ) {
+      popupActionFocusOwnedRef.current = false;
+      input.focus();
+    }
+    action();
+  }
+
+  function onPopupActionFocus() {
+    popupActionFocusOwnedRef.current = true;
+  }
+
+  function onPopupActionBlur(event: FocusEvent<HTMLButtonElement>) {
+    if (event.relatedTarget !== null) {
+      popupActionFocusOwnedRef.current = false;
     }
   }
 
@@ -359,7 +449,7 @@ export function SearchableCombobox<T>({
     >
       <Combobox.Root<T>
         items={knownItems}
-        filteredItems={visibleItems}
+        filteredItems={selectableItems}
         filter={null}
         value={value}
         open={effectiveOpen}
@@ -387,10 +477,18 @@ export function SearchableCombobox<T>({
             !disabled &&
             eventDetails.reason === "item-press" &&
             nextValue != null &&
-            !isItemDisabled?.(nextValue)
+            status.kind === "ready"
           ) {
-            if (value === null || getItemKey(nextValue) !== getItemKey(value)) {
-              onChange(nextValue);
+            const nextKey = getItemKey(nextValue);
+            const currentItem = selectableItems.find(
+              (item) => getItemKey(item) === nextKey,
+            );
+            if (currentItem === undefined || isItemDisabled?.(currentItem)) {
+              eventDetails.cancel();
+              return;
+            }
+            if (value === null || getItemKey(value) !== nextKey) {
+              onChange(currentItem);
             }
             return;
           }
@@ -570,8 +668,15 @@ export function SearchableCombobox<T>({
                       variant="secondary"
                       ref={popupActionRef}
                       disabled={disabled}
+                      onFocus={onPopupActionFocus}
+                      onBlur={onPopupActionBlur}
                       onKeyDown={onPopupActionKeyDown}
-                      onClick={status.onRetry}
+                      onClick={() => {
+                        const retry = status.onRetry;
+                        if (retry) {
+                          activatePopupAction(retry);
+                        }
+                      }}
                     >
                       <RefreshCw aria-hidden="true" />
                       <span>Thử lại</span>
@@ -587,9 +692,8 @@ export function SearchableCombobox<T>({
                     : "Không tìm thấy kết quả phù hợp"}
                 </Combobox.Empty>
               ) : (
-                status.kind !== "loading" &&
-                status.kind !== "error" &&
-                visibleItems.length > 0 && (
+                status.kind === "ready" &&
+                selectableItems.length > 0 && (
                   <div ref={setViewportEl} className={styles.listViewport}>
                     <Combobox.List className={styles.list}>
                       {(item: T) => {
@@ -662,8 +766,10 @@ export function SearchableCombobox<T>({
                       variant="ghost"
                       ref={popupActionRef}
                       disabled={disabled}
+                      onFocus={onPopupActionFocus}
+                      onBlur={onPopupActionBlur}
                       onKeyDown={onPopupActionKeyDown}
-                      onClick={triggerLoadMore}
+                      onClick={() => activatePopupAction(triggerLoadMore)}
                     >
                       Tải thêm
                     </Button>
@@ -679,8 +785,10 @@ export function SearchableCombobox<T>({
                         variant="ghost"
                         ref={popupActionRef}
                         disabled={disabled}
+                        onFocus={onPopupActionFocus}
+                        onBlur={onPopupActionBlur}
                         onKeyDown={onPopupActionKeyDown}
-                        onClick={pagination.onRetry}
+                        onClick={() => activatePopupAction(pagination.onRetry)}
                       >
                         Thử lại
                       </Button>
@@ -692,7 +800,7 @@ export function SearchableCombobox<T>({
               {showResults && (
                 <div className={styles.footer}>
                   <span className={styles.footerCount}>{resultCount}</span>
-                  {visibleItems.some((item) => !isItemDisabled?.(item)) && (
+                  {selectableItems.some((item) => !isItemDisabled?.(item)) && (
                     <span className={styles.footerHint}>
                       ↑↓ để chọn · Enter xác nhận
                     </span>

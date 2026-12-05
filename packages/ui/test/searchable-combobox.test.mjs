@@ -327,7 +327,12 @@ test("AC20-AC22: Open and closed SSR states wire Base UI expanded/disabled seman
         getItemLabel: (item) => item.label,
         isItemDisabled: (item) => Boolean(item.inactive),
         status: { kind: "ready" },
-        pagination: { kind: "has-more", total: 100, onLoadMore: () => {} },
+        pagination: {
+          kind: "has-more",
+          requestKey: "page:2:attempt:1",
+          total: 100,
+          onLoadMore: () => {},
+        },
         datasetKey: "ds-1",
         renderItem: (item) =>
           React.createElement(
@@ -350,88 +355,172 @@ test("AC20-AC22: Open and closed SSR states wire Base UI expanded/disabled seman
   );
 });
 
-test("AC16: useComboboxLoadMore prevents duplicate synchronous load-more calls per dataset cycle", async () => {
+test("AC-05-01..AC-05-09: createLoadMoreGuard enforces explicit (datasetKey, requestKey) identity contract", () => {
   const { createLoadMoreGuard } = loadComponent(
     new URL("../src/useComboboxLoadMore.ts", import.meta.url),
   );
   let calls = 0;
   const guard = createLoadMoreGuard();
-  const fire = () =>
-    guard.tryTrigger({
-      open: true,
-      disabled: false,
-      kind: "has-more",
-      datasetKey: "ds-1",
-      itemCount: 20,
-      onLoadMore: () => {
-        calls += 1;
-      },
-    });
 
-  assert.equal(fire(), true);
+  // AC-05-01: Dataset A / req 1 emits strictly once
+  guard.setDataset("ds-A");
   assert.equal(
-    fire(),
-    false,
-    "second synchronous trigger before settlement blocked",
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-1" }, () => {
+      calls += 1;
+    }),
+    true,
   );
   assert.equal(calls, 1);
 
-  // Blocked while loading-more
+  // AC-05-02: Same requestKey second call blocked
   assert.equal(
-    guard.tryTrigger({
-      open: true,
-      disabled: false,
-      kind: "loading-more",
-      datasetKey: "ds-1",
-      itemCount: 20,
-      onLoadMore: () => {
-        calls += 1;
-      },
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-1" }, () => {
+      calls += 1;
     }),
     false,
   );
+  assert.equal(calls, 1);
 
-  // Sync after dataset appends items -> ready for next page
-  guard.syncState({
-    open: true,
-    kind: "has-more",
-    datasetKey: "ds-1",
-    itemCount: 40,
-  });
+  // AC-05-08 / AC-05-09: Setting same dataset (rerender / close-reopen) does not reset emitted keys
+  guard.setDataset("ds-A");
   assert.equal(
-    guard.tryTrigger({
-      open: true,
-      disabled: false,
-      kind: "has-more",
-      datasetKey: "ds-1",
-      itemCount: 40,
-      onLoadMore: () => {
-        calls += 1;
-      },
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-1" }, () => {
+      calls += 1;
+    }),
+    false,
+  );
+  assert.equal(calls, 1);
+
+  // AC-05-03: New requestKey within same dataset allowed once
+  assert.equal(
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-2" }, () => {
+      calls += 1;
     }),
     true,
   );
   assert.equal(calls, 2);
 
-  // Changing datasetKey unlocks cleanly
-  guard.syncState({
-    open: true,
-    kind: "has-more",
-    datasetKey: "ds-2",
-    itemCount: 20,
-  });
+  // AC-05-06: Synchronous re-entrant trigger with same identity blocked
+  let innerResult = true;
   assert.equal(
-    guard.tryTrigger({
-      open: true,
-      disabled: false,
-      kind: "has-more",
-      datasetKey: "ds-2",
-      itemCount: 20,
-      onLoadMore: () => {
-        calls += 1;
-      },
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-3" }, () => {
+      calls += 1;
+      innerResult = guard.tryTrigger(
+        { datasetKey: "ds-A", requestKey: "req-3" },
+        () => {
+          calls += 1;
+        },
+      );
     }),
     true,
   );
+  assert.equal(innerResult, false);
   assert.equal(calls, 3);
+
+  // AC-05-07: Callback throw is not swallowed and never re-opens same requestKey
+  assert.throws(() => {
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-err" }, () => {
+      calls += 1;
+      throw new Error("boom");
+    });
+  }, /boom/);
+  assert.equal(calls, 4);
+  assert.equal(
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-err" }, () => {
+      calls += 1;
+    }),
+    false,
+  );
+  assert.equal(calls, 4);
+
+  // AC-05-04 / AC-05-05: Switching dataset clears emitted keys for new dataset and blocks old dataset callbacks
+  guard.setDataset("ds-B");
+  assert.equal(
+    guard.tryTrigger({ datasetKey: "ds-A", requestKey: "req-old" }, () => {
+      calls += 1;
+    }),
+    false,
+  );
+  assert.equal(calls, 4);
+  assert.equal(
+    guard.tryTrigger({ datasetKey: "ds-B", requestKey: "req-1" }, () => {
+      calls += 1;
+    }),
+    true,
+  );
+  assert.equal(calls, 5);
+});
+
+test("AC-05-19..AC-05-27 (SSR): out-of-window committed selection persists across idle/loading/error/empty/ready (portal options verified in Chromium)", () => {
+  const { SearchableCombobox } = ui();
+  const base = {
+    label: "Hồ sơ",
+    items: sampleItems,
+    value: outsideSelected,
+    onChange: () => {},
+    searchValue: "abc",
+    onSearchChange: () => {},
+    open: true,
+    onOpenChange: () => {},
+    getItemKey: (item) => item.id,
+    getItemLabel: (item) => item.label,
+    pagination: {
+      kind: "has-more",
+      requestKey: "page:2:attempt:1",
+      total: 100,
+      onLoadMore: () => {},
+    },
+    datasetKey: "elig-1",
+    name: "entityId",
+  };
+
+  for (const status of [
+    { kind: "idle" },
+    { kind: "loading" },
+    { kind: "error", message: "Lỗi tải", onRetry: () => {} },
+    { kind: "empty", message: "Trống" },
+    { kind: "ready" },
+  ]) {
+    const html = render(
+      React.createElement(SearchableCombobox, { ...base, status }),
+    );
+    assert.match(
+      html,
+      /<input[^>]*role="combobox"[^>]*aria-expanded="true"[^>]*value="abc"/,
+      `status=${status.kind} keeps open search value`,
+    );
+    assert.match(
+      html,
+      /name="entityId"[^>]*value="id-999"|value="id-999"[^>]*name="entityId"/,
+      `status=${status.kind} preserves out-of-window committed value`,
+    );
+  }
+});
+
+test("Task 05 architecture guard: removed legacy inference patterns and unsafe casts", () => {
+  const hookSrc = readFileSync(
+    resolve(uiRoot, "src/useComboboxLoadMore.ts"),
+    "utf8",
+  );
+  const comboboxSrc = readFileSync(
+    resolve(uiRoot, "src/SearchableCombobox.tsx"),
+    "utf8",
+  );
+  for (const forbidden of [
+    "syncState",
+    "lastItemCount",
+    "lastKind",
+    "inFlight",
+    "latestRef.current",
+    "@ts-ignore",
+  ]) {
+    assert.equal(
+      hookSrc.includes(forbidden),
+      false,
+      `useComboboxLoadMore.ts must not contain legacy pattern '${forbidden}'`,
+    );
+  }
+  assert.doesNotMatch(hookSrc, /\bany\b/);
+  assert.doesNotMatch(comboboxSrc, /@ts-ignore|\bany\b/);
+  assert.match(comboboxSrc, /requestKey:\s*string;/);
 });
