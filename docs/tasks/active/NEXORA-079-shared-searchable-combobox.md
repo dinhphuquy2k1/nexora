@@ -12,10 +12,10 @@ Introduce domain-agnostic `SearchableCombobox<T>` inside `@nexora/ui` (`packages
 
 Task ID: NEXORA-079
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-04-searchable-combobox-v5
+Plan revision: rev-2026-12-05-searchable-combobox-v6
 Reviewed baseline: 8606a520cf443f9f68107924a239ea467cb25b3d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v5.md
-Design SHA-256: f90a6d3510f071094a4b0577ca254cfa5a9332672c01a48daa48f6919303f0b0
+Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v6.md
+Design SHA-256: a53b99e58f8916ca635b55dbf636d41459146b73e6cdc6282394f3af4e90b8ba
 
 | Component                    | Existing implementations                                              | Domain owner            | Reuse alternatives                                | Selected approach                                                                                  | Rationale                                                           | Risks                                 | Verification                                         |
 | ---------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
@@ -29,6 +29,8 @@ Design SHA-256: f90a6d3510f071094a4b0577ca254cfa5a9332672c01a48daa48f6919303f0b0
 See [v1](../design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v1.md), [v2](../design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v2.md), [v3](../design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v3.md), and [v4](../design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v4.md) snapshots for the public interfaces, option sizing, option slot state, selection/accessibility semantics, and token compliance contracts.
 
 Task 03 corrections follow [snapshot v5](../design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v5.md), based on the existing v4 implementation at `b96487a`.
+
+Task 03B follows [snapshot v6](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v6.md) at baseline `68fc590`.
 
 ## Domain Invariants and Tactical DDD boundaries
 
@@ -80,3 +82,21 @@ Chromium CDP acceptance passed with zero runtime exceptions. The form submits th
 Executed `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (49/49), `pnpm --filter @nexora/shared build` then `pnpm --filter @nexora/web typecheck`, `node --test apps/web/test/form-control-contracts.test.mjs apps/web/test/shared-ui.test.mjs` (17/17), `pnpm format:check`, `pnpm lint`, `pnpm test:lint` (70/70), `pnpm docs:check` and `pnpm preflight:check`. Browser command and fixture are listed above. PR body binding was validated locally against the v5 digest.
 
 Reviewed the Task 03 diff for scope and dependency direction. Independent review remains pending for the owner. The browser run used CDP with Chromium, and manual screen-reader and hosted browser acceptance remain pending. Embedded actions retain their existing target sizes and tab stops. Footer, observer and pagination work remains in the previously assigned tasks.
+
+### Task 03B input and selection hardening (v6)
+
+Reviewed baseline `68fc590001e7593849cae15d20ac7239fee4ae5d`. The public props and stable-key selection contract are preserved. Closed input focus now shows the editable selected label and selects it once on entry to the editing presentation. Blur restores rich presentation. The component forwards the full Base UI `input-change` value, including edits to empty, and publishes one open request per native event. The fixture passes a closed edit's query into its existing open callback; request ownership changes remain assigned to Task 05.
+
+| Acceptance  | Result                                                                                                                                                                                                                                                                                        |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AC-03B01–03 | PASS. Source inspection confirms direct forwarding of Base UI's full edited value. SSR and AX checks exercise the single input, and focus alone emits zero search, selection or open callbacks.                                                                                               |
+| AC-03B04–08 | PASS. CDP keyboard editing checks native selection, full text around the caret, deletion to empty with committed selection preserved, one open request per edit, and native Ctrl+V with code and phone clipboard contents.                                                                    |
+| AC-03B09–10 | PASS in Chromium CDP. A trusted Enter keydown during active Vietnamese composition and a composing Enter event exercise the highlighted-option guard. The composition completion preserves `Nguyễn` in the query and real input. OS-level IME and manual screen reader checks are NOT TESTED. |
+| AC-03B11–14 | PASS. Native Tab reaches Clear Selection, Enter and Space emit null once and restore focus without form submit or Overlay dismissal. Same-key reselection is silent and consumer metadata refresh preserves the same key when the selected object becomes disabled.                           |
+| AC-03B15–18 | PASS. Default/medium/large selected minimums measured 36/40/48 px. Tall rich selected measured 70 px at each size with zero clipping. Option Slot v3, live token overrides (42/46/54 px), and native Overlay regressions passed.                                                              |
+
+Reused Base UI Input, Clear, Trigger, List and controlled selection events. Field-local CSS aliases bind height, icon, padding and typography to public control tokens. Portalled option sizes continue using public tokens directly. Shared Button and the native Overlay continue to supply the existing actions and dialog behavior.
+
+Executed `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (49/49), `pnpm --filter @nexora/web typecheck`, Web form-control and shared-UI contract tests (17/17), `pnpm format:check`, `pnpm lint`, `pnpm test:lint` (70/70), `pnpm docs:check`, `pnpm preflight:check` and `pnpm contracts:check`. Built the browser fixture with `node scripts/build-retail-fixture.mjs artifacts/searchable-combobox-fixture apps/web/test/fixtures/searchable-combobox-entry.tsx`. `node scripts/searchable-combobox-browser-checks.mjs` returned `SEARCHABLE_COMBOBOX_BROWSER_ACCEPTANCE_PASS` on Chromium 156.0.8078.79 with zero runtime exceptions. Captures include closed, open, focused editing, tall selected at all three sizes and native Overlay.
+
+Independent review and owner visual acceptance remain pending. Full Docker quality and hosted browser acceptance are reserved for Task 06. Stop at Task 03B for owner review before Task 04.

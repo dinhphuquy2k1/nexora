@@ -135,6 +135,8 @@ function RichComboboxHarness({
   const [datasetKey, setDatasetKey] = useState("init");
   const [changeCount, setChangeCount] = useState(0);
   const [searchChangeCount, setSearchChangeCount] = useState(0);
+  const [openChangeCount, setOpenChangeCount] = useState(0);
+  const closedEditQueryRef = useRef<string | null>(null);
   const [loadMoreRequests, setLoadMoreRequests] = useState(0);
   const [pageRequests, setPageRequests] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -409,6 +411,19 @@ function RichComboboxHarness({
         </button>
         <button
           type="button"
+          data-refresh-selected={idPrefix}
+          onClick={() =>
+            setSelected((item) =>
+              item
+                ? { ...item, name: "Hồ sơ đã cập nhật", inactive: true }
+                : item,
+            )
+          }
+        >
+          RefreshSelected
+        </button>
+        <button
+          type="button"
           data-reset-null={idPrefix}
           onClick={() => {
             setSelected(null);
@@ -474,13 +489,18 @@ function RichComboboxHarness({
           setSearchChangeCount((c) => c + 1);
           if (open) {
             startNewQuery(q, groupFilter, false);
+          } else {
+            closedEditQueryRef.current = q;
           }
         }}
         open={open}
         onOpenChange={(nextOpen) => {
           setOpen(nextOpen);
+          setOpenChangeCount((c) => c + 1);
           if (nextOpen) {
-            startNewQuery(searchValue, groupFilter, true);
+            const query = closedEditQueryRef.current ?? searchValue;
+            closedEditQueryRef.current = null;
+            startNewQuery(query, groupFilter, true);
           } else {
             clearAsyncTimers();
             loadMoreLockRef.current = false;
@@ -498,54 +518,68 @@ function RichComboboxHarness({
         clearable={clearable}
         size={size}
         renderSelected={(item) => (
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              minWidth: 0,
-              width: "100%",
-            }}
-          >
-            <span
+          <div style={{ width: "100%", minWidth: 0 }}>
+            <div
+              data-selected-presentation={idPrefix}
               style={{
-                width: 20,
-                height: 20,
-                borderRadius: 9999,
-                background: "#172B4D",
-                color: "#fff",
-                fontSize: 9.5,
-                fontWeight: 700,
-                display: "inline-flex",
+                display: "flex",
                 alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
+                gap: 8,
+                minWidth: 0,
+                width: "100%",
               }}
             >
-              {getInitials(item.name)}
-            </span>
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: "#172B4D",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {item.name}
-            </span>
-            <span
-              style={{
-                fontSize: 11,
-                fontFamily: "monospace",
-                color: "#64748B",
-                flexShrink: 0,
-              }}
-            >
-              ({item.code})
-            </span>
+              <span
+                style={{
+                  width: 20,
+                  height: 20,
+                  borderRadius: 9999,
+                  background: "#172B4D",
+                  color: "#fff",
+                  fontSize: 9.5,
+                  fontWeight: 700,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                {getInitials(item.name)}
+              </span>
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: "#172B4D",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {item.name}
+              </span>
+              <span
+                style={{
+                  fontSize: 11,
+                  fontFamily: "monospace",
+                  color: "#64748B",
+                  flexShrink: 0,
+                }}
+              >
+                ({item.code})
+              </span>
+            </div>
+            {optionLayout === "rich3" && (
+              <div
+                data-selected-details={idPrefix}
+                style={{ lineHeight: "20px" }}
+              >
+                <div>{item.phone}</div>
+                <div>
+                  {item.inactive ? "Ngừng hoạt động" : "Đang hoạt động"}
+                </div>
+              </div>
+            )}
           </div>
         )}
         renderItem={
@@ -828,6 +862,7 @@ function RichComboboxHarness({
           paginationKind: effectivePagination?.kind ?? null,
           changeCount,
           searchChangeCount,
+          openChangeCount,
           loadMoreRequests,
           pageRequests,
         })}
@@ -838,6 +873,7 @@ function RichComboboxHarness({
 
 function SimpleFormCombobox() {
   const [val, setVal] = useState<FixtureEntity | null>(null);
+  const [changeCount, setChangeCount] = useState(0);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [plainSize, setPlainSize] = useState<ControlSize>("default");
@@ -894,6 +930,7 @@ function SimpleFormCombobox() {
         value={val}
         onChange={(next) => {
           setVal(next);
+          setChangeCount((c) => c + 1);
           setSearch("");
         }}
         searchValue={search}
@@ -918,6 +955,8 @@ function SimpleFormCombobox() {
       <output data-form-state>
         {JSON.stringify({
           selectedId: val?.id ?? null,
+          changeCount,
+          search,
           submits,
           lastFormValue,
         })}

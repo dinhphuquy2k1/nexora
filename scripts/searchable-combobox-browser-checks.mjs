@@ -615,46 +615,59 @@ try {
     "restored ent-0002",
   );
 
-  // AC-SA11 / AC-SA12 / AC-SA13: Closed rich selected AX semantics & Focus via inputRef
+  // AC-03B02/03: Native focus exposes an editable label and selects it once.
+  const readPrimary = () =>
+    evaluate(
+      `JSON.parse(document.querySelector('[data-state="primary"]').textContent)`,
+    );
+  const beforeFocus = await readPrimary();
   await clickCenter('[data-focus-via-ref="primary"]');
-  await delay(40);
-  const focusRefCheck = await evaluate(`({
-    activeId: document.activeElement?.id ?? null,
-    open: JSON.parse(document.querySelector('[data-state="primary"]').textContent).open,
-    inputVal: document.querySelector('#primary-input').value,
-    selectedAriaHidden: document.querySelector('[data-harness="primary"] div[aria-hidden="true"]')?.textContent ?? null,
-    hasClearSel: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa lựa chọn"]'),
-    hasClearSearch: !!document.querySelector('[data-harness="primary"] button[aria-label="Xóa từ khóa tìm kiếm"]'),
-  })`);
+  const focusRefCheck = await evaluate(`(() => {
+    const input = document.querySelector("#primary-input");
+    return {
+      activeId: document.activeElement?.id,
+      label: input.value,
+      selectedText: input.value.slice(input.selectionStart, input.selectionEnd),
+      opacity: getComputedStyle(input).opacity,
+      presentation: !!document.querySelector('[data-selected-presentation="primary"]'),
+    };
+  })()`);
+  assert.deepEqual(focusRefCheck, {
+    activeId: "primary-input",
+    label: "Nguyễn Thị Lan",
+    selectedText: "Nguyễn Thị Lan",
+    opacity: "1",
+    presentation: false,
+  });
+  assert.equal((await readPrimary()).open, false);
   assert.equal(
-    focusRefCheck.activeId,
-    "primary-input",
-    "inputRef.current.focus() focuses combobox input",
-  );
-  assert.equal(
-    focusRefCheck.open,
-    false,
-    "programmatic focus via inputRef does not auto-open closed popup",
-  );
-  assert.equal(
-    focusRefCheck.inputVal,
-    "Nguyễn Thị Lan",
-    "closed rich selected combobox input keeps getItemLabel(value)",
-  );
-  assert.ok(
-    focusRefCheck.selectedAriaHidden?.includes("(ENT-0002)"),
-    "rich selected overlay carries aria-hidden=true",
+    (await readPrimary()).searchChangeCount,
+    beforeFocus.searchChangeCount,
   );
   assert.equal(
-    focusRefCheck.hasClearSel,
-    true,
-    "closed clearable selected combobox shows Clear Selection",
+    (await readPrimary()).openChangeCount,
+    beforeFocus.openChangeCount,
   );
-  assert.equal(
-    focusRefCheck.hasClearSearch,
-    false,
-    "closed combobox never shows Clear Search",
-  );
+  assert.equal((await readPrimary()).changeCount, beforeFocus.changeCount);
+  await snap("23-focused-selected-editing", '[data-harness="primary"]');
+
+  // Blur restores the rich presentation while the real input keeps its AX value.
+  await clickCenter("h1");
+  const presentation = await evaluate(`(() => {
+    const selected = document.querySelector('[data-selected-presentation="primary"]');
+    const section = document.querySelector('[data-harness="primary"]');
+    return {
+      text: selected?.textContent,
+      hidden: !!selected?.closest('[aria-hidden="true"]'),
+      clearSelection: !!section.querySelector('button[aria-label="Xóa lựa chọn"]'),
+      clearSearch: !!section.querySelector('button[aria-label="Xóa từ khóa tìm kiếm"]'),
+    };
+  })()`);
+  assert.ok(presentation.text?.includes("(ENT-0002)"));
+  assert.equal(presentation.hidden, true);
+  assert.equal(presentation.clearSelection, true);
+  assert.equal(presentation.clearSearch, false);
+
   const primaryAx = await getAxCombobox("#primary-input");
   assert.ok(primaryAx, "Chromium AX tree exposes combobox node");
   const { nodes: axNodes } = await send("Accessibility.getFullAXTree");
@@ -687,6 +700,7 @@ try {
   await snap("21-closed-rich-selected", '[data-harness="primary"]');
 
   // Escape while CLOSED must preserve committed selection (AC-SA04)
+  await clickCenter('[data-focus-via-ref="primary"]');
   const changesBeforeClosedEsc = await evaluate(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).changeCount`,
   );
@@ -856,7 +870,15 @@ try {
   assert.equal(afterOpenEsc.state.selectedId, "ent-0002");
   assert.equal(afterOpenEsc.state.changeCount, changesBeforeClosedEsc);
   assert.equal(afterOpenEsc.inputVal, "Nguyễn Thị Lan");
-  assert.ok(afterOpenEsc.hasOverlayText.includes("(ENT-0002)"));
+  assert.equal(afterOpenEsc.hasOverlayText, "");
+  assert.equal(
+    await evaluate(`(() => {
+      const input = document.querySelector("#primary-input");
+      return input.value.slice(input.selectionStart, input.selectionEnd);
+    })()`),
+    "Nguyễn Thị Lan",
+    "closing with focus on the input prepares the next replacement edit",
+  );
 
   // AC-SA05: Click outside while searching preserves committed selection A
   await clickCenter("#primary-input");
@@ -881,16 +903,52 @@ try {
   );
   assert.equal(afterOutside.changeCount, changesBeforeClosedEsc);
 
-  // Typing at a caret inside the closed display label sends only inserted text.
+  // AC-03B04–08: use native selection and full edited text, including an empty edit.
   await clickCenter('[data-focus-via-ref="primary"]');
-  await evaluate(
-    `document.querySelector("#primary-input").setSelectionRange(3, 3)`,
+  const beforeDeletion = await readPrimary();
+  await keyPress("Delete", "Delete", 46);
+  assert.equal((await readPrimary()).open, true);
+  assert.equal((await readPrimary()).searchValue, "");
+  assert.equal((await readPrimary()).selectedId, "ent-0002");
+  assert.equal((await readPrimary()).changeCount, beforeDeletion.changeCount);
+  assert.equal(
+    (await readPrimary()).openChangeCount,
+    beforeDeletion.openChangeCount + 1,
   );
-  await typeAll("0988777");
-  await until(
-    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).searchValue === "0988777" && !!document.querySelector('[data-option-avatar="ent-0002"]')`,
-    "closed-input edit searches only inserted text",
+  await keyPress("Escape", "Escape", 27);
+
+  const beforePartialEdit = await readPrimary();
+  await keyPress("Home", "Home", 36);
+  await typeAll("A");
+  assert.equal((await readPrimary()).searchValue, "ANguyễn Thị Lan");
+  assert.equal(
+    (await readPrimary()).openChangeCount,
+    beforePartialEdit.openChangeCount + 1,
   );
+  await keyPress("Escape", "Escape", 27);
+
+  await send("Browser.grantPermissions", {
+    origin,
+    permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+  });
+  for (const text of ["ENT-0002", "0988777"]) {
+    const beforePaste = await readPrimary();
+    await evaluate(`navigator.clipboard.writeText(${JSON.stringify(text)})`);
+    await keyPress("v", "KeyV", 86, false, true);
+    await until(
+      `document.querySelector("#primary-input").value === ${JSON.stringify(text)} && !!document.querySelector('[data-option-avatar="ent-0002"]')`,
+      "native Clipboard paste into selected input",
+    );
+    const afterPaste = await readPrimary();
+    assert.equal(afterPaste.searchValue, text);
+    assert.equal(
+      afterPaste.searchChangeCount,
+      beforePaste.searchChangeCount + 1,
+    );
+    assert.equal(afterPaste.openChangeCount, beforePaste.openChangeCount + 1);
+    assert.equal(afterPaste.selectedId, "ent-0002");
+    if (text === "ENT-0002") await keyPress("Escape", "Escape", 27);
+  }
   await clickCenter('[data-option-avatar="ent-0002"]');
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === false`,
@@ -903,6 +961,34 @@ try {
     changesBeforeClosedEsc,
     "same-key reselection emits zero selection callbacks",
   );
+
+  // AC-03B15: all selected sizes keep their minimum and expand for a tall presentation.
+  const richSelectedGeometry = {};
+  await clickCenter('[data-layout-btn="primary-rich3"]');
+  for (const [size, minimum] of [
+    ["default", 36],
+    ["medium", 40],
+    ["large", 48],
+  ]) {
+    await clickCenter(`[data-size-btn="primary-${size}"]`);
+    const geometry = await evaluate(`(() => {
+      const details = document.querySelector('[data-selected-details="primary"]');
+      const group = details.closest('[role="group"]');
+      return {
+        minimum: parseFloat(getComputedStyle(group).minHeight),
+        height: group.getBoundingClientRect().height,
+        clipped: details.getBoundingClientRect().bottom > group.getBoundingClientRect().bottom ||
+          group.scrollHeight > group.clientHeight,
+      };
+    })()`);
+    assert.equal(geometry.minimum, minimum);
+    assert.ok(geometry.height > minimum);
+    assert.equal(geometry.clipped, false);
+    richSelectedGeometry[size] = geometry;
+    await snap(`24-rich-selected-${size}`, '[data-harness="primary"]');
+  }
+  await clickCenter('[data-size-btn="primary-default"]');
+  await clickCenter('[data-layout-btn="primary-rich2"]');
 
   // AC-SA08 / AC-SA09: clearable=false hides Clear Selection & blocks clear-press, while allowing Clear Search
   await clickCenter('[data-toggle-clearable="primary"]');
@@ -1003,8 +1089,21 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).selectedId === 'ent-0001'`,
     "picked ent-0001",
   );
-  const beforeResetChanges = await evaluate(
-    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).changeCount`,
+  const beforeResetChanges = (await readPrimary()).changeCount;
+  await clickCenter('[data-refresh-selected="primary"]');
+  const refreshed = await readPrimary();
+  assert.equal(refreshed.selectedId, "ent-0001");
+  assert.equal(refreshed.selectedName, "Hồ sơ đã cập nhật");
+  assert.equal(refreshed.changeCount, beforeResetChanges);
+  assert.equal(
+    await evaluate(`document.querySelector("#primary-input").value`),
+    "Hồ sơ đã cập nhật",
+    "same-key metadata refresh updates the label and disabled selection stays committed",
+  );
+  assert.ok(
+    await evaluate(
+      `document.querySelector('[data-selected-presentation="primary"]').textContent.includes("Hồ sơ đã cập nhật")`,
+    ),
   );
   await clickCenter('[data-reset-null="primary"]');
   await delay(40);
@@ -1294,6 +1393,15 @@ try {
     selectionStart: 5,
     selectionEnd: 5,
   });
+  // Composition input can clear the highlight, so establish it again before Enter.
+  await keyPress("ArrowDown", "ArrowDown", 40);
+  assert.equal(
+    await evaluate(
+      `document.getElementById(document.querySelector("#plain-combobox-input").getAttribute("aria-activedescendant"))?.getAttribute("role")`,
+    ),
+    "option",
+    "IME Enter is tested while an option is highlighted",
+  );
   await send("Input.dispatchKeyEvent", {
     type: "keyDown",
     key: "Process",
@@ -1335,7 +1443,10 @@ try {
     "Enter during active IME composition must NOT submit form",
   );
   await send("Input.insertText", { text: "Nguyễn" });
-  await delay(40);
+  await until(
+    `JSON.parse(document.querySelector('[data-form-state]').textContent).search === "Nguyễn" && document.querySelector("#plain-combobox-input").value === "Nguyễn"`,
+    "committed Vietnamese composition text remains in the real input and query",
+  );
   await keyPress("ArrowDown", "ArrowDown", 40);
   await keyPress("Enter", "Enter", 13);
   const formState = await evaluate(
@@ -1364,6 +1475,24 @@ try {
     "ent-0001",
     "form value serializes stable key",
   );
+
+  // AC-03B11: reach Clear Selection by native reverse Tab from the submit button.
+  await keyPress("Tab", "Tab", 9, true);
+  assert.equal(
+    await evaluate(`document.activeElement.getAttribute("aria-label")`),
+    "Xóa lựa chọn",
+  );
+  await keyPress("Enter", "Enter", 13);
+  const afterKeyboardClear = await evaluate(`({
+    ...JSON.parse(document.querySelector('[data-form-state]').textContent),
+    focus: document.activeElement.id,
+    expanded: document.querySelector("#plain-combobox-input").getAttribute("aria-expanded"),
+  })`);
+  assert.equal(afterKeyboardClear.selectedId, null);
+  assert.equal(afterKeyboardClear.changeCount, submittedForm.changeCount + 1);
+  assert.equal(afterKeyboardClear.submits, submittedForm.submits);
+  assert.equal(afterKeyboardClear.focus, "plain-combobox-input");
+  assert.equal(afterKeyboardClear.expanded, "false");
 
   // Fixture A: Plain 1-line options across default (36), medium (40), large (48)
   const measureOpenControl = async (inputSelector) =>
@@ -1597,6 +1726,30 @@ try {
     false,
     "autoFocus must not prematurely open popup inside Shared Overlay",
   );
+  await clickCenter('[data-set-outside="modal"]');
+  await clickCenter('[data-focus-via-ref="modal"]');
+  const modalBeforeClear = await evaluate(
+    `JSON.parse(document.querySelector('[data-state="modal"]').textContent)`,
+  );
+  await keyPress("Tab", "Tab", 9);
+  assert.equal(
+    await evaluate(`document.activeElement.getAttribute("aria-label")`),
+    "Xóa lựa chọn",
+  );
+  await keyPress(" ", "Space", 32);
+  const modalAfterClear = await evaluate(`({
+    ...JSON.parse(document.querySelector('[data-state="modal"]').textContent),
+    focus: document.activeElement.id,
+    dialogOpen: document.querySelector("dialog").open,
+  })`);
+  assert.equal(modalAfterClear.selectedId, null);
+  assert.equal(modalAfterClear.changeCount, modalBeforeClear.changeCount + 1);
+  assert.equal(
+    modalAfterClear.openChangeCount,
+    modalBeforeClear.openChangeCount,
+  );
+  assert.equal(modalAfterClear.focus, "modal-input");
+  assert.equal(modalAfterClear.dialogOpen, true);
   await clickCenter('[data-layout-btn="modal-plain"]');
   const modalSizes = {};
   for (const [s, expectedPx] of [
@@ -1761,6 +1914,7 @@ try {
       rich3Geo,
       longGeo,
       dynamicTokenResults,
+      richSelectedGeometry,
       modalSizes,
       flipSide,
       mobileOverflow,

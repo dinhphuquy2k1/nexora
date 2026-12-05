@@ -704,12 +704,41 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
           )
         ? [[".table", "--_retail-tracking-offset", "0px"]]
         : [];
-    const baseUiRuntimeVars =
+    const ownsCombobox =
       /(?:^|\/)packages\/ui\/src\/SearchableCombobox\.module\.css$/.test(
         normPath,
-      )
-        ? new Set(["--anchor-width", "--available-width", "--available-height"])
-        : new Set();
+      );
+    const comboboxMappings = new Map([
+      ["--_combobox-height", "--control-size-"],
+      ["--_combobox-icon", "--icon-control-"],
+      ["--_combobox-padding", "--control-padding-"],
+      ["--_combobox-font-size", "--control-font-size-"],
+      ["--_combobox-line-height", "--control-line-height-"],
+    ]);
+    const comboboxSelectors = new Map([
+      [".field", "default"],
+      ['.field[data-size="medium"]', "medium"],
+      ['.field[data-size="large"]', "large"],
+    ]);
+    if (ownsCombobox) {
+      for (const [local, target] of comboboxMappings) {
+        if (
+          [...comboboxSelectors].every(([selector, size]) =>
+            declarations.some(
+              (d) =>
+                d.selector.trim() === selector &&
+                d.property === local &&
+                d.value.trim() === `var(${target}${size})`,
+            ),
+          )
+        ) {
+          localTokens.add(local);
+        }
+      }
+    }
+    const baseUiRuntimeVars = ownsCombobox
+      ? new Set(["--anchor-width", "--available-width", "--available-height"])
+      : new Set();
     for (const [selector, property, value] of derived) {
       if (
         declarations.some(
@@ -747,12 +776,21 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
         privateMappings.has(prop) &&
         val.trim() === `var(${privateMappings.get(prop)}${variant})`;
 
+      const comboboxSize = comboboxSelectors.get(selector.trim());
+      const validComboboxDeclaration =
+        ownsCombobox &&
+        comboboxSize &&
+        comboboxMappings.has(prop) &&
+        val.trim() === `var(${comboboxMappings.get(prop)}${comboboxSize})`;
+
       if (
         prop === "--control-height" ||
         (!isCanonicalTokensFile &&
           /^(?:--control-(?:size-|radius$|font-size$|padding-))/.test(prop)) ||
         (prop.startsWith("--_control-") &&
-          (!localTokens.has(prop) || !validPrivateDeclaration))
+          (!localTokens.has(prop) || !validPrivateDeclaration)) ||
+        (prop.startsWith("--_combobox-") &&
+          (!localTokens.has(prop) || !validComboboxDeclaration))
       ) {
         violations.sizingOverrides.push({
           file: filePath,
@@ -2525,6 +2563,15 @@ test("Component Consistency: SearchableCombobox option sizing binds strictly to 
       (d) => d.selector.trim() === selector && d.property === prop,
     )?.value;
 
+  assert.equal(findProp(".inputGroup", "height"), "var(--_combobox-height)");
+  assert.equal(
+    findProp(".inputGroup", "min-height"),
+    "var(--_combobox-height)",
+  );
+  assert.equal(
+    findProp('.inputGroup[data-selected-overlay="true"]', "height"),
+    "auto",
+  );
   assert.equal(
     findProp(".option", "min-height"),
     "var(--control-size-default)",

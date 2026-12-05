@@ -75,9 +75,11 @@ export interface SearchableComboboxProps<T> {
   onOpenChange: (open: boolean) => void;
 
   getItemKey: (item: T) => string;
+  /** Accessible display label. Include a distinguishing field when names can repeat. */
   getItemLabel: (item: T) => string;
 
   renderItem?: (item: T, state: ComboboxOptionState) => ReactNode;
+  /** Decorative presentation for a closed, unfocused input. Interactive descendants are unsupported. */
   renderSelected?: (item: T) => ReactNode;
 
   isItemDisabled?: (item: T) => boolean;
@@ -140,6 +142,8 @@ export function SearchableCombobox<T>({
   const fieldRef = useRef<HTMLDivElement>(null);
   const internalInputRef = useRef<HTMLInputElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const [inputFocused, setInputFocused] = useState(false);
+  const lastOpenRequestEvent = useRef<Event | null>(null);
 
   const mergedInputRef: RefCallback<HTMLInputElement> = useCallback(
     (node) => {
@@ -232,8 +236,27 @@ export function SearchableCombobox<T>({
     sentinel: sentinelEl,
   });
 
+  const editingSelection =
+    !disabled && !effectiveOpen && inputFocused && value !== null;
+  useIsoLayoutEffect(() => {
+    if (editingSelection) internalInputRef.current?.select();
+  }, [editingSelection]);
+
   const hasSelectedOverlay =
-    !effectiveOpen && value !== null && Boolean(renderSelected);
+    !effectiveOpen &&
+    !inputFocused &&
+    value !== null &&
+    Boolean(renderSelected);
+
+  function requestOpenChange(nextOpen: boolean, event: Event) {
+    if (disabled) return;
+    // Base UI can request open after reporting an edit from the same event.
+    if (nextOpen) {
+      if (lastOpenRequestEvent.current === event) return;
+      lastOpenRequestEvent.current = event;
+    }
+    onOpenChange(nextOpen);
+  }
 
   const selectedLabel = value === null ? "" : getItemLabel(value);
   const controlledInputValue = effectiveOpen ? searchValue : selectedLabel;
@@ -281,9 +304,8 @@ export function SearchableCombobox<T>({
         isItemEqualToValue={(item, current) =>
           getItemKey(item) === getItemKey(current)
         }
-        onOpenChange={(nextOpen) => {
-          if (disabled) return;
-          onOpenChange(nextOpen);
+        onOpenChange={(nextOpen, eventDetails) => {
+          requestOpenChange(nextOpen, eventDetails.event);
         }}
         onValueChange={(nextValue, eventDetails) => {
           if (
@@ -304,19 +326,9 @@ export function SearchableCombobox<T>({
           eventDetails.cancel();
         }}
         onInputValueChange={(nextInput, eventDetails) => {
-          // Base UI reports text edits as input-change, including edits to empty.
           if (disabled || eventDetails.reason !== "input-change") return;
-          let query = nextInput;
-          if (!effectiveOpen && selectedLabel) {
-            // The native edit may leave part of the display label around the
-            // new text when the focused input has a caret or partial selection.
-            const event = eventDetails.event;
-            query =
-              "data" in event && typeof event.data === "string"
-                ? event.data
-                : "";
-          }
-          if (query !== searchValue) onSearchChange(query);
+          if (nextInput !== searchValue) onSearchChange(nextInput);
+          if (!effectiveOpen) requestOpenChange(true, eventDetails.event);
         }}
       >
         <Combobox.Label
@@ -358,6 +370,8 @@ export function SearchableCombobox<T>({
             aria-invalid={invalid || undefined}
             aria-describedby={ariaDescribedBy}
             className={`${styles.input} ${hasSelectedOverlay ? styles.inputOverlay : ""}`.trim()}
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => setInputFocused(false)}
             onKeyDown={(event) => {
               const isComposingKey =
                 event.nativeEvent.isComposing ||
@@ -367,7 +381,6 @@ export function SearchableCombobox<T>({
                 isComposingKey &&
                 (event.key === "Enter" || event.key === "Escape")
               ) {
-                event.preventDefault();
                 event.preventBaseUIHandler();
                 return;
               }
@@ -381,6 +394,7 @@ export function SearchableCombobox<T>({
             {canClearSelection && (
               <Combobox.Clear
                 type="button"
+                tabIndex={0}
                 className={styles.clear}
                 aria-label="Xóa lựa chọn"
                 title="Xóa lựa chọn"

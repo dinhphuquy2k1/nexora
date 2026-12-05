@@ -94,13 +94,25 @@ test("AC05/AC06/AC-OS: SearchableCombobox.module.css uses canonical size tokens 
   );
   assert.match(
     css,
-    /\.clear svg,\s*\.triggerIcon svg\s*\{[^}]*width:\s*var\(--icon-control-default\)/s,
+    /\.clear svg,\s*\.triggerIcon svg\s*\{[^}]*width:\s*var\(--_combobox-icon\)/s,
     "clear and trigger SVG icons must consume --icon-control-* tokens",
   );
   assert.match(
     css,
     /\.itemIndicator svg\s*\{[^}]*width:\s*var\(--icon-control-default\)/s,
     "selected indicator must consume --icon-control-* tokens",
+  );
+  assert.match(
+    css,
+    /\.field\s*\{[^}]*--_combobox-icon:\s*var\(--icon-control-default\)/s,
+  );
+  assert.match(
+    css,
+    /\.field\[data-size="medium"\]\s*\{[^}]*--_combobox-icon:\s*var\(--icon-control-medium\)/s,
+  );
+  assert.match(
+    css,
+    /\.field\[data-size="large"\]\s*\{[^}]*--_combobox-icon:\s*var\(--icon-control-large\)/s,
   );
   for (const stateRule of [
     /\.option\[data-highlighted\]:not\(\[data-disabled\]\):not\(\[data-selected\]\)/,
@@ -203,8 +215,8 @@ test("AC08-AC14/AC34: Renders single combobox input, stable form value, duplicat
   );
   assert.match(
     closedHtml,
-    /aria-label="Xóa lựa chọn"/,
-    "closed clearable selected combobox exposes Clear Selection button",
+    /<button[^>]*tabindex="0"[^>]*aria-label="Xóa lựa chọn"/,
+    "closed clearable selected combobox exposes a tabbable Clear Selection button",
   );
   assert.doesNotMatch(
     closedHtml,

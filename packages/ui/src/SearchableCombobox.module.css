@@ -1,9 +1,30 @@
 .field {
+  --_combobox-height: var(--control-size-default);
+  --_combobox-icon: var(--icon-control-default);
+  --_combobox-padding: var(--control-padding-default);
+  --_combobox-font-size: var(--control-font-size-default);
+  --_combobox-line-height: var(--control-line-height-default);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   width: 100%;
   min-width: 0;
+}
+
+.field[data-size="medium"] {
+  --_combobox-height: var(--control-size-medium);
+  --_combobox-icon: var(--icon-control-medium);
+  --_combobox-padding: var(--control-padding-medium);
+  --_combobox-font-size: var(--control-font-size-medium);
+  --_combobox-line-height: var(--control-line-height-medium);
+}
+
+.field[data-size="large"] {
+  --_combobox-height: var(--control-size-large);
+  --_combobox-icon: var(--icon-control-large);
+  --_combobox-padding: var(--control-padding-large);
+  --_combobox-font-size: var(--control-font-size-large);
+  --_combobox-line-height: var(--control-line-height-large);
 }
 
 .label {
@@ -27,9 +48,9 @@
   gap: var(--space-2);
   width: 100%;
   min-width: 0;
-  height: var(--control-size-default);
-  min-height: var(--control-size-default);
-  padding-inline: var(--control-padding-default);
+  height: var(--_combobox-height);
+  min-height: var(--_combobox-height);
+  padding-inline: var(--_combobox-padding);
   border: 1px solid var(--control-border);
   border-radius: var(--control-radius);
   background-color: var(--control-bg);
@@ -39,18 +60,6 @@
     background-color 0.15s ease,
     border-color 0.15s ease,
     box-shadow 0.15s ease;
-}
-
-.field[data-size="medium"] .inputGroup {
-  height: var(--control-size-medium);
-  min-height: var(--control-size-medium);
-  padding-inline: var(--control-padding-medium);
-}
-
-.field[data-size="large"] .inputGroup {
-  height: var(--control-size-large);
-  min-height: var(--control-size-large);
-  padding-inline: var(--control-padding-large);
 }
 
 .inputGroup[data-selected-overlay="true"] {
@@ -93,28 +102,16 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: var(--icon-control-default);
-  height: var(--icon-control-default);
+  width: var(--_combobox-icon);
+  height: var(--_combobox-icon);
   color: var(--color-search-icon);
   pointer-events: none;
 }
 
 .leadingIcon svg {
-  width: var(--icon-control-default);
-  height: var(--icon-control-default);
+  width: var(--_combobox-icon);
+  height: var(--_combobox-icon);
   display: block;
-}
-
-.field[data-size="medium"] .leadingIcon,
-.field[data-size="medium"] .leadingIcon svg {
-  width: var(--icon-control-medium);
-  height: var(--icon-control-medium);
-}
-
-.field[data-size="large"] .leadingIcon,
-.field[data-size="large"] .leadingIcon svg {
-  width: var(--icon-control-large);
-  height: var(--icon-control-large);
 }
 
 .input {
@@ -126,21 +123,11 @@
   border: 0;
   background: transparent;
   font-family: inherit;
-  font-size: var(--control-font-size-default);
-  line-height: var(--control-line-height-default);
+  font-size: var(--_combobox-font-size);
+  line-height: var(--_combobox-line-height);
   font-weight: var(--font-weight-normal);
   color: var(--control-text);
   outline: none;
-}
-
-.field[data-size="medium"] .input {
-  font-size: var(--control-font-size-medium);
-  line-height: var(--control-line-height-medium);
-}
-
-.field[data-size="large"] .input {
-  font-size: var(--control-font-size-large);
-  line-height: var(--control-line-height-large);
 }
 
 .input::placeholder {
@@ -189,8 +176,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: calc(var(--icon-control-default) + var(--space-2));
-  height: calc(var(--icon-control-default) + var(--space-2));
+  min-width: calc(var(--_combobox-icon) + var(--space-2));
+  height: calc(var(--_combobox-icon) + var(--space-2));
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
@@ -204,35 +191,11 @@
     transform 0.15s ease;
 }
 
-.field[data-size="medium"] .clear,
-.field[data-size="medium"] .trigger {
-  min-width: calc(var(--icon-control-medium) + var(--space-2));
-  height: calc(var(--icon-control-medium) + var(--space-2));
-}
-
-.field[data-size="large"] .clear,
-.field[data-size="large"] .trigger {
-  min-width: calc(var(--icon-control-large) + var(--space-2));
-  height: calc(var(--icon-control-large) + var(--space-2));
-}
-
 .clear svg,
 .triggerIcon svg {
-  width: var(--icon-control-default);
-  height: var(--icon-control-default);
+  width: var(--_combobox-icon);
+  height: var(--_combobox-icon);
   display: block;
-}
-
-.field[data-size="medium"] .clear svg,
-.field[data-size="medium"] .triggerIcon svg {
-  width: var(--icon-control-medium);
-  height: var(--icon-control-medium);
-}
-
-.field[data-size="large"] .clear svg,
-.field[data-size="large"] .triggerIcon svg {
-  width: var(--icon-control-large);
-  height: var(--icon-control-large);
 }
 
 .clear:hover:not(:disabled),
