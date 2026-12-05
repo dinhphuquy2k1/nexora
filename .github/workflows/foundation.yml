@@ -115,6 +115,9 @@ jobs:
       - name: Shared Pager and filter browser acceptance
         id: pager
         run: node scripts/ci-run.mjs pager node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance
+      - name: Shared SearchableCombobox browser acceptance
+        id: combobox
+        run: node scripts/ci-run.mjs combobox node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox --acceptance
       - name: Stop development before isolated HMR fixture
         id: stop-development
         run: docker compose -f compose.yml -f compose.dev.yml down
@@ -128,6 +131,15 @@ jobs:
         with:
           name: pager-filter-browser-evidence${{ inputs.artifact_suffix }}
           path: artifacts/pager-filter
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve shared SearchableCombobox browser evidence
+        id: upload-combobox
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: searchable-combobox-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/searchable-combobox
           if-no-files-found: warn
           retention-days: 14
       - name: Remove only CI-owned development volumes
@@ -327,6 +339,8 @@ jobs:
         run: sh scripts/quality-docker.sh
       - name: Shared Pager and filter browser acceptance
         run: node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance
+      - name: Shared SearchableCombobox browser acceptance
+        run: node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox --acceptance
       - name: Stop development before runtime smoke
         run: docker compose -f compose.yml -f compose.dev.yml down
       - name: Local release runtime, provisioning, TTY and browser smoke
@@ -383,6 +397,14 @@ jobs:
         with:
           name: pager-filter-browser-evidence${{ inputs.artifact_suffix }}
           path: artifacts/pager-filter
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Preserve shared SearchableCombobox browser evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: searchable-combobox-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/searchable-combobox
           if-no-files-found: warn
           retention-days: 14
       - name: Preserve public HTTPS diagnostics

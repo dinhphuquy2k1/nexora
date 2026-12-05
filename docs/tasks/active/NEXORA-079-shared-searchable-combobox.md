@@ -12,10 +12,10 @@ Introduce domain-agnostic `SearchableCombobox<T>` inside `@nexora/ui` (`packages
 
 Task ID: NEXORA-079
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-05-searchable-combobox-v11
-Reviewed baseline: 8606a520cf443f9f68107924a239ea467cb25b3d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v11.md
-Design SHA-256: a9407874f909d9df5d71cedc6bc42fc18b5145bbe62ee951963890075dc48b3f
+Plan revision: rev-2026-12-05-searchable-combobox-v12
+Reviewed baseline: 778818994f46dfdea809db3ce928e34713f2574a
+Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v12.md
+Design SHA-256: 5348317e8f8bddebd224240cc17f2d6fa534fb043502236cb45120aec0f33f33
 
 | Component                    | Existing implementations                                              | Domain owner            | Reuse alternatives                                | Selected approach                                                                                  | Rationale                                                           | Risks                                 | Verification                                         |
 | ---------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
@@ -39,6 +39,8 @@ Task 04 review fixes follow [snapshot v8](../design-reviews/NEXORA-079-rev-2026-
 Task 04 visual style alignment follows [snapshot v9](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v9.md) at baseline `b081ceb`.
 
 Task 05 infinite scroll, async lifecycle, and popup action focus hardening follow [snapshot v10](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v10.md) at baseline `5a9c30f`, finalized with review fixes in [snapshot v11](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v11.md) at baseline `613d7c2`.
+
+Task 06 final acceptance, `PortalTarget` readiness, SSR/hydration/StrictMode hardening, native form/`Overlay` matrices, and CI workflow integration follow [snapshot v12](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v12.md) at baseline `7788189`.
 
 ## Domain Invariants and Tactical DDD boundaries
 
@@ -177,3 +179,12 @@ Reviewed baseline `613d7c2181b0921e8dc0ee0ba6afd87e8a9382f7`. Freeze on `v9` vis
 - **Render-time dataset intent & commit invalidation (`R01`/`R02`/`R03`)**: Added `nonce` to `DatasetIdentity`, `DatasetIntent` + `matchesDatasetIntent`, render-time `currentActiveIdentity` / `currentAcceptedDataset` / `initialPhaseMatches` gating (excluding stale items/total/pagination/errors/retries immediately on query/filter/nonce change), `useIsoLayoutEffect` commit-phase coordinator (`activeRequestIdentityRef`, invalidate-before-cancel order, owned cleanup), and synchronous `initialRequestOwnerRef` gate across initial fetch & `Initial Retry`.
 - **Popup action node identity & blur ownership (`R04`/`R05`) & `R10` cleanup**: Tracked `{ kind, element }` and actual `focusedPopupActionRef` DOM identity in `SearchableCombobox.tsx` layout lifecycle (`preventScroll: true`, `doc.hasFocus()`, direct `Load More <-> Retry Load More` replacement without losing focus, explicit connected `blur()` ending ownership), and deleted unused `LoadMorePaginationKind` from `useComboboxLoadMore.ts`.
 - **Verification (`R06`/`R07`, `AC-R01`–`AC-R30`)**: Verified commit-phase `DatasetCommitEvidence` snapshots (`21` transitions), synchronous double `Initial Retry` (`1` request started), ordered index assertions for stale initial & stale append events, direct DOM node replacement & no-focus-stealing / explicit-blur checks outside & inside native `Overlay` plus `explicit-blur-while-open`, and parameterized `nonReadyMatrix` (`idle`, `loading`, `error`, `empty`). Executed `@nexora/ui typecheck`, `@nexora/ui test` (`51/51`), `@nexora/web typecheck`, `form-control-contracts` (`13/13`), `shared-ui` (`4/4`), Chromium CDP acceptance (`SEARCHABLE_COMBOBOX_BROWSER_ACCEPTANCE_PASS`), `format:check`, `lint`, `test:lint` (`70/70`), `docs:check`, `preflight:check`, and `contracts:check`. OS-level window blur focus loss (`R05 Case 5`) remains `NOT TESTED` in headless Chromium.
+
+### Task 06 final acceptance, runtime hardening & CI integration (v12)
+
+Reviewed baseline `778818994f46dfdea809db3ce928e34713f2574a`. Maintained strict freeze on `v9` visuals, CSS modules, tokens, Shared Controls, Shared Overlay, and `v11` async/focus contracts ([Snapshot v12](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v12.md)).
+
+- **Explicit `PortalTarget` readiness (`Impl 01`)**: Replaced nullable `portalContainer` in `packages/ui/src/SearchableCombobox.tsx` with internal discriminated `PortalTarget` (`unresolved` | `document` | `dialog`), resolved synchronously in `useIsoLayoutEffect` via `fieldRef.current?.closest("dialog")` and gating `<Combobox.Portal>` on `portalTarget.kind !== "unresolved"` (preserving internal-only encapsulation without exporting `PortalTarget` or changing positioning math).
+- **Portal, SSR, real `hydrateRoot()` & React `<StrictMode>` (`Impl 02`–`Impl 04`)**: Extended `packages/ui/test/searchable-combobox.test.mjs` (`52/52`) for Closed, Closed+selected, Initially open, Initially open inside nested `<dialog>`, `required`/`disabled`, and non-exported `PortalTarget` checks. Added `?mode=portal-probe` (`P01`–`P08` with pre-mount `MutationObserver`), `?mode=hydration-probe` (real `renderToString` + Chromium `hydrateRoot()` with zero recoverable errors/spurious callbacks), and `?strict=1` `<StrictMode>` coverage across initial-open portal, hydration, observer mount/unmount/remount, popup actions, and filter transition.
+- **Native form, `Overlay`, filter transition & responsive matrices (`Impl 05`–`Impl 08`)**: Verified real `<form>` validation (`FORM01`–`FORM15` without `noValidate`), native `Overlay` (`centered` + `side={true}` + initially open + 1st/2nd `Escape` + `Tab`/`Shift+Tab` trap + reopen/select), mid-flight external filter transition (`Alpha -> Beta` while popup stays open), low-height mobile touch viewports (`390x420` & `375x360` with zero overflow & clean viewport containment), and Chromium AX tree/IME safety. Physical mobile virtual keyboards and manual screen-reader testing (`NVDA`/`VoiceOver`/`TalkBack`) remain explicitly `NOT TESTED` in headless Chromium.
+- **Docker fixture & CI workflow integration (`Impl 09`–`Impl 10`)**: Added `combobox-fixture` to `scripts/quality-docker.sh`, wired `Shared SearchableCombobox browser acceptance` (`--acceptance` flag + `searchable-combobox-browser-evidence` upload) into `.github/workflows/foundation.yml` (`development-quality` and `sequential-foundation`), updated `scripts/ci-run.mjs`, `scripts/ci-verification.test.mjs`, and `scripts/helpers/ci-workflow-contract.mjs` (`74/74`), and synchronized canonical architecture and testing docs.

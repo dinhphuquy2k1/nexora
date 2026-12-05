@@ -1,12 +1,15 @@
 // Isolated actual-component browser fixture; never imported by product routes.
 import {
+  StrictMode,
   useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
+  type ReactElement,
 } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { MapPin } from "lucide-react";
 import {
   Button,
@@ -1969,16 +1972,878 @@ function ObserverProbeHarness({ params }: { params: URLSearchParams }) {
   );
 }
 
+function StrictModeProbe() {
+  useEffect(() => {
+    const win = window as {
+      __strictProbe?: { setups: number; cleanups: number };
+    };
+    win.__strictProbe ??= { setups: 0, cleanups: 0 };
+    win.__strictProbe.setups += 1;
+    return () => {
+      win.__strictProbe ??= { setups: 0, cleanups: 0 };
+      win.__strictProbe.cleanups += 1;
+    };
+  }, []);
+  return null;
+}
+
+function installWrongHostPortalObserver() {
+  if (typeof window === "undefined") return;
+  const win = window as {
+    __portalWrongHostMutations?: Array<{
+      tag: string;
+      role: string | null;
+      dataSide: string | null;
+      parentTag: string | null;
+    }>;
+  };
+  win.__portalWrongHostMutations = [];
+  const inspectNode = (node: Node) => {
+    if (!(node instanceof HTMLElement)) return;
+    const targets: HTMLElement[] = [];
+    if (
+      node.getAttribute("role") === "listbox" ||
+      node.hasAttribute("data-side")
+    ) {
+      targets.push(node);
+    }
+    node
+      .querySelectorAll<HTMLElement>('[role="listbox"], [data-side]')
+      .forEach((child) => targets.push(child));
+    for (const target of targets) {
+      if (!target.closest("dialog")) {
+        win.__portalWrongHostMutations!.push({
+          tag: target.tagName,
+          role: target.getAttribute("role"),
+          dataSide: target.getAttribute("data-side"),
+          parentTag: target.parentElement?.tagName ?? null,
+        });
+      }
+    }
+  };
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      record.addedNodes.forEach(inspectNode);
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+
+function PortalProbeHarness({ params }: { params: URLSearchParams }) {
+  const caseId = params.get("case") ?? "P01";
+  const startsInOverlay = ["P03", "P04", "P05", "P06", "P07"].includes(caseId);
+  const startsNativeDialog = caseId === "P08";
+  const startsComboboxOpen = ["P02", "P04", "P08"].includes(caseId);
+
+  const [modalOpen, setModalOpen] = useState(startsInOverlay);
+  const [openA, setOpenA] = useState(startsComboboxOpen);
+  const [openB, setOpenB] = useState(false);
+  const [searchA, setSearchA] = useState("");
+  const [searchB, setSearchB] = useState("");
+  const [selectedA, setSelectedA] = useState<FixtureEntity | null>(null);
+  const [selectedB, setSelectedB] = useState<FixtureEntity | null>(null);
+  const nativeDlgRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (
+      startsNativeDialog &&
+      nativeDlgRef.current &&
+      !nativeDlgRef.current.open
+    ) {
+      nativeDlgRef.current.showModal();
+    }
+  }, [startsNativeDialog]);
+
+  const itemsA = DATASET.slice(0, 8).filter(
+    (i) =>
+      !searchA.trim() || i.name.toLowerCase().includes(searchA.toLowerCase()),
+  );
+  const itemsB = DATASET.slice(8, 16).filter(
+    (i) =>
+      !searchB.trim() || i.name.toLowerCase().includes(searchB.toLowerCase()),
+  );
+
+  const comboboxA = (
+    <SearchableCombobox<FixtureEntity>
+      id="portal-input-a"
+      label="Portal Combobox A"
+      placeholder="Chọn A..."
+      items={itemsA}
+      value={selectedA}
+      onChange={(next) => {
+        setSelectedA(next);
+        setSearchA("");
+      }}
+      searchValue={searchA}
+      onSearchChange={setSearchA}
+      open={openA}
+      onOpenChange={setOpenA}
+      getItemKey={(i) => i.id}
+      getItemLabel={(i) => i.name}
+      status={{ kind: "ready" }}
+      pagination={{ kind: "complete", total: itemsA.length }}
+      datasetKey={`portal-a|${searchA}`}
+    />
+  );
+
+  const comboboxB = (
+    <SearchableCombobox<FixtureEntity>
+      id="portal-input-b"
+      label="Portal Combobox B"
+      placeholder="Chọn B..."
+      items={itemsB}
+      value={selectedB}
+      onChange={(next) => {
+        setSelectedB(next);
+        setSearchB("");
+      }}
+      searchValue={searchB}
+      onSearchChange={setSearchB}
+      open={openB}
+      onOpenChange={setOpenB}
+      getItemKey={(i) => i.id}
+      getItemLabel={(i) => i.name}
+      status={{ kind: "ready" }}
+      pagination={{ kind: "complete", total: itemsB.length }}
+      datasetKey={`portal-b|${searchB}`}
+    />
+  );
+
+  return (
+    <main style={{ padding: 16 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <button
+          type="button"
+          id="portal-reopen-modal"
+          onClick={() => {
+            setModalOpen(true);
+            if (caseId === "P06") setOpenA(true);
+          }}
+        >
+          Mở lại Modal
+        </button>
+      </div>
+      {!startsInOverlay && !startsNativeDialog && comboboxA}
+      {startsInOverlay && (
+        <Overlay
+          open={modalOpen}
+          onDismiss={() => setModalOpen(false)}
+          label={`Portal Probe ${caseId}`}
+        >
+          <div style={{ display: "grid", gap: 12, padding: 16 }}>
+            <button
+              type="button"
+              id="portal-close-modal"
+              onClick={() => setModalOpen(false)}
+            >
+              Đóng Modal
+            </button>
+            {comboboxA}
+            {caseId === "P07" && comboboxB}
+          </div>
+        </Overlay>
+      )}
+      {startsNativeDialog && (
+        <dialog ref={nativeDlgRef} aria-label="Plain Native Dialog">
+          <div style={{ padding: 16, width: 420 }}>{comboboxA}</div>
+        </dialog>
+      )}
+      <output
+        data-portal-probe-state
+        style={{
+          display: "block",
+          maxWidth: "100%",
+          overflowWrap: "anywhere",
+          wordBreak: "break-word",
+        }}
+      >
+        {JSON.stringify({
+          caseId,
+          modalOpen,
+          openA,
+          openB,
+          selectedA: selectedA?.id ?? null,
+          selectedB: selectedB?.id ?? null,
+        })}
+      </output>
+    </main>
+  );
+}
+
+type HydrationScenario =
+  | "closed"
+  | "closed-selected"
+  | "initial-open"
+  | "initial-open-dialog"
+  | "required-disabled";
+
+function HydrationProbeApp({ scenario }: { scenario: HydrationScenario }) {
+  const initialSelected = scenario === "closed-selected" ? DATASET[0] : null;
+  const initialOpen =
+    scenario === "initial-open" || scenario === "initial-open-dialog";
+  const [selected, setSelected] = useState<FixtureEntity | null>(
+    initialSelected,
+  );
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(initialOpen);
+  const [dialogOpen, setDialogOpen] = useState(
+    scenario === "initial-open-dialog",
+  );
+  const [changeCalls, setChangeCalls] = useState(0);
+  const [searchCalls, setSearchCalls] = useState(0);
+
+  const filtered = DATASET.slice(0, 8).filter(
+    (i) =>
+      !search.trim() || i.name.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  const control = (
+    <SearchableCombobox<FixtureEntity>
+      id="hydration-input"
+      name="hydratedChoice"
+      label="Hydration Combobox"
+      placeholder="Tìm hồ sơ..."
+      items={filtered}
+      value={selected}
+      onChange={(next) => {
+        setSelected(next);
+        setChangeCalls((c) => c + 1);
+        setSearch("");
+      }}
+      searchValue={search}
+      onSearchChange={(q) => {
+        setSearch(q);
+        setSearchCalls((c) => c + 1);
+      }}
+      open={open}
+      onOpenChange={setOpen}
+      getItemKey={(i) => i.id}
+      getItemLabel={(i) => i.name}
+      required={scenario === "required-disabled"}
+      disabled={scenario === "required-disabled"}
+      status={{ kind: "ready" }}
+      pagination={{ kind: "complete", total: filtered.length }}
+      datasetKey={`hydration|${scenario}|${search}`}
+    />
+  );
+
+  return (
+    <main style={{ padding: 16 }}>
+      {scenario === "initial-open-dialog" ? (
+        <Overlay
+          open={dialogOpen}
+          onDismiss={() => setDialogOpen(false)}
+          label="Hydration Dialog"
+        >
+          <div style={{ padding: 16 }}>{control}</div>
+        </Overlay>
+      ) : (
+        control
+      )}
+      <output data-hydration-state>
+        {JSON.stringify({
+          scenario,
+          open,
+          dialogOpen,
+          selectedId: selected?.id ?? null,
+          search,
+          changeCalls,
+          searchCalls,
+        })}
+      </output>
+    </main>
+  );
+}
+
+function FormMatrixHarness() {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [required, setRequired] = useState(true);
+  const [disabled, setDisabled] = useState(false);
+  const [clearable, setClearable] = useState(true);
+  const [inOverlay, setInOverlay] = useState(false);
+  const [overlayOpen, setOverlayOpen] = useState(true);
+  const [statusMode, setStatusMode] = useState<"ready" | "error">("ready");
+  const [pagMode, setPagMode] = useState<
+    "complete" | "has-more" | "load-more-error"
+  >("complete");
+  const [selected, setSelected] = useState<FixtureEntity | null>(null);
+  const [search, setSearch] = useState("");
+  const [open, setOpen] = useState(false);
+  const [submitCount, setSubmitCount] = useState(0);
+  const [invalidCount, setInvalidCount] = useState(0);
+  const [lastHasKey, setLastHasKey] = useState(false);
+  const [lastValue, setLastValue] = useState<string | null>(null);
+  const [validNow, setValidNow] = useState<boolean | null>(null);
+  const [loadMoreCalls, setLoadMoreCalls] = useState(0);
+  const [retryCalls, setRetryCalls] = useState(0);
+
+  const visible = DATASET.slice(0, 20).filter(
+    (i) =>
+      !search.trim() || i.name.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  const pagination: ComboboxPagination =
+    pagMode === "complete"
+      ? { kind: "complete", total: visible.length }
+      : pagMode === "load-more-error"
+        ? {
+            kind: "load-more-error",
+            message: "Lỗi tải thêm",
+            total: 24,
+            onRetry: () => setRetryCalls((c) => c + 1),
+          }
+        : {
+            kind: "has-more",
+            requestKey: `form:${loadMoreCalls}`,
+            total: 24,
+            onLoadMore: () => setLoadMoreCalls((c) => c + 1),
+          };
+
+  const formContent = (
+    <form
+      ref={formRef}
+      data-form-matrix
+      onInvalidCapture={() => setInvalidCount((c) => c + 1)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const fd = new FormData(event.currentTarget);
+        setSubmitCount((c) => c + 1);
+        setLastHasKey(fd.has("choice"));
+        setLastValue(fd.has("choice") ? String(fd.get("choice")) : null);
+        setValidNow(event.currentTarget.checkValidity());
+      }}
+      style={{ display: "grid", gap: 10, maxWidth: 420 }}
+    >
+      <SearchableCombobox<FixtureEntity>
+        id="matrix-input"
+        name="choice"
+        label="Biểu mẫu xác thực"
+        placeholder="Chọn mục..."
+        items={visible}
+        value={selected}
+        onChange={(next) => {
+          setSelected(next);
+          setSearch("");
+        }}
+        searchValue={search}
+        onSearchChange={setSearch}
+        open={open}
+        onOpenChange={setOpen}
+        getItemKey={(i) => i.id}
+        getItemLabel={(i) => i.name}
+        isItemDisabled={(i) => Boolean(i.inactive)}
+        required={required}
+        disabled={disabled}
+        clearable={clearable}
+        status={
+          statusMode === "error"
+            ? {
+                kind: "error",
+                message: "Lỗi tải ban đầu",
+                onRetry: () => setRetryCalls((c) => c + 1),
+              }
+            : visible.length === 0
+              ? { kind: "empty", message: "Không có dữ liệu" }
+              : { kind: "ready" }
+        }
+        pagination={pagination}
+        datasetKey={`form-matrix|${statusMode}|${search}`}
+      />
+      <div style={{ display: "flex", gap: 8 }}>
+        <Button id="matrix-submit" type="submit">
+          Xác nhận gửi
+        </Button>
+        <button
+          id="matrix-check-validity"
+          type="button"
+          onClick={() => setValidNow(formRef.current?.checkValidity() ?? null)}
+        >
+          CheckValidity
+        </button>
+        <button
+          id="matrix-request-submit"
+          type="button"
+          onClick={() => {
+            setValidNow(formRef.current?.checkValidity() ?? null);
+            formRef.current?.requestSubmit();
+          }}
+        >
+          RequestSubmit
+        </button>
+      </div>
+    </form>
+  );
+
+  return (
+    <main style={{ padding: 16 }}>
+      <div
+        style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}
+      >
+        <button
+          id="fm-toggle-required"
+          type="button"
+          onClick={() => setRequired((v) => !v)}
+        >
+          req:{String(required)}
+        </button>
+        <button
+          id="fm-toggle-disabled"
+          type="button"
+          onClick={() => setDisabled((v) => !v)}
+        >
+          dis:{String(disabled)}
+        </button>
+        <button
+          id="fm-toggle-clearable"
+          type="button"
+          onClick={() => setClearable((v) => !v)}
+        >
+          clr:{String(clearable)}
+        </button>
+        <button
+          id="fm-toggle-overlay"
+          type="button"
+          onClick={() => {
+            setInOverlay((v) => !v);
+            setOverlayOpen(true);
+          }}
+        >
+          ov:{String(inOverlay)}
+        </button>
+        <button
+          id="fm-set-outside"
+          type="button"
+          onClick={() => setSelected(OUTSIDE_ENTITY)}
+        >
+          SetOutside
+        </button>
+        <button
+          id="fm-reset-null"
+          type="button"
+          onClick={() => {
+            setSelected(null);
+            setSearch("");
+            setOpen(false);
+          }}
+        >
+          ResetNull
+        </button>
+        <button
+          id="fm-status-ready"
+          type="button"
+          onClick={() => setStatusMode("ready")}
+        >
+          StatusReady
+        </button>
+        <button
+          id="fm-status-error"
+          type="button"
+          onClick={() => setStatusMode("error")}
+        >
+          StatusError
+        </button>
+        <button
+          id="fm-pag-more"
+          type="button"
+          onClick={() => setPagMode("has-more")}
+        >
+          PagMore
+        </button>
+        <button
+          id="fm-pag-error"
+          type="button"
+          onClick={() => setPagMode("load-more-error")}
+        >
+          PagError
+        </button>
+      </div>
+      {inOverlay ? (
+        <Overlay
+          open={overlayOpen}
+          onDismiss={() => setOverlayOpen(false)}
+          label="Form Matrix Overlay"
+        >
+          <div style={{ padding: 16 }}>{formContent}</div>
+        </Overlay>
+      ) : (
+        formContent
+      )}
+      <output data-form-matrix-state>
+        {JSON.stringify({
+          selectedId: selected?.id ?? null,
+          search,
+          open,
+          required,
+          disabled,
+          clearable,
+          inOverlay,
+          submitCount,
+          invalidCount,
+          lastHasKey,
+          lastValue,
+          validNow,
+          loadMoreCalls,
+          retryCalls,
+        })}
+      </output>
+    </main>
+  );
+}
+
+function OverlayMatrixHarness({ params }: { params: URLSearchParams }) {
+  const side = params.get("side") === "1";
+  const initialComboOpen = params.get("initialComboOpen") === "1";
+  const withMore = params.get("withMore") === "1";
+  const [modalOpen, setModalOpen] = useState(
+    params.get("initialModalOpen") !== "0",
+  );
+  const [open, setOpen] = useState(initialComboOpen);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<FixtureEntity | null>(null);
+  const [pageClicks, setPageClicks] = useState(0);
+
+  const visible = DATASET.slice(0, 10).filter(
+    (i) =>
+      !search.trim() || i.name.toLowerCase().includes(search.toLowerCase()),
+  );
+
+  return (
+    <main style={{ padding: 16 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <Button id="ov-open-btn" onClick={() => setModalOpen(true)}>
+          Mở hộp thoại
+        </Button>
+        <Button id="ov-bg-btn" onClick={() => setPageClicks((c) => c + 1)}>
+          Nút nền ngoài
+        </Button>
+      </div>
+      <Overlay
+        open={modalOpen}
+        onDismiss={() => setModalOpen(false)}
+        label={side ? "Side Drawer Combobox" : "Centered Dialog Combobox"}
+        side={side}
+      >
+        <div style={{ display: "grid", gap: 12, padding: 16 }}>
+          <Button id="ov-before">Trước</Button>
+          <SearchableCombobox<FixtureEntity>
+            id="ov-input"
+            label="Đối tượng trong Overlay"
+            placeholder="Tìm trong modal..."
+            items={visible}
+            value={selected}
+            onChange={(next) => {
+              setSelected(next);
+              setSearch("");
+            }}
+            searchValue={search}
+            onSearchChange={setSearch}
+            open={open}
+            onOpenChange={setOpen}
+            getItemKey={(i) => i.id}
+            getItemLabel={(i) => i.name}
+            status={{ kind: "ready" }}
+            pagination={
+              withMore
+                ? {
+                    kind: "has-more",
+                    requestKey: "ov-more-1",
+                    total: 50,
+                    onLoadMore: () => {},
+                  }
+                : { kind: "complete", total: visible.length }
+            }
+            datasetKey={`ov|${side}|${search}`}
+          />
+          <Button id="ov-after" onClick={() => setModalOpen(false)}>
+            Đóng
+          </Button>
+        </div>
+      </Overlay>
+      <output data-overlay-matrix-state>
+        {JSON.stringify({
+          side,
+          modalOpen,
+          open,
+          selectedId: selected?.id ?? null,
+          pageClicks,
+        })}
+      </output>
+    </main>
+  );
+}
+
+function FilterTransitionHarness() {
+  const [filter, setFilter] = useState<"alpha" | "beta">("alpha");
+  const [open, setOpen] = useState(true);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<FixtureEntity | null>(DATASET[0]);
+
+  const alphaPool = DATASET.filter((i) => i.group === "alpha").slice(0, 40);
+  const betaPool = DATASET.filter((i) => i.group === "beta").slice(0, 10);
+
+  const intent: DatasetIntent = {
+    query: search,
+    group: filter,
+    nonce: 0,
+  };
+
+  const [activeIdentity, setActiveIdentity] = useState<DatasetIdentity | null>(
+    null,
+  );
+  const [accepted, setAccepted] = useState<AcceptedDataset | null>(null);
+  const [initialPhase, setInitialPhase] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("loading");
+  const [events, setEvents] = useState<
+    Array<{
+      generation: number;
+      filter: "alpha" | "beta";
+      kind: "initial" | "append";
+      phase: "started" | "completed" | "rejected_stale";
+    }>
+  >([]);
+  const [commitSnapshots, setCommitSnapshots] = useState<
+    Array<{
+      generation: number;
+      filter: "alpha" | "beta";
+      acceptedFilter: string | null;
+      staleCleared: boolean;
+      open: boolean;
+    }>
+  >([]);
+
+  const genRef = useRef(0);
+  const activeIdentityRef = useRef<DatasetIdentity | null>(null);
+  const pendingTimersRef = useRef<number[]>([]);
+  const loadMoreLockRef = useRef<{
+    datasetKey: string;
+    generation: number;
+  } | null>(null);
+
+  const currentActive =
+    activeIdentity && matchesDatasetIntent(activeIdentity, intent)
+      ? activeIdentity
+      : null;
+  const currentAccepted =
+    currentActive &&
+    accepted &&
+    accepted.identity.generation === currentActive.generation
+      ? accepted
+      : null;
+
+  const datasetKey = currentActive
+    ? currentActive.datasetKey
+    : `ft:pending:${filter}`;
+
+  useLayoutEffect(() => {
+    const generation = genRef.current + 1;
+    genRef.current = generation;
+    const nextDatasetKey = `ft:${generation}:${filter}`;
+    const identity: DatasetIdentity = {
+      generation,
+      datasetKey: nextDatasetKey,
+      ...intent,
+    };
+    activeIdentityRef.current = identity;
+    loadMoreLockRef.current = null;
+    setActiveIdentity(identity);
+    setInitialPhase("loading");
+    setEvents((prev) => [
+      ...prev,
+      { generation, filter, kind: "initial", phase: "started" },
+    ]);
+    setCommitSnapshots((prev) => [
+      ...prev,
+      {
+        generation,
+        filter,
+        acceptedFilter:
+          accepted && accepted.identity.generation === generation
+            ? accepted.identity.group
+            : null,
+        staleCleared:
+          accepted === null || accepted.identity.generation !== generation,
+        open,
+      },
+    ]);
+
+    const timer = window.setTimeout(
+      () => {
+        const stillCurrent =
+          activeIdentityRef.current?.generation === generation;
+        if (!stillCurrent) {
+          setEvents((prev) => [
+            ...prev,
+            { generation, filter, kind: "initial", phase: "rejected_stale" },
+          ]);
+          return;
+        }
+        const pool = filter === "alpha" ? alphaPool : betaPool;
+        const pageItems = pool.slice(0, 12);
+        setAccepted({
+          identity,
+          items: pageItems,
+          total: pool.length,
+          nextOffset: pageItems.length,
+          hasMore: pool.length > 12,
+          attempt: 1,
+          loadMoreState: { kind: "idle" },
+        });
+        setInitialPhase("ready");
+        setEvents((prev) => [
+          ...prev,
+          { generation, filter, kind: "initial", phase: "completed" },
+        ]);
+      },
+      filter === "alpha" ? 180 : 40,
+    );
+    pendingTimersRef.current.push(timer);
+    return () => {
+      // Deliberately do not cancel slow alpha response so late arrival proves stale rejection.
+    };
+  }, [filter, search]);
+
+  useEffect(() => {
+    return () => {
+      pendingTimersRef.current.forEach((id) => clearTimeout(id));
+    };
+  }, []);
+
+  const visibleItems = currentAccepted ? currentAccepted.items : [];
+
+  return (
+    <main style={{ padding: 16 }}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        <button
+          id="ft-filter-alpha"
+          type="button"
+          onClick={() => setFilter("alpha")}
+        >
+          Alpha
+        </button>
+        <button
+          id="ft-filter-beta"
+          type="button"
+          onClick={() => setFilter("beta")}
+        >
+          Beta
+        </button>
+      </div>
+      <SearchableCombobox<FixtureEntity>
+        id="ft-input"
+        label="Chuyển bộ lọc ngoài"
+        placeholder="Tìm..."
+        items={visibleItems}
+        value={selected}
+        onChange={setSelected}
+        searchValue={search}
+        onSearchChange={setSearch}
+        open={open}
+        onOpenChange={setOpen}
+        getItemKey={(i) => i.id}
+        getItemLabel={(i) => i.name}
+        status={
+          initialPhase === "loading" ? { kind: "loading" } : { kind: "ready" }
+        }
+        pagination={
+          currentAccepted && currentAccepted.hasMore
+            ? {
+                kind: "has-more",
+                requestKey: `${datasetKey}:12`,
+                total: currentAccepted.total,
+                onLoadMore: () => {},
+              }
+            : currentAccepted
+              ? { kind: "complete", total: currentAccepted.total }
+              : undefined
+        }
+        datasetKey={datasetKey}
+      />
+      <output data-filter-transition-state>
+        {JSON.stringify({
+          filter,
+          open,
+          selectedId: selected?.id ?? null,
+          visibleGroups: [...new Set(visibleItems.map((i) => i.group))],
+          visibleCount: visibleItems.length,
+          events,
+          commitSnapshots,
+        })}
+      </output>
+    </main>
+  );
+}
+
 const el = document.getElementById("fixture-root");
 if (el) {
   const params = new URLSearchParams(window.location.search);
   const mode = params.get("mode");
-  const root = createRoot(el);
-  if (mode === "reference")
-    root.render(<SearchableComboboxReference params={params} />);
-  else if (mode === "popup-actions")
-    root.render(<PopupActionHarness params={params} />);
-  else if (mode === "observer-probe")
-    root.render(<ObserverProbeHarness params={params} />);
-  else root.render(<App />);
+  const strict = params.get("strict") === "1";
+  const wrapStrict = (node: ReactElement) =>
+    strict ? (
+      <StrictMode>
+        <StrictModeProbe />
+        {node}
+      </StrictMode>
+    ) : (
+      node
+    );
+
+  if (mode === "hydration-probe") {
+    const scenario =
+      (params.get("scenario") as HydrationScenario | null) ?? "closed";
+    const win = window as {
+      __hydrationErrors?: string[];
+      __hydrationMeta?: {
+        scenario: HydrationScenario;
+        ssrHasListbox: boolean;
+        ssrLength: number;
+      };
+    };
+    win.__hydrationErrors = [];
+    const origError = console.error;
+    console.error = (...args: unknown[]) => {
+      const headline = String(args[0] ?? "").split("\n")[0] ?? "";
+      if (/hydrat|mismatch|did not match|recoverable/i.test(headline)) {
+        win.__hydrationErrors!.push(args.map(String).join(" "));
+      }
+      origError(...args);
+    };
+    if (scenario === "initial-open-dialog") {
+      installWrongHostPortalObserver();
+    }
+    const appTree = wrapStrict(<HydrationProbeApp scenario={scenario} />);
+    const ssrHtml = renderToString(appTree);
+    el.innerHTML = ssrHtml;
+    win.__hydrationMeta = {
+      scenario,
+      ssrHasListbox: ssrHtml.includes('role="listbox"'),
+      ssrLength: ssrHtml.length,
+    };
+    hydrateRoot(el, appTree, {
+      onRecoverableError(error) {
+        win.__hydrationErrors!.push(String(error));
+      },
+    });
+  } else {
+    if (mode === "portal-probe") {
+      installWrongHostPortalObserver();
+    }
+    const root = createRoot(el);
+    if (mode === "reference")
+      root.render(wrapStrict(<SearchableComboboxReference params={params} />));
+    else if (mode === "popup-actions")
+      root.render(wrapStrict(<PopupActionHarness params={params} />));
+    else if (mode === "observer-probe")
+      root.render(wrapStrict(<ObserverProbeHarness params={params} />));
+    else if (mode === "portal-probe")
+      root.render(wrapStrict(<PortalProbeHarness params={params} />));
+    else if (mode === "form-matrix")
+      root.render(wrapStrict(<FormMatrixHarness />));
+    else if (mode === "overlay-matrix")
+      root.render(wrapStrict(<OverlayMatrixHarness params={params} />));
+    else if (mode === "filter-transition")
+      root.render(wrapStrict(<FilterTransitionHarness />));
+    else root.render(wrapStrict(<App />));
+  }
 }

@@ -11,6 +11,7 @@ import {
   terminateChildProcess,
   cleanupBrowserProfile,
 } from "./browser-teardown.mjs";
+import { verifyTask06Acceptance } from "./searchable-combobox-task06-checks.mjs";
 
 const bundleDir = resolve(
   process.argv[2] ?? "artifacts/searchable-combobox-fixture",
@@ -3896,6 +3897,18 @@ try {
     JSON.stringify(task05Evidence, null, 2),
   );
 
+  const task06Evidence = await verifyTask06Acceptance({
+    origin,
+    outputDir,
+    send,
+    evaluate,
+    until,
+    clickCenter,
+    keyPress,
+    delay,
+    snap,
+  });
+
   const referenceResults = {
     closed: referenceClosed,
     open: referenceOpen,
@@ -3906,6 +3919,18 @@ try {
     actionEvidence,
     reviewFooter,
     alignedVisual,
+    task06Summary: {
+      ssr: task06Evidence.ssr,
+      hydration: task06Evidence.hydration.status,
+      strictMode: task06Evidence.strictMode.status,
+      portalMatrix: task06Evidence.portalMatrix.status,
+      formValidationMatrix: task06Evidence.formValidationMatrix.status,
+      overlayMatrix: task06Evidence.overlayMatrix.status,
+      filterTransition: task06Evidence.filterTransition.status,
+      responsiveLowViewports: task06Evidence.responsiveLowViewports.status,
+      manualMobileVirtualKeyboard: task06Evidence.manualMobileVirtualKeyboard,
+      manualScreenReader: task06Evidence.manualScreenReader,
+    },
   };
   await writeFile(
     join(outputDir, "reference-measurements.json"),

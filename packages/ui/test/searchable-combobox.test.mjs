@@ -524,4 +524,123 @@ test("Task 05 architecture guard: removed legacy inference patterns and unsafe c
   assert.doesNotMatch(hookSrc, /\bany\b/);
   assert.doesNotMatch(comboboxSrc, /@ts-ignore|\bany\b/);
   assert.match(comboboxSrc, /requestKey:\s*string;/);
+  assert.doesNotMatch(
+    comboboxSrc,
+    /export\s+type\s+PortalTarget/,
+    "PortalTarget must remain internal to SearchableCombobox.tsx",
+  );
+  assert.equal(
+    ui().PortalTarget,
+    undefined,
+    "PortalTarget must not be exported from @nexora/ui",
+  );
+});
+
+test("Task 06 SSR readiness: Closed, Closed+selected, Initially open, Nested dialog without wrong-host portal, required & disabled", () => {
+  const { SearchableCombobox, Overlay } = ui();
+  const baseProps = {
+    label: "Chủ hàng",
+    placeholder: "Tìm chủ hàng...",
+    items: sampleItems,
+    value: null,
+    onChange: () => {},
+    searchValue: "",
+    onSearchChange: () => {},
+    open: false,
+    onOpenChange: () => {},
+    getItemKey: (item) => item.id,
+    getItemLabel: (item) => item.label,
+    status: { kind: "ready" },
+    pagination: { kind: "complete", total: sampleItems.length },
+    datasetKey: "ssr-task06",
+    name: "ownerId",
+  };
+
+  // 1. Closed (unselected)
+  const closedHtml = render(React.createElement(SearchableCombobox, baseProps));
+  assert.match(
+    closedHtml,
+    /<input[^>]*role="combobox"[^>]*aria-expanded="false"[^>]*value=""/,
+  );
+  assert.doesNotMatch(closedHtml, /role="listbox"/);
+  assert.doesNotMatch(closedHtml, /Tải thêm|Thử lại|Đang tải/);
+
+  // 2. Closed + selected
+  const closedSelectedHtml = render(
+    React.createElement(SearchableCombobox, {
+      ...baseProps,
+      value: outsideSelected,
+    }),
+  );
+  assert.match(
+    closedSelectedHtml,
+    /<input[^>]*role="combobox"[^>]*aria-expanded="false"[^>]*value="Lê Minh Châu"/,
+  );
+  assert.match(
+    closedSelectedHtml,
+    /name="ownerId"[^>]*value="id-999"|value="id-999"[^>]*name="ownerId"/,
+  );
+  assert.doesNotMatch(closedSelectedHtml, /role="listbox"/);
+
+  // 3. Initially open outside dialog -> unresolved portalTarget suppresses wrong-host SSR portal
+  const initOpenHtml = render(
+    React.createElement(SearchableCombobox, {
+      ...baseProps,
+      open: true,
+      searchValue: "Lan",
+    }),
+  );
+  assert.match(
+    initOpenHtml,
+    /<input[^>]*role="combobox"[^>]*aria-expanded="true"[^>]*value="Lan"/,
+  );
+  assert.doesNotMatch(
+    initOpenHtml,
+    /role="listbox"/,
+    "Initially open SSR HTML must not render un-targeted popup/listbox before layout resolution",
+  );
+
+  // 4. Initially open inside Overlay / <dialog> -> zero wrong-host portal HTML anywhere
+  const nestedDialogHtml = render(
+    React.createElement(
+      Overlay,
+      {
+        open: true,
+        onDismiss: () => {},
+        label: "Hộp thoại SSR",
+      },
+      React.createElement(SearchableCombobox, {
+        ...baseProps,
+        open: true,
+        value: sampleItems[0],
+        required: true,
+      }),
+    ),
+  );
+  assert.match(nestedDialogHtml, /<dialog[^>]*aria-label="Hộp thoại SSR"/);
+  assert.match(
+    nestedDialogHtml,
+    /<input[^>]*role="combobox"[^>]*aria-expanded="true"/,
+  );
+  assert.match(nestedDialogHtml, /<input[^>]*(required|aria-required="true")/);
+  assert.doesNotMatch(
+    nestedDialogHtml,
+    /role="listbox"/,
+    "Initially open nested dialog SSR HTML must not leak wrong-host portal markup",
+  );
+
+  // 5. Required & disabled closed state
+  const requiredDisabledHtml = render(
+    React.createElement(SearchableCombobox, {
+      ...baseProps,
+      required: true,
+      disabled: true,
+      open: true,
+    }),
+  );
+  assert.match(
+    requiredDisabledHtml,
+    /<input[^>]*role="combobox"[^>]*aria-expanded="false"[^>]*aria-required="true"[^>]*disabled=""/,
+  );
+  assert.doesNotMatch(requiredDisabledHtml, /role="listbox"/);
 });

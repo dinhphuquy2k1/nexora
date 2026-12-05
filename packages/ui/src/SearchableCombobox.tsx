@@ -124,6 +124,11 @@ type PopupActionSnapshot = {
   element: HTMLButtonElement;
 };
 
+type PortalTarget =
+  | { kind: "unresolved" }
+  | { kind: "document" }
+  | { kind: "dialog"; element: HTMLDialogElement };
+
 const EMPTY_ITEMS: readonly never[] = [];
 
 const resultNumberFormat = new Intl.NumberFormat("vi-VN");
@@ -208,9 +213,10 @@ export function SearchableCombobox<T>({
 
   const [viewportEl, setViewportEl] = useState<HTMLDivElement | null>(null);
   const [sentinelEl, setSentinelEl] = useState<HTMLDivElement | null>(null);
-  const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
-    null,
-  );
+  const [portalTarget, setPortalTarget] = useState<PortalTarget>({
+    kind: "unresolved",
+  });
+  const isDialogPortal = portalTarget.kind === "dialog";
   const focusedPopupActionRef = useRef<HTMLButtonElement | null>(null);
   const previousPopupActionRef = useRef<PopupActionSnapshot | null>(null);
   const lastScrollResetRef = useRef<{
@@ -220,10 +226,22 @@ export function SearchableCombobox<T>({
 
   const effectiveOpen = !disabled && open;
 
-  // Resolve enclosing native <dialog> so popup stays in top layer without falling back to body.
+  // Resolve enclosing native <dialog> before mounting Portal so initial open never mounts on body first.
   useIsoLayoutEffect(() => {
     const dlg = fieldRef.current?.closest("dialog");
-    setPortalContainer(dlg instanceof HTMLElement ? dlg : null);
+    if (dlg instanceof HTMLDialogElement) {
+      setPortalTarget((prev) =>
+        prev.kind === "dialog" && prev.element === dlg
+          ? prev
+          : { kind: "dialog", element: dlg },
+      );
+      return;
+    }
+    if (fieldRef.current) {
+      setPortalTarget((prev) =>
+        prev.kind === "document" ? prev : { kind: "document" },
+      );
+    }
   }, [effectiveOpen]);
 
   // Deduplicate incoming items by stable key to prevent duplicate option keys.
@@ -488,7 +506,7 @@ export function SearchableCombobox<T>({
     input.focus();
     if (event.shiftKey && input.ownerDocument.activeElement === input) {
       event.preventDefault();
-      if (portalContainer) event.stopPropagation();
+      if (isDialogPortal) event.stopPropagation();
     }
   }
 
@@ -623,7 +641,7 @@ export function SearchableCombobox<T>({
                   if (action.ownerDocument.activeElement === action) {
                     event.preventDefault();
                     // The dialog would wrap again when the portalled action is its last stop.
-                    if (portalContainer) event.stopPropagation();
+                    if (isDialogPortal) event.stopPropagation();
                   }
                 }
               }
@@ -683,184 +701,199 @@ export function SearchableCombobox<T>({
           </div>
         </Combobox.InputGroup>
 
-        <Combobox.Portal container={portalContainer ?? undefined}>
-          <Combobox.Positioner
-            anchor={anchorRef}
-            positionMethod={portalContainer ? "fixed" : "absolute"}
-            side="bottom"
-            align="start"
-            sideOffset={4}
-            collisionBoundary="clipping-ancestors"
-            collisionPadding={8}
-            className={styles.positioner}
+        {portalTarget.kind !== "unresolved" && (
+          <Combobox.Portal
+            container={
+              portalTarget.kind === "dialog" ? portalTarget.element : undefined
+            }
           >
-            <Combobox.Popup className={styles.popup}>
-              <Combobox.Status className={styles.srStatus}>
-                {statusAnnouncement}
-              </Combobox.Status>
+            <Combobox.Positioner
+              anchor={anchorRef}
+              positionMethod={isDialogPortal ? "fixed" : "absolute"}
+              side="bottom"
+              align="start"
+              sideOffset={4}
+              collisionBoundary="clipping-ancestors"
+              collisionPadding={8}
+              className={styles.positioner}
+            >
+              <Combobox.Popup className={styles.popup}>
+                <Combobox.Status className={styles.srStatus}>
+                  {statusAnnouncement}
+                </Combobox.Status>
 
-              {status.kind === "loading" && (
-                <div className={`${styles.feedback} ${styles.feedbackInline}`}>
-                  <Loader2 className={styles.spin} aria-hidden="true" />
-                  <span>Đang tải dữ liệu...</span>
-                </div>
-              )}
+                {status.kind === "loading" && (
+                  <div
+                    className={`${styles.feedback} ${styles.feedbackInline}`}
+                  >
+                    <Loader2 className={styles.spin} aria-hidden="true" />
+                    <span>Đang tải dữ liệu...</span>
+                  </div>
+                )}
 
-              {status.kind === "error" && (
-                <div className={styles.feedback} role="alert">
-                  <AlertCircle
-                    className={styles.errorIcon}
-                    aria-hidden="true"
-                  />
-                  <p className={styles.errorText}>{status.message}</p>
-                  {status.onRetry && (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      ref={popupActionRef}
-                      disabled={disabled}
-                      onFocus={onPopupActionFocus}
-                      onBlur={onPopupActionBlur}
-                      onKeyDown={onPopupActionKeyDown}
-                      onClick={() => {
-                        const retry = status.onRetry;
-                        if (retry) {
-                          activatePopupAction(retry);
-                        }
-                      }}
-                    >
-                      <RefreshCw aria-hidden="true" />
-                      <span>Thử lại</span>
-                    </Button>
-                  )}
-                </div>
-              )}
-
-              {showEmptyBox ? (
-                <Combobox.Empty className={styles.feedback}>
-                  {status.kind === "empty" && status.message
-                    ? status.message
-                    : "Không tìm thấy kết quả phù hợp"}
-                </Combobox.Empty>
-              ) : (
-                status.kind === "ready" &&
-                selectableItems.length > 0 && (
-                  <div ref={setViewportEl} className={styles.listViewport}>
-                    <Combobox.List className={styles.list}>
-                      {(item: T) => {
-                        const key = getItemKey(item);
-                        const itemDisabled = isItemDisabled?.(item) ?? false;
-                        return (
-                          <Combobox.Item
-                            key={key}
-                            value={item}
-                            disabled={itemDisabled}
-                            data-size={size}
-                            className={styles.option}
-                            render={(itemProps, itemState) => {
-                              const optionState: ComboboxOptionState = {
-                                selected: itemState.selected,
-                                highlighted: itemState.highlighted,
-                                disabled: itemState.disabled,
-                              };
-                              const keyboardHighlighted =
-                                effectiveOpen &&
-                                itemState.highlighted &&
-                                !itemState.disabled &&
-                                keyboardHighlight?.datasetKey === datasetKey &&
-                                keyboardHighlight.itemKey === key;
-                              return (
-                                <div
-                                  {...itemProps}
-                                  data-keyboard-highlighted={
-                                    keyboardHighlighted || undefined
-                                  }
-                                >
-                                  <div className={styles.optionContent}>
-                                    {renderItem
-                                      ? renderItem(item, optionState)
-                                      : getItemLabel(item)}
-                                  </div>
-                                  <Combobox.ItemIndicator
-                                    className={styles.itemIndicator}
-                                  >
-                                    <Check aria-hidden="true" />
-                                  </Combobox.ItemIndicator>
-                                </div>
-                              );
-                            }}
-                          />
-                        );
-                      }}
-                    </Combobox.List>
-                    <div
-                      ref={setSentinelEl}
-                      className={styles.sentinel}
+                {status.kind === "error" && (
+                  <div className={styles.feedback} role="alert">
+                    <AlertCircle
+                      className={styles.errorIcon}
                       aria-hidden="true"
                     />
-                  </div>
-                )
-              )}
-
-              {showResults && pagination && pagination.kind !== "complete" && (
-                <div className={styles.paginationFeedback}>
-                  {pagination.kind === "loading-more" && (
-                    <span className={styles.footerStatus} role="status">
-                      <Loader2 className={styles.spin} aria-hidden="true" />
-                      <span>Đang tải thêm...</span>
-                    </span>
-                  )}
-
-                  {pagination.kind === "has-more" && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      ref={popupActionRef}
-                      disabled={disabled}
-                      onFocus={onPopupActionFocus}
-                      onBlur={onPopupActionBlur}
-                      onKeyDown={onPopupActionKeyDown}
-                      onClick={() => activatePopupAction(triggerLoadMore)}
-                    >
-                      Tải thêm
-                    </Button>
-                  )}
-
-                  {pagination.kind === "load-more-error" && (
-                    <>
-                      <span className={styles.footerError} role="alert">
-                        {pagination.message}
-                      </span>
+                    <p className={styles.errorText}>{status.message}</p>
+                    {status.onRetry && (
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="secondary"
                         ref={popupActionRef}
                         disabled={disabled}
                         onFocus={onPopupActionFocus}
                         onBlur={onPopupActionBlur}
                         onKeyDown={onPopupActionKeyDown}
-                        onClick={() => activatePopupAction(pagination.onRetry)}
+                        onClick={() => {
+                          const retry = status.onRetry;
+                          if (retry) {
+                            activatePopupAction(retry);
+                          }
+                        }}
                       >
-                        Thử lại
+                        <RefreshCw aria-hidden="true" />
+                        <span>Thử lại</span>
                       </Button>
-                    </>
-                  )}
-                </div>
-              )}
+                    )}
+                  </div>
+                )}
 
-              {showResults && (
-                <div className={styles.footer}>
-                  <span className={styles.footerCount}>{resultCount}</span>
-                  {selectableItems.some((item) => !isItemDisabled?.(item)) && (
-                    <span className={styles.footerHint}>
-                      ↑↓ để chọn · Enter xác nhận
-                    </span>
+                {showEmptyBox ? (
+                  <Combobox.Empty className={styles.feedback}>
+                    {status.kind === "empty" && status.message
+                      ? status.message
+                      : "Không tìm thấy kết quả phù hợp"}
+                  </Combobox.Empty>
+                ) : (
+                  status.kind === "ready" &&
+                  selectableItems.length > 0 && (
+                    <div ref={setViewportEl} className={styles.listViewport}>
+                      <Combobox.List className={styles.list}>
+                        {(item: T) => {
+                          const key = getItemKey(item);
+                          const itemDisabled = isItemDisabled?.(item) ?? false;
+                          return (
+                            <Combobox.Item
+                              key={key}
+                              value={item}
+                              disabled={itemDisabled}
+                              data-size={size}
+                              className={styles.option}
+                              render={(itemProps, itemState) => {
+                                const optionState: ComboboxOptionState = {
+                                  selected: itemState.selected,
+                                  highlighted: itemState.highlighted,
+                                  disabled: itemState.disabled,
+                                };
+                                const keyboardHighlighted =
+                                  effectiveOpen &&
+                                  itemState.highlighted &&
+                                  !itemState.disabled &&
+                                  keyboardHighlight?.datasetKey ===
+                                    datasetKey &&
+                                  keyboardHighlight.itemKey === key;
+                                return (
+                                  <div
+                                    {...itemProps}
+                                    data-keyboard-highlighted={
+                                      keyboardHighlighted || undefined
+                                    }
+                                  >
+                                    <div className={styles.optionContent}>
+                                      {renderItem
+                                        ? renderItem(item, optionState)
+                                        : getItemLabel(item)}
+                                    </div>
+                                    <Combobox.ItemIndicator
+                                      className={styles.itemIndicator}
+                                    >
+                                      <Check aria-hidden="true" />
+                                    </Combobox.ItemIndicator>
+                                  </div>
+                                );
+                              }}
+                            />
+                          );
+                        }}
+                      </Combobox.List>
+                      <div
+                        ref={setSentinelEl}
+                        className={styles.sentinel}
+                        aria-hidden="true"
+                      />
+                    </div>
+                  )
+                )}
+
+                {showResults &&
+                  pagination &&
+                  pagination.kind !== "complete" && (
+                    <div className={styles.paginationFeedback}>
+                      {pagination.kind === "loading-more" && (
+                        <span className={styles.footerStatus} role="status">
+                          <Loader2 className={styles.spin} aria-hidden="true" />
+                          <span>Đang tải thêm...</span>
+                        </span>
+                      )}
+
+                      {pagination.kind === "has-more" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          ref={popupActionRef}
+                          disabled={disabled}
+                          onFocus={onPopupActionFocus}
+                          onBlur={onPopupActionBlur}
+                          onKeyDown={onPopupActionKeyDown}
+                          onClick={() => activatePopupAction(triggerLoadMore)}
+                        >
+                          Tải thêm
+                        </Button>
+                      )}
+
+                      {pagination.kind === "load-more-error" && (
+                        <>
+                          <span className={styles.footerError} role="alert">
+                            {pagination.message}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            ref={popupActionRef}
+                            disabled={disabled}
+                            onFocus={onPopupActionFocus}
+                            onBlur={onPopupActionBlur}
+                            onKeyDown={onPopupActionKeyDown}
+                            onClick={() =>
+                              activatePopupAction(pagination.onRetry)
+                            }
+                          >
+                            Thử lại
+                          </Button>
+                        </>
+                      )}
+                    </div>
                   )}
-                </div>
-              )}
-            </Combobox.Popup>
-          </Combobox.Positioner>
-        </Combobox.Portal>
+
+                {showResults && (
+                  <div className={styles.footer}>
+                    <span className={styles.footerCount}>{resultCount}</span>
+                    {selectableItems.some(
+                      (item) => !isItemDisabled?.(item),
+                    ) && (
+                      <span className={styles.footerHint}>
+                        ↑↓ để chọn · Enter xác nhận
+                      </span>
+                    )}
+                  </div>
+                )}
+              </Combobox.Popup>
+            </Combobox.Positioner>
+          </Combobox.Portal>
+        )}
       </Combobox.Root>
     </div>
   );

@@ -278,6 +278,7 @@ test("all baseline obligations retain execution owners; E3 retains original same
   for (const command of [
     "quality-docker.sh",
     "pager-filter-browser-checks.mjs",
+    "searchable-combobox-browser-checks.mjs",
     "dev-smoke.sh",
   ])
     assert.ok(development.includes(command));
@@ -292,6 +293,7 @@ test("all baseline obligations retain execution owners; E3 retains original same
   for (const command of [
     "quality-docker.sh",
     "pager-filter-browser-checks.mjs",
+    "searchable-combobox-browser-checks.mjs",
     "Stop development before runtime smoke",
     "runtime-smoke.sh",
     "public-https-smoke.sh",
@@ -312,6 +314,8 @@ test("all baseline obligations retain execution owners; E3 retains original same
   ])
     assert.ok(release.includes(artifact) && sequential.includes(artifact));
   assert.ok(development.includes("pager-filter-browser-evidence"));
+  assert.ok(development.includes("searchable-combobox-browser-evidence"));
+  assert.ok(sequential.includes("searchable-combobox-browser-evidence"));
   assert.ok(!development.includes("m1-browser-evidence"));
   const quality = readFileSync(
     new URL("../scripts/quality-docker.sh", import.meta.url),
