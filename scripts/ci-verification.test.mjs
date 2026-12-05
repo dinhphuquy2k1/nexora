@@ -304,6 +304,15 @@ test("all baseline obligations retain execution owners; E3 retains original same
     assert.ok(index > previous, command);
     previous = index;
   }
+  for (const lane of [development, sequential]) {
+    const comboboxCommands = lane
+      .split("\n")
+      .filter((line) =>
+        line.includes("searchable-combobox-browser-checks.mjs"),
+      );
+    assert.equal(comboboxCommands.length, 1);
+    assert.doesNotMatch(comboboxCommands[0], /--acceptance\b/);
+  }
   for (const artifact of [
     "m1-browser-evidence",
     "customer-ui-evidence",

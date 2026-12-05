@@ -1,4 +1,5 @@
 // Compile actual feature TSX/CSS with pinned existing tooling; no product route/flag.
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,24 +11,28 @@ const output = process.argv[2]
   ? resolve(process.argv[2])
   : resolve(root, "artifacts/retail-fixture");
 await mkdir(output, { recursive: true });
-const compiler = webpack({
+const configuration = (entry, server = false) => ({
   plugins: [
-    new webpack.DefinePlugin(
-      require("next/dist/build/define-env").getDefineEnv({
-        isTurbopack: false,
-        config: require("next/dist/server/config-shared").defaultConfig,
-        dev: true,
-        distDir: output,
-        projectPath: root,
-        fetchCacheKeyPrefix: undefined,
-        hasRewrites: false,
-        isClient: true,
-        isEdgeServer: false,
-        isNodeServer: false,
-        middlewareMatchers: undefined,
-        rewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
-      }),
-    ),
+    ...(!server
+      ? [
+          new webpack.DefinePlugin(
+            require("next/dist/build/define-env").getDefineEnv({
+              isTurbopack: false,
+              config: require("next/dist/server/config-shared").defaultConfig,
+              dev: true,
+              distDir: output,
+              projectPath: root,
+              fetchCacheKeyPrefix: undefined,
+              hasRewrites: false,
+              isClient: true,
+              isEdgeServer: false,
+              isNodeServer: false,
+              middlewareMatchers: undefined,
+              rewrites: { beforeFiles: [], afterFiles: [], fallback: [] },
+            }),
+          ),
+        ]
+      : []),
     {
       apply(compiler) {
         compiler.hooks.compilation.tap("RetailFixtureTrace", (compilation) =>
@@ -46,11 +51,12 @@ const compiler = webpack({
   devtool: false,
   cache: false,
   context: root,
-  entry: resolve(
-    root,
-    process.argv[3] ?? "apps/web/test/fixtures/retail-entry.tsx",
-  ),
-  output: { path: output, filename: "bundle.js" },
+  target: server ? "node" : "web",
+  entry: resolve(root, entry),
+  output: {
+    path: output,
+    filename: server ? "searchable-combobox-ssr.cjs" : "bundle.js",
+  },
   resolve: {
     extensions: [".tsx", ".ts", ".mjs", ".js", ".json"],
     alias: {
@@ -74,7 +80,9 @@ const compiler = webpack({
       {
         test: /\.css$/,
         use: [
-          resolve(root, "scripts/fixtures/retail/style-loader.cjs"),
+          ...(!server
+            ? [resolve(root, "scripts/fixtures/retail/style-loader.cjs")]
+            : []),
           {
             loader: require.resolve(
               "next/dist/build/webpack/loaders/css-loader/src/index.js",
@@ -88,6 +96,7 @@ const compiler = webpack({
               esModule: true,
               modules: {
                 auto: /\.module\.css$/,
+                exportOnlyLocals: server,
                 exportLocalsConvention: "asIs",
                 getLocalIdent:
                   require("next/dist/build/webpack/config/blocks/css/loaders/getCssModuleLocalIdent")
@@ -101,24 +110,38 @@ const compiler = webpack({
   },
   optimization: { minimize: false },
 });
-try {
-  await new Promise((yes, no) =>
-    compiler.run((error, stats) => {
-      if (error) return no(error);
-      if (stats.hasErrors())
-        return no(
-          Error(
-            stats.toString({ all: false, errors: true, errorDetails: true }),
-          ),
-        );
-      yes();
-    }),
-  );
-} finally {
-  await new Promise((r) => compiler.close(r));
+async function compile(config) {
+  const compiler = webpack(config);
+  try {
+    await new Promise((yes, no) =>
+      compiler.run((error, stats) => {
+        if (error) return no(error);
+        if (stats.hasErrors())
+          return no(
+            Error(
+              stats.toString({ all: false, errors: true, errorDetails: true }),
+            ),
+          );
+        yes();
+      }),
+    );
+  } finally {
+    await new Promise((r) => compiler.close(r));
+  }
 }
+await compile(
+  configuration(process.argv[3] ?? "apps/web/test/fixtures/retail-entry.tsx"),
+);
 await writeFile(
   resolve(output, "index.html"),
   '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Retail UI test fixture</title><style>@font-face{font-family:Inter;src:url(/inter.woff2)}:root{--font-inter:Inter}body{font-family:Inter,sans-serif;margin:0;padding:16px}*{box-sizing:border-box}#fixture-root{min-width:0}</style><div id="fixture-root"></div><script src="/bundle.js"></script></html>',
 );
+if (process.argv[4]) {
+  await compile(configuration(process.argv[4], true));
+  execFileSync(
+    process.execPath,
+    [resolve(output, "searchable-combobox-ssr.cjs"), output],
+    { stdio: "inherit" },
+  );
+}
 console.log("Actual TSX/CSS test fixture bundle built");

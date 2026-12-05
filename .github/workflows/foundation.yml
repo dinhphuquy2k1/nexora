@@ -117,7 +117,7 @@ jobs:
         run: node scripts/ci-run.mjs pager node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance
       - name: Shared SearchableCombobox browser acceptance
         id: combobox
-        run: node scripts/ci-run.mjs combobox node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox --acceptance
+        run: node scripts/ci-run.mjs combobox node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox
       - name: Stop development before isolated HMR fixture
         id: stop-development
         run: docker compose -f compose.yml -f compose.dev.yml down
@@ -340,7 +340,7 @@ jobs:
       - name: Shared Pager and filter browser acceptance
         run: node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance
       - name: Shared SearchableCombobox browser acceptance
-        run: node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox --acceptance
+        run: node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox
       - name: Stop development before runtime smoke
         run: docker compose -f compose.yml -f compose.dev.yml down
       - name: Local release runtime, provisioning, TTY and browser smoke

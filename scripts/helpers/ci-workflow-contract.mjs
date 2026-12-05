@@ -112,7 +112,7 @@ export function validateFoundation(
   );
   command(
     workflow.jobs["development-quality"],
-    "node scripts/ci-run.mjs combobox node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox --acceptance",
+    "node scripts/ci-run.mjs combobox node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox",
   );
   command(
     workflow.jobs["development-quality"],
@@ -136,7 +136,7 @@ export function validateFoundation(
   const ordered = [
     "sh scripts/quality-docker.sh",
     "node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance",
-    "node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox --acceptance",
+    "node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox",
     "docker compose -f compose.yml -f compose.dev.yml down",
     "sh scripts/runtime-smoke.sh",
     "sh scripts/public-https-smoke.sh",
@@ -196,7 +196,7 @@ export function validateFoundation(
     "node scripts/ci-run.mjs retail-fixture node scripts/build-retail-fixture.mjs",
     "node scripts/ci-run.mjs carrier-fixture node scripts/build-retail-fixture.mjs artifacts/carrier-fixture apps/web/test/fixtures/carrier-entry.tsx",
     "node scripts/ci-run.mjs pager-fixture node scripts/build-retail-fixture.mjs artifacts/pager-filter-fixture apps/web/test/fixtures/pager-filter-entry.tsx",
-    "node scripts/ci-run.mjs combobox-fixture node scripts/build-retail-fixture.mjs artifacts/searchable-combobox-fixture apps/web/test/fixtures/searchable-combobox-entry.tsx",
+    "node scripts/ci-run.mjs combobox-fixture node scripts/build-retail-fixture.mjs artifacts/searchable-combobox-fixture apps/web/test/fixtures/searchable-combobox-entry.tsx apps/web/test/fixtures/searchable-combobox-ssr-entry.tsx",
   ]);
   assert.deepEqual(packageJson.scripts.quality.split(" && "), [
     "pnpm format:check",

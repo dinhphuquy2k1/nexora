@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { spawn, spawnSync } from "node:child_process";
-import { readFile, writeFile, mkdir, mkdtemp } from "node:fs/promises";
+import { readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { resolve, join, extname } from "node:path";
 import { tmpdir } from "node:os";
 import { URLSearchParams } from "node:url";
@@ -17,6 +18,46 @@ const bundleDir = resolve(
   process.argv[2] ?? "artifacts/searchable-combobox-fixture",
 );
 const outputDir = resolve(process.argv[3] ?? "artifacts/searchable-combobox");
+
+await mkdir(outputDir, { recursive: true });
+const evidenceFiles = [
+  "task05-lifecycle-evidence.json",
+  "task06-acceptance-evidence.json",
+  "reference-measurements.json",
+];
+await Promise.all(
+  evidenceFiles.map((file) => rm(join(outputDir, file), { force: true })),
+);
+
+const ssrManifest = JSON.parse(
+  await readFile(join(bundleDir, "hydration-manifest.json"), "utf8"),
+);
+assert.equal(ssrManifest.renderer, "react-dom/server.renderToString");
+assert.equal(ssrManifest.environment, "node");
+assert.equal(ssrManifest.windowDefined, false);
+assert.equal(ssrManifest.documentDefined, false);
+assert.deepEqual(
+  ssrManifest.scenarios.map(({ id }) => id),
+  [
+    "closed",
+    "closed-selected",
+    "initial-open",
+    "initial-open-dialog",
+    "required-disabled",
+  ],
+);
+const ssrPages = new Map();
+for (const { id, filename, bytes, sha256, status } of ssrManifest.scenarios) {
+  assert.equal(filename, `hydration-${id}.html`);
+  assert.equal(status, "PASS");
+  const html = await readFile(join(bundleDir, filename));
+  assert.ok(bytes > 0);
+  assert.equal(html.length, bytes);
+  assert.equal(createHash("sha256").update(html).digest("hex"), sha256);
+  assert.ok(html.includes(`data-hydration-scenario="${id}"`));
+  assert.ok(html.includes('id="hydration-input"'));
+  ssrPages.set(`/${filename}`, html);
+}
 
 const executable =
   process.env.CHROME_BIN ??
@@ -39,8 +80,6 @@ assert.ok(
   "Chrome/Chromium executable is required for SearchableCombobox acceptance",
 );
 
-await mkdir(outputDir, { recursive: true });
-
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -51,6 +90,11 @@ const mime = {
 const server = createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+    if (ssrPages.has(pathname)) {
+      res.setHeader("content-type", mime[".html"]);
+      res.end(ssrPages.get(pathname));
+      return;
+    }
     const file =
       pathname === "/inter.woff2"
         ? resolve("apps/web/assets/fonts/InterVariable.woff2")
@@ -131,7 +175,11 @@ try {
   socket.addEventListener("message", (event) => {
     const msg = JSON.parse(event.data);
     if (msg.method === "Runtime.exceptionThrown") {
-      runtimeErrors.push(msg.params.exceptionDetails?.text ?? "EXCEPTION");
+      runtimeErrors.push(
+        msg.params.exceptionDetails?.exception?.description ??
+          msg.params.exceptionDetails?.text ??
+          "EXCEPTION",
+      );
     }
     if (msg.id && pending.has(msg.id)) {
       const { resolve: res, reject: rej } = pending.get(msg.id);
@@ -720,8 +768,9 @@ try {
     "Mô tả trợ giúp chọn mục (primary)",
     "aria-describedby wired to AX description",
   );
+  const decorationExposed = await hasNonIgnoredAxText("(ENT-0002)");
   assert.equal(
-    await hasNonIgnoredAxText("(ENT-0002)"),
+    decorationExposed,
     false,
     "rich selected visual overlay is hidden from accessibility tree",
   );
@@ -1383,11 +1432,21 @@ try {
     popupActionFocus: {},
   };
 
+  const toggleHeldPrimaryRequests = () =>
+    evaluate(
+      `document.querySelector('[data-hold-slow-requests="primary"]').click(); true;`,
+    );
+  const releasePrimaryRequest = (requestId) =>
+    evaluate(
+      `document.querySelector('[data-harness="primary"] [data-complete-request="${requestId}"]').click(); true;`,
+    );
+
   // AC-05-31: Non-cancellable stale initial response ("99" slow vs "0004" fast)
   await keyPress("Escape", "Escape", 27);
   await clickCenter('[data-filter-btn="primary-all"]');
   await clickCenter('[data-clear-events="primary"]');
   await clickCenter('[data-toggle-stale="primary"]'); // StaleMode:true (non-cancellable)
+  await toggleHeldPrimaryRequests();
   await clickCenter("#primary-input");
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true && JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
@@ -1400,6 +1459,15 @@ try {
   );
   await keyPress("a", "KeyA", 65, false, true);
   await typeAll("0004");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === '0004' && e.kind === 'initial' && e.phase === 'applied')`,
+    "new initial result applied before releasing stale response",
+  );
+  const pendingInitial = (await readPrimary()).events.find(
+    (e) => e.query === "99" && e.kind === "initial" && e.phase === "started",
+  );
+  await releasePrimaryRequest(pendingInitial.requestId);
+
   await until(
     `(() => {
       const s = JSON.parse(document.querySelector('[data-state="primary"]').textContent);
@@ -1500,6 +1568,10 @@ try {
   );
   const appendBStartedState = await readPrimary();
   const loadMoreCountWhileBPending = appendBStartedState.loadMoreRequests;
+  const pendingAppend = appendBStartedState.events.find(
+    (e) => e.query === "" && e.kind === "append" && e.phase === "started",
+  );
+  await releasePrimaryRequest(pendingAppend.requestId);
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === '' && e.kind === 'append' && e.phase === 'discarded')`,
     "stale append A completed and discarded BEFORE append B finishes",
@@ -1530,6 +1602,7 @@ try {
     loadMoreCountBefore: loadMoreCountWhileBPending,
     loadMoreCountAfterExtraScroll: (await readPrimary()).loadMoreRequests,
   };
+  await releasePrimaryRequest(appendBStartedState.lockOwner.requestId);
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === 'ENT-0' && e.kind === 'append' && e.phase === 'applied')`,
     "append B completed and applied",
@@ -1593,6 +1666,7 @@ try {
   );
   await keyPress("Escape", "Escape", 27);
   await clickCenter('[data-toggle-stale="primary"]'); // StaleMode:false (cancellable)
+  await toggleHeldPrimaryRequests();
 
   // Cancellation path & AC-05-49 (close during pending request does not reopen or lock next open)
   await clickCenter('[data-filter-btn="primary-all"]');
@@ -1859,10 +1933,11 @@ try {
   });
   // Composition input can clear the highlight, so establish it again before Enter.
   await keyPress("ArrowDown", "ArrowDown", 40);
+  const activeDescendantRole = await evaluate(
+    `document.getElementById(document.querySelector("#plain-combobox-input").getAttribute("aria-activedescendant"))?.getAttribute("role")`,
+  );
   assert.equal(
-    await evaluate(
-      `document.getElementById(document.querySelector("#plain-combobox-input").getAttribute("aria-activedescendant"))?.getAttribute("role")`,
-    ),
+    activeDescendantRole,
     "option",
     "IME Enter is tested while an option is highlighted",
   );
@@ -3168,6 +3243,10 @@ try {
   const actionEvidence = {};
   const actionSelector = "[data-side] button[data-variant]";
   const focusedId = () => evaluate("document.activeElement.id");
+  const triggerExternalAction = () =>
+    evaluate(
+      `document.querySelector("#action-external-transition").click(); true;`,
+    );
   const expectPopupAction = async (name) => {
     await until(
       `document.activeElement.matches(${JSON.stringify(actionSelector)}) &&
@@ -3327,7 +3406,6 @@ try {
       const extParams = new URLSearchParams({
         mode: "popup-actions",
         scenario: extScenario,
-        autoExternal: "1",
       });
       if (overlay) extParams.set("overlay", "1");
       await send("Page.navigate", { url: `${origin}/?${extParams}` });
@@ -3357,6 +3435,7 @@ try {
       await keyPress("Tab", "Tab", 9);
       const expectedText = extScenario === "initial" ? "Thử lại" : "Tải thêm";
       await expectPopupAction(expectedText);
+      await triggerExternalAction();
       await until(
         `!document.querySelector(${JSON.stringify(actionSelector)}) && JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1`,
         "external state transition unmounted focused action",
@@ -3379,7 +3458,6 @@ try {
       const rParams = new URLSearchParams({
         mode: "popup-actions",
         scenario: startScenario,
-        autoExternal: "1",
         replaceTo,
       });
       if (overlay) rParams.set("overlay", "1");
@@ -3412,6 +3490,7 @@ try {
       await evaluate(
         `window.__oldPopupActionBtn = document.activeElement; true;`,
       );
+      await triggerExternalAction();
       await until(
         `JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1 &&
          document.querySelector(${JSON.stringify(actionSelector)})?.textContent.trim() === ${JSON.stringify(nextLabel)}`,
@@ -3443,7 +3522,6 @@ try {
       const c3Params = new URLSearchParams({
         mode: "popup-actions",
         scenario: "load",
-        autoExternal: "1",
       });
       if (overlay) c3Params.set("overlay", "1");
       await send("Page.navigate", { url: `${origin}/?${c3Params}` });
@@ -3464,6 +3542,7 @@ try {
       await expectPopupAction("Tải thêm");
       await keyPress("Tab", "Tab", 9); // move intentionally to action-next
       assert.equal(await focusedId(), "action-next");
+      await triggerExternalAction();
       await until(
         `JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1`,
       );
@@ -3481,7 +3560,6 @@ try {
       const c4Params = new URLSearchParams({
         mode: "popup-actions",
         scenario: "load",
-        autoExternal: "1",
       });
       if (overlay) c4Params.set("overlay", "1");
       await send("Page.navigate", { url: `${origin}/?${c4Params}` });
@@ -3501,6 +3579,7 @@ try {
       await keyPress("Tab", "Tab", 9);
       await expectPopupAction("Tải thêm");
       await evaluate(`document.activeElement.blur(); true;`);
+      await triggerExternalAction();
       await until(
         `JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1`,
       );
@@ -3898,6 +3977,16 @@ try {
   );
 
   const task06Evidence = await verifyTask06Acceptance({
+    ssrManifest,
+    accessibility: {
+      status: "PASS",
+      role: primaryAx.role.value,
+      name: primaryAx.name.value,
+      value: primaryAx.value.value,
+      description: primaryAx.description.value,
+      decorationExposed,
+      activeDescendantRole,
+    },
     origin,
     outputDir,
     send,
@@ -3920,7 +4009,7 @@ try {
     reviewFooter,
     alignedVisual,
     task06Summary: {
-      ssr: task06Evidence.ssr,
+      serverRenderedFixture: task06Evidence.serverRenderedFixture.status,
       hydration: task06Evidence.hydration.status,
       strictMode: task06Evidence.strictMode.status,
       portalMatrix: task06Evidence.portalMatrix.status,
@@ -3928,14 +4017,143 @@ try {
       overlayMatrix: task06Evidence.overlayMatrix.status,
       filterTransition: task06Evidence.filterTransition.status,
       responsiveLowViewports: task06Evidence.responsiveLowViewports.status,
-      manualMobileVirtualKeyboard: task06Evidence.manualMobileVirtualKeyboard,
-      manualScreenReader: task06Evidence.manualScreenReader,
+      accessibility: task06Evidence.accessibility.status,
+      manualVerification: task06Evidence.manualVerification,
     },
   };
   await writeFile(
     join(outputDir, "reference-measurements.json"),
     JSON.stringify(referenceResults, null, 2),
   );
+
+  const [lifecycle, acceptance, reference] = await Promise.all(
+    evidenceFiles.map(async (file) => {
+      const data = JSON.parse(await readFile(join(outputDir, file), "utf8"));
+      assert.ok(
+        data &&
+          typeof data === "object" &&
+          !Array.isArray(data) &&
+          Object.keys(data).length,
+        file,
+      );
+      return data;
+    }),
+  );
+  for (const [key, kind] of [
+    ["staleInitialEvents", "initial"],
+    ["staleAppendEvents", "append"],
+  ]) {
+    const discarded = lifecycle[key].find(
+      (e) => e.kind === kind && e.phase === "discarded",
+    );
+    assert.ok(discarded, key);
+    assert.ok(
+      lifecycle[key].some(
+        (e) => e.requestId === discarded.requestId && e.phase === "completed",
+      ),
+      key,
+    );
+  }
+  assert.equal(
+    lifecycle.staleAppendLockCheck.lockOwnerRightAfterStaleADiscarded
+      .generation,
+    lifecycle.staleAppendLockCheck.genB,
+  );
+  assert.equal(lifecycle.observerLifecycle.controlledChecksPassed, true);
+  assert.equal(lifecycle.observerLifecycle.noObserverFallbackPassed, true);
+  assert.ok(Object.keys(lifecycle.popupActionFocus.matrix24).length >= 6);
+  assert.deepEqual(
+    Object.keys(lifecycle.scrollMeasurements),
+    Object.keys(task05Evidence.scrollMeasurements),
+  );
+  assert.ok(Object.values(lifecycle.scrollMeasurements).every(Number.isFinite));
+
+  for (const key of [
+    "serverRenderedFixture",
+    "hydration",
+    "strictMode",
+    "portalMatrix",
+    "formValidationMatrix",
+    "overlayMatrix",
+    "filterTransition",
+    "responsiveLowViewports",
+    "accessibility",
+  ]) {
+    assert.equal(acceptance[key]?.status, "PASS", key);
+  }
+  assert.deepEqual(acceptance.serverRenderedFixture.manifest, ssrManifest);
+  assert.deepEqual(acceptance.hydration.hydrationErrors, []);
+  for (const scenario of ssrManifest.scenarios) {
+    const result = acceptance.hydration.scenarios[scenario.id];
+    assert.equal(result?.status, "PASS", scenario.id);
+    assert.equal(result.committed, true);
+    assert.equal(result.sameInput, true);
+  }
+  for (const key of ["portalP04", "hydration", "observer", "popupActions"]) {
+    assert.ok(acceptance.strictMode.probes[key]);
+  }
+  assert.equal(acceptance.strictMode.probes.functionalLifecycle.status, "PASS");
+  assert.equal(
+    acceptance.strictMode.probes.functionalLifecycle.cleanup.length,
+    2,
+  );
+  for (const receipt of acceptance.strictMode.probes.functionalLifecycle
+    .cleanup) {
+    assert.equal(receipt.pendingBefore, 1);
+    assert.equal(receipt.pendingAfter, 0);
+    assert.equal(receipt.debouncePending, false);
+    assert.equal(receipt.initialOwner, null);
+    assert.equal(receipt.appendOwner, null);
+  }
+  for (const part of ["initial", "append"]) {
+    assert.equal(acceptance.filterTransition[part].status, "PASS");
+  }
+  assert.ok(acceptance.filterTransition.initial.loadingCommits.length);
+  assert.ok(acceptance.filterTransition.append.appendTransitionCommits.length);
+  for (let i = 1; i <= 8; i++) {
+    assert.deepEqual(
+      acceptance.portalMatrix.cases[`P0${i}`]?.wrongHostMutations,
+      [],
+    );
+  }
+  assert.deepEqual(
+    acceptance.portalMatrix.observerControls.directInsertion,
+    [],
+  );
+  assert.equal(
+    acceptance.portalMatrix.observerControls.transientInsertion[0].parentTag,
+    "BODY",
+  );
+  for (let i = 1; i <= 15; i++) {
+    assert.equal(
+      acceptance.formValidationMatrix.cases[
+        `FORM${String(i).padStart(2, "0")}`
+      ],
+      "PASS",
+    );
+  }
+  for (const variant of ["centeredDialog", "sideDrawer"]) {
+    assert.equal(acceptance.overlayMatrix.variants[variant]?.passed, true);
+  }
+  for (const viewport of ["390x420", "375x360"]) {
+    assert.ok(acceptance.responsiveLowViewports.viewports[viewport]);
+  }
+  assert.equal(acceptance.accessibility.role, "combobox");
+  assert.ok(
+    acceptance.accessibility.value &&
+      acceptance.accessibility.name &&
+      acceptance.accessibility.description,
+  );
+  assert.equal(acceptance.accessibility.decorationExposed, false);
+  assert.equal(acceptance.accessibility.activeDescendantRole, "option");
+  assert.deepEqual(acceptance.manualVerification, {
+    mobileVirtualKeyboard: "NOT TESTED",
+    screenReader: "NOT TESTED",
+    osWindowFocus: "NOT TESTED",
+  });
+  for (const key of Object.keys(referenceResults))
+    assert.ok(reference[key], key);
+  assert.deepEqual(reference.task06Summary, referenceResults.task06Summary);
 
   assert.deepEqual(runtimeErrors, [], "Zero runtime exceptions");
   console.log(

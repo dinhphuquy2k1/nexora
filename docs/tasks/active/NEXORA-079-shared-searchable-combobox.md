@@ -12,10 +12,10 @@ Introduce domain-agnostic `SearchableCombobox<T>` inside `@nexora/ui` (`packages
 
 Task ID: NEXORA-079
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-05-searchable-combobox-v12
-Reviewed baseline: 778818994f46dfdea809db3ce928e34713f2574a
-Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v12.md
-Design SHA-256: 5348317e8f8bddebd224240cc17f2d6fa534fb043502236cb45120aec0f33f33
+Plan revision: rev-2026-12-05-searchable-combobox-v13
+Reviewed baseline: 9d9468b070f2b233ee66b5b14180d85f03623000
+Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v13.md
+Design SHA-256: 9e3f7ca4e333fe50543358355e7f81d595ebe5b5ef967762c610c5af3adad45b
 
 | Component                    | Existing implementations                                              | Domain owner            | Reuse alternatives                                | Selected approach                                                                                  | Rationale                                                           | Risks                                 | Verification                                         |
 | ---------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |

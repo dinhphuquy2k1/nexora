@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 export async function verifyTask06Acceptance({
   origin,
+  ssrManifest,
+  accessibility,
   outputDir,
   send,
   evaluate,
@@ -196,30 +198,57 @@ export async function verifyTask06Acceptance({
     }
   }
 
+  for (const result of Object.values(portalResults)) {
+    assert.deepEqual(result.wrongHostMutations, [], result.caseId);
+  }
+
+  await send("Page.navigate", {
+    url: `${origin}/?mode=portal-observer-control`,
+  });
+  await until(`!!document.querySelector("#observer-control-dialog")`);
+  const portalObserverControls = await evaluate(`(async () => {
+    const host = document.querySelector("#observer-control-dialog");
+    const direct = document.createElement("div");
+    direct.role = "listbox";
+    host.append(direct);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const directInsertion = [...window.__portalWrongHostMutations];
+    const moved = document.createElement("div");
+    moved.role = "listbox";
+    document.body.append(moved);
+    host.append(moved);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    return { directInsertion, transientInsertion: window.__portalWrongHostMutations, finalHost: moved.parentElement.tagName };
+  })()`);
+  assert.deepEqual(portalObserverControls.directInsertion, []);
+  assert.equal(portalObserverControls.finalHost, "DIALOG");
+  assert.deepEqual(
+    portalObserverControls.transientInsertion.map((row) => row.parentTag),
+    ["BODY"],
+  );
+
   // =========================================================================
   // Impl 03 — Real Chromium hydrateRoot() Verification
   // =========================================================================
-  for (const scenario of [
-    "closed",
-    "closed-selected",
-    "initial-open",
-    "initial-open-dialog",
-    "required-disabled",
-  ]) {
+  for (const source of ssrManifest.scenarios) {
+    const { id: scenario, filename } = source;
     await send("Page.navigate", {
-      url: `${origin}/?mode=hydration-probe&scenario=${scenario}`,
+      url: `${origin}/${filename}?mode=hydration-probe`,
     });
     await until(
-      `!!document.querySelector('[data-hydration-state]')`,
+      `!!document.querySelector('[data-hydration-committed="true"]')`,
       `hydration ${scenario}`,
     );
     await delay(50);
     await checkHydrationClean(scenario);
     const h = await evaluate(`(() => ({
       meta: window.__hydrationMeta,
+      sameInput: window.__hydrationMeta?.sameInput(),
+      committed: document.querySelector("[data-hydration-state]")?.dataset.hydrationCommitted === "true",
       state: JSON.parse(document.querySelector('[data-hydration-state]').textContent),
       wrongHostMutations: window.__portalWrongHostMutations ?? [],
       inputValue: document.querySelector('#hydration-input')?.value ?? null,
+      inputClass: document.querySelector('#hydration-input')?.className,
       hiddenValue: document.querySelector('input[name="hydratedChoice"]')?.value ?? null,
       hasListbox: !!document.querySelector('[role="listbox"]'),
       inDialog: !!document.querySelector('[role="listbox"]')?.closest('dialog'),
@@ -231,6 +260,16 @@ export async function verifyTask06Acceptance({
       false,
       `${scenario}: SSR HTML must never emit un-targeted listbox`,
     );
+    assert.equal(h.meta.scenario, scenario);
+    assert.equal(h.committed, true);
+    assert.equal(
+      h.sameInput,
+      true,
+      `${scenario}: hydration reused server input`,
+    );
+    assert.ok(h.meta.ssrLength > 0);
+    assert.ok(h.meta.serverInputClass);
+    assert.equal(h.inputClass, h.meta.serverInputClass);
     assert.equal(h.state.changeCalls, 0);
     assert.equal(h.state.searchCalls, 0);
     if (scenario === "closed") {
@@ -258,6 +297,12 @@ export async function verifyTask06Acceptance({
       assert.equal(h.disabled, true);
     }
     hydrationResults[scenario] = {
+      status: "PASS",
+      source,
+      sameInput: h.sameInput,
+      committed: h.committed,
+      serverInputClass: h.meta.serverInputClass,
+      clientInputClass: h.inputClass,
       ssrHasListbox: h.meta.ssrHasListbox,
       hydrationErrors: 0,
       spuriousCallbacks: 0,
@@ -293,14 +338,16 @@ export async function verifyTask06Acceptance({
 
   // Strict hydration in initial-open-dialog
   await send("Page.navigate", {
-    url: `${origin}/?mode=hydration-probe&scenario=initial-open-dialog&strict=1`,
+    url: `${origin}/hydration-initial-open-dialog.html?mode=hydration-probe&strict=1`,
   });
   await until(
-    `!!document.querySelector('[role="listbox"]')`,
+    `!!document.querySelector('dialog [role="listbox"]') && !!document.querySelector('[data-hydration-committed="true"]')`,
     "strict hydration ready",
   );
   await delay(50);
   await checkHydrationClean("strict-hydration");
+  assert.equal(await evaluate(`window.__hydrationMeta.sameInput()`), true);
+  assert.deepEqual(await evaluate(`window.__portalWrongHostMutations`), []);
   strictResults.hydration = await assertStrictActive("hydration-probe");
 
   // Strict observer lifecycle (with controlled IntersectionObserver)
@@ -739,48 +786,279 @@ export async function verifyTask06Acceptance({
   }
 
   // =========================================================================
-  // Impl 07 — External Controlled Filter Transition (Alpha -> Beta while open)
-  // =========================================================================
+  // Functional strict lifecycle and external filter transitions.
   await send("Page.navigate", {
-    url: `${origin}/?mode=filter-transition&strict=1`,
+    url: `${origin}/?mode=functional-lifecycle&strict=1`,
   });
+  const stateExpr = `JSON.parse(document.querySelector('[data-state="functional"]').textContent)`;
+  const state = () => evaluate(stateExpr);
+  const commits = () =>
+    evaluate(
+      `JSON.parse(document.querySelector('[data-commit-log="functional"]').textContent)`,
+    );
+  const fixtureClick = (selector) =>
+    evaluate(
+      `document.querySelector(${JSON.stringify(selector)}).click(); true;`,
+    );
+  const complete = (owner) =>
+    fixtureClick(`[data-complete-request="${owner.requestId}"]`);
+  const waitState = (condition, label) =>
+    until(`(() => { const s = ${stateExpr}; return ${condition}; })()`, label);
+  const phases = (snapshot, owner) =>
+    snapshot.events
+      .filter(
+        (e) =>
+          e.generation === owner.generation && e.requestId === owner.requestId,
+      )
+      .map((e) => e.phase);
+  const assertRaceOrder = (snapshot, stale, current, expected) => {
+    assert.notEqual(stale.generation, current.generation);
+    const events = snapshot.events.filter(
+      (e) =>
+        (e.generation === stale.generation &&
+          e.requestId === stale.requestId) ||
+        (e.generation === current.generation &&
+          e.requestId === current.requestId),
+    );
+    assert.deepEqual(
+      events.map(
+        (e) =>
+          `${e.requestId === stale.requestId ? "alpha" : "beta"}:${e.phase}`,
+      ),
+      expected,
+    );
+  };
+  const assertReady = async (group) => {
+    const snapshot = await state();
+    const log = await commits();
+    assert.equal(snapshot.open, true);
+    assert.equal(snapshot.statusKind, "ready");
+    assert.equal(snapshot.group, group);
+    assert.equal(snapshot.total, group === "beta" ? 333 : 667);
+    assert.equal(snapshot.paginationKind, "has-more");
+    assert.equal(snapshot.acceptedGeneration, snapshot.activeGeneration);
+    assert.deepEqual(log.at(-1).itemGroups, [group]);
+    assert.equal(snapshot.selectedId, "ent-0001");
+    assert.equal(
+      await evaluate(
+        `document.querySelector('input[name="functional-field"]').value`,
+      ),
+      "ent-0001",
+    );
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[role="option"]').length`),
+      snapshot.loadedCount,
+    );
+    return { snapshot, commit: log.at(-1) };
+  };
+
   await until(
-    `!!document.querySelector('#ft-filter-beta')`,
-    "filter-transition ready",
+    `!!document.querySelector('#functional-input')`,
+    "functional fixture mounted",
   );
-  // Switch Alpha -> Beta WHILE slow Alpha is in flight and popup stays open
-  await delay(30);
-  await evaluate(`document.querySelector('#ft-filter-beta').click(); true;`);
-  await until(
-    `(() => {
-      const s = JSON.parse(document.querySelector('[data-filter-transition-state]').textContent);
-      return s.events.some(e => e.filter === 'beta' && e.phase === 'completed') && s.events.some(e => e.filter === 'alpha' && e.phase === 'rejected_stale');
-    })()`,
-    "Beta completed and late Alpha rejected stale",
+  const effectReplay = await assertStrictActive("functional lifecycle");
+  const initial = await state();
+  assert.equal(initial.open, true);
+  assert.ok(
+    initial.initialOwner,
+    `initially open Strict Mode retains a live request owner: ${JSON.stringify(initial)}`,
   );
-  const ftState = await evaluate(
-    `JSON.parse(document.querySelector('[data-filter-transition-state]').textContent)`,
-  );
-  assert.equal(ftState.open, true, "Popup remains open across filter change");
-  assert.equal(ftState.filter, "beta");
-  assert.deepEqual(
-    ftState.visibleGroups,
-    ["beta"],
-    "Zero Alpha options leaked after switching to Beta",
+  assert.equal(initial.initialOwner.generation, initial.activeGeneration);
+  assert.equal(initial.pendingRequests, 1);
+  assert.equal(initial.acceptedGeneration, null);
+  assert.equal(initial.lockOwner, null);
+  assert.equal(initial.events.filter((e) => e.phase === "started").length, 2);
+  await complete(initial.initialOwner);
+  const alphaReady = await assertReady("alpha");
+  assert.deepEqual(phases(alphaReady.snapshot, initial.initialOwner), [
+    "started",
+    "completed",
+    "applied",
+  ]);
+
+  await fixtureClick('[data-clear-commits="functional"]');
+  await fixtureClick('[data-filter-btn="functional-beta"]');
+  const betaLoading = await state();
+  assert.equal(betaLoading.open, true);
+  assert.equal(betaLoading.statusKind, "loading");
+  assert.equal(
+    await evaluate(`document.querySelectorAll('[role="option"]').length`),
+    0,
   );
   assert.equal(
-    ftState.selectedId,
-    "ent-0001",
-    "Committed Alpha selection retained via knownItems across Beta transition",
-  );
-  assert.ok(
-    ftState.commitSnapshots.every(
-      (snapRow) => snapRow.staleCleared && snapRow.open,
+    await evaluate(
+      `[...document.querySelectorAll('[data-side] button')].some(b => b.textContent.trim() === "Tải thêm")`,
     ),
-    "Every transition commit snapshot cleared stale items immediately",
+    false,
   );
-  strictResults.filterTransition =
-    await assertStrictActive("filter-transition");
+  const loadingCommits = await commits();
+  assert.ok(loadingCommits.length > 0);
+  for (const row of loadingCommits) {
+    assert.equal(row.group, "beta");
+    assert.equal(row.open, true);
+    assert.equal(row.disabled, false);
+    assert.equal(row.exposedStatus, "loading");
+    assert.equal(row.exposedItemCount, 0);
+    assert.deepEqual(row.itemGroups, []);
+    assert.equal(row.hasPagination, false);
+    assert.equal(row.acceptedGeneration, null);
+  }
+  await complete(betaLoading.initialOwner);
+  const betaReady = await assertReady("beta");
+  assert.notEqual(alphaReady.commit.datasetKey, betaReady.commit.datasetKey);
+
+  await fixtureClick('[data-toggle-fail-initial="functional"]');
+  await complete((await state()).initialOwner);
+  await waitState('s.statusKind === "error"', "strict initial failure");
+  const beforeRetry = await state();
+  await fixtureClick('[data-double-initial-retry="functional"]');
+  const retry = await state();
+  assert.equal(retry.pageRequests, beforeRetry.pageRequests + 1);
+  assert.equal(retry.initialOwner.generation, beforeRetry.activeGeneration);
+  await complete(retry.initialOwner);
+  const retried = (await assertReady("beta")).snapshot;
+  assert.deepEqual(phases(retried, retry.initialOwner), [
+    "started",
+    "completed",
+    "applied",
+  ]);
+
+  await fixtureClick('[data-toggle-stale="functional"]');
+  await fixtureClick('[data-filter-btn="functional-alpha"]');
+  const staleInitial = (await state()).initialOwner;
+  await fixtureClick('[data-filter-btn="functional-beta"]');
+  const currentInitial = (await state()).initialOwner;
+  await complete(currentInitial);
+  const beforeLateInitial = (await assertReady("beta")).snapshot;
+  await complete(staleInitial);
+  const initialRace = (await assertReady("beta")).snapshot;
+  assert.equal(initialRace.initialOwner, null);
+  assert.equal(initialRace.acceptedGeneration, currentInitial.generation);
+  assert.equal(initialRace.loadedCount, beforeLateInitial.loadedCount);
+  assert.equal(initialRace.requestKey, beforeLateInitial.requestKey);
+  assertRaceOrder(initialRace, staleInitial, currentInitial, [
+    "alpha:started",
+    "beta:started",
+    "beta:completed",
+    "beta:applied",
+    "alpha:completed",
+    "alpha:discarded",
+  ]);
+
+  await fixtureClick('[data-filter-btn="functional-alpha"]');
+  await complete((await state()).initialOwner);
+  await assertReady("alpha");
+  const load = () =>
+    evaluate(
+      `[...document.querySelectorAll('[data-side] button')].find(b => b.textContent.trim() === "Tải thêm").click(); true;`,
+    );
+  await load();
+  const staleAppend = (await state()).lockOwner;
+  await fixtureClick('[data-clear-commits="functional"]');
+  await fixtureClick('[data-filter-btn="functional-beta"]');
+  const appendTransitionCommits = await commits();
+  assert.ok(appendTransitionCommits.length);
+  for (const row of appendTransitionCommits) {
+    assert.equal(row.open, true);
+    assert.equal(row.group, "beta");
+    assert.equal(row.exposedItemCount, 0);
+    assert.equal(row.hasPagination, false);
+  }
+  await complete((await state()).initialOwner);
+  await assertReady("beta");
+  await load();
+  const currentAppend = (await state()).lockOwner;
+  await complete(staleAppend);
+  const appendRace = await state();
+  assert.deepEqual(appendRace.lockOwner, currentAppend);
+  assert.equal(appendRace.paginationKind, "loading-more");
+  assert.equal(appendRace.loadedCount, 20);
+  assert.deepEqual(phases(appendRace, staleAppend), [
+    "started",
+    "completed",
+    "discarded",
+  ]);
+  await complete(currentAppend);
+  const appended = (await assertReady("beta")).snapshot;
+  assert.equal(appended.loadedCount, 40);
+  assert.equal(appended.lockOwner, null);
+  assertRaceOrder(appended, staleAppend, currentAppend, [
+    "alpha:started",
+    "beta:started",
+    "alpha:completed",
+    "alpha:discarded",
+    "beta:completed",
+    "beta:applied",
+  ]);
+
+  await evaluate(`document.querySelector('#functional-input').focus(); true;`);
+  await send("Input.insertText", { text: "0" });
+  await send("Input.insertText", { text: "0" });
+  await send("Input.insertText", { text: "0" });
+  const duringDebounce = await state();
+  assert.equal(duringDebounce.searchValue, "000");
+  assert.equal(duringDebounce.pageRequests, appended.pageRequests);
+  await waitState(
+    "s.initialOwner !== null",
+    "strict debounced request started",
+  );
+  const debounced = await state();
+  assert.equal(debounced.pageRequests, appended.pageRequests + 1);
+  assert.deepEqual(
+    debounced.events
+      .filter((e) => e.query && e.phase === "started")
+      .map((e) => e.query),
+    ["000"],
+  );
+
+  await fixtureClick("#toggle-functional-mount");
+  await until(
+    `!document.querySelector('#functional-input') && !document.querySelector('[role="listbox"]')`,
+    "functional fixture unmounted",
+  );
+  const cleanupExpr = `JSON.parse(document.querySelector('#functional-cleanup').textContent)`;
+  await until(
+    `${cleanupExpr}.length === 2`,
+    "actual coordinator cleanup receipt",
+  );
+  const cleanup = await evaluate(cleanupExpr);
+  const released = {
+    pendingBefore: 1,
+    pendingAfter: 0,
+    debouncePending: false,
+    initialOwner: null,
+    appendOwner: null,
+  };
+  assert.deepEqual(
+    cleanup,
+    [released, released],
+    "replay and real unmount both release pending work and ownership",
+  );
+  await fixtureClick("#toggle-functional-mount");
+  await until(
+    `!!document.querySelector('#functional-input')`,
+    "functional fixture remounted",
+  );
+  const remount = await state();
+  assert.equal(remount.open, true);
+  assert.ok(remount.initialOwner);
+  await complete(remount.initialOwner);
+  await assertReady("alpha");
+
+  strictResults.functionalLifecycle = {
+    status: "PASS",
+    effectReplay,
+    initial,
+    retry,
+    retried,
+    initialRace,
+    appendRace,
+    appended,
+    duringDebounce,
+    debounced,
+    cleanup,
+    remount,
+  };
 
   // =========================================================================
   // Impl 08 — Low-Height Mobile Viewports (390x420 & 375x360)
@@ -862,22 +1140,48 @@ export async function verifyTask06Acceptance({
   });
 
   const task06Evidence = {
-    ssr: "PASS (packages/ui/test/searchable-combobox.test.mjs)",
+    ssrUnitTests: {
+      executionOwner: "ui-test-runner",
+      status: "NOT_RUN_BY_THIS_HARNESS",
+    },
+    serverRenderedFixture: { status: "PASS", manifest: ssrManifest },
     hydration: { status: "PASS", scenarios: hydrationResults, hydrationErrors },
     strictMode: { status: "PASS", probes: strictResults },
-    portalMatrix: { status: "PASS", cases: portalResults },
+    portalMatrix: {
+      status: "PASS",
+      cases: portalResults,
+      observerControls: portalObserverControls,
+    },
     formValidationMatrix: { status: "PASS", cases: formResults },
     overlayMatrix: { status: "PASS", variants: overlayResults },
     filterTransition: {
       status: "PASS",
-      filter: ftState.filter,
-      open: ftState.open,
-      visibleGroups: ftState.visibleGroups,
+      initial: {
+        status: "PASS",
+        alphaReady,
+        betaLoading,
+        loadingCommits,
+        betaReady,
+        staleInitial,
+        currentInitial,
+        initialRace,
+      },
+      append: {
+        status: "PASS",
+        staleAppend,
+        currentAppend,
+        appendRace,
+        appendTransitionCommits,
+        appended,
+      },
     },
     responsiveLowViewports: { status: "PASS", viewports: responsiveLowResults },
-    accessibilityAxAndAria: "PASS",
-    manualMobileVirtualKeyboard: "NOT TESTED (headless Chromium CDP only)",
-    manualScreenReader: "NOT TESTED (no OS screen-reader available)",
+    accessibility,
+    manualVerification: {
+      mobileVirtualKeyboard: "NOT TESTED",
+      screenReader: "NOT TESTED",
+      osWindowFocus: "NOT TESTED",
+    },
   };
 
   await writeFile(
