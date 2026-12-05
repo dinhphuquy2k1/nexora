@@ -275,6 +275,17 @@
   background-color: var(--color-surface-muted);
   color: var(--color-text);
 }
+.ghostOnDark {
+  background-color: transparent;
+  color: var(--color-text-on-dark-muted);
+}
+.ghostOnDark:hover:not(:disabled) {
+  background-color: var(--color-surface-on-dark-hover);
+  color: var(--color-text-on-dark);
+}
+.ghostOnDark:focus-visible {
+  outline-color: var(--focus-ring-on-dark);
+}
 .icon {
   width: var(--_control-height);
   min-width: var(--_control-height);

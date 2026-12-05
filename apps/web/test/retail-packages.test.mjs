@@ -910,3 +910,236 @@ it("Retail pagination never renders a reversed or fabricated range during recove
   );
   assert.match(empty, /0–0/);
 });
+
+describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignmentModal presentation", () => {
+  const sampleUnlinkedShipment = {
+    id: "ship-1",
+    trackingCode: "SF294810293",
+    carrierLabel: "Uniship",
+    productName: "Áo khoác phao nữ lông vũ dáng ngắn",
+    customerId: null,
+    customer: null,
+  };
+
+  const sampleLinkedShipment = {
+    id: "ship-2",
+    trackingCode: "SF294810999",
+    carrierLabel: "Uniship",
+    productName: "Laptop Gaming ASUS ROG Strix",
+    customerId: "cust-1",
+    customer: {
+      id: "cust-1",
+      code: "KH000125",
+      name: "Nguyễn Thị Lan",
+    },
+  };
+
+  const activeCustomerB = {
+    id: "cust-2",
+    code: "KH000126",
+    name: "Trần Hoàng Long",
+    status: "ACTIVE",
+  };
+
+  const inactiveCustomer = {
+    id: "cust-3",
+    code: "KH000127",
+    name: "Lê Thu Hương",
+    status: "INACTIVE",
+  };
+
+  it("RetailPackageDialog defaults to detail class and appends compact class only when size='compact'", () => {
+    const { RetailPackageDialog } = loadComponent(
+      new URL(
+        "../features/retail-packages/RetailPackageDialog.tsx",
+        import.meta.url,
+      ),
+    );
+    const detailHtml = render(
+      React.createElement(
+        RetailPackageDialog,
+        { label: "Chi tiết", onClose() {} },
+        React.createElement("div", null, "Detail"),
+      ),
+    );
+    assert.match(detailHtml, /packageOverlay/);
+    assert.doesNotMatch(detailHtml, /packageOverlayCompact/);
+
+    const compactHtml = render(
+      React.createElement(
+        RetailPackageDialog,
+        { label: "Gắn khách hàng", size: "compact", onClose() {} },
+        React.createElement("div", null, "Compact"),
+      ),
+    );
+    assert.match(compactHtml, /packageOverlayCompact/);
+  });
+
+  it("CustomerAssignmentModal renders assign mode, derived from customerId===null, with safe data and ghost-on-dark Close Button", () => {
+    const { CustomerAssignmentModal } = loadComponent(
+      new URL(
+        "../features/retail-packages/CustomerAssignmentModal.tsx",
+        import.meta.url,
+      ),
+    );
+    const html = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: sampleUnlinkedShipment,
+        selectedCustomer: null,
+        confirmed: false,
+        onConfirmedChange() {},
+        picker: React.createElement("div", { "data-slot": "picker" }, "Picker"),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    assert.match(html, /data-assignment-mode="assign"/);
+    assert.match(html, /<h2[^>]*>Gắn khách hàng<\/h2>/);
+    assert.match(html, /Liên kết kiện hàng với khách hàng trên Nexora\./);
+    assert.match(html, /data-variant="ghost-on-dark"/);
+    assert.match(html, />Mã vận đơn<\/dt>/);
+    assert.match(html, />Nguồn dữ liệu<\/dt>/);
+    assert.match(html, />Tên sản phẩm<\/dt>/);
+    assert.match(html, />Khách hàng hiện tại<\/dt>/);
+    assert.match(html, />Uniship<\/dd>/);
+    assert.doesNotMatch(html, /Tài khoản chính/);
+    assert.match(html, />Chưa liên kết<\/dd>/);
+    assert.match(html, /<button[^>]*disabled=""[^>]*type="submit"/);
+  });
+
+  it("CustomerAssignmentModal keeps submit disabled for INACTIVE customers and supports reassign safeguards", () => {
+    const { CustomerAssignmentModal } = loadComponent(
+      new URL(
+        "../features/retail-packages/CustomerAssignmentModal.tsx",
+        import.meta.url,
+      ),
+    );
+
+    const inactiveHtml = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: sampleUnlinkedShipment,
+        selectedCustomer: inactiveCustomer,
+        confirmed: true,
+        onConfirmedChange() {},
+        picker: React.createElement("div"),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    assert.match(inactiveHtml, /<button[^>]*disabled=""[^>]*type="submit"/);
+
+    const reassignUnconfirmed = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: sampleLinkedShipment,
+        selectedCustomer: activeCustomerB,
+        confirmed: false,
+        onConfirmedChange() {},
+        picker: React.createElement("div"),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    assert.match(reassignUnconfirmed, /data-assignment-mode="reassign"/);
+    assert.match(reassignUnconfirmed, /<h2[^>]*>Thay đổi khách hàng<\/h2>/);
+    assert.match(
+      reassignUnconfirmed,
+      /thay đổi khách hàng liên kết với kiện hàng trên Nexora/,
+    );
+    assert.doesNotMatch(reassignUnconfirmed, /khách hàng sở hữu/);
+    assert.match(reassignUnconfirmed, /Tôi xác nhận thay đổi khách hàng/);
+    assert.match(
+      reassignUnconfirmed,
+      /<button[^>]*disabled=""[^>]*type="submit"/,
+    );
+
+    const reassignConfirmed = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: sampleLinkedShipment,
+        selectedCustomer: activeCustomerB,
+        confirmed: true,
+        onConfirmedChange() {},
+        picker: React.createElement("div"),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    const confirmedSubmitBtn = reassignConfirmed.match(
+      /<button[^>]*type="submit"[^>]*>/,
+    )?.[0];
+    assert.ok(confirmedSubmitBtn);
+    assert.doesNotMatch(confirmedSubmitBtn, /disabled=""/);
+
+    const sameCustomerHtml = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: sampleLinkedShipment,
+        selectedCustomer: {
+          id: "cust-1",
+          code: "KH000125",
+          name: "Nguyễn Thị Lan",
+          status: "ACTIVE",
+        },
+        confirmed: true,
+        onConfirmedChange() {},
+        picker: React.createElement("div"),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    assert.match(
+      sameCustomerHtml,
+      /Kiện hàng này hiện đã được liên kết với khách hàng bạn vừa chọn/,
+    );
+    assert.match(sameCustomerHtml, /<button[^>]*disabled=""[^>]*type="submit"/);
+  });
+
+  it("CustomerAssignmentModal preserves linked state for missing customer projection, renders busy/error safely, and keeps CustomerCell disabled", () => {
+    const { CustomerAssignmentModal } = loadComponent(
+      new URL(
+        "../features/retail-packages/CustomerAssignmentModal.tsx",
+        import.meta.url,
+      ),
+    );
+    const { CustomerCell } = loadComponent(
+      new URL("../features/retail-packages/CustomerCell.tsx", import.meta.url),
+    );
+
+    const inconsistentHtml = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: {
+          ...sampleLinkedShipment,
+          customer: null,
+        },
+        selectedCustomer: activeCustomerB,
+        confirmed: true,
+        onConfirmedChange() {},
+        busy: true,
+        errorMessage: "Không thể cập nhật liên kết khách hàng.",
+        picker: React.createElement("div"),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    assert.match(inconsistentHtml, /data-customer-projection="inconsistent"/);
+    assert.doesNotMatch(inconsistentHtml, /Chưa liên kết/);
+    assert.match(inconsistentHtml, /Đang cập nhật\.\.\./);
+    assert.match(
+      inconsistentHtml,
+      /role="alert"[^>]*>.*Không thể cập nhật liên kết khách hàng\./s,
+    );
+
+    const cellHtml = render(
+      React.createElement(CustomerCell, {
+        row: { ...sampleUnlinkedShipment, status: "to_origin" },
+        menuId: "menu-1",
+        assignmentDescriptionId: "desc-1",
+        expanded: false,
+        onOpen() {},
+      }),
+    );
+    assert.match(
+      cellHtml,
+      /<button[^>]*disabled=""[^>]*>.*Gắn khách hàng/s,
+      "Task 01 must keep production table triggers disabled",
+    );
+  });
+});

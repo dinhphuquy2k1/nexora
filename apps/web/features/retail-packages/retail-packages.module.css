@@ -1125,6 +1125,11 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   padding: 0;
   overflow: hidden;
 }
+.packageOverlayCompact {
+  width: min(520px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  border-color: var(--color-border-subtle);
+}
 .formGroup > :is(input, select) {
   width: 100%;
 }
