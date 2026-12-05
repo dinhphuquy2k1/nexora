@@ -45,4 +45,12 @@ export {
 
 export { Pager, type PagerProps } from "./Pager";
 export { SearchInput, type SearchInputProps } from "./SearchInput";
+export {
+  SearchableCombobox,
+  type SearchableComboboxProps,
+  type SearchableComboboxStatus,
+  type ComboboxPagination,
+  type ComboboxOptionState,
+  type ComboboxResultCountInfo,
+} from "./SearchableCombobox";
 export * from "./EmptyState";

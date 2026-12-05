@@ -70,7 +70,15 @@ If Docker containers run an older revision or migrations were not yet applied, r
 docker compose up --build -d
 ```
 
-Never run `docker compose down -v`, `docker volume rm`, or reset database volumes to resolve runtime errors.
+In **Mode B (Docker Development)**, dependency installations live in Docker named volumes (`root_deps`, `packages_ui_deps`, `apps_web_deps`, etc.) while host source code is bind-mounted. Switching branches or pulling new dependencies in `package.json` / `pnpm-lock.yaml` after `dependencies` previously exited `0` leaves stale dependency volumes behind and can fail Webpack HMR with `Module not found` even when host `node_modules` is updated. Refresh named dependency volumes safely without touching database, upload, or credential volumes:
+
+```powershell
+docker compose -f compose.yml -f compose.dev.yml stop api sync-worker web
+docker compose -f compose.yml -f compose.dev.yml run --rm --no-deps -T dependencies dependencies
+docker compose -f compose.yml -f compose.dev.yml up -d --no-build --wait --wait-timeout 180
+```
+
+Never run `docker compose down -v`, `docker volume rm`, `docker volume prune`, or reset database volumes to resolve dependency or runtime errors.
 
 ### Cloud Proxy & Build Requirements
 

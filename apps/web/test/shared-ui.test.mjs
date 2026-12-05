@@ -276,14 +276,27 @@ test("CSS custom properties: lightweight token reference validation", () => {
   assert.match(rootLayout, /variable:\s*"--font-inter"/);
   assert.match(rootLayout, /className=\{inter.variable\}/);
   const allowlist = new Set(["--font-inter"]);
+  // Base UI Combobox.Positioner sets anchor/available geometry variables at runtime on the floating popup element.
+  const baseUiRuntimeVars = new Set([
+    "--anchor-width",
+    "--available-width",
+    "--available-height",
+  ]);
   const missingTokens = [];
 
   for (const [filePath, content] of fileContents.entries()) {
+    const relativePath = path.relative(repoRoot, filePath);
+    const normalizedPath = relativePath.replace(/\\/g, "/");
+    const isSearchableComboboxModule =
+      normalizedPath === "packages/ui/src/SearchableCombobox.module.css";
     const refMatches = content.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g);
     for (const match of refMatches) {
       const token = match[1];
-      if (!declaredTokens.has(token) && !allowlist.has(token)) {
-        const relativePath = path.relative(repoRoot, filePath);
+      const allowedHere =
+        declaredTokens.has(token) ||
+        allowlist.has(token) ||
+        (isSearchableComboboxModule && baseUiRuntimeVars.has(token));
+      if (!allowedHere) {
         missingTokens.push({ file: relativePath, token });
       }
     }

@@ -704,6 +704,76 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
           )
         ? [[".table", "--_retail-tracking-offset", "0px"]]
         : [];
+    const ownsCombobox =
+      /(?:^|\/)packages\/ui\/src\/SearchableCombobox\.module\.css$/.test(
+        normPath,
+      );
+    const comboboxMappings = new Map([
+      ["--_combobox-height", "--control-size-"],
+      ["--_combobox-icon", "--icon-control-"],
+      ["--_combobox-padding", "--control-padding-"],
+      ["--_combobox-font-size", "--control-font-size-"],
+      ["--_combobox-line-height", "--control-line-height-"],
+    ]);
+    const comboboxSelectors = new Map([
+      [".field", "default"],
+      ['.field[data-size="medium"]', "medium"],
+      ['.field[data-size="large"]', "large"],
+    ]);
+    if (ownsCombobox) {
+      for (const [local, target] of comboboxMappings) {
+        if (
+          [...comboboxSelectors].every(([selector, size]) =>
+            declarations.some(
+              (d) =>
+                d.selector.trim() === selector &&
+                d.property === local &&
+                d.value.trim() === `var(${target}${size})`,
+            ),
+          )
+        ) {
+          localTokens.add(local);
+        }
+      }
+    }
+    const ownedVisualAliases = ownsCombobox
+      ? new Map([
+          ["--_combobox-option-gap", "10px"],
+          ["--_combobox-option-divider", "var(--color-surface-subtle)"],
+        ])
+      : new Map();
+    const ownsReferenceFixture =
+      /(?:^|\/)apps\/web\/test\/fixtures\/searchable-combobox-reference\.module\.css$/.test(
+        normPath,
+      );
+    const ownedFixtureAliases = ownsReferenceFixture
+      ? new Map([
+          ["--_reference-option-avatar-bg", "#eef2f6"],
+          ["--_reference-option-gap", "10px"],
+          ["--_reference-metadata-gap", "6px"],
+        ])
+      : new Map();
+    // The reference-only color is authorized for this exact fixture role in NEXORA-079 v9.
+    for (const [selector, aliases] of [
+      [".option", ownedVisualAliases],
+      [".optionIdentity", ownedFixtureAliases],
+    ]) {
+      for (const [property, value] of aliases) {
+        const definitions = declarations.filter(
+          (decl) => decl.property === property,
+        );
+        if (
+          definitions.length === 1 &&
+          definitions[0].selector.trim() === selector &&
+          definitions[0].value.trim() === value
+        ) {
+          localTokens.add(property);
+        }
+      }
+    }
+    const baseUiRuntimeVars = ownsCombobox
+      ? new Set(["--anchor-width", "--available-width", "--available-height"])
+      : new Set();
     for (const [selector, property, value] of derived) {
       if (
         declarations.some(
@@ -741,12 +811,22 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
         privateMappings.has(prop) &&
         val.trim() === `var(${privateMappings.get(prop)}${variant})`;
 
+      const comboboxSize = comboboxSelectors.get(selector.trim());
+      const validComboboxDeclaration =
+        ownsCombobox &&
+        comboboxSize &&
+        comboboxMappings.has(prop) &&
+        val.trim() === `var(${comboboxMappings.get(prop)}${comboboxSize})`;
+
       if (
         prop === "--control-height" ||
         (!isCanonicalTokensFile &&
           /^(?:--control-(?:size-|radius$|font-size$|padding-))/.test(prop)) ||
         (prop.startsWith("--_control-") &&
-          (!localTokens.has(prop) || !validPrivateDeclaration))
+          (!localTokens.has(prop) || !validPrivateDeclaration)) ||
+        (prop.startsWith("--_combobox-") &&
+          (!localTokens.has(prop) ||
+            (!validComboboxDeclaration && !ownedVisualAliases.has(prop))))
       ) {
         violations.sizingOverrides.push({
           file: filePath,
@@ -762,7 +842,8 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
         if (
           !declaredTokens.has(token) &&
           !allowlist.has(token) &&
-          !localTokens.has(token)
+          !localTokens.has(token) &&
+          !baseUiRuntimeVars.has(token)
         ) {
           violations.invalidTokens.push({ file: filePath, token });
         }
@@ -816,7 +897,15 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
                 token,
               });
             }
-            if (/--color-border|--control-border/.test(token)) {
+            const referenceMetadataDot =
+              ownsReferenceFixture &&
+              selector.trim() === ".metadataSeparator" &&
+              prop === "color" &&
+              val.trim() === "var(--color-border-subtle)";
+            if (
+              !referenceMetadataDot &&
+              /--color-border|--control-border/.test(token)
+            ) {
               violations.semanticMisuse.push({
                 file: filePath,
                 issue: `Border token '${token}' used as text color`,
@@ -1340,6 +1429,30 @@ test("Token Contract: negative validation proves policy violations are detected 
   const r4b = analyzeCssPolicy(borderInTextCss, declaredTokens, allowlist);
   assert.equal(r4b.semanticMisuse.length, 1);
   assert.match(r4b.semanticMisuse[0].issue, /Border token/);
+
+  const referenceFixtureCss = {
+    filePath: "apps/web/test/fixtures/searchable-combobox-reference.module.css",
+    content: ".metadataSeparator { color: var(--color-border-subtle); }",
+  };
+  assert.deepEqual(
+    analyzeCssPolicy([referenceFixtureCss], declaredTokens, allowlist)
+      .semanticMisuse,
+    [],
+  );
+  assert.equal(
+    analyzeCssPolicy(
+      [
+        { ...referenceFixtureCss, filePath: borderInTextCss[0].filePath },
+        {
+          ...referenceFixtureCss,
+          content: ".optionName { color: var(--color-border-subtle); }",
+        },
+      ],
+      declaredTokens,
+      allowlist,
+    ).semanticMisuse.length,
+    2,
+  );
 
   // 4c. Shadow token used as text color
   const shadowInTextCss = [
@@ -2499,4 +2612,116 @@ test("List private row surface remains bound to its real shared owner and two co
     ).invalidTokens.length > 0,
     "invalid owner binding cannot approve consumer references",
   );
+});
+
+test("Component Consistency: SearchableCombobox option sizing binds strictly to public --control-size-* tokens without hardcoded 48px or fixed heights", () => {
+  const comboboxCssPath = path.join(
+    uiPackageRoot,
+    "src/SearchableCombobox.module.css",
+  );
+  assert.ok(
+    fs.existsSync(comboboxCssPath),
+    "SearchableCombobox.module.css must exist",
+  );
+  const css = fs.readFileSync(comboboxCssPath, "utf8");
+  const declarations = parseCssDeclarations(css);
+
+  const findProp = (selector, prop) =>
+    declarations.find(
+      (d) => d.selector.trim() === selector && d.property === prop,
+    )?.value;
+
+  assert.equal(findProp(".inputGroup", "height"), "var(--_combobox-height)");
+  assert.equal(
+    findProp(".inputGroup", "min-height"),
+    "var(--_combobox-height)",
+  );
+  assert.equal(
+    findProp('.inputGroup[data-selected-overlay="true"]', "height"),
+    "auto",
+  );
+  assert.equal(
+    findProp('.inputGroup[data-selected-overlay="true"]', "padding-block"),
+    "0",
+  );
+  assert.equal(
+    findProp(".selectedPresentation", "padding-block"),
+    "var(--space-1)",
+  );
+  assert.equal(
+    findProp(".listViewport", "max-height"),
+    "min(14rem, var(--available-height))",
+  );
+  assert.equal(
+    findProp(".option", "min-height"),
+    "var(--control-size-default)",
+    ".option default min-height must consume --control-size-default",
+  );
+  assert.equal(
+    findProp('.option[data-size="medium"]', "min-height"),
+    "var(--control-size-medium)",
+    '.option[data-size="medium"] must consume --control-size-medium',
+  );
+  assert.equal(
+    findProp('.option[data-size="large"]', "min-height"),
+    "var(--control-size-large)",
+    '.option[data-size="large"] must consume --control-size-large',
+  );
+  assert.equal(
+    findProp(".option", "box-sizing"),
+    "border-box",
+    ".option must use border-box sizing",
+  );
+  assert.equal(
+    findProp(".label", "font-weight"),
+    "var(--font-weight-medium)",
+    ".label must use canonical Form Label font-weight-medium token",
+  );
+  assert.equal(
+    findProp(".itemIndicator svg", "width"),
+    "var(--icon-control-default)",
+    ".itemIndicator svg must consume --icon-control-default",
+  );
+
+  for (const decl of declarations) {
+    const sel = decl.selector.trim();
+    if (/^\.option(?:\[[^\]]*\])?(?::[^\s]+)*$/.test(sel)) {
+      assert.notEqual(
+        decl.property,
+        "height",
+        `Selector '${decl.selector}' must not hardcode fixed height`,
+      );
+      assert.notEqual(
+        decl.property,
+        "max-height",
+        `Selector '${decl.selector}' must not clamp option with max-height`,
+      );
+      assert.notEqual(
+        decl.value.trim(),
+        "48px",
+        `Selector '${decl.selector}' must not hardcode 48px`,
+      );
+    }
+    if ([".clear", ".trigger"].includes(decl.selector.trim())) {
+      assert.notEqual(
+        decl.value.trim(),
+        "24px",
+        `Selector '${decl.selector}' must derive target dimensions from semantic tokens, not raw 24px`,
+      );
+    }
+    assert.equal(
+      /\.(?:retryButton|footerAction|footerRetry)\b/.test(decl.selector),
+      false,
+      `Duplicated button CSS '${decl.selector}' must be replaced by Shared Button`,
+    );
+    assert.doesNotMatch(
+      `${decl.property}:${decl.value}`,
+      /--_control-/,
+      "SearchableCombobox must not use private Controls.module.css tokens",
+    );
+    assert.ok(
+      !decl.property.startsWith("--control-size-"),
+      `SearchableCombobox must not override root token '${decl.property}'`,
+    );
+  }
 });

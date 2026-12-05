@@ -131,7 +131,7 @@ if (process.argv[2] === "summary") {
   );
   const artifacts = {
     "development-quality":
-      "pager-filter-browser-evidence, ci-development-quality",
+      "pager-filter-browser-evidence, searchable-combobox-browser-evidence, ci-development-quality",
     "release-operations":
       "m1-browser-evidence, customer-ui-evidence, retail-m3-browser-evidence, account-menu-evidence, carrier-ui-browser-evidence, public-https-diagnostics (failure), ci-release-operations",
     "fast-static": "ci-fast-static",
