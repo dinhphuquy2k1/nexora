@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
   type Ref,
   type RefCallback,
@@ -22,7 +23,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { Button, type ControlSize } from "./Controls";
+import { Button, buttonClassName, type ControlSize } from "./Controls";
 import { useComboboxLoadMore } from "./useComboboxLoadMore";
 import styles from "./SearchableCombobox.module.css";
 
@@ -52,6 +53,11 @@ export type ComboboxPagination = {
       onRetry: () => void;
     }
 );
+
+export interface ComboboxResultCountInfo {
+  loadedCount: number;
+  total?: number;
+}
 
 export interface ComboboxOptionState {
   selected: boolean;
@@ -86,6 +92,7 @@ export interface SearchableComboboxProps<T> {
 
   status: SearchableComboboxStatus;
   pagination?: ComboboxPagination;
+  formatResultCount?: (info: ComboboxResultCountInfo) => string;
 
   datasetKey: string;
 
@@ -102,6 +109,8 @@ export interface SearchableComboboxProps<T> {
   autoFocus?: boolean;
   "aria-describedby"?: string;
 }
+
+const resultNumberFormat = new Intl.NumberFormat("vi-VN");
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
@@ -123,6 +132,7 @@ export function SearchableCombobox<T>({
   isItemDisabled,
   status,
   pagination,
+  formatResultCount,
   datasetKey,
   disabled = false,
   required = false,
@@ -141,6 +151,7 @@ export function SearchableCombobox<T>({
 
   const fieldRef = useRef<HTMLDivElement>(null);
   const internalInputRef = useRef<HTMLInputElement>(null);
+  const paginationActionRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const [inputFocused, setInputFocused] = useState(false);
   const lastOpenRequestEvent = useRef<Event | null>(null);
@@ -283,6 +294,37 @@ export function SearchableCombobox<T>({
     status.kind === "empty" ||
     (status.kind === "ready" && visibleItems.length === 0);
 
+  let resultCount: string | undefined;
+  const showResults = status.kind === "ready" && visibleItems.length > 0;
+  if (showResults) {
+    const loadedCount = visibleItems.length;
+    const total = pagination?.total;
+    if (formatResultCount) {
+      resultCount = formatResultCount(
+        total === undefined ? { loadedCount } : { loadedCount, total },
+      );
+    } else {
+      const loaded = resultNumberFormat.format(loadedCount);
+      if (!pagination || pagination.kind === "complete") {
+        resultCount = `Hiển thị ${loaded} kết quả`;
+      } else {
+        const count =
+          total === undefined
+            ? loaded
+            : `${loaded} / ${resultNumberFormat.format(total)}`;
+        resultCount = `Đã tải ${count} kết quả`;
+      }
+    }
+  }
+
+  function onPaginationActionKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey)
+      return;
+    // Resume sequential focus from the input's position in the document.
+    internalInputRef.current?.focus();
+    if (event.shiftKey) event.preventDefault();
+  }
+
   return (
     <div
       ref={fieldRef}
@@ -384,6 +426,21 @@ export function SearchableCombobox<T>({
                 event.preventBaseUIHandler();
                 return;
               }
+              if (
+                event.key === "Tab" &&
+                !isComposingKey &&
+                !event.shiftKey &&
+                !event.altKey &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                effectiveOpen
+              ) {
+                const action = paginationActionRef.current;
+                if (action && !action.disabled) {
+                  event.preventDefault();
+                  action.focus();
+                }
+              }
               if (event.key === "Enter" && effectiveOpen) {
                 event.preventDefault();
               }
@@ -395,7 +452,8 @@ export function SearchableCombobox<T>({
               <Combobox.Clear
                 type="button"
                 tabIndex={0}
-                className={styles.clear}
+                data-size={size}
+                className={buttonClassName("ghost", true, styles.clear, "none")}
                 aria-label="Xóa lựa chọn"
                 title="Xóa lựa chọn"
               >
@@ -403,8 +461,12 @@ export function SearchableCombobox<T>({
               </Combobox.Clear>
             )}
             {canClearSearch && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                icon
+                size={size}
+                pressEffect="none"
                 tabIndex={-1}
                 className={styles.clear}
                 aria-label="Xóa từ khóa tìm kiếm"
@@ -419,11 +481,12 @@ export function SearchableCombobox<T>({
                 }}
               >
                 <X aria-hidden="true" />
-              </button>
+              </Button>
             )}
             <Combobox.Trigger
               type="button"
-              className={styles.trigger}
+              data-size={size}
+              className={buttonClassName("ghost", true, styles.trigger, "none")}
               aria-label={effectiveOpen ? `Đóng ${label}` : `Mở ${label}`}
               disabled={disabled}
             >
@@ -534,14 +597,8 @@ export function SearchableCombobox<T>({
                 )
               )}
 
-              {pagination && (
-                <div className={styles.footer}>
-                  <span className={styles.footerCount}>
-                    {pagination.total !== undefined
-                      ? `Hiển thị ${visibleItems.length}/${pagination.total}`
-                      : `Hiển thị ${visibleItems.length}`}
-                  </span>
-
+              {showResults && pagination && pagination.kind !== "complete" && (
+                <div className={styles.paginationFeedback}>
                   {pagination.kind === "loading-more" && (
                     <span className={styles.footerStatus} role="status">
                       <Loader2 className={styles.spin} aria-hidden="true" />
@@ -552,40 +609,44 @@ export function SearchableCombobox<T>({
                   {pagination.kind === "has-more" && (
                     <Button
                       type="button"
-                      presentation="inline"
-                      tone="accent"
+                      variant="ghost"
+                      ref={paginationActionRef}
                       disabled={disabled}
-                      onClick={() => {
-                        triggerLoadMore();
-                      }}
+                      onKeyDown={onPaginationActionKeyDown}
+                      onClick={triggerLoadMore}
                     >
                       Tải thêm
                     </Button>
                   )}
 
                   {pagination.kind === "load-more-error" && (
-                    <div className={styles.footerStatus}>
+                    <>
                       <span className={styles.footerError} role="alert">
                         {pagination.message}
                       </span>
                       <Button
                         type="button"
-                        presentation="inline"
-                        tone="accent-strong"
+                        variant="ghost"
+                        ref={paginationActionRef}
                         disabled={disabled}
+                        onKeyDown={onPaginationActionKeyDown}
                         onClick={pagination.onRetry}
                       >
                         Thử lại
                       </Button>
-                    </div>
+                    </>
                   )}
+                </div>
+              )}
 
-                  {pagination.kind === "complete" &&
-                    visibleItems.length > 0 && (
-                      <span className={styles.footerHint}>
-                        ↑↓ để chọn · Enter xác nhận
-                      </span>
-                    )}
+              {showResults && (
+                <div className={styles.footer}>
+                  <span className={styles.footerCount}>{resultCount}</span>
+                  {visibleItems.some((item) => !isItemDisabled?.(item)) && (
+                    <span className={styles.footerHint}>
+                      ↑↓ để chọn · Enter xác nhận
+                    </span>
+                  )}
                 </div>
               )}
             </Combobox.Popup>

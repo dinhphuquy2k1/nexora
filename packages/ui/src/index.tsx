@@ -51,5 +51,6 @@ export {
   type SearchableComboboxStatus,
   type ComboboxPagination,
   type ComboboxOptionState,
+  type ComboboxResultCountInfo,
 } from "./SearchableCombobox";
 export * from "./EmptyState";

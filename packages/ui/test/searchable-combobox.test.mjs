@@ -94,7 +94,7 @@ test("AC05/AC06/AC-OS: SearchableCombobox.module.css uses canonical size tokens 
   );
   assert.match(
     css,
-    /\.clear svg,\s*\.triggerIcon svg\s*\{[^}]*width:\s*var\(--_combobox-icon\)/s,
+    /\.endControls \.clear svg,\s*\.endControls \.triggerIcon svg\s*\{[^}]*width:\s*var\(--_combobox-icon\)/s,
     "clear and trigger SVG icons must consume --icon-control-* tokens",
   );
   assert.match(
@@ -139,7 +139,7 @@ test("AC05/AC06/AC-OS: SearchableCombobox.module.css uses canonical size tokens 
   );
   assert.match(
     tsx,
-    /import\s+\{\s*Button,\s*type ControlSize\s*\}\s+from\s+"\.\/Controls"/,
+    /import\s+\{\s*Button,\s*buttonClassName,\s*type ControlSize\s*\}\s+from\s+"\.\/Controls"/,
     "must reuse Button directly from ./Controls",
   );
   assert.doesNotMatch(css, /!important/);

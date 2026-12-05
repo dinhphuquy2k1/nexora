@@ -1,0 +1,234 @@
+.referenceModal.referenceModal {
+  padding: 0;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-5);
+  background: var(--color-primary);
+  color: var(--color-text-on-dark);
+}
+
+.headerIcon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+  border-radius: var(--control-radius);
+  background: var(--color-accent);
+  color: var(--color-primary);
+}
+
+.headerIcon svg {
+  inline-size: var(--icon-control-default);
+  block-size: var(--icon-control-default);
+}
+
+.headerText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.headerText h1 {
+  margin: 0;
+  font-size: var(--control-font-size-default);
+  line-height: var(--line-height-snug);
+  color: inherit;
+}
+
+.headerText p {
+  margin: 2px 0 0;
+  color: var(--color-text-on-dark-muted);
+  font-size: var(--font-size-xs);
+}
+
+.header .headerClose {
+  color: var(--color-text-on-dark-muted);
+}
+
+.header .headerClose:hover {
+  background: var(--color-surface-on-dark-hover);
+  color: var(--color-text-on-dark);
+}
+
+.header .headerClose:focus-visible {
+  outline-color: var(--focus-ring-on-dark);
+}
+
+.body {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--control-radius);
+  background: var(--color-surface-muted);
+}
+
+.summary dt {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.summary dd {
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+}
+
+.summary .tracking {
+  font-family: monospace;
+  font-weight: var(--font-weight-bold);
+  color: var(--color-primary);
+}
+
+.summary .unlinked {
+  color: var(--color-text-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.selectorHost {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.selectedIdentity,
+.optionIdentity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.selectedIdentity {
+  width: 100%;
+}
+
+.selectedText,
+.optionPrimary,
+.optionMetadata {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.selectedText,
+.optionText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.selectedAvatar,
+.optionAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  font-weight: var(--font-weight-bold);
+}
+
+.selectedAvatar {
+  inline-size: 20px;
+  block-size: 20px;
+  background: var(--color-primary);
+  color: var(--color-text-on-dark);
+  font-size: var(--font-size-2xs);
+}
+
+.optionAvatar {
+  inline-size: 28px;
+  block-size: 28px;
+  background: var(--color-surface-subtle);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+}
+
+.selectedName,
+.optionName,
+.optionUsername {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectedName,
+.optionName {
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  color: var(--color-primary);
+}
+
+.selectedCode,
+.selectedPhone,
+.optionMetadata {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.selectedCode,
+.selectedPhone,
+.optionCode,
+.optionPhone {
+  flex: 0 0 auto;
+  font-family: monospace;
+}
+
+.optionMetadata {
+  margin-block-start: 2px;
+}
+
+.optionCode {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}
+
+.optionIdentity[data-selected] .optionAvatar {
+  background: var(--color-accent);
+  color: var(--color-primary);
+}
+
+.optionIdentity[data-selected] .optionName {
+  color: var(--color-accent-text);
+}
+
+@container (max-width: 340px) {
+  .selectedPhone {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .header,
+  .body {
+    padding-inline: var(--space-4);
+  }
+}

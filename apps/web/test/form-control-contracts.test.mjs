@@ -2573,6 +2573,18 @@ test("Component Consistency: SearchableCombobox option sizing binds strictly to 
     "auto",
   );
   assert.equal(
+    findProp('.inputGroup[data-selected-overlay="true"]', "padding-block"),
+    "0",
+  );
+  assert.equal(
+    findProp(".selectedPresentation", "padding-block"),
+    "var(--space-1)",
+  );
+  assert.equal(
+    findProp(".listViewport", "max-height"),
+    "min(14rem, var(--available-height))",
+  );
+  assert.equal(
     findProp(".option", "min-height"),
     "var(--control-size-default)",
     ".option default min-height must consume --control-size-default",

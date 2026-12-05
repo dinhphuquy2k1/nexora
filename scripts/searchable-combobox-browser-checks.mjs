@@ -4,6 +4,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { readFile, writeFile, mkdir, mkdtemp } from "node:fs/promises";
 import { resolve, join, extname } from "node:path";
 import { tmpdir } from "node:os";
+import { URLSearchParams } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { waitForBrowserDevTools } from "./browser-startup-diagnostics.mjs";
 import {
@@ -264,6 +265,11 @@ try {
     );
   };
 
+  const readResultFooter = () =>
+    evaluate(
+      `document.querySelector('[role="listbox"]')?.parentElement.parentElement.lastElementChild.textContent ?? ""`,
+    );
+
   const hasNonIgnoredAxText = async (needle) => {
     const { nodes } = await send("Accessibility.getFullAXTree");
     return nodes.some(
@@ -454,6 +460,18 @@ try {
     true,
     "no horizontal scrollbar in listbox",
   );
+  assert.equal(
+    await readResultFooter(),
+    "Đã tải 20 / 1.000 kết quả↑↓ để chọn · Enter xác nhận",
+  );
+  await keyPress("Tab", "Tab", 9);
+  assert.equal(
+    await evaluate(`document.activeElement.textContent.trim()`),
+    "Tải thêm",
+    "native Tab reaches remote pagination fallback from the input",
+  );
+  await keyPress("Tab", "Tab", 9, true);
+  assert.equal(await evaluate(`document.activeElement.id`), "primary-input");
   await snap("02-open", '[data-harness="primary"]');
 
   // Verify Base UI state forwarding (highlighted, disabled, selected, selected+highlighted)
@@ -977,6 +995,10 @@ try {
       return {
         minimum: parseFloat(getComputedStyle(group).minHeight),
         height: group.getBoundingClientRect().height,
+        actions: [...group.querySelectorAll('button')].map(button => {
+          const rect = button.getBoundingClientRect();
+          return [rect.width, rect.height, parseFloat(getComputedStyle(button.querySelector("svg")).width)];
+        }),
         clipped: details.getBoundingClientRect().bottom > group.getBoundingClientRect().bottom ||
           group.scrollHeight > group.clientHeight,
       };
@@ -984,6 +1006,9 @@ try {
     assert.equal(geometry.minimum, minimum);
     assert.ok(geometry.height > minimum);
     assert.equal(geometry.clipped, false);
+    const glyph = { default: 16, medium: 18, large: 20 }[size];
+    const action = [minimum, minimum - 2, glyph];
+    assert.deepEqual(geometry.actions, [action, action]);
     richSelectedGeometry[size] = geometry;
     await snap(`24-rich-selected-${size}`, '[data-harness="primary"]');
   }
@@ -1163,6 +1188,10 @@ try {
     return vp.scrollTop;
   })()`);
   await delay(15);
+  assert.equal(
+    await readResultFooter(),
+    "Đã tải 20 / 1.000 kết quả↑↓ để chọn · Enter xác nhận",
+  );
   await snap("08-loading-more", '[data-harness="primary"]');
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 40`,
@@ -1215,19 +1244,23 @@ try {
     20,
     "20 loaded options retained on load-more error",
   );
+  assert.equal(
+    await readResultFooter(),
+    "Đã tải 20 / 1.000 kết quả↑↓ để chọn · Enter xác nhận",
+  );
   await snap("09-load-more-error", '[data-harness="primary"]');
   const retryBtnMeta = await evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Thử lại');
     const r = btn.getBoundingClientRect();
     return {
       presentation: btn.dataset.presentation ?? null,
-      tone: btn.dataset.tone ?? null,
+      variant: btn.dataset.variant ?? null,
       x: r.left + r.width / 2,
       y: r.top + r.height / 2,
     };
   })()`);
-  assert.equal(retryBtnMeta.presentation, "inline");
-  assert.equal(retryBtnMeta.tone, "accent-strong");
+  assert.equal(retryBtnMeta.variant, "ghost");
+  assert.equal(retryBtnMeta.presentation, null);
   await send("Input.dispatchMouseEvent", {
     type: "mousePressed",
     x: retryBtnMeta.x,
@@ -1246,18 +1279,18 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 40`,
     "retry loaded page 2 (40 rows)",
   );
-  // Keyboard activation of Shared inline Button "Tải thêm" inside popup keeps popup open
+  // Keyboard activation of Shared ghost Button "Tải thêm" inside popup keeps popup open
   const loadMoreBtnMeta = await evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Tải thêm');
     btn.focus();
     return {
       presentation: btn.dataset.presentation ?? null,
-      tone: btn.dataset.tone ?? null,
+      variant: btn.dataset.variant ?? null,
       focusedText: document.activeElement?.textContent?.trim() ?? null,
     };
   })()`);
-  assert.equal(loadMoreBtnMeta.presentation, "inline");
-  assert.equal(loadMoreBtnMeta.tone, "accent");
+  assert.equal(loadMoreBtnMeta.presentation, null);
+  assert.equal(loadMoreBtnMeta.variant, "ghost");
   assert.equal(
     loadMoreBtnMeta.focusedText,
     "Tải thêm",
@@ -1903,6 +1936,418 @@ try {
     await delay(50);
   }
   const mobileOverflow = true;
+
+  // Source-driven visual reference renders the actual shared component without debug UI.
+  const referenceInput = "#reference-customer-selector";
+  const referenceLabel = "Nguyễn Thị Lan (KH000125) · 0988 123 456";
+  const referenceCount = "Hiển thị 11 khách hàng hợp lệ";
+  const resultHint = "↑↓ để chọn · Enter xác nhận";
+  const refFirstOption = '[data-reference-option="reference-001"]';
+
+  const referenceViewport = (width, height, mobile = false) =>
+    send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile,
+    });
+
+  const openReference = async (scenario, field) => {
+    const params = new URLSearchParams({ mode: "reference", scenario });
+    if (field) params.set("field", String(field));
+    await send("Page.navigate", { url: `${origin}/?${params}` });
+    await until(
+      `document.querySelector("dialog")?.open && !!document.querySelector(${JSON.stringify(referenceInput)})`,
+      `reference dialog ready: ${scenario}`,
+    );
+    await evaluate("document.fonts.ready.then(() => true)");
+  };
+
+  const measureReference = () =>
+    evaluate(`(() => {
+      const input = document.querySelector("#reference-customer-selector");
+      const dialog = input.closest("dialog");
+      const group = input.closest('[role="group"]');
+      const selected = group.querySelector('[data-reference-selected]');
+      const avatar = group.querySelector('[data-reference-selected-avatar]');
+      const name = group.querySelector('[data-reference-selected-name]');
+      const code = group.querySelector('[data-reference-selected-code]');
+      const phone = group.querySelector('[data-reference-selected-phone]');
+      const trigger = group.querySelector('button[aria-label^="Mở"], button[aria-label^="Đóng"]');
+      const clear = group.querySelector('button[aria-label^="Xóa"]');
+      const list = document.querySelector('[role="listbox"]');
+      const viewport = list?.parentElement;
+      const popup = viewport?.parentElement;
+      const footer = popup?.lastElementChild;
+      const opt = list?.querySelector('[role="option"]');
+      const optionName = opt?.querySelector('[data-reference-option-name]');
+      const metadata = opt?.querySelector('[data-reference-option-metadata]');
+      const dim = (el, key) => el?.getBoundingClientRect()[key] ?? null;
+      const style = (el, key) => el ? getComputedStyle(el)[key] : null;
+      const centerLine = (el) => dim(el, "top") + dim(el, "height") / 2;
+      return {
+        modalWidth: dim(dialog, "width"),
+        fieldWidth: dim(group, "width"),
+        height: dim(group, "height"),
+        inputFont: style(input, "fontSize"),
+        action: [dim(trigger, "width"), dim(trigger, "height"), parseFloat(style(trigger.querySelector("svg"), "width"))],
+        clear: clear && [dim(clear, "width"), dim(clear, "height"), parseFloat(style(clear.querySelector("svg"), "width"))],
+        avatar: dim(avatar, "height"),
+        nameFont: style(name, "fontSize"),
+        codeFont: style(code, "fontSize"),
+        sameLine: name && Math.abs(centerLine(name) - centerLine(code)) < 1 && (!phone.getClientRects().length || Math.abs(centerLine(name) - centerLine(phone)) < 1),
+        nameTruncated: name && name.scrollWidth > name.clientWidth && style(name, "textOverflow") === "ellipsis",
+        codeFits: code && code.scrollWidth <= code.clientWidth + 1 && dim(code, "right") <= dim(clear, "left") + 1,
+        phoneVisible: phone ? getComputedStyle(phone).display !== "none" : false,
+        endControlsClear: selected ? dim(selected, "right") <= dim(clear, "left") + 1 : true,
+        pageFits: document.documentElement.scrollWidth <= innerWidth && dialog.scrollWidth <= dialog.clientWidth + 1 && group.scrollWidth <= group.clientWidth + 1,
+        value: input.value,
+        optionAvatar: dim(opt?.querySelector('[data-reference-option-avatar]'), "height"),
+        optionFont: style(optionName, "fontSize"),
+        metadataFont: style(metadata, "fontSize"),
+        optionHeight: dim(opt, "height"),
+        optionMinimum: style(opt, "minHeight"),
+        metadataBelowName: metadata && dim(metadata, "top") >= dim(optionName, "bottom"),
+        widthMatch: popup && Math.abs(dim(popup, "width") - dim(group, "width")) < 1,
+        side: popup?.closest('[data-side]')?.getAttribute("data-side"),
+        offset: popup && (dim(popup, "top") >= dim(group, "bottom")
+          ? dim(popup, "top") - dim(group, "bottom")
+          : dim(group, "top") - dim(popup, "bottom")),
+        radius: style(popup, "borderTopLeftRadius"),
+        viewportMax: style(viewport, "maxHeight"),
+        viewportHeight: dim(viewport, "height"),
+        popupFits: popup && dialog.contains(popup) &&
+          dim(popup, "top") >= -1 && dim(popup, "bottom") <= innerHeight + 1 &&
+          dim(popup, "left") >= -1 && dim(popup, "right") <= innerWidth + 1 &&
+          viewport.scrollWidth <= viewport.clientWidth + 1 &&
+          !viewport.contains(footer) && dim(footer, "bottom") <= dim(popup, "bottom") + 1 &&
+          footer.scrollWidth <= footer.clientWidth + 1,
+      };
+    })()`);
+
+  await referenceViewport(1440, 900);
+  await openReference("closed");
+  assert.equal(
+    await evaluate(
+      `document.querySelectorAll('[data-state], [data-harness]').length`,
+    ),
+    0,
+  );
+  const referenceClosed = await measureReference();
+  assert.equal(referenceClosed.height, 36);
+  assert.equal(referenceClosed.modalWidth, 520);
+  assert.ok(Math.abs(referenceClosed.fieldWidth - 478) < 1);
+  assert.equal(referenceClosed.inputFont, "14px");
+  assert.deepEqual(referenceClosed.action, [36, 34, 16]);
+  await snap("reference-01-empty-closed", "dialog");
+
+  await evaluate(
+    `Boolean(window.referenceInputNode = document.querySelector("${referenceInput}"))`,
+  );
+  await clickCenter(referenceInput);
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 11`,
+    "11 active reference options",
+  );
+  const referenceOpen = await measureReference();
+  assert.equal(referenceOpen.height, 36);
+  assert.equal(referenceOpen.optionAvatar, 28);
+  assert.equal(referenceOpen.optionFont, "12px");
+  assert.equal(referenceOpen.metadataFont, "11px");
+  assert.equal(referenceOpen.optionMinimum, "36px");
+  assert.ok(referenceOpen.optionHeight > 36);
+  assert.ok(referenceOpen.metadataBelowName);
+  assert.ok(referenceOpen.widthMatch);
+  assert.ok(Math.abs(referenceOpen.offset - 4) < 1);
+  assert.equal(referenceOpen.radius, "8px");
+  assert.equal(referenceOpen.viewportMax, "224px");
+  assert.equal(referenceOpen.viewportHeight, 224);
+  assert.ok(referenceOpen.popupFits);
+  assert.equal(await readResultFooter(), referenceCount + resultHint);
+  assert.equal(
+    await evaluate(
+      `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Tải thêm")`,
+    ),
+    false,
+  );
+  await snap("reference-02-open", "dialog");
+
+  await clickCenter(refFirstOption);
+  await until(
+    `document.activeElement.id === "reference-customer-selector" && document.activeElement.getAttribute("aria-expanded") === "false"`,
+    "selection returns to editing in the input",
+  );
+  assert.equal(
+    (await getAxCombobox(referenceInput))?.value?.value,
+    referenceLabel,
+  );
+  assert.equal(
+    await evaluate(`!!document.querySelector('[data-reference-selected]')`),
+    false,
+  );
+  await snap("reference-05-selected-editing", "dialog");
+  await clickCenter("[data-reference-header] h1");
+  await until(
+    `!!document.querySelector('[data-reference-selected]')`,
+    "selected identity shown on blur",
+  );
+  const referenceSelected = await measureReference();
+  assert.equal(referenceSelected.height, 36);
+  assert.equal(referenceSelected.avatar, 20);
+  assert.equal(referenceSelected.nameFont, "12px");
+  assert.equal(referenceSelected.codeFont, "11px");
+  assert.deepEqual(referenceSelected.action, [36, 34, 16]);
+  assert.deepEqual(referenceSelected.clear, [36, 34, 16]);
+  assert.ok(
+    referenceSelected.sameLine &&
+      referenceSelected.codeFits &&
+      referenceSelected.phoneVisible,
+  );
+  assert.ok(referenceSelected.endControlsClear && referenceSelected.pageFits);
+  assert.equal(referenceSelected.value, referenceLabel);
+  assert.equal(
+    await evaluate(
+      `window.referenceInputNode === document.querySelector("${referenceInput}")`,
+    ),
+    true,
+  );
+  await snap("reference-03-selected-compact", "dialog");
+
+  await clickCenter(referenceInput);
+  await until(
+    `!!document.querySelector('${refFirstOption}[data-selected]')`,
+    "reopened option receives Base UI selected state",
+  );
+  const selectedOptionVisual = await evaluate(`(() => {
+    const selected = document.querySelector('${refFirstOption}');
+    const option = selected.closest('[role="option"]');
+    const other = document.querySelector('[data-reference-option="reference-002"]').closest('[role="option"]');
+    const token = (name) => {
+      const el = document.createElement("span");
+      el.style.color = "var(" + name + ")";
+      document.body.append(el);
+      const color = getComputedStyle(el).color;
+      el.remove();
+      return color;
+    };
+    return {
+      selectedBackground: getComputedStyle(option).backgroundColor === token("--color-accent-light"),
+      distinctBackground: getComputedStyle(option).backgroundColor !== getComputedStyle(other).backgroundColor,
+      accentAvatar: getComputedStyle(selected.querySelector('[data-reference-option-avatar]')).backgroundColor === token("--color-accent"),
+      accentName: getComputedStyle(selected.querySelector('[data-reference-option-name]')).color === token("--color-accent-text"),
+      indicators: option.querySelectorAll("svg").length,
+    };
+  })()`);
+  assert.deepEqual(selectedOptionVisual, {
+    selectedBackground: true,
+    distinctBackground: true,
+    accentAvatar: true,
+    accentName: true,
+    indicators: 1,
+  });
+  assert.equal(await readResultFooter(), referenceCount + resultHint);
+  await snap("reference-04-selected-open", "dialog");
+  const hoverReferenceOption = async (number) => {
+    const point = await evaluate(`(() => {
+      const rect = document.querySelector('[data-reference-option="${number}"]').getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
+    await until(
+      `!!document.querySelector('[data-reference-option="${number}"][data-highlighted]')`,
+      `reference highlights ${number}`,
+    );
+  };
+  await hoverReferenceOption("reference-001");
+  const selectedHighlighted = await evaluate(`(() => {
+    const selected = document.querySelector('${refFirstOption}');
+    return selected.hasAttribute("data-highlighted") && getComputedStyle(selected.closest('[role="option"]')).boxShadow !== "none";
+  })()`);
+  assert.ok(selectedHighlighted);
+  await hoverReferenceOption("reference-002");
+  assert.equal(
+    await evaluate(
+      `!!document.querySelector('[data-reference-option="reference-002"][data-highlighted]:not([data-selected])')`,
+    ),
+    true,
+  );
+  await keyPress("Escape", "Escape", 27);
+  await until(
+    `document.querySelector("${referenceInput}").getAttribute("aria-expanded") === "false"`,
+    "first Escape closes dropdown",
+  );
+  assert.equal(await evaluate(`document.querySelector("dialog").open`), true);
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[data-reference-actions] button:last-child').disabled`,
+    ),
+    false,
+  );
+  await keyPress("Escape", "Escape", 27);
+  await until(
+    `!document.querySelector("dialog").open`,
+    "second Escape dismisses reference Overlay",
+  );
+
+  const narrowSelected = {};
+  for (const width of [320, 280, 240]) {
+    await openReference("long-selected", width);
+    const geo = await measureReference();
+    assert.equal(geo.fieldWidth, width);
+    assert.equal(geo.height, 36);
+    assert.ok(geo.sameLine && geo.codeFits && geo.nameTruncated);
+    assert.ok(geo.endControlsClear && geo.pageFits);
+    assert.equal(geo.phoneVisible, false);
+    assert.match(
+      (await getAxCombobox(referenceInput))?.value?.value,
+      /KH000138.*0909 554 321/,
+    );
+    narrowSelected[width] = geo;
+    if (width === 280) await snap("reference-06-long-selected", "dialog");
+    await clickCenter(referenceInput);
+    await until(
+      `!!document.querySelector('[role="listbox"]')`,
+      `open narrow field ${width}px`,
+    );
+    const popupGeo = await measureReference();
+    assert.ok(
+      popupGeo.popupFits && popupGeo.widthMatch,
+      `popup fits a ${width}px field`,
+    );
+  }
+
+  for (const [scenario, capture, message] of [
+    ["loading", "07-loading", "Đang tải dữ liệu..."],
+    ["empty", "08-empty-results", "Không tìm thấy kết quả phù hợp"],
+    ["error", "09-error", "Không thể tải danh sách khách hàng"],
+    ["loading-more", "10-loading-more", "Đang tải thêm..."],
+    ["load-more-error", "11-load-more-error", "Không thể tải thêm khách hàng"],
+  ]) {
+    await openReference(scenario);
+    await until(
+      `document.querySelector("dialog").innerText.includes(${JSON.stringify(message)})`,
+      `reference ${scenario} feedback`,
+    );
+    const count = await readResultFooter();
+    if (scenario.includes("more")) {
+      assert.equal(count, "Đã tải 5 / 11 kết quả" + resultHint);
+      assert.equal(
+        await evaluate(`document.querySelectorAll('[role="option"]').length`),
+        5,
+      );
+    } else {
+      assert.equal(
+        count,
+        "",
+        "initial feedback does not show a stale result count",
+      );
+    }
+    await snap(`reference-${capture}`, "dialog");
+  }
+
+  await openReference("complete");
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 11`,
+    "reference complete page",
+  );
+  assert.equal(await readResultFooter(), referenceCount + resultHint);
+  assert.equal(
+    await evaluate(
+      `[...document.querySelectorAll("button")].some(b => b.textContent.trim() === "Tải thêm")`,
+    ),
+    false,
+  );
+  await openReference("complete-default");
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 11`,
+    "complete default-count list",
+  );
+  assert.equal(await readResultFooter(), "Hiển thị 11 kết quả" + resultHint);
+  await openReference("unknown-total");
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 5`,
+    "unknown total",
+  );
+  assert.equal(await readResultFooter(), "Đã tải 5 kết quả" + resultHint);
+  await openReference("disabled");
+  await until(
+    `!!document.querySelector('[data-reference-option="reference-inactive"][data-disabled]')`,
+    "disabled option from Base UI",
+  );
+  await clickCenter('[data-reference-option="reference-inactive"]');
+  assert.equal(
+    await evaluate(
+      `document.querySelector("${referenceInput}").getAttribute("aria-expanded")`,
+    ),
+    "true",
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[data-reference-actions] button:last-child').disabled`,
+    ),
+    true,
+  );
+  await openReference("all-disabled");
+  await until(
+    `document.querySelectorAll('[role="option"]').length === 1`,
+    "all-disabled list",
+  );
+  assert.equal(await readResultFooter(), "Hiển thị 1 kết quả");
+
+  await openReference("long-count", 240);
+  await until(
+    `!!document.querySelector('[role="listbox"]')`,
+    "long formatter list",
+  );
+  assert.ok((await measureReference()).popupFits);
+  assert.match(await readResultFooter(), /KhachHangKhachHang/);
+
+  for (const width of [360, 390]) {
+    await referenceViewport(width, 844, true);
+    await openReference("selected");
+    const geo = await measureReference();
+    assert.equal(geo.height, 36);
+    assert.ok(
+      geo.pageFits && geo.codeFits && geo.endControlsClear && geo.sameLine,
+    );
+    assert.equal(geo.phoneVisible, false);
+    if (width === 390) await snap("reference-12-mobile-selected");
+    await clickCenter(referenceInput);
+    await until(
+      `!!document.querySelector('[data-reference-option="reference-001"][data-selected]')`,
+      "mobile selected option",
+    );
+    assert.ok((await measureReference()).popupFits);
+    if (width === 390) await snap("reference-13-mobile-open");
+  }
+
+  await referenceViewport(390, 250);
+  await openReference("selected");
+  const scrolledDialog = await evaluate(`(() => {
+    const dialog = document.querySelector("dialog");
+    return dialog.scrollHeight > dialog.clientHeight;
+  })()`);
+  assert.equal(scrolledDialog, true);
+  await clickCenter(referenceInput);
+  await until(
+    `!!document.querySelector('[role="listbox"]')`,
+    "popup when native reference dialog has scroll",
+  );
+  const referenceFlip = await measureReference();
+  assert.ok(referenceFlip.popupFits);
+
+  const referenceResults = {
+    closed: referenceClosed,
+    open: referenceOpen,
+    selected: referenceSelected,
+    selectedOptionVisual,
+    narrow: narrowSelected,
+    scrollSide: referenceFlip.side,
+  };
+  await writeFile(
+    join(outputDir, "reference-measurements.json"),
+    JSON.stringify(referenceResults, null, 2),
+  );
 
   assert.deepEqual(runtimeErrors, [], "Zero runtime exceptions");
   console.log(

@@ -12,10 +12,10 @@ Introduce domain-agnostic `SearchableCombobox<T>` inside `@nexora/ui` (`packages
 
 Task ID: NEXORA-079
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-05-searchable-combobox-v6
+Plan revision: rev-2026-12-05-searchable-combobox-v7
 Reviewed baseline: 8606a520cf443f9f68107924a239ea467cb25b3d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v6.md
-Design SHA-256: a53b99e58f8916ca635b55dbf636d41459146b73e6cdc6282394f3af4e90b8ba
+Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v7.md
+Design SHA-256: faedc6ebf8623eac88185ced9c25910d8d5a619da038e355f86b78e964f47e40
 
 | Component                    | Existing implementations                                              | Domain owner            | Reuse alternatives                                | Selected approach                                                                                  | Rationale                                                           | Risks                                 | Verification                                         |
 | ---------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
@@ -31,6 +31,8 @@ See [v1](../design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v1.md),
 Task 03 corrections follow [snapshot v5](../design-reviews/NEXORA-079-rev-2026-12-04-searchable-combobox-v5.md), based on the existing v4 implementation at `b96487a`.
 
 Task 03B follows [snapshot v6](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v6.md) at baseline `68fc590`.
+
+Task 04 follows [snapshot v7](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v7.md) at baseline `19f82e3`.
 
 ## Domain Invariants and Tactical DDD boundaries
 
@@ -100,3 +102,22 @@ Reused Base UI Input, Clear, Trigger, List and controlled selection events. Fiel
 Executed `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (49/49), `pnpm --filter @nexora/web typecheck`, Web form-control and shared-UI contract tests (17/17), `pnpm format:check`, `pnpm lint`, `pnpm test:lint` (70/70), `pnpm docs:check`, `pnpm preflight:check` and `pnpm contracts:check`. Built the browser fixture with `node scripts/build-retail-fixture.mjs artifacts/searchable-combobox-fixture apps/web/test/fixtures/searchable-combobox-entry.tsx`. `node scripts/searchable-combobox-browser-checks.mjs` returned `SEARCHABLE_COMBOBOX_BROWSER_ACCEPTANCE_PASS` on Chromium 156.0.8078.79 with zero runtime exceptions. Captures include closed, open, focused editing, tall selected at all three sizes and native Overlay.
 
 Independent review and owner visual acceptance remain pending. Full Docker quality and hosted browser acceptance are reserved for Task 06. Stop at Task 03B for owner review before Task 04.
+
+### Task 04 source-driven visual verification (v7)
+
+Reviewed baseline `19f82e322ec58d3d2ae978b9ae6a7abf35c99b44`. Reference ZIP SHA-256 `3bf264fd3234c874a6f3050a4659c7baef3006a4860df47c484f71195e701588`. [Snapshot v7](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v7.md) records the source regions, ownership decisions and token mapping.
+
+| Acceptance | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AC-VF01–03 | Verified SHA-256. Reference mode is separate from the unchanged functional entry path and populated from the ZIP's 11 active mock customers.                                                                                                                                                                                                                                                                                                           |
+| AC-VF04–10 | Compact selection is 36 px with a 20 px avatar and name/code/phone on one line. The default two-line option measures 50.03 px with a 36 px minimum, a 28 px avatar and 12/11 px typography. Real selected and highlighted states use shared row styling and one shared indicator.                                                                                                                                                                      |
+| AC-VF11–16 | The 11-row list has a footer with or without complete pagination. The formatter displays `Hiển thị 11 khách hàng hợp lệ`. Remote loading and error retain current rows and count. Unknown total stays unknown. Initial loading/error show no stale count. The hint remains with paginated selectable results. The list scrolls independently of the footer.                                                                                            |
+| AC-VF17–22 | Shared Overlay measures 520 px with a 478 px field at 1440×900. Base UI anchors the popup, observed offset 4.31 px, radius 8 px and 224 px list viewport. The popup stays in the native dialog portal and flips above in the short scrollable viewport. Shared ghost Button actions measure 36×34, 40×38 and 48×46 px with 16/18/20 px glyphs. Rich selected grows to 70 px at all sizes. Native Tab/Shift+Tab reaches and leaves the remote fallback. |
+| AC-VF23–26 | Field widths 320/280/240 px and viewports 360/390 px have no horizontal overflow. Narrow fields keep avatar, code, actions and the full accessible label while truncating the name and hiding the visual phone. The real input persists through focus and selection. Shared UI stays domain agnostic and reuses existing root tokens and dependencies.                                                                                                 |
+| AC-VF27–28 | Captured the original ZIP modal's compact selected and selected-open views and the corresponding actual Nexora states, plus the 11 additional reference scenarios. Executed the existing functional/browser regression harness, preserving selection, IME, form serialization, slots, dynamic tokens, pagination and Overlay checks.                                                                                                                   |
+
+Visual differences follow Nexora tokens: input typography is 14 px, the default glyph is 16 px, the footer is 11 px with 4 px vertical spacing, and actions have full token-sized targets. Selected option initials use navy on orange (5.74:1 against the prototype's 2.46:1 white on orange). The panel may extend past the compact dialog's visual edge through Base UI positioning; the portal is inside the dialog and the panel remains within the viewport. The reference fixture contains mock data and no production integration.
+
+Verification commands: `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (49/49), `pnpm --filter @nexora/web typecheck`, `node --test apps/web/test/form-control-contracts.test.mjs apps/web/test/shared-ui.test.mjs` (17/17), `pnpm format:check`, `pnpm lint`, `pnpm test:lint`, `pnpm docs:check`, `pnpm preflight:check`, `pnpm contracts:check`, `node scripts/build-retail-fixture.mjs artifacts/searchable-combobox-fixture apps/web/test/fixtures/searchable-combobox-entry.tsx` and `node scripts/searchable-combobox-browser-checks.mjs`. The browser harness writes `reference-measurements.json` and the 13 reference PNGs.
+
+Owner visual acceptance and independent review are pending. Task 05 pagination request identity and Task 06 final hosted acceptance remain assigned to their respective review stages.

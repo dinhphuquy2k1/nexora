@@ -12,6 +12,7 @@ import {
   type SearchableComboboxStatus,
 } from "@nexora/ui";
 import "../../styles/globals.css";
+import { SearchableComboboxReference } from "./searchable-combobox-reference";
 
 interface FixtureEntity {
   id: string;
@@ -1045,4 +1046,13 @@ function App() {
 }
 
 const el = document.getElementById("fixture-root");
-if (el) createRoot(el).render(<App />);
+if (el) {
+  const params = new URLSearchParams(window.location.search);
+  createRoot(el).render(
+    params.get("mode") === "reference" ? (
+      <SearchableComboboxReference params={params} />
+    ) : (
+      <App />
+    ),
+  );
+}
