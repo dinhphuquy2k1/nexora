@@ -12,10 +12,10 @@ Introduce domain-agnostic `SearchableCombobox<T>` inside `@nexora/ui` (`packages
 
 Task ID: NEXORA-079
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-05-searchable-combobox-v9
+Plan revision: rev-2026-12-05-searchable-combobox-v10
 Reviewed baseline: 8606a520cf443f9f68107924a239ea467cb25b3d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v9.md
-Design SHA-256: f12cdc63932d998034e8d4cddbae5940ca0858df3761fe5c3ce4b3123c6a8c7f
+Design Snapshot: docs/tasks/design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v10.md
+Design SHA-256: fe6894600b9adf72dc7c572fb9e7a3e9a74ce297ba9e9d920195fb55e822041f
 
 | Component                    | Existing implementations                                              | Domain owner            | Reuse alternatives                                | Selected approach                                                                                  | Rationale                                                           | Risks                                 | Verification                                         |
 | ---------------------------- | --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------- |
@@ -37,6 +37,8 @@ Task 04 follows [snapshot v7](../design-reviews/NEXORA-079-rev-2026-12-05-search
 Task 04 review fixes follow [snapshot v8](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v8.md) at baseline `d678d42`.
 
 Task 04 visual style alignment follows [snapshot v9](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v9.md) at baseline `b081ceb`.
+
+Task 05 infinite scroll, async lifecycle, and popup action focus hardening follow [snapshot v10](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v10.md) at baseline `5a9c30f`.
 
 ## Domain Invariants and Tactical DDD boundaries
 
@@ -157,3 +159,13 @@ Reviewed baseline `b081ceb59bab228783171ea49120ce0b9e37591d`. The approved ZIP h
 White-on-orange decorative initials measure **2.46:1**. Darker selected-name text on the selected row measures **4.88:1**. The unchanged muted metadata on that surface measures **4.48:1**. These results do not establish universal AA contrast. Inter resolves with different CSS fallback stacks in the source and Nexora. Source opens with its first option highlighted by default, while Nexora keeps Base UI's navigation behavior. Disabled virtual highlighting may be reported by Base UI, but the row receives no active ring and Enter does not commit it.
 
 Local verification used the UI/Web typechecks, UI tests (49/49), form-control and shared-UI tests (17/17), format, lint, lint tests (70/70), docs, preflight, contract reproducibility and the existing fixture build and Chromium regression harness. Independent review and owner visual acceptance remain pending. Stop at Task 04 for review.
+
+### Task 05 infinite scroll & async lifecycle hardening (v10)
+
+Reviewed baseline `5a9c30fbc70eb6409dc073a5141d62ba0ea0b28a`. All `v9` styles, CSS files, tokens, Shared Controls, Shared Overlay, and visual contracts remain unchanged ([Snapshot v10](../design-reviews/NEXORA-079-rev-2026-12-05-searchable-combobox-v10.md)).
+
+- **Public contract & guard**: `ComboboxPagination` `"has-more"` now requires `requestKey: string`; `createLoadMoreGuard` replaces `inFlight`/`lastKind`/`lastItemCount`/`syncState` inference with `(datasetKey, emittedRequestKeys)` explicit request identity (`setDataset`, `tryTrigger`), removing render-phase mutations into committed `useIsoLayoutEffect` and fencing `IntersectionObserver` via `observerGenerationRef`.
+- **Selectable collection & scroll lifecycle**: `SearchableCombobox` gates selectable items (`selectableItems = status.kind === "ready" ? uniqueItems : EMPTY_ITEMS`), `knownItems`, `"item-press"` validation, and `canLoadMore` uniformly, resetting `viewportEl.scrollTop = 0` per committed `{ datasetKey, viewport }` strictly prior to observer activation.
+- **Focus restoration (`F08`)**: `activatePopupAction` plus layout-phase focus recovery restore focus cleanly to `#input` across all 24 `Enter`/`Space`/`mouse`/`touch` popup action activations and external loading transitions while open, without stealing focus when the observer triggers passively or after user navigation away.
+- **Consumer fixture coordinator**: Replaced distributed `startNewQuery`, `closedEditQueryRef`, and boolean `loadMoreLockRef` with a single committed initial-request coordinator, `AcceptedDataset`, owned `RequestIdentity`, `releaseLoadMoreLock`, no-progress termination (`duplicate`, `empty`, `same-offset`), and non-cancellable stale initial/append request event logs.
+- **Executed verification**: `pnpm --filter @nexora/ui typecheck`, `pnpm --filter @nexora/ui test` (`51/51`), `pnpm --filter @nexora/web typecheck`, `apps/web/test/form-control-contracts.test.mjs` (`13/13`), `apps/web/test/shared-ui.test.mjs` (`4/4`), Chromium CDP acceptance `AC-05-01`–`AC-05-50` (`SEARCHABLE_COMBOBOX_BROWSER_ACCEPTANCE_PASS`, zero runtime exceptions), `pnpm format:check`, `pnpm lint`, `pnpm test:lint` (`70/70`), `pnpm docs:check`, `pnpm preflight:check`, and `pnpm contracts:check`. Task 06 hosted/Docker acceptance remains stopped for owner review.

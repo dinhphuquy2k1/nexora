@@ -526,6 +526,15 @@ try {
     true,
     "ent-0002 receives selected:true",
   );
+  await keyPress("ArrowDown", "ArrowDown", 40); // highlights ent-0002 (selected + highlighted)
+  const selAndHlFirst = await evaluate(
+    `JSON.parse(document.querySelector('[data-option-state-id="ent-0002"]').dataset.optionState)`,
+  );
+  assert.deepEqual(
+    selAndHlFirst,
+    { selected: true, highlighted: true, disabled: false },
+    "Base UI passes both selected:true and highlighted:true simultaneously",
+  );
   await keyPress("ArrowUp", "ArrowUp", 38); // moves highlight to ent-0001 -> ent-0002 becomes selected-only
   const selUnhighlighted = await evaluate(
     `JSON.parse(document.querySelector('[data-option-state-id="ent-0002"]').dataset.optionState)`,
@@ -533,7 +542,7 @@ try {
   assert.deepEqual(
     selUnhighlighted,
     { selected: true, highlighted: false, disabled: false },
-    "ent-0002 preserves selected:true when highlight moves away",
+    "ent-0002 preserves selected:true when highlight is on another option",
   );
   await keyPress("ArrowDown", "ArrowDown", 40); // highlights ent-0002 again (selected + highlighted)
   const selAndHl = await evaluate(`(() => {
@@ -964,6 +973,11 @@ try {
       beforePaste.searchChangeCount + 1,
     );
     assert.equal(afterPaste.openChangeCount, beforePaste.openChangeCount + 1);
+    assert.equal(
+      afterPaste.pageRequests,
+      beforePaste.pageRequests + 1,
+      "AC-05-29/30: closed edit + open emits strictly one initial request",
+    );
     assert.equal(afterPaste.selectedId, "ent-0002");
     if (text === "ENT-0002") await keyPress("Escape", "Escape", 27);
   }
@@ -1212,6 +1226,9 @@ try {
   );
 
   // Scroll to bottom again -> page 3 (60 rows)
+  const scrollBeforeAppend3 = await evaluate(
+    `document.querySelector('[role="listbox"]').parentElement.scrollTop`,
+  );
   await evaluate(`(() => {
     const vp = document.querySelector('[role="listbox"]').parentElement;
     vp.scrollTop = vp.scrollHeight;
@@ -1219,6 +1236,9 @@ try {
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 60`,
     "infinite scroll appended page 3 (60 rows)",
+  );
+  const scrollAfterAppend3 = await evaluate(
+    `document.querySelector('[role="listbox"]').parentElement.scrollTop`,
   );
 
   // AC20/AC21: Close, toggle FailMore, reopen (20 rows), scroll -> load-more fails keeping 20 rows, retry loads 40 rows
@@ -1229,13 +1249,21 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 20`,
     "reopened page 1 with FailMore=true",
   );
-  await evaluate(`(() => {
+  const scrollBeforeLoadMoreError = await evaluate(`(() => {
     const vp = document.querySelector('[role="listbox"]').parentElement;
     vp.scrollTop = vp.scrollHeight;
+    return vp.scrollTop;
   })()`);
   await until(
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).paginationKind === 'load-more-error'`,
     "load-more-error shown",
+  );
+  const scrollAtLoadMoreError = await evaluate(
+    `document.querySelector('[role="listbox"]').parentElement.scrollTop`,
+  );
+  assert.ok(
+    scrollAtLoadMoreError >= scrollBeforeLoadMoreError - 5,
+    "AC-05-42: load-more failure preserves scroll position",
   );
   assert.equal(
     await evaluate(
@@ -1279,7 +1307,14 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 40`,
     "retry loaded page 2 (40 rows)",
   );
-  // Keyboard activation of Shared ghost Button "Tải thêm" inside popup keeps popup open
+  const scrollAfterRetryPage2 = await evaluate(
+    `document.querySelector('[role="listbox"]').parentElement.scrollTop`,
+  );
+  assert.ok(
+    scrollAfterRetryPage2 >= scrollAtLoadMoreError - 5,
+    "AC-05-43: retry append preserves scroll position",
+  );
+  // Keyboard activation of Shared ghost Button "Tải thêm" inside popup keeps popup open and restores focus
   const loadMoreBtnMeta = await evaluate(`(() => {
     const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Tải thêm');
     btn.focus();
@@ -1308,8 +1343,13 @@ try {
     true,
     "popup remains open after Shared Button activation inside popup",
   );
+  assert.equal(
+    await evaluate(`document.activeElement?.id ?? null`),
+    "primary-input",
+    "activating Load More restores focus to combobox input",
+  );
 
-  // AC18: Filter change + reopen resets scrollTop to 0 and dataset to 20 beta items
+  // AC18 / AC-05-39 / AC-05-40: Filter change + reopen resets scrollTop to 0 and dataset to 20 beta items
   await keyPress("Escape", "Escape", 27);
   await clickCenter('[data-filter-btn="primary-beta"]');
   await clickCenter("#primary-input");
@@ -1317,46 +1357,222 @@ try {
     `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 20 && document.querySelector('[role="listbox"]')?.parentElement.scrollTop === 0`,
     "filter reset dataset and scrollTop",
   );
+  const scrollOnNewFilter = await evaluate(
+    `document.querySelector('[role="listbox"]').parentElement.scrollTop`,
+  );
 
-  // AC19: Stale response fencing ("99" slow vs "0004" fast)
+  // Task 05 Stale Initial, Stale Append + Lock Ownership, Cancellation & No-Progress Verification
+  const task05Evidence = {
+    scrollMeasurements: {
+      beforeAppend2: scrollPosBeforeAppend,
+      afterAppend2: afterPage2.scrollTop,
+      beforeAppend3: scrollBeforeAppend3,
+      afterAppend3: scrollAfterAppend3,
+      beforeLoadMoreError: scrollBeforeLoadMoreError,
+      afterLoadMoreError: scrollAtLoadMoreError,
+      afterRetryPage2: scrollAfterRetryPage2,
+      afterFilterReset: scrollOnNewFilter,
+    },
+    staleInitialEvents: [],
+    staleAppendEvents: [],
+    staleAppendLockCheck: null,
+    cancellationEvents: [],
+    noProgress: {},
+    observerLifecycle: {},
+    popupActionFocus: {},
+  };
+
+  // AC-05-31: Non-cancellable stale initial response ("99" slow vs "0004" fast)
   await keyPress("Escape", "Escape", 27);
   await clickCenter('[data-filter-btn="primary-all"]');
-  await clickCenter('[data-toggle-stale="primary"]');
+  await clickCenter('[data-clear-events="primary"]');
+  await clickCenter('[data-toggle-stale="primary"]'); // StaleMode:true (non-cancellable)
   await clickCenter("#primary-input");
   await until(
-    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true`,
-    "open for stale test",
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).open === true && JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
+    "open for stale initial test",
   );
   await typeAll("99");
-  await delay(320); // triggers slow fetch for "99"
-  await send("Input.dispatchKeyEvent", {
-    type: "keyDown",
-    key: "a",
-    code: "KeyA",
-    windowsVirtualKeyCode: 65,
-    modifiers: 2,
-  });
-  await send("Input.dispatchKeyEvent", {
-    type: "keyUp",
-    key: "a",
-    code: "KeyA",
-    windowsVirtualKeyCode: 65,
-    modifiers: 2,
-  });
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === '99' && e.kind === 'initial' && e.phase === 'started')`,
+    "slow request '99' actually started",
+  );
+  await keyPress("a", "KeyA", 65, false, true);
   await typeAll("0004");
   await until(
-    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 1`,
-    "fast query 0004 settled",
+    `(() => {
+      const s = JSON.parse(document.querySelector('[data-state="primary"]').textContent);
+      return s.events.some(e => e.query === '0004' && e.kind === 'initial' && e.phase === 'applied') &&
+             s.events.some(e => e.query === '99' && e.kind === 'initial' && e.phase === 'discarded');
+    })()`,
+    "fast '0004' applied AND slow '99' actually completed and discarded",
   );
-  await delay(500); // allow slow "99" timer to expire -> must be fenced!
+  const afterStaleInitial = await readPrimary();
+  task05Evidence.staleInitialEvents = afterStaleInitial.events;
+  assert.equal(afterStaleInitial.loadedCount, 1);
+  assert.equal(afterStaleInitial.total, 1);
+  assert.equal(
+    afterStaleInitial.events.some(
+      (e) => e.query === "99" && e.kind === "initial" && e.phase === "applied",
+    ),
+    false,
+    "stale initial '99' must never apply",
+  );
   assert.equal(
     await evaluate(
       `document.querySelector('[role="listbox"] [role="option"]').textContent.includes('ENT-0004')`,
     ),
     true,
-    "stale slow response did not overwrite newer 0004 result",
+    "rendered option belongs to newer 0004 dataset",
   );
   await keyPress("Escape", "Escape", 27);
+
+  // AC-05-32 / AC-05-33: Non-cancellable stale append response + lock ownership protection
+  await clickCenter('[data-clear-events="primary"]');
+  await clickCenter('[data-toggle-slow-append="primary"]'); // SlowAppend:true (800ms '' vs 1100ms 'ENT-0')
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 20 && JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
+    "dataset A ('') page 1 ready",
+  );
+  const genABeforeAppend = (await readPrimary()).activeGeneration;
+  await evaluate(`(() => {
+    const vp = document.querySelector('[role="listbox"]').parentElement;
+    vp.scrollTop = vp.scrollHeight;
+  })()`);
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === '' && e.kind === 'append' && e.phase === 'started')`,
+    "append A started",
+  );
+  await typeAll("ENT-0");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === 'ENT-0' && e.kind === 'initial' && e.phase === 'applied')`,
+    "dataset B ('ENT-0') page 1 ready while append A in flight",
+  );
+  const genBAcquired = (await readPrimary()).activeGeneration;
+  assert.notEqual(genBAcquired, genABeforeAppend);
+  await evaluate(`(() => {
+    const vp = document.querySelector('[role="listbox"]').parentElement;
+    vp.scrollTop = vp.scrollHeight;
+  })()`);
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === 'ENT-0' && e.kind === 'append' && e.phase === 'started')`,
+    "append B started and owns lock",
+  );
+  const appendBStartedState = await readPrimary();
+  const loadMoreCountWhileBPending = appendBStartedState.loadMoreRequests;
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === '' && e.kind === 'append' && e.phase === 'discarded')`,
+    "stale append A completed and discarded BEFORE append B finishes",
+  );
+  const rightAfterStaleADiscard = await readPrimary();
+  assert.equal(
+    rightAfterStaleADiscard.lockOwner?.generation,
+    genBAcquired,
+    "AC-05-33: discarding stale append A must preserve append B's active lock",
+  );
+  assert.equal(rightAfterStaleADiscard.paginationKind, "loading-more");
+  // Scrolling bottom while B is still pending must not trigger duplicate append
+  await evaluate(`(() => {
+    const vp = document.querySelector('[role="listbox"]').parentElement;
+    vp.scrollTop = vp.scrollHeight;
+  })()`);
+  await delay(30);
+  assert.equal(
+    (await readPrimary()).loadMoreRequests,
+    loadMoreCountWhileBPending,
+    "duplicate trigger blocked while append B lock still held",
+  );
+  task05Evidence.staleAppendLockCheck = {
+    genA: genABeforeAppend,
+    genB: genBAcquired,
+    lockOwnerRightAfterStaleADiscarded: rightAfterStaleADiscard.lockOwner,
+    paginationKindWhilePending: rightAfterStaleADiscard.paginationKind,
+    loadMoreCountBefore: loadMoreCountWhileBPending,
+    loadMoreCountAfterExtraScroll: (await readPrimary()).loadMoreRequests,
+  };
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.query === 'ENT-0' && e.kind === 'append' && e.phase === 'applied')`,
+    "append B completed and applied",
+  );
+  const afterAppendB = await readPrimary();
+  task05Evidence.staleAppendEvents = afterAppendB.events;
+  assert.equal(afterAppendB.loadedCount, 40);
+  assert.equal(afterAppendB.lockOwner, null);
+  assert.equal(
+    afterAppendB.events.some(
+      (e) => e.query === "" && e.kind === "append" && e.phase === "applied",
+    ),
+    false,
+    "stale append A must never apply onto dataset B",
+  );
+  await keyPress("Escape", "Escape", 27);
+  await clickCenter('[data-toggle-stale="primary"]'); // StaleMode:false (cancellable)
+
+  // Cancellation path & AC-05-49 (close during pending request does not reopen or lock next open)
+  await clickCenter('[data-filter-btn="primary-all"]');
+  await clickCenter('[data-clear-events="primary"]');
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
+    "open for cancellation test",
+  );
+  await evaluate(`(() => {
+    const vp = document.querySelector('[role="listbox"]').parentElement;
+    vp.scrollTop = vp.scrollHeight;
+  })()`);
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).events.some(e => e.kind === 'append' && e.phase === 'started')`,
+    "pending append started in cancellable mode",
+  );
+  await keyPress("Escape", "Escape", 27);
+  await delay(100);
+  const afterCancelClose = await readPrimary();
+  task05Evidence.cancellationEvents = afterCancelClose.events;
+  assert.equal(afterCancelClose.open, false);
+  assert.equal(afterCancelClose.lockOwner, null);
+  assert.equal(
+    afterCancelClose.events.some(
+      (e) => e.kind === "append" && e.phase === "cancelled",
+    ),
+    true,
+    "closing popup records explicit cancellation under cancellable policy",
+  );
+  await clickCenter('[data-toggle-slow-append="primary"]'); // SlowAppend:false
+
+  // No-progress modes (AC-05-34 / AC-05-35 / AC-05-36): duplicate, empty page + hasMore, same offset
+  for (const mode of ["duplicate", "empty", "same-offset"]) {
+    await clickCenter('[data-cycle-no-progress="primary"]');
+    await clickCenter("#primary-input");
+    await until(
+      `JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 20 && JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
+      `ready for no-progress mode=${mode}`,
+    );
+    const beforeTrigger = (await readPrimary()).loadMoreRequests;
+    await evaluate(`(() => {
+      const vp = document.querySelector('[role="listbox"]').parentElement;
+      vp.scrollTop = vp.scrollHeight;
+    })()`);
+    await until(
+      `JSON.parse(document.querySelector('[data-state="primary"]').textContent).paginationKind === 'load-more-error'`,
+      `no-progress mode=${mode} transitions cleanly to load-more-error`,
+    );
+    await delay(150);
+    const afterNoProg = await readPrimary();
+    assert.equal(
+      afterNoProg.loadMoreRequests,
+      beforeTrigger + 1,
+      `no-progress mode=${mode} must not loop infinitely`,
+    );
+    assert.equal(afterNoProg.loadedCount, 20);
+    task05Evidence.noProgress[mode] = {
+      paginationKind: afterNoProg.paginationKind,
+      loadedCount: afterNoProg.loadedCount,
+      loadMoreDelta: afterNoProg.loadMoreRequests - beforeTrigger,
+    };
+    await keyPress("Escape", "Escape", 27);
+  }
+  await clickCenter('[data-cycle-no-progress="primary"]'); // back to "off"
 
   // AC14: Selected item outside current results retains selection
   await clickCenter('[data-set-outside="primary"]');
@@ -2883,7 +3099,61 @@ try {
         actionEvidence[key].activation[method] = await evaluate(
           `document.activeElement.id || document.activeElement.tagName.toLowerCase()`,
         );
+        assert.equal(
+          actionEvidence[key].activation[method],
+          "action-input",
+          `AC-05-44..47: ${key} ${method} must restore focus to action-input (never body)`,
+        );
       }
+    }
+
+    // Section 37 / AC-05-44..47: External transition unmount while popup action owns focus restores focus cleanly
+    for (const extScenario of ["initial", "load"]) {
+      const extParams = new URLSearchParams({
+        mode: "popup-actions",
+        scenario: extScenario,
+        autoExternal: "1",
+      });
+      if (overlay) extParams.set("overlay", "1");
+      await send("Page.navigate", { url: `${origin}/?${extParams}` });
+      if (overlay) {
+        await until(
+          `!!document.querySelector("#action-launch")`,
+          "ext overlay launch",
+        );
+        await clickCenter("#action-launch");
+        await until(
+          `document.querySelector("dialog").open`,
+          "ext overlay open",
+        );
+      } else {
+        await until(
+          `!!document.querySelector("#action-prev")`,
+          "ext form mounted",
+        );
+      }
+      await clickCenter("#action-prev");
+      await keyPress("Tab", "Tab", 9);
+      await keyPress("ArrowDown", "ArrowDown", 40);
+      await until(
+        `document.querySelector("#action-input").getAttribute("aria-expanded") === "true"`,
+        "ext popup opened",
+      );
+      await keyPress("Tab", "Tab", 9);
+      const expectedText = extScenario === "initial" ? "Thử lại" : "Tải thêm";
+      await expectPopupAction(expectedText);
+      await until(
+        `!document.querySelector(${JSON.stringify(actionSelector)}) && JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1`,
+        "external state transition unmounted focused action",
+      );
+      const restored = await focusedId();
+      assert.equal(
+        restored,
+        "action-input",
+        `external unmount (${context}-${extScenario}) restores focus to input`,
+      );
+      task05Evidence.popupActionFocus[`external-${context}-${extScenario}`] =
+        restored;
     }
 
     await prepareAction("none", overlay);
@@ -2906,6 +3176,275 @@ try {
       "disabled popup action does not consume Tab",
     );
   }
+
+  // Controlled IntersectionObserver & Non-Ready Data Eligibility Verification (AC-05-08, AC-05-10..AC-05-27, AC-05-48)
+  const { identifier: probeScriptId } = await send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    {
+      source: `(() => {
+        window.__probeObservers = [];
+        window.__allObservers = [];
+        window.IntersectionObserver = class ControlledIntersectionObserver {
+          constructor(cb, options = {}) {
+            this.cb = cb;
+            this.options = options;
+            this.root = options.root ?? null;
+            this.rootMargin = options.rootMargin ?? "0px";
+            this.thresholds = Array.isArray(options.threshold)
+              ? options.threshold
+              : [options.threshold ?? 0];
+            this.targets = new Set();
+            this.disconnected = false;
+            window.__allObservers.push(this);
+            if (options && options.rootMargin === "0px 0px 80px 0px") {
+              window.__probeObservers.push(this);
+            }
+          }
+          observe(target) { this.targets.add(target); }
+          unobserve(target) { this.targets.delete(target); }
+          disconnect() { this.disconnected = true; this.targets.clear(); }
+          takeRecords() { return []; }
+          fire(entries) { this.cb(entries, this); }
+        };
+      })();`,
+    },
+  );
+  try {
+    await send("Page.navigate", { url: `${origin}/?mode=observer-probe` });
+    await until(
+      `!!document.querySelector('#probe-input') && window.__probeObservers?.length === 1`,
+      "observer probe mounted with controlled observer",
+    );
+    const probeState = () =>
+      evaluate(
+        `JSON.parse(document.querySelector('[data-probe-state]').textContent)`,
+      );
+
+    // AC-05-14: wrong target entry ignored without consuming requestKey
+    await evaluate(
+      `window.__probeObservers[0].fire([{ target: document.body, isIntersecting: true }])`,
+    );
+    await delay(20);
+    assert.equal(
+      (await probeState()).calls,
+      0,
+      "AC-05-14 wrong target ignored",
+    );
+
+    // AC-05-11: observer fires twice synchronously -> emits strictly once
+    await evaluate(`(() => {
+      const obs = window.__probeObservers[0];
+      const target = [...obs.targets][0];
+      obs.fire([{ target, isIntersecting: true }]);
+      obs.fire([{ target, isIntersecting: true }]);
+    })()`);
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).calls === 1`,
+    );
+
+    // AC-05-10 & AC-05-08: restoring has-more without advancing requestKey + close/reopen keeps guard blocked
+    await clickCenter("[data-probe-restore-same-req]");
+    await evaluate(`(() => {
+      const obs = window.__probeObservers.at(-1);
+      const target = [...obs.targets][0] || document.querySelector('[role="listbox"]')?.parentElement?.lastElementChild;
+      obs.fire([{ target, isIntersecting: true }]);
+    })()`);
+    await clickCenter('[data-side] button[data-variant="ghost"]'); // manual Tải thêm on same req-1
+    await delay(20);
+    assert.equal(
+      (await probeState()).calls,
+      1,
+      "AC-05-10 shared gate blocks manual duplicate",
+    );
+
+    await evaluate(
+      `window.__savedSentinel = [...window.__probeObservers.at(-1).targets][0]; true;`,
+    );
+    await clickCenter("[data-probe-close]"); // close popup
+    await until(
+      `window.__probeObservers.at(-1).disconnected === true`,
+      "AC-05-15 close disconnects",
+    );
+    await evaluate(`(() => {
+      const obs = window.__probeObservers.at(-1);
+      obs.fire([{ target: window.__savedSentinel, isIntersecting: true }]);
+    })()`);
+    await clickCenter("[data-probe-open]"); // reopen same dataset/requestKey
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).open === true && window.__probeObservers.at(-1)?.targets.size > 0`,
+    );
+    await evaluate(`(() => {
+      const obs = window.__probeObservers.at(-1);
+      const target = [...obs.targets][0];
+      obs.fire([{ target, isIntersecting: true }]);
+    })()`);
+    await delay(20);
+    assert.equal(
+      (await probeState()).calls,
+      1,
+      "AC-05-08 close/reopen keeps emitted requestKey locked",
+    );
+
+    // AC-05-17: new callback reference without changing datasetKey/requestKey does not recreate observer
+    const obsIdxBeforeNextReq = await evaluate(
+      `window.__probeObservers.length - 1`,
+    );
+    await clickCenter("[data-probe-next-req]"); // now req-2, cbVersion=1
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).requestKey === 'req-2'`,
+    );
+    const obsCountBeforeCbBump = await evaluate(
+      `window.__probeObservers.length`,
+    );
+    const obsReq1 = obsIdxBeforeNextReq; // saved observer from req-1
+    await clickCenter("[data-probe-bump-cb]"); // cbVersion -> 2
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).cbVersion === 2`,
+    );
+    assert.equal(
+      await evaluate(`window.__probeObservers.length`),
+      obsCountBeforeCbBump,
+      "AC-05-17: callback ref change must not recreate observer",
+    );
+
+    // AC-05-13: old req-1 observer firing cannot trigger req-2
+    await evaluate(`(() => {
+      const target = document.querySelector('[role="listbox"]').parentElement.lastElementChild;
+      window.__probeObservers[${obsReq1}].fire([{ target, isIntersecting: true }]);
+    })()`);
+    await delay(20);
+    assert.equal(
+      (await probeState()).calls,
+      1,
+      "AC-05-13 old request observer blocked",
+    );
+
+    // AC-05-48: automatic observer fires while focus is on outside control -> never steals focus
+    await evaluate(`document.querySelector('#probe-outside-input').focus()`);
+    assert.equal(
+      await evaluate(`document.activeElement.id`),
+      "probe-outside-input",
+    );
+    await evaluate(`(() => {
+      const obs = window.__probeObservers.at(-1);
+      const target = [...obs.targets][0];
+      obs.fire([{ target, isIntersecting: true }]);
+    })()`);
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).calls === 2`,
+    );
+    assert.equal(
+      (await probeState()).callLog.at(-1).cbVersion,
+      2,
+      "AC-05-17 invoked latest committed callback",
+    );
+    assert.equal(
+      await evaluate(`document.activeElement.id`),
+      "probe-outside-input",
+      "AC-05-48 automatic observer trigger preserves outside focus",
+    );
+
+    // AC-05-12: old observer cannot trigger new datasetKey
+    const oldObsIdx = await evaluate(`window.__probeObservers.length - 1`);
+    await clickCenter("[data-probe-next-ds]");
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).datasetKey === 'probe-ds-2'`,
+    );
+    assert.equal(
+      await evaluate(`window.__probeObservers[${oldObsIdx}].disconnected`),
+      true,
+    );
+    await evaluate(`(() => {
+      const sentinel = document.querySelector('[role="listbox"]').parentElement.lastElementChild;
+      window.__probeObservers[${oldObsIdx}].fire([{ target: sentinel, isIntersecting: true }]);
+    })()`);
+    await delay(20);
+    assert.equal(
+      (await probeState()).calls,
+      2,
+      "AC-05-12 old dataset observer fenced",
+    );
+
+    // AC-05-19..23 & 26: non-ready status hides options + blocks selection & load-more even when pagination stale
+    await clickCenter("[data-probe-status-loading]");
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).statusKind === 'loading'`,
+    );
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[role="option"]').length`),
+      0,
+      "AC-05-19 loading status exposes zero selectable options",
+    );
+    assert.equal(
+      await evaluate(
+        `!![...document.querySelectorAll('[data-side] button')].find(b => b.textContent.trim() === 'Tải thêm')`,
+      ),
+      false,
+      "AC-05-23 loading status hides Load More even if stale pagination remains",
+    );
+    await evaluate(`document.querySelector('#probe-input').focus()`);
+    await keyPress("Enter", "Enter", 13);
+    assert.equal(
+      (await probeState()).selectedId,
+      null,
+      "AC-05-26 stale item cannot commit while loading",
+    );
+    await clickCenter("[data-probe-status-ready]");
+
+    // AC-05-16: component unmount disconnects observer and ignores queued callback
+    const lastIdxBeforeUnmount = await evaluate(
+      `window.__probeObservers.length - 1`,
+    );
+    await evaluate(
+      `window.__savedSentinel = [...window.__probeObservers[${lastIdxBeforeUnmount}].targets][0]; true;`,
+    );
+    await clickCenter("[data-probe-toggle-mount]");
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).mounted === false`,
+    );
+    assert.equal(
+      await evaluate(
+        `window.__probeObservers[${lastIdxBeforeUnmount}].disconnected`,
+      ),
+      true,
+      "AC-05-16 unmount disconnects observer",
+    );
+    await evaluate(
+      `window.__probeObservers[${lastIdxBeforeUnmount}].fire([{ target: window.__savedSentinel, isIntersecting: true }])`,
+    );
+    await delay(20);
+    assert.equal((await probeState()).calls, 2);
+
+    task05Evidence.observerLifecycle = {
+      controlledChecksPassed: true,
+      finalCalls: (await probeState()).calls,
+      observerCount: await evaluate(`window.__probeObservers.length`),
+    };
+  } finally {
+    await send("Page.removeScriptToEvaluateOnNewDocument", {
+      identifier: probeScriptId,
+    });
+  }
+
+  // AC-05-18: manual Load More fallback when IntersectionObserver is unavailable
+  await send("Page.navigate", {
+    url: `${origin}/?mode=observer-probe&noObserver=1`,
+  });
+  await until(
+    `!!document.querySelector('#probe-input') && !![...document.querySelectorAll('[data-side] button')].find(b => b.textContent.trim() === 'Tải thêm')`,
+    "observer-unavailable manual fallback ready",
+  );
+  await clickCenter('[data-side] button[data-variant="ghost"]');
+  await until(
+    `JSON.parse(document.querySelector('[data-probe-state]').textContent).calls === 1`,
+  );
+  task05Evidence.observerLifecycle.noObserverFallbackPassed = true;
+
+  task05Evidence.popupActionFocus.matrix24 = actionEvidence;
+  await writeFile(
+    join(outputDir, "task05-lifecycle-evidence.json"),
+    JSON.stringify(task05Evidence, null, 2),
+  );
 
   const referenceResults = {
     closed: referenceClosed,
