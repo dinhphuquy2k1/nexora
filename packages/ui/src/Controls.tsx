@@ -1,7 +1,12 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import styles from "./Controls.module.css";
 export type ControlSize = "default" | "medium" | "large";
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "emphasis";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "ghost"
+  | "emphasis"
+  | "ghost-on-dark";
 type SizeProps = { size?: ControlSize };
 export type PressEffect = "scale" | "none";
 export type ButtonPresentation = "standard" | "inline" | "compact";
@@ -53,6 +58,14 @@ export type TextareaProps = ComponentPropsWithRef<"textarea"> & SizeProps;
 export type CheckboxProps = Omit<TextInputProps, "type"> & {
   children?: ReactNode;
 };
+const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
+  primary: "",
+  secondary: styles.secondary,
+  ghost: styles.ghost,
+  emphasis: styles.emphasis,
+  "ghost-on-dark": styles.ghostOnDark,
+};
+
 /** Same presentation for real navigation links; consumers retain native link semantics. */
 export function buttonClassName(
   variant: ButtonVariant = "primary",
@@ -60,7 +73,7 @@ export function buttonClassName(
   className = "",
   pressEffect: PressEffect = "scale",
 ) {
-  return `${styles.size} ${styles.button} ${variant !== "primary" ? styles[variant] : ""} ${icon ? styles.icon : ""} ${pressEffect === "none" ? styles.noPress : ""} ${className}`.trim();
+  return `${styles.size} ${styles.button} ${BUTTON_VARIANT_CLASS[variant]} ${icon ? styles.icon : ""} ${pressEffect === "none" ? styles.noPress : ""} ${className}`.trim();
 }
 export function Button({
   presentation,
