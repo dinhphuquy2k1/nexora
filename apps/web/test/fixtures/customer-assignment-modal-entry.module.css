@@ -1,0 +1,120 @@
+.fixturePage {
+  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.fixtureToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.optionIdentity,
+.selectedIdentity {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  gap: 10px;
+}
+
+.selectedIdentity {
+  gap: var(--space-2);
+}
+
+.optionAvatar,
+.selectedAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  font-weight: var(--font-weight-bold);
+}
+
+.optionAvatar {
+  width: 28px;
+  height: 28px;
+  background: var(--color-surface-subtle);
+  color: var(--color-primary);
+  font-size: var(--font-size-xs);
+}
+
+.selectedAvatar {
+  width: 20px;
+  height: 20px;
+  background: var(--color-primary);
+  color: var(--color-text-on-dark);
+  font-size: var(--font-size-2xs);
+}
+
+.optionIdentity[data-selected] .optionAvatar {
+  background: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+
+.optionText,
+.selectedText {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.optionName,
+.selectedName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-snug);
+  color: var(--color-primary);
+}
+
+.optionIdentity[data-selected] .optionName {
+  color: var(--color-accent-text);
+}
+
+.optionMetadata,
+.selectedMetadata {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.optionMetadata {
+  margin-top: 2px;
+}
+
+.selectedCode,
+.selectedPhone,
+.optionCode,
+.optionPhone {
+  flex: 0 0 auto;
+  font-family: ui-monospace, monospace;
+}
+
+.optionCode {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text);
+}
+
+.metadataSeparator {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+
+@container (max-width: 340px) {
+  .selectedPhone {
+    display: none;
+  }
+}
