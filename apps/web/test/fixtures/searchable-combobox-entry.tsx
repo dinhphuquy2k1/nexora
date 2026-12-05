@@ -1,5 +1,11 @@
 // Isolated actual-component browser fixture; never imported by product routes.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { MapPin } from "lucide-react";
 import {
@@ -92,11 +98,18 @@ const OUTSIDE_ENTITY: FixtureEntity = {
   group: "beta",
 };
 
+const useIsoLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+const EMPTY_FIXTURE_ITEMS: FixtureEntity[] = [];
+
+type GroupFilter = "all" | "alpha" | "beta";
+
 interface RequestEvent {
   generation: number;
   requestId: number;
   query: string;
-  group: "all" | "alpha" | "beta";
+  group: GroupFilter;
   offset: number;
   kind: "initial" | "append";
   phase: "started" | "completed" | "applied" | "discarded" | "cancelled";
@@ -106,12 +119,44 @@ interface DatasetIdentity {
   generation: number;
   datasetKey: string;
   query: string;
-  group: "all" | "alpha" | "beta";
+  group: GroupFilter;
+  nonce: number;
+}
+
+interface DatasetIntent {
+  query: string;
+  group: GroupFilter;
+  nonce: number;
+}
+
+function matchesDatasetIntent(
+  identity: DatasetIdentity,
+  intent: DatasetIntent,
+): boolean {
+  return (
+    identity.query === intent.query &&
+    identity.group === intent.group &&
+    identity.nonce === intent.nonce
+  );
 }
 
 interface RequestIdentity {
   generation: number;
   requestId: number;
+}
+
+interface DatasetCommitEvidence {
+  query: string;
+  group: GroupFilter;
+  nonce: number;
+  acceptedGeneration: number | null;
+  activeGeneration: number | null;
+  acceptedQuery: string | null;
+  acceptedGroup: GroupFilter | null;
+  acceptedNonce: number | null;
+  exposedStatus: string;
+  exposedItemCount: number;
+  hasPagination: boolean;
 }
 
 type NoProgressMode = "off" | "duplicate" | "empty" | "same-offset";
@@ -136,15 +181,15 @@ interface AcceptedDataset {
 
 type InitialPhase =
   | { kind: "idle" }
-  | { kind: "loading"; generation: number }
-  | { kind: "error"; generation: number; message: string }
-  | { kind: "ready"; generation: number };
+  | { kind: "loading"; identity: DatasetIdentity }
+  | { kind: "error"; identity: DatasetIdentity; message: string }
+  | { kind: "ready"; identity: DatasetIdentity };
 
 interface InflightEntry {
   timer: ReturnType<typeof setTimeout>;
   req: RequestIdentity;
   query: string;
-  group: "all" | "alpha" | "beta";
+  group: GroupFilter;
   offset: number;
   kind: "initial" | "append";
 }
@@ -163,9 +208,7 @@ function RichComboboxHarness({
   );
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
-  const [groupFilter, setGroupFilter] = useState<"all" | "alpha" | "beta">(
-    "all",
-  );
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
   const [disabled, setDisabled] = useState(false);
   const [clearable, setClearable] = useState(true);
   const [size, setSize] = useState<ControlSize>("default");
@@ -202,19 +245,33 @@ function RichComboboxHarness({
 
   const generationRef = useRef(0);
   const requestSequenceRef = useRef(0);
+  const activeRequestIdentityRef = useRef<DatasetIdentity | null>(null);
+  const initialRequestOwnerRef = useRef<RequestIdentity | null>(null);
   const loadMoreLockRef = useRef<RequestIdentity | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inflightMapRef = useRef<Map<number, InflightEntry>>(new Map());
   const mountedRef = useRef(true);
+  const commitLogRef = useRef<DatasetCommitEvidence[]>([]);
+  const commitOutputRef = useRef<HTMLOutputElement | null>(null);
   const prevCoordRef = useRef<{
     active: boolean;
-    group: "all" | "alpha" | "beta";
+    group: GroupFilter;
     nonce: number;
   }>({ active: false, group: "all", nonce: 0 });
 
   function recordEvent(event: RequestEvent) {
     if (!mountedRef.current) return;
     setRequestEvents((prev) => [...prev.slice(-49), event]);
+  }
+
+  function releaseInitialRequestOwner(request: RequestIdentity): void {
+    const owner = initialRequestOwnerRef.current;
+    if (
+      owner?.generation === request.generation &&
+      owner.requestId === request.requestId
+    ) {
+      initialRequestOwnerRef.current = null;
+    }
   }
 
   function releaseLoadMoreLock(request: RequestIdentity): void {
@@ -241,7 +298,11 @@ function RichComboboxHarness({
       }
       clearTimeout(entry.timer);
       inflightMapRef.current.delete(reqId);
-      releaseLoadMoreLock(entry.req);
+      if (entry.kind === "append") {
+        releaseLoadMoreLock(entry.req);
+      } else {
+        releaseInitialRequestOwner(entry.req);
+      }
       if (mountedRef.current) {
         recordEvent({
           generation: entry.req.generation,
@@ -256,7 +317,7 @@ function RichComboboxHarness({
     }
   }
 
-  function querySource(query: string, group: "all" | "alpha" | "beta") {
+  function querySource(query: string, group: GroupFilter) {
     const q = query.trim().toLowerCase();
     const compactQ = q.replace(/\s+/g, "");
     return DATASET.filter((row) => {
@@ -282,6 +343,11 @@ function RichComboboxHarness({
       if (owner?.generation === identity.generation) {
         return;
       }
+    } else {
+      const activeOwner = initialRequestOwnerRef.current;
+      if (activeOwner?.generation === identity.generation) {
+        return;
+      }
     }
 
     const req: RequestIdentity = {
@@ -298,6 +364,7 @@ function RichComboboxHarness({
           : prev,
       );
     } else {
+      initialRequestOwnerRef.current = req;
       setPageRequests((c) => c + 1);
     }
 
@@ -335,8 +402,18 @@ function RichComboboxHarness({
         phase: "completed",
       });
 
-      if (req.generation !== generationRef.current) {
-        releaseLoadMoreLock(req);
+      const active = activeRequestIdentityRef.current;
+      const isCurrent =
+        active !== null &&
+        active.generation === req.generation &&
+        active.datasetKey === identity.datasetKey;
+
+      if (!isCurrent) {
+        if (kind === "append") {
+          releaseLoadMoreLock(req);
+        } else {
+          releaseInitialRequestOwner(req);
+        }
         recordEvent({
           generation: req.generation,
           requestId: req.requestId,
@@ -349,10 +426,31 @@ function RichComboboxHarness({
         return;
       }
 
+      if (kind === "initial") {
+        const owner = initialRequestOwnerRef.current;
+        if (
+          owner === null ||
+          owner.generation !== req.generation ||
+          owner.requestId !== req.requestId
+        ) {
+          recordEvent({
+            generation: req.generation,
+            requestId: req.requestId,
+            query: identity.query,
+            group: identity.group,
+            offset,
+            kind,
+            phase: "discarded",
+          });
+          return;
+        }
+        releaseInitialRequestOwner(req);
+      }
+
       if (kind === "initial" && failInitialRef.current) {
         setInitialPhase({
           kind: "error",
-          generation: identity.generation,
+          identity,
           message: "Không thể tải danh sách dữ liệu.",
         });
         recordEvent({
@@ -427,7 +525,7 @@ function RichComboboxHarness({
           attempt: 1,
           loadMoreState: { kind: "idle" },
         });
-        setInitialPhase({ kind: "ready", generation: identity.generation });
+        setInitialPhase({ kind: "ready", identity });
         recordEvent({
           generation: req.generation,
           requestId: req.requestId,
@@ -500,12 +598,20 @@ function RichComboboxHarness({
   }
 
   function handleRetryInitial(identity: DatasetIdentity) {
-    if (identity.generation !== generationRef.current || !open || disabled) {
+    const active = activeRequestIdentityRef.current;
+    if (
+      !open ||
+      disabled ||
+      active === null ||
+      active.generation !== identity.generation ||
+      active.datasetKey !== identity.datasetKey ||
+      initialRequestOwnerRef.current?.generation === identity.generation
+    ) {
       return;
     }
     failInitialRef.current = false;
     setFailInitial(false);
-    setInitialPhase({ kind: "loading", generation: identity.generation });
+    setInitialPhase({ kind: "loading", identity });
     startRequest(identity, 0, "initial", 1);
   }
 
@@ -514,7 +620,14 @@ function RichComboboxHarness({
     offset: number,
     attempt: number,
   ) {
-    if (identity.generation !== generationRef.current || !open || disabled) {
+    const active = activeRequestIdentityRef.current;
+    if (
+      !open ||
+      disabled ||
+      active === null ||
+      active.generation !== identity.generation ||
+      active.datasetKey !== identity.datasetKey
+    ) {
       return;
     }
     startRequest(identity, offset, "append", attempt);
@@ -525,7 +638,14 @@ function RichComboboxHarness({
     failedOffset: number,
     nextAttempt: number,
   ) {
-    if (identity.generation !== generationRef.current || !open || disabled) {
+    const active = activeRequestIdentityRef.current;
+    if (
+      !open ||
+      disabled ||
+      active === null ||
+      active.generation !== identity.generation ||
+      active.datasetKey !== identity.datasetKey
+    ) {
       return;
     }
     failLoadMoreRef.current = false;
@@ -533,13 +653,14 @@ function RichComboboxHarness({
     startRequest(identity, failedOffset, "append", nextAttempt);
   }
 
-  // Single committed initial-request coordinator driven strictly by committed control state.
-  useEffect(() => {
+  // Single commit-phase initial-request coordinator: invalidate before cancel, establish identity cleanly.
+  useIsoLayoutEffect(() => {
     const isActive = open && !disabled;
     clearDebounceTimer();
 
     if (!isActive) {
       generationRef.current += 1;
+      activeRequestIdentityRef.current = null;
       cancelInflightTimers(false);
       prevCoordRef.current = {
         active: false,
@@ -560,105 +681,172 @@ function RichComboboxHarness({
       nonce: queryNonce,
     };
 
+    activeRequestIdentityRef.current = null;
+    generationRef.current += 1;
     cancelInflightTimers(false);
+
     const gen = ++generationRef.current;
     const nextIdentity: DatasetIdentity = {
       generation: gen,
-      datasetKey: `${idPrefix}|q=${searchValue}|g=${groupFilter}|gen=${gen}`,
+      datasetKey: `${idPrefix}|q=${searchValue}|g=${groupFilter}|n=${queryNonce}|gen=${gen}`,
       query: searchValue,
       group: groupFilter,
+      nonce: queryNonce,
     };
+    activeRequestIdentityRef.current = nextIdentity;
 
     setActiveIdentity(nextIdentity);
-    setInitialPhase({ kind: "loading", generation: gen });
+    setInitialPhase({ kind: "loading", identity: nextIdentity });
 
     if (immediate) {
       startRequest(nextIdentity, 0, "initial", 1);
     } else {
       debounceTimerRef.current = setTimeout(() => {
         debounceTimerRef.current = null;
-        if (generationRef.current !== gen) return;
+        const active = activeRequestIdentityRef.current;
+        if (
+          active === null ||
+          active.generation !== nextIdentity.generation ||
+          active.datasetKey !== nextIdentity.datasetKey
+        ) {
+          return;
+        }
         startRequest(nextIdentity, 0, "initial", 1);
       }, 300);
     }
+
+    return () => {
+      clearDebounceTimer();
+      const active = activeRequestIdentityRef.current;
+      if (active?.generation === nextIdentity.generation) {
+        activeRequestIdentityRef.current = null;
+        generationRef.current += 1;
+      }
+      cancelInflightTimers(false);
+    };
   }, [open, disabled, searchValue, groupFilter, queryNonce]);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      activeRequestIdentityRef.current = null;
       clearDebounceTimer();
       cancelInflightTimers(true);
     };
   }, []);
 
-  const isAcceptedCurrent =
+  const currentIntent: DatasetIntent = {
+    query: searchValue,
+    group: groupFilter,
+    nonce: queryNonce,
+  };
+  const canUseDataset = open && !disabled;
+  const currentActiveIdentity =
+    canUseDataset &&
     activeIdentity !== null &&
+    matchesDatasetIntent(activeIdentity, currentIntent)
+      ? activeIdentity
+      : null;
+
+  const currentAcceptedDataset =
+    currentActiveIdentity !== null &&
     accepted !== null &&
-    accepted.identity.generation === activeIdentity.generation;
+    accepted.identity.generation === currentActiveIdentity.generation &&
+    accepted.identity.datasetKey === currentActiveIdentity.datasetKey &&
+    matchesDatasetIntent(accepted.identity, currentIntent)
+      ? accepted
+      : null;
+
+  const currentPhaseMatches =
+    currentActiveIdentity !== null &&
+    initialPhase.kind !== "idle" &&
+    initialPhase.identity.generation === currentActiveIdentity.generation &&
+    initialPhase.identity.datasetKey === currentActiveIdentity.datasetKey &&
+    matchesDatasetIntent(initialPhase.identity, currentIntent);
 
   let derivedStatus: SearchableComboboxStatus = { kind: "idle" };
-  let derivedItems: FixtureEntity[] = [];
+  let derivedItems: FixtureEntity[] = EMPTY_FIXTURE_ITEMS;
   let derivedPagination: ComboboxPagination | undefined;
 
-  if (activeIdentity !== null) {
-    if (
-      initialPhase.kind === "loading" &&
-      initialPhase.generation === activeIdentity.generation
-    ) {
+  if (canUseDataset) {
+    if (currentActiveIdentity === null) {
       derivedStatus = { kind: "loading" };
-    } else if (
-      initialPhase.kind === "error" &&
-      initialPhase.generation === activeIdentity.generation
-    ) {
+    } else if (currentPhaseMatches && initialPhase.kind === "loading") {
+      derivedStatus = { kind: "loading" };
+    } else if (currentPhaseMatches && initialPhase.kind === "error") {
+      const errorIdentity = initialPhase.identity;
       derivedStatus = {
         kind: "error",
         message: initialPhase.message,
-        onRetry: () => handleRetryInitial(activeIdentity),
+        onRetry: () => handleRetryInitial(errorIdentity),
       };
-    } else if (!isAcceptedCurrent || accepted === null) {
+    } else if (currentAcceptedDataset === null) {
       derivedStatus = { kind: "loading" };
-    } else if (accepted.items.length === 0) {
+    } else if (currentAcceptedDataset.items.length === 0) {
       derivedStatus = {
         kind: "empty",
         message: "Không tìm thấy bản ghi phù hợp",
       };
-      derivedPagination = { kind: "complete", total: 0 };
     } else {
       derivedStatus = { kind: "ready" };
-      derivedItems = accepted.items;
-      if (accepted.loadMoreState.kind === "loading") {
-        derivedPagination = { kind: "loading-more", total: accepted.total };
-      } else if (accepted.loadMoreState.kind === "error") {
-        const { message, failedOffset, retryAttempt } = accepted.loadMoreState;
+      derivedItems = currentAcceptedDataset.items;
+      if (currentAcceptedDataset.loadMoreState.kind === "loading") {
+        derivedPagination = {
+          kind: "loading-more",
+          total: currentAcceptedDataset.total,
+        };
+      } else if (currentAcceptedDataset.loadMoreState.kind === "error") {
+        const { message, failedOffset, retryAttempt } =
+          currentAcceptedDataset.loadMoreState;
+        const retryIdentity = currentAcceptedDataset.identity;
         derivedPagination = {
           kind: "load-more-error",
-          total: accepted.total,
+          total: currentAcceptedDataset.total,
           message,
           onRetry: () =>
-            handleRetryLoadMore(
-              accepted.identity,
-              failedOffset,
-              retryAttempt + 1,
-            ),
+            handleRetryLoadMore(retryIdentity, failedOffset, retryAttempt + 1),
         };
-      } else if (accepted.hasMore) {
+      } else if (currentAcceptedDataset.hasMore) {
+        const loadMoreIdentity = currentAcceptedDataset.identity;
+        const nextOff = currentAcceptedDataset.nextOffset;
+        const nextAttempt = currentAcceptedDataset.attempt;
         derivedPagination = {
           kind: "has-more",
-          total: accepted.total,
-          requestKey: `offset:${accepted.nextOffset}:attempt:${accepted.attempt}`,
+          total: currentAcceptedDataset.total,
+          requestKey: `offset:${nextOff}:attempt:${nextAttempt}`,
           onLoadMore: () =>
-            handleLoadMore(
-              accepted.identity,
-              accepted.nextOffset,
-              accepted.attempt,
-            ),
+            handleLoadMore(loadMoreIdentity, nextOff, nextAttempt),
         };
       } else {
-        derivedPagination = { kind: "complete", total: accepted.total };
+        derivedPagination = {
+          kind: "complete",
+          total: currentAcceptedDataset.total,
+        };
       }
     }
   }
+
+  useIsoLayoutEffect(() => {
+    commitLogRef.current.push({
+      query: searchValue,
+      group: groupFilter,
+      nonce: queryNonce,
+      acceptedGeneration: currentAcceptedDataset?.identity.generation ?? null,
+      activeGeneration: currentActiveIdentity?.generation ?? null,
+      acceptedQuery: currentAcceptedDataset?.identity.query ?? null,
+      acceptedGroup: currentAcceptedDataset?.identity.group ?? null,
+      acceptedNonce: currentAcceptedDataset?.identity.nonce ?? null,
+      exposedStatus: derivedStatus.kind,
+      exposedItemCount: derivedItems.length,
+      hasPagination: derivedPagination !== undefined,
+    });
+    if (commitOutputRef.current) {
+      commitOutputRef.current.textContent = JSON.stringify(
+        commitLogRef.current.slice(-60),
+      );
+    }
+  });
 
   return (
     <section
@@ -770,6 +958,38 @@ function RichComboboxHarness({
         </button>
         <button
           type="button"
+          data-bump-nonce={idPrefix}
+          onClick={() => setQueryNonce((n) => n + 1)}
+        >
+          Nonce:{queryNonce}
+        </button>
+        <button
+          type="button"
+          data-double-initial-retry={idPrefix}
+          onClick={() => {
+            if (derivedStatus.kind === "error" && derivedStatus.onRetry) {
+              const fn = derivedStatus.onRetry;
+              fn();
+              fn();
+            }
+          }}
+        >
+          DoubleInitRetry
+        </button>
+        <button
+          type="button"
+          data-clear-commits={idPrefix}
+          onClick={() => {
+            commitLogRef.current = [];
+            if (commitOutputRef.current) {
+              commitOutputRef.current.textContent = "[]";
+            }
+          }}
+        >
+          ClearCommits
+        </button>
+        <button
+          type="button"
           data-set-outside={idPrefix}
           onClick={() => setSelected(OUTSIDE_ENTITY)}
         >
@@ -867,7 +1087,7 @@ function RichComboboxHarness({
         isItemDisabled={(item) => Boolean(item.inactive)}
         status={derivedStatus}
         pagination={derivedPagination}
-        datasetKey={activeIdentity?.datasetKey ?? "init"}
+        datasetKey={currentActiveIdentity?.datasetKey ?? "init"}
         disabled={disabled}
         required
         clearable={clearable}
@@ -1211,16 +1431,19 @@ function RichComboboxHarness({
           open,
           clearable,
           loadedCount: derivedItems.length,
-          total: isAcceptedCurrent && accepted ? accepted.total : 0,
-          hasMore: isAcceptedCurrent && accepted ? accepted.hasMore : false,
+          total: currentAcceptedDataset ? currentAcceptedDataset.total : 0,
+          hasMore: currentAcceptedDataset
+            ? currentAcceptedDataset.hasMore
+            : false,
           statusKind: derivedStatus.kind,
           paginationKind: derivedPagination?.kind ?? null,
           requestKey:
             derivedPagination?.kind === "has-more"
               ? derivedPagination.requestKey
               : null,
-          activeGeneration: activeIdentity?.generation ?? null,
-          acceptedGeneration: accepted?.identity.generation ?? null,
+          activeGeneration: currentActiveIdentity?.generation ?? null,
+          acceptedGeneration:
+            currentAcceptedDataset?.identity.generation ?? null,
           lockOwner: loadMoreLockRef.current,
           changeCount,
           searchChangeCount,
@@ -1229,6 +1452,9 @@ function RichComboboxHarness({
           pageRequests,
           events: requestEvents,
         })}
+      </output>
+      <output hidden ref={commitOutputRef} data-commit-log={idPrefix}>
+        []
       </output>
     </section>
   );
@@ -1411,6 +1637,7 @@ function PopupActionHarness({ params }: { params: URLSearchParams }) {
   const scenario = params.get("scenario");
   const inOverlay = params.get("overlay") === "1";
   const autoExternal = params.get("autoExternal") === "1";
+  const replaceTo = params.get("replaceTo");
   const [modalOpen, setModalOpen] = useState(false);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -1418,17 +1645,24 @@ function PopupActionHarness({ params }: { params: URLSearchParams }) {
     OUTSIDE_ENTITY,
   );
   const [calls, setCalls] = useState(0);
+  const [armedExternal, setArmedExternal] = useState(false);
   const [submits, setSubmits] = useState(0);
   const [selections, setSelections] = useState(0);
   const activate = () => setCalls((count) => count + 1);
 
   useEffect(() => {
-    if (!autoExternal || !open || calls > 0) return;
+    if (autoExternal && open) {
+      setArmedExternal(true);
+    }
+  }, [autoExternal, open]);
+
+  useEffect(() => {
+    if (!armedExternal || calls > 0) return;
     const t = setTimeout(() => {
       setCalls((c) => c + 1);
     }, 500);
     return () => clearTimeout(t);
-  }, [autoExternal, open, calls]);
+  }, [armedExternal, calls]);
 
   let status: SearchableComboboxStatus = { kind: "ready" };
   let pagination: ComboboxPagination | undefined;
@@ -1441,19 +1675,35 @@ function PopupActionHarness({ params }: { params: URLSearchParams }) {
           onRetry: activate,
         };
   } else if (scenario === "load" || scenario === "retry") {
-    if (calls) pagination = { kind: "loading-more" };
-    else if (scenario === "load")
+    if (calls) {
+      if (replaceTo === "error") {
+        pagination = {
+          kind: "load-more-error",
+          message: "Lỗi thay thế trực tiếp",
+          onRetry: activate,
+        };
+      } else if (replaceTo === "load") {
+        pagination = {
+          kind: "has-more",
+          requestKey: "action-load:attempt:2",
+          onLoadMore: activate,
+        };
+      } else {
+        pagination = { kind: "loading-more" };
+      }
+    } else if (scenario === "load") {
       pagination = {
         kind: "has-more",
         requestKey: "action-load:attempt:1",
         onLoadMore: activate,
       };
-    else
+    } else {
       pagination = {
         kind: "load-more-error",
         message: `Không thể tải thêm: ${"Dulieutamthoikhongkhaidung".repeat(4)}`,
         onRetry: activate,
       };
+    }
   }
 
   const form = (
@@ -1548,6 +1798,7 @@ function ObserverProbeHarness({ params }: { params: URLSearchParams }) {
     "ready" | "loading" | "error" | "idle" | "empty"
   >("ready");
   const [itemCount, setItemCount] = useState(20);
+  const [initialRetryCalls, setInitialRetryCalls] = useState(0);
   const [callLog, setCallLog] = useState<
     Array<{ datasetKey: string; requestKey: string; cbVersion: number }>
   >([]);
@@ -1641,6 +1892,23 @@ function ObserverProbeHarness({ params }: { params: URLSearchParams }) {
         >
           StatusReady
         </button>
+        {(["idle", "loading", "error", "empty", "ready"] as const).map((st) => (
+          <button
+            key={st}
+            type="button"
+            data-probe-status-btn={st}
+            onClick={() => setStatusKind(st)}
+          >
+            Status:{st}
+          </button>
+        ))}
+        <button
+          type="button"
+          data-probe-select-outside
+          onClick={() => setSelected(OUTSIDE_ENTITY)}
+        >
+          ProbeSelectOutside
+        </button>
       </div>
       {mounted && (
         <SearchableCombobox
@@ -1660,8 +1928,14 @@ function ObserverProbeHarness({ params }: { params: URLSearchParams }) {
           getItemLabel={(i) => i.name}
           status={
             statusKind === "error"
-              ? { kind: "error", message: "Lỗi tải", onRetry: () => {} }
-              : { kind: statusKind }
+              ? {
+                  kind: "error",
+                  message: "Lỗi tải",
+                  onRetry: () => setInitialRetryCalls((c) => c + 1),
+                }
+              : statusKind === "empty"
+                ? { kind: "empty", message: "Không có dữ liệu phù hợp" }
+                : { kind: statusKind }
           }
           pagination={
             pagKind === "has-more"
@@ -1686,6 +1960,7 @@ function ObserverProbeHarness({ params }: { params: URLSearchParams }) {
           pagKind,
           statusKind,
           calls: callLog.length,
+          initialRetryCalls,
           callLog,
           selectedId: selected?.id ?? null,
         })}

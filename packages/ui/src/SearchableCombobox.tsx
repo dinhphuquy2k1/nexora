@@ -117,6 +117,13 @@ type KeyboardHighlightPresentation = {
   itemKey: string;
 };
 
+type PopupActionKind = "initial-retry" | "load-more" | "load-more-retry";
+
+type PopupActionSnapshot = {
+  kind: PopupActionKind;
+  element: HTMLButtonElement;
+};
+
 const EMPTY_ITEMS: readonly never[] = [];
 
 const resultNumberFormat = new Intl.NumberFormat("vi-VN");
@@ -204,8 +211,8 @@ export function SearchableCombobox<T>({
   const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
     null,
   );
-  const popupActionFocusOwnedRef = useRef(false);
-  const hadPopupActionRef = useRef(false);
+  const focusedPopupActionRef = useRef<HTMLButtonElement | null>(null);
+  const previousPopupActionRef = useRef<PopupActionSnapshot | null>(null);
   const lastScrollResetRef = useRef<{
     datasetKey: string;
     viewport: HTMLElement;
@@ -371,23 +378,46 @@ export function SearchableCombobox<T>({
     effectiveOpen && showResults && pagination?.kind === "has-more";
   const hasLoadMoreRetryAction =
     effectiveOpen && showResults && pagination?.kind === "load-more-error";
-  const hasActivePopupAction =
-    hasInitialRetryAction || hasLoadMoreAction || hasLoadMoreRetryAction;
+  const activePopupActionKind: PopupActionKind | null = hasInitialRetryAction
+    ? "initial-retry"
+    : hasLoadMoreAction
+      ? "load-more"
+      : hasLoadMoreRetryAction
+        ? "load-more-retry"
+        : null;
 
   useIsoLayoutEffect(() => {
-    const hadAction = hadPopupActionRef.current;
-    hadPopupActionRef.current = hasActivePopupAction;
-    if (!hadAction || hasActivePopupAction) {
-      if (!hasActivePopupAction) {
-        popupActionFocusOwnedRef.current = false;
+    const prev = previousPopupActionRef.current;
+    const currentElement =
+      activePopupActionKind !== null && effectiveOpen && !disabled
+        ? popupActionRef.current
+        : null;
+    const current: PopupActionSnapshot | null =
+      activePopupActionKind !== null && currentElement !== null
+        ? { kind: activePopupActionKind, element: currentElement }
+        : null;
+
+    previousPopupActionRef.current = current;
+
+    if (!prev) {
+      if (!current) {
+        focusedPopupActionRef.current = null;
       }
       return;
     }
-    const wasOwned = popupActionFocusOwnedRef.current;
-    popupActionFocusOwnedRef.current = false;
+
+    if (current !== null && prev.element === current.element) {
+      return;
+    }
+
+    const wasFocusedAction = focusedPopupActionRef.current === prev.element;
+    if (wasFocusedAction) {
+      focusedPopupActionRef.current = null;
+    }
+
     const input = internalInputRef.current;
     if (
-      !wasOwned ||
+      !wasFocusedAction ||
       !effectiveOpen ||
       disabled ||
       !input?.isConnected ||
@@ -395,11 +425,22 @@ export function SearchableCombobox<T>({
     ) {
       return;
     }
-    const active = input.ownerDocument.activeElement;
-    if (active === null || active === input.ownerDocument.body) {
-      input.focus();
+
+    const doc = input.ownerDocument;
+    if (!doc.hasFocus()) {
+      return;
     }
-  }, [hasActivePopupAction, effectiveOpen, disabled]);
+
+    const activeElement = doc.activeElement;
+    const focusWasLost =
+      activeElement === doc.body ||
+      activeElement === doc.documentElement ||
+      activeElement === null;
+
+    if (focusWasLost) {
+      input.focus({ preventScroll: true });
+    }
+  });
 
   function activatePopupAction(action: () => void) {
     const button = popupActionRef.current;
@@ -412,19 +453,29 @@ export function SearchableCombobox<T>({
       !input.disabled &&
       button.ownerDocument.activeElement === button
     ) {
-      popupActionFocusOwnedRef.current = false;
-      input.focus();
+      focusedPopupActionRef.current = null;
+      input.focus({ preventScroll: true });
     }
     action();
   }
 
-  function onPopupActionFocus() {
-    popupActionFocusOwnedRef.current = true;
+  function onPopupActionFocus(event: FocusEvent<HTMLButtonElement>) {
+    focusedPopupActionRef.current = event.currentTarget;
   }
 
   function onPopupActionBlur(event: FocusEvent<HTMLButtonElement>) {
+    const el = event.currentTarget;
+    if (focusedPopupActionRef.current !== el) {
+      return;
+    }
     if (event.relatedTarget !== null) {
-      popupActionFocusOwnedRef.current = false;
+      if (event.relatedTarget !== el) {
+        focusedPopupActionRef.current = null;
+      }
+      return;
+    }
+    if (el.isConnected && el.ownerDocument.hasFocus()) {
+      focusedPopupActionRef.current = null;
     }
   }
 

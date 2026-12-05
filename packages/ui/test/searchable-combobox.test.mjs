@@ -512,6 +512,7 @@ test("Task 05 architecture guard: removed legacy inference patterns and unsafe c
     "lastKind",
     "inFlight",
     "latestRef.current",
+    "LoadMorePaginationKind",
     "@ts-ignore",
   ]) {
     assert.equal(

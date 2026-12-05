@@ -1409,11 +1409,49 @@ try {
   );
   const afterStaleInitial = await readPrimary();
   task05Evidence.staleInitialEvents = afterStaleInitial.events;
+  const reqA = afterStaleInitial.events.find(
+    (e) => e.query === "99" && e.kind === "initial" && e.phase === "started",
+  );
+  const reqB = afterStaleInitial.events.find(
+    (e) => e.query === "0004" && e.kind === "initial" && e.phase === "started",
+  );
+  assert.ok(reqA && reqB, "R06: both initial requests A and B started");
+  const idxBy = (req, phase) =>
+    afterStaleInitial.events.findIndex(
+      (e) =>
+        e.generation === req.generation &&
+        e.requestId === req.requestId &&
+        e.kind === "initial" &&
+        e.phase === phase,
+    );
+  const aStartedIdx = idxBy(reqA, "started");
+  const bStartedIdx = idxBy(reqB, "started");
+  const bCompletedIdx = idxBy(reqB, "completed");
+  const bAppliedIdx = idxBy(reqB, "applied");
+  const aCompletedIdx = idxBy(reqA, "completed");
+  const aDiscardedIdx = idxBy(reqA, "discarded");
+  assert.ok(aStartedIdx >= 0 && bStartedIdx >= 0);
+  assert.ok(bCompletedIdx >= 0 && bAppliedIdx >= 0);
+  assert.ok(aCompletedIdx >= 0 && aDiscardedIdx >= 0);
+  assert.ok(aStartedIdx < bStartedIdx, "R06: A started before B");
+  assert.ok(bStartedIdx < bCompletedIdx, "R06: B started before B completed");
+  assert.ok(bCompletedIdx < bAppliedIdx, "R06: B completed before B applied");
+  assert.ok(
+    bAppliedIdx < aCompletedIdx,
+    "R06: B applied before stale A completed",
+  );
+  assert.ok(
+    aCompletedIdx < aDiscardedIdx,
+    "R06: stale A completed then discarded",
+  );
   assert.equal(afterStaleInitial.loadedCount, 1);
   assert.equal(afterStaleInitial.total, 1);
   assert.equal(
     afterStaleInitial.events.some(
-      (e) => e.query === "99" && e.kind === "initial" && e.phase === "applied",
+      (e) =>
+        e.generation === reqA.generation &&
+        e.requestId === reqA.requestId &&
+        e.phase === "applied",
     ),
     false,
     "stale initial '99' must never apply",
@@ -1497,11 +1535,57 @@ try {
   );
   const afterAppendB = await readPrimary();
   task05Evidence.staleAppendEvents = afterAppendB.events;
+  const reqAppendA = afterAppendB.events.find(
+    (e) => e.query === "" && e.kind === "append" && e.phase === "started",
+  );
+  const reqInitB = afterAppendB.events.find(
+    (e) => e.query === "ENT-0" && e.kind === "initial" && e.phase === "applied",
+  );
+  const reqAppendB = afterAppendB.events.find(
+    (e) => e.query === "ENT-0" && e.kind === "append" && e.phase === "started",
+  );
+  assert.ok(reqAppendA && reqInitB && reqAppendB, "R06: append A & B tracked");
+  const idxApp = (req, kind, phase) =>
+    afterAppendB.events.findIndex(
+      (e) =>
+        e.generation === req.generation &&
+        e.requestId === req.requestId &&
+        e.kind === kind &&
+        e.phase === phase,
+    );
+  const appAStarted = idxApp(reqAppendA, "append", "started");
+  const initBApplied = idxApp(reqInitB, "initial", "applied");
+  const appBStarted = idxApp(reqAppendB, "append", "started");
+  const appACompleted = idxApp(reqAppendA, "append", "completed");
+  const appADiscarded = idxApp(reqAppendA, "append", "discarded");
+  const appBCompleted = idxApp(reqAppendB, "append", "completed");
+  const appBApplied = idxApp(reqAppendB, "append", "applied");
+  assert.ok(appAStarted < initBApplied, "R06: append A started before B ready");
+  assert.ok(initBApplied < appBStarted, "R06: B ready before append B started");
+  assert.ok(
+    appBStarted < appACompleted,
+    "R06: append B started before A completed",
+  );
+  assert.ok(
+    appACompleted < appADiscarded,
+    "R06: append A completed then discarded",
+  );
+  assert.ok(
+    appADiscarded < appBCompleted,
+    "R06: append A discarded before B completed",
+  );
+  assert.ok(
+    appBCompleted < appBApplied,
+    "R06: append B completed then applied",
+  );
   assert.equal(afterAppendB.loadedCount, 40);
   assert.equal(afterAppendB.lockOwner, null);
   assert.equal(
     afterAppendB.events.some(
-      (e) => e.query === "" && e.kind === "append" && e.phase === "applied",
+      (e) =>
+        e.generation === reqAppendA.generation &&
+        e.requestId === reqAppendA.requestId &&
+        e.phase === "applied",
     ),
     false,
     "stale append A must never apply onto dataset B",
@@ -1573,6 +1657,136 @@ try {
     await keyPress("Escape", "Escape", 27);
   }
   await clickCenter('[data-cycle-no-progress="primary"]'); // back to "off"
+
+  // R01 / R02 / R03 Verification: Committed-render dataset identity snapshots & synchronous duplicate Initial Retry
+  await clickCenter('[data-clear-commits="primary"]');
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
+    "R01: initial dataset A ready",
+  );
+  await typeAll("0004");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready' && JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 1`,
+    "R01: query B '0004' ready",
+  );
+  const genBeforeNonce = (await readPrimary()).activeGeneration;
+  await evaluate(
+    `document.querySelector('[data-bump-nonce="primary"]').click()`,
+  );
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready' && JSON.parse(document.querySelector('[data-state="primary"]').textContent).activeGeneration !== ${genBeforeNonce}`,
+    "R01: refresh nonce moved to new ready generation",
+  );
+  await keyPress("Escape", "Escape", 27);
+  await clickCenter('[data-filter-btn="primary-beta"]');
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready'`,
+    "R01: group beta ready",
+  );
+  await keyPress("Escape", "Escape", 27);
+  await clickCenter('[data-filter-btn="primary-all"]');
+  const commitSnapshots = await evaluate(
+    `JSON.parse(document.querySelector('[data-commit-log="primary"]').textContent)`,
+  );
+  for (const snapRow of commitSnapshots) {
+    if (snapRow.exposedStatus === "ready") {
+      assert.equal(
+        snapRow.acceptedQuery,
+        snapRow.query,
+        "AC-R01: no stale query in ready commit",
+      );
+      assert.equal(
+        snapRow.acceptedGroup,
+        snapRow.group,
+        "AC-R02: no stale group in ready commit",
+      );
+      assert.equal(
+        snapRow.acceptedNonce,
+        snapRow.nonce,
+        "AC-R03: no stale nonce in ready commit",
+      );
+      assert.equal(
+        snapRow.acceptedGeneration,
+        snapRow.activeGeneration,
+        "AC-R01..03: active generation matches accepted generation",
+      );
+    }
+  }
+  assert.equal(
+    commitSnapshots.some(
+      (s) =>
+        s.nonce === 1 &&
+        s.exposedStatus === "loading" &&
+        s.exposedItemCount === 0,
+    ),
+    true,
+    "AC-R03: nonce transition immediately exposed loading with 0 items",
+  );
+  assert.equal(
+    commitSnapshots.some(
+      (s) =>
+        s.query === "0004" &&
+        s.exposedStatus === "loading" &&
+        s.exposedItemCount === 0,
+    ),
+    true,
+    "AC-R01: query transition immediately gated stale items before effect settled",
+  );
+  task05Evidence.commitSnapshotSummary = {
+    count: commitSnapshots.length,
+    sampleTransitionTo0004: commitSnapshots
+      .filter((s) => s.query === "0004")
+      .slice(0, 3),
+    sampleTransitionNonce: commitSnapshots
+      .filter((s) => s.nonce === 1)
+      .slice(0, 3),
+  };
+
+  // R03 / AC-R07 / AC-R08: Synchronous double Initial Retry invokes gate twice in same event -> strictly 1 request
+  await clickCenter('[data-toggle-fail-initial="primary"]');
+  await clickCenter("#primary-input");
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'error'`,
+    "R03: initial error state ready for double retry",
+  );
+  await evaluate(
+    `document.querySelector('[data-clear-events="primary"]').click()`,
+  );
+  const preDoubleRetry = await readPrimary();
+  await evaluate(
+    `document.querySelector('[data-double-initial-retry="primary"]').click()`,
+  );
+  await until(
+    `JSON.parse(document.querySelector('[data-state="primary"]').textContent).statusKind === 'ready' && JSON.parse(document.querySelector('[data-state="primary"]').textContent).loadedCount === 20`,
+    "R03: retry succeeded with 20 items",
+  );
+  const postDoubleRetry = await readPrimary();
+  const retryInitialStarted = postDoubleRetry.events.filter(
+    (e) =>
+      e.generation === preDoubleRetry.activeGeneration &&
+      e.kind === "initial" &&
+      e.phase === "started",
+  );
+  assert.equal(
+    retryInitialStarted.length,
+    1,
+    "AC-R07: synchronous double Initial Retry starts strictly 1 request",
+  );
+  assert.equal(
+    postDoubleRetry.pageRequests,
+    preDoubleRetry.pageRequests + 1,
+    "AC-R07: pageRequests increments once",
+  );
+  task05Evidence.doubleInitialRetry = {
+    generation: preDoubleRetry.activeGeneration,
+    startedCount: retryInitialStarted.length,
+    pageRequestDelta:
+      postDoubleRetry.pageRequests - preDoubleRetry.pageRequests,
+    events: postDoubleRetry.events,
+  };
+  await keyPress("Escape", "Escape", 27);
 
   // AC14: Selected item outside current results retains selection
   await clickCenter('[data-set-outside="primary"]');
@@ -3156,6 +3370,151 @@ try {
         restored;
     }
 
+    // R04 / AC-R12 & AC-R13: Direct action DOM node replacement (Load More <-> Retry) preserves focus on input
+    for (const [startScenario, replaceTo, startLabel, nextLabel] of [
+      ["load", "error", "Tải thêm", "Thử lại"],
+      ["retry", "load", "Thử lại", "Tải thêm"],
+    ]) {
+      const rParams = new URLSearchParams({
+        mode: "popup-actions",
+        scenario: startScenario,
+        autoExternal: "1",
+        replaceTo,
+      });
+      if (overlay) rParams.set("overlay", "1");
+      await send("Page.navigate", { url: `${origin}/?${rParams}` });
+      if (overlay) {
+        await until(
+          `!!document.querySelector("#action-launch")`,
+          "replace overlay launch",
+        );
+        await clickCenter("#action-launch");
+        await until(
+          `document.querySelector("dialog").open`,
+          "replace overlay open",
+        );
+      } else {
+        await until(
+          `!!document.querySelector("#action-prev")`,
+          "replace form mounted",
+        );
+      }
+      await clickCenter("#action-prev");
+      await keyPress("Tab", "Tab", 9);
+      await keyPress("ArrowDown", "ArrowDown", 40);
+      await until(
+        `document.querySelector("#action-input").getAttribute("aria-expanded") === "true"`,
+        "replace popup open",
+      );
+      await keyPress("Tab", "Tab", 9);
+      await expectPopupAction(startLabel);
+      await evaluate(
+        `window.__oldPopupActionBtn = document.activeElement; true;`,
+      );
+      await until(
+        `JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1 &&
+         document.querySelector(${JSON.stringify(actionSelector)})?.textContent.trim() === ${JSON.stringify(nextLabel)}`,
+        `direct replacement ${startScenario} -> ${replaceTo}`,
+      );
+      const replacedInfo = await evaluate(`({
+        oldConnected: window.__oldPopupActionBtn.isConnected,
+        newDiffers: window.__oldPopupActionBtn !== document.querySelector(${JSON.stringify(actionSelector)}),
+        activeId: document.activeElement?.id || document.activeElement?.tagName.toLowerCase(),
+      })`);
+      assert.equal(replacedInfo.oldConnected, false, "old button unmounted");
+      assert.equal(
+        replacedInfo.newDiffers,
+        true,
+        "new DOM node replaced old node",
+      );
+      assert.equal(
+        replacedInfo.activeId,
+        "action-input",
+        `R04 direct replacement (${context} ${startLabel}->${nextLabel}) preserves input focus`,
+      );
+      task05Evidence.popupActionFocus[
+        `replace-${context}-${startScenario}-to-${replaceTo}`
+      ] = replacedInfo;
+    }
+
+    // R05 Case 3 / AC-R15: Focus moved to another control before unmount must NOT be stolen
+    {
+      const c3Params = new URLSearchParams({
+        mode: "popup-actions",
+        scenario: "load",
+        autoExternal: "1",
+      });
+      if (overlay) c3Params.set("overlay", "1");
+      await send("Page.navigate", { url: `${origin}/?${c3Params}` });
+      if (overlay) {
+        await until(`!!document.querySelector("#action-launch")`);
+        await clickCenter("#action-launch");
+        await until(`document.querySelector("dialog").open`);
+      } else {
+        await until(`!!document.querySelector("#action-prev")`);
+      }
+      await clickCenter("#action-prev");
+      await keyPress("Tab", "Tab", 9);
+      await keyPress("ArrowDown", "ArrowDown", 40);
+      await until(
+        `document.querySelector("#action-input").getAttribute("aria-expanded") === "true"`,
+      );
+      await keyPress("Tab", "Tab", 9);
+      await expectPopupAction("Tải thêm");
+      await keyPress("Tab", "Tab", 9); // move intentionally to action-next
+      assert.equal(await focusedId(), "action-next");
+      await until(
+        `JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1`,
+      );
+      assert.equal(
+        await focusedId(),
+        "action-next",
+        "AC-R15: focus moved to action-next is never stolen on unmount",
+      );
+      task05Evidence.popupActionFocus[`other-control-${context}`] =
+        await focusedId();
+    }
+
+    // R05 Case 4 / AC-R16: Explicit blur (relatedTarget=null while connected) does not trigger unwanted restore on later unmount
+    {
+      const c4Params = new URLSearchParams({
+        mode: "popup-actions",
+        scenario: "load",
+        autoExternal: "1",
+      });
+      if (overlay) c4Params.set("overlay", "1");
+      await send("Page.navigate", { url: `${origin}/?${c4Params}` });
+      if (overlay) {
+        await until(`!!document.querySelector("#action-launch")`);
+        await clickCenter("#action-launch");
+        await until(`document.querySelector("dialog").open`);
+      } else {
+        await until(`!!document.querySelector("#action-prev")`);
+      }
+      await clickCenter("#action-prev");
+      await keyPress("Tab", "Tab", 9);
+      await keyPress("ArrowDown", "ArrowDown", 40);
+      await until(
+        `document.querySelector("#action-input").getAttribute("aria-expanded") === "true"`,
+      );
+      await keyPress("Tab", "Tab", 9);
+      await expectPopupAction("Tải thêm");
+      await evaluate(`document.activeElement.blur(); true;`);
+      await until(
+        `JSON.parse(document.querySelector('[data-popup-action-state]').textContent).calls === 1`,
+      );
+      const afterExplicitBlurUnmount = await evaluate(
+        `document.activeElement?.id || document.activeElement?.tagName.toLowerCase()`,
+      );
+      assert.notEqual(
+        afterExplicitBlurUnmount,
+        "action-input",
+        "AC-R16: explicit blur while connected ends ownership and prevents unwanted restore",
+      );
+      task05Evidence.popupActionFocus[`explicit-blur-${context}`] =
+        afterExplicitBlurUnmount;
+    }
+
     await prepareAction("none", overlay);
     await keyPress("Tab", "Tab", 9);
     assert.equal(
@@ -3365,33 +3724,124 @@ try {
       "AC-05-12 old dataset observer fenced",
     );
 
-    // AC-05-19..23 & 26: non-ready status hides options + blocks selection & load-more even when pagination stale
-    await clickCenter("[data-probe-status-loading]");
+    // R07 / AC-R23..AC-R27: Parameterized non-ready status matrix (idle, loading, error, empty) with stale items + has-more
+    await clickCenter("[data-probe-select-outside]");
     await until(
-      `JSON.parse(document.querySelector('[data-probe-state]').textContent).statusKind === 'loading'`,
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).selectedId === 'ent-outside-9999'`,
+      "R07: outside selection committed",
     );
-    assert.equal(
-      await evaluate(`document.querySelectorAll('[role="option"]').length`),
-      0,
-      "AC-05-19 loading status exposes zero selectable options",
-    );
-    assert.equal(
-      await evaluate(
+    const nonReadyMatrix = {};
+    for (const st of ["idle", "loading", "error", "empty"]) {
+      await clickCenter(`[data-probe-status-btn="${st}"]`);
+      await until(
+        `JSON.parse(document.querySelector('[data-probe-state]').textContent).statusKind === ${JSON.stringify(st)}`,
+        `R07 status=${st}`,
+      );
+      const callsBefore = (await probeState()).calls;
+      const optCount = await evaluate(
+        `document.querySelectorAll('[role="option"]').length`,
+      );
+      const hasLoadMoreBtn = await evaluate(
         `!![...document.querySelectorAll('[data-side] button')].find(b => b.textContent.trim() === 'Tải thêm')`,
-      ),
-      false,
-      "AC-05-23 loading status hides Load More even if stale pagination remains",
-    );
-    await evaluate(`document.querySelector('#probe-input').focus()`);
-    await keyPress("Enter", "Enter", 13);
-    assert.equal(
-      (await probeState()).selectedId,
-      null,
-      "AC-05-26 stale item cannot commit while loading",
-    );
-    await clickCenter("[data-probe-status-ready]");
+      );
+      const hasResultCountText = await evaluate(
+        `!!document.querySelector('[data-side]')?.textContent.includes('kết quả')`,
+      );
+      const actDescValid = await evaluate(`(() => {
+        const id = document.querySelector('#probe-input')?.getAttribute('aria-activedescendant');
+        return id === null || id === '' || !!document.getElementById(id);
+      })()`);
+      // Trigger observer callback while non-ready -> must be blocked
+      await evaluate(`(() => {
+        const obs = window.__probeObservers.at(-1);
+        const sentinel = document.querySelector('[role="listbox"]')?.parentElement?.lastElementChild || document.body;
+        obs?.fire?.([{ target: sentinel, isIntersecting: true }]);
+      })()`);
+      await evaluate(`document.querySelector('#probe-input').focus()`);
+      await keyPress("ArrowDown", "ArrowDown", 40);
+      await keyPress("Enter", "Enter", 13);
+      const stAfter = await probeState();
+      assert.equal(optCount, 0, `R07 ${st}: 0 stale options`);
+      assert.equal(hasLoadMoreBtn, false, `R07 ${st}: no Load More`);
+      assert.equal(hasResultCountText, false, `R07 ${st}: no stale count`);
+      assert.equal(
+        actDescValid,
+        true,
+        `R07 ${st}: valid or absent aria-activedescendant`,
+      );
+      assert.equal(
+        stAfter.calls,
+        callsBefore,
+        `R07 ${st}: observer does not trigger`,
+      );
+      assert.equal(
+        stAfter.selectedId,
+        "ent-outside-9999",
+        `R07 ${st}: committed selection preserved and stale commit blocked`,
+      );
+      let initialRetryTriggered = false;
+      if (st === "error") {
+        const initBefore = stAfter.initialRetryCalls;
+        await clickCenter('[data-side] button[data-variant="secondary"]');
+        await until(
+          `JSON.parse(document.querySelector('[data-probe-state]').textContent).initialRetryCalls === ${initBefore + 1}`,
+          "R07 error: Initial Retry remains functional",
+        );
+        initialRetryTriggered = true;
+      }
+      nonReadyMatrix[st] = {
+        optCount,
+        hasLoadMoreBtn,
+        hasResultCountText,
+        actDescValid,
+        loadMoreTriggered: stAfter.calls - callsBefore,
+        preservedSelection: stAfter.selectedId,
+        initialRetryTriggered,
+      };
+    }
+    task05Evidence.nonReadyMatrix = nonReadyMatrix;
+    await clickCenter('[data-probe-status-btn="ready"]');
 
-    // AC-05-16: component unmount disconnects observer and ignores queued callback
+    // AC-R23..R28 / R05 Explicit blur while popup genuinely stays open (pinnedOpen=true)
+    await until(
+      `!![...document.querySelectorAll('[data-side] button')].find(b => b.textContent.trim() === 'Tải thêm')`,
+      "R05 open explicit-blur: Load More mounted",
+    );
+    await evaluate(`(() => {
+      const btn = [...document.querySelectorAll('[data-side] button')].find(b => b.textContent.trim() === 'Tải thêm');
+      btn.focus();
+      btn.blur();
+    })()`);
+    assert.equal(
+      await evaluate(`document.activeElement === document.body`),
+      true,
+      "R05 explicit blur leaves activeElement at body",
+    );
+    await evaluate(`(() => {
+      const obs = window.__probeObservers.at(-1);
+      const target = [...obs.targets][0];
+      obs.fire([{ target, isIntersecting: true }]);
+    })()`);
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).pagKind === 'loading-more'`,
+      "R05 open explicit-blur: transitioned Load More -> loading-more",
+    );
+    assert.notEqual(
+      await evaluate(`document.activeElement?.id ?? null`),
+      "probe-input",
+      "AC-R16 (open popup): explicit blur while mounted must not trigger unwanted focus restore on unmount",
+    );
+    task05Evidence.popupActionFocus["explicit-blur-while-open"] =
+      await evaluate(
+        `document.activeElement?.id || document.activeElement?.tagName.toLowerCase()`,
+      );
+
+    // AC-05-16: component unmount disconnects active observer and ignores queued callback
+    await clickCenter("[data-probe-next-req]");
+    await until(
+      `JSON.parse(document.querySelector('[data-probe-state]').textContent).pagKind === 'has-more' && window.__probeObservers.at(-1)?.disconnected === false`,
+      "fresh active observer ready before unmount",
+    );
     const lastIdxBeforeUnmount = await evaluate(
       `window.__probeObservers.length - 1`,
     );
@@ -3413,7 +3863,7 @@ try {
       `window.__probeObservers[${lastIdxBeforeUnmount}].fire([{ target: window.__savedSentinel, isIntersecting: true }])`,
     );
     await delay(20);
-    assert.equal((await probeState()).calls, 2);
+    assert.equal((await probeState()).calls, 3);
 
     task05Evidence.observerLifecycle = {
       controlledChecksPassed: true,

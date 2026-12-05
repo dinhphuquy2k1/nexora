@@ -2,12 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
-export type LoadMorePaginationKind =
-  | "complete"
-  | "has-more"
-  | "loading-more"
-  | "load-more-error";
-
 export interface LoadMoreIdentity {
   datasetKey: string;
   requestKey: string;
