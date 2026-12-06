@@ -2098,6 +2098,8 @@ Production integration is planned for Task 04. Real Docker/API end-to-end and
 browser CI integration are planned for Task 05.
 
 For v9, the existing Task 01 runner verifies autofocus and committed selection
-before using keyboard focus to reveal the unfocused selected presentation. The
-Task 03 runner separately reports deferred transport and production SDK loopback
-HTTP cases, including Workspace 401 notification and stale-response fencing.
+before using keyboard focus to reveal the unfocused selected presentation (`22/22`
+required entries PASS). The Task 03 runner separately reports `23` deferred
+transport scenarios (`27` deferred POST and `34` deferred GET calls) and `7`
+production SDK loopback HTTP scenarios (`7` actual HTTP POST and `5` actual
+HTTP GET requests), including Workspace 401 notification and stale-response fencing.

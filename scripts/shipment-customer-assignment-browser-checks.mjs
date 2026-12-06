@@ -29,9 +29,19 @@ assert.ok(
 );
 const executable =
   process.env.CHROME_BIN ??
-  ["chromium", "google-chrome", "chromium-browser"].find(
-    (name) => spawnSync(name, ["--version"]).status === 0,
-  );
+  [
+    "chromium",
+    "google-chrome",
+    "chromium-browser",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  ].find((name) => {
+    try {
+      return spawnSync(name, ["--version"], { stdio: "ignore" }).status === 0;
+    } catch {
+      return false;
+    }
+  });
 assert.ok(executable, "Chromium is required");
 await mkdir(output, { recursive: true });
 await rm(evidencePath, { force: true });
@@ -686,8 +696,35 @@ try {
 
   assert.deepEqual(runtimeErrors, []);
   assert.deepEqual(consoleErrors, []);
+  assert.equal(httpRequests.length > 0, true);
   assert.deepEqual(readGitSourceIdentity(root), source);
   assert.equal(await sha256File(join(bundleDir, "bundle.js")), digest);
+  const deferredEntries = Object.entries(cases).filter(
+    ([name]) => !name.startsWith("HTTP "),
+  );
+  let deferredPosts = 0;
+  let deferredGets = 0;
+  for (const [, traceSteps] of deferredEntries) {
+    const finalStep = traceSteps[traceSteps.length - 1];
+    if (finalStep) {
+      deferredPosts += finalStep.state.posts.length;
+      deferredGets += finalStep.state.reads.length;
+    }
+  }
+  const actualHttpPosts = httpRequests.filter(
+    (entry) => entry.method === "POST",
+  ).length;
+  const actualHttpGets = httpRequests.filter(
+    (entry) => entry.method === "GET",
+  ).length;
+  const transportCounts = {
+    deferredScenarios: deferredEntries.length,
+    deferredPosts,
+    deferredGets,
+    httpScenarios: Object.keys(observedHttp).length,
+    actualHttpPosts,
+    actualHttpGets,
+  };
   await writeFile(
     evidencePath,
     JSON.stringify(
@@ -701,6 +738,7 @@ try {
         browser: spawnSync(executable, ["--version"], {
           encoding: "utf8",
         }).stdout.trim(),
+        transportCounts,
         cases,
         httpCases: observedHttp,
         httpRequests,
@@ -710,7 +748,7 @@ try {
     ),
   );
   console.log(
-    `SHIPMENT_CUSTOMER_ASSIGNMENT_BROWSER_PASS (${Object.keys(cases).length} scenarios)`,
+    `SHIPMENT_CUSTOMER_ASSIGNMENT_BROWSER_PASS (${Object.keys(cases).length} scenarios: ${transportCounts.deferredScenarios} deferred [POST=${deferredPosts}, GET=${deferredGets}], ${transportCounts.httpScenarios} HTTP [POST=${actualHttpPosts}, GET=${actualHttpGets}])`,
   );
 } finally {
   releaseHttp?.();
