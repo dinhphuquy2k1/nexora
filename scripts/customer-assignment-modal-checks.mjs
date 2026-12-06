@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { execSync, spawn, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   readFile,
   readdir,
@@ -48,16 +49,62 @@ assert.ok(
 
 await mkdir(outputDir, { recursive: true });
 
-// Clean only suite-owned generated PNG and evidence JSON files from previous runs (F10).
+// Clean only suite-owned generated PNG and evidence files from previous runs (F10).
 for (const entry of await readdir(outputDir)) {
-  if (/\.png$/i.test(entry) || entry === "evidence.json") {
+  if (
+    /\.png$/i.test(entry) ||
+    entry === "evidence.json" ||
+    entry === "acceptance-matrix.md"
+  ) {
     await rm(join(outputDir, entry), { force: true });
   }
 }
 
-const headSha = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+const headSha = execFileSync("git", ["rev-parse", "HEAD"], {
+  encoding: "utf8",
+}).trim();
+const headTree = execFileSync("git", ["rev-parse", "HEAD^{tree}"], {
+  encoding: "utf8",
+}).trim();
 const dirtyWorktree =
-  execSync("git status --porcelain", { encoding: "utf8" }).trim().length > 0;
+  execFileSync("git", ["status", "--porcelain"], {
+    encoding: "utf8",
+  }).trim().length > 0;
+
+// V2-F09: Load and validate build-provenance.json against live bundle.js & Git state.
+const provenancePath = join(outputDir, "build-provenance.json");
+let buildProvenance;
+try {
+  buildProvenance = JSON.parse(await readFile(provenancePath, "utf8"));
+} catch (err) {
+  throw new Error(
+    `Missing or invalid ${provenancePath}. Rebuild via provenance wrapper before running checks.`,
+    { cause: err },
+  );
+}
+const actualBundleSha256 = createHash("sha256")
+  .update(await readFile(join(bundleDir, "bundle.js")))
+  .digest("hex");
+assert.equal(
+  buildProvenance.bundleSha256,
+  actualBundleSha256,
+  "build-provenance.json bundleSha256 must match served artifacts/customer-assignment-modal-fixture/bundle.js",
+);
+assert.equal(
+  buildProvenance.sourceCommit,
+  headSha,
+  "build-provenance.json sourceCommit must match current git HEAD",
+);
+assert.equal(
+  buildProvenance.sourceTree,
+  headTree,
+  "build-provenance.json sourceTree must match current git HEAD^{tree}",
+);
+assert.equal(
+  buildProvenance.dirtyWorktree,
+  dirtyWorktree,
+  "build-provenance.json dirtyWorktree must match current worktree cleanliness",
+);
 
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -118,7 +165,7 @@ child.stderr.on("data", (chunk) => {
 
 let socket;
 const runtimeErrors = [];
-const knownFrozenConsoleWarnings = [];
+const consoleErrors = [];
 
 try {
   let wsUrl;
@@ -158,17 +205,12 @@ try {
     } else if (msg.method === "Runtime.consoleAPICalled") {
       if (msg.params.type === "error") {
         const text = msg.params.args
-          .map((a) => a.value ?? a.description)
+          .map((a) => a.value ?? a.description ?? "")
+          .filter(Boolean)
           .join(" ");
-        if (
-          text.startsWith(
-            "Base UI: <Combobox.Label> labels <Combobox.Trigger> only.",
-          )
-        ) {
-          knownFrozenConsoleWarnings.push(text);
-        } else {
-          runtimeErrors.push(text);
-        }
+        const formatted = text || "CONSOLE_ERROR";
+        consoleErrors.push(formatted);
+        runtimeErrors.push(formatted);
       }
     }
   });
@@ -256,7 +298,11 @@ try {
   const keyPress = async (key, code, keyCode, shift = false) => {
     const modifiers = shift ? 8 : 0;
     const textProps =
-      key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {};
+      key === "Enter"
+        ? { text: "\r", unmodifiedText: "\r" }
+        : key === " "
+          ? { text: " ", unmodifiedText: " " }
+          : {};
     await send("Input.dispatchKeyEvent", {
       type: "keyDown",
       key,
@@ -278,7 +324,23 @@ try {
   await send("Page.enable");
   await send("Runtime.enable");
   await send("DOM.enable");
+  await send("Accessibility.enable");
   const versionInfo = await send("Browser.getVersion");
+
+  const getAxCombobox = async (selector) => {
+    const { root } = await send("DOM.getDocument", { depth: 0 });
+    const { nodeId } = await send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector,
+    });
+    const { nodes } = await send("Accessibility.getPartialAXTree", {
+      nodeId,
+      fetchRelatives: true,
+    });
+    return (
+      nodes.find((n) => !n.ignored && n.role?.value === "combobox") ?? null
+    );
+  };
 
   const setViewport = (width, height, mobile = false) =>
     send("Emulation.setDeviceMetricsOverride", {
@@ -289,47 +351,95 @@ try {
       hasTouch: mobile,
     });
 
+  let navigationSequence = 0;
   const navigateScenario = async (scenario, extraQuery = "") => {
+    const expectedSeq = String(++navigationSequence);
     await send("Page.navigate", {
-      url: `${origin}/?scenario=${scenario}${extraQuery}`,
+      url: `${origin}/?scenario=${scenario}&navigationSequence=${expectedSeq}${extraQuery}`,
     });
     await until(
       `(() => {
         const el = document.querySelector('[data-assignment-fixture-state]');
         if (!el) return false;
-        try { return JSON.parse(el.textContent).scenario === ${JSON.stringify(scenario)}; }
+        try {
+          const parsed = JSON.parse(el.textContent);
+          return parsed.scenario === ${JSON.stringify(scenario)} && parsed.navigationSequence === ${JSON.stringify(expectedSeq)};
+        }
         catch { return false; }
       })()`,
-      `fixture ready: ${scenario}`,
+      `fixture ready: ${scenario} (seq=${expectedSeq})`,
     );
     await evaluate("document.fonts.ready.then(() => true)");
     await delay(50);
+    return Number(expectedSeq);
   };
+
+  const REQUIRED_BROWSER_EVIDENCE = [
+    "V2-F01-LABEL-CONTRACT",
+    "MOD01-MOD06",
+    "SUM01-SUM05",
+    "ACT06-ACT08",
+    "HDR09-HDR12",
+    "F07-ENTER",
+    "V2-F02-SELECTED-HOVER",
+    "INT05",
+    "F09-SESSION",
+    "PICK10-PICK12",
+    "V2-F03-SELECTED-MATRIX",
+    "ACT09-INT04",
+    "V2-F04-KEYBOARD-TRAVERSAL",
+    "F02-PROJECTION",
+    "V2-F06-INCONSISTENT-RESET",
+    "RE01-RE09",
+    "F05-OVERFLOW",
+    "MOD07-F04",
+    "V2-F05-SHORT-VIEWPORT-ACTIONS",
+    "V2-F07-NAVIGATION-SEQUENCE",
+    "V2-F09-BUILD-PROVENANCE",
+    "MOD04-INT10",
+  ];
+  assert.ok(
+    REQUIRED_BROWSER_EVIDENCE.length > 0,
+    "REQUIRED_BROWSER_EVIDENCE must not be empty",
+  );
+  assert.equal(
+    new Set(REQUIRED_BROWSER_EVIDENCE).size,
+    REQUIRED_BROWSER_EVIDENCE.length,
+    "REQUIRED_BROWSER_EVIDENCE must not contain duplicates",
+  );
 
   const capturedScreenshots = new Set();
   const evidence = {
     provenance: {
       testedCommitHead: headSha,
+      testedCommitTree: headTree,
       dirtyWorktree,
       originalBaseline: "39b7a893c1a5051386f5daf4396f8c9a45edd730",
-      designRevision: "rev-2026-12-06-shipment-customer-assignment-modal-v2",
+      designRevision: "rev-2026-12-06-shipment-customer-assignment-modal-v3",
       zipDigest:
         "3bf264fd3234c874a6f3050a4659c7baef3006a4860df47c484f71195e701588",
       browser: `${versionInfo.product} (${versionInfo.revision})`,
       executedAt: new Date().toISOString(),
       executionScope: "LOCAL_ASSIGNMENT_FIXTURE_CHROMIUM_CDP",
+      buildProvenance,
     },
     computed: {},
     interactions: {},
     viewports: {},
     acceptance: {},
-    knownFrozenConsoleWarnings: [],
+    consoleErrorCount: 0,
     screenshots: [],
   };
 
   const recordAcceptance = (id, status, type, detail) => {
     evidence.acceptance[id] = { status, type, detail };
   };
+  recordAcceptance(
+    "V2-F09-BUILD-PROVENANCE",
+    "PASS",
+    "PROVENANCE_VERIFICATION",
+    `Verified build-provenance.json bundleSha256=${actualBundleSha256.slice(0, 12)} matches served bundle.js and HEAD ${headSha.slice(0, 12)}`,
+  );
 
   // =========================================================================
   // 1. Desktop 1440x900 — assign-default + Disabled Submit pointer + HDR11/12
@@ -461,6 +571,64 @@ try {
   assert.equal(assignDefaultGeo.submitDisabled, true);
   assert.equal(assignDefaultGeo.submitDisabledOpacity, "0.65");
   assert.equal(assignDefaultGeo.submitDisabledCursor, "not-allowed");
+
+  // V2-F01: Native <label htmlFor="assignment-customer-input">, pointer click focus, AX name & trigger aria-label
+  const modalLabelCheck = await evaluate(`(() => {
+    const input = document.querySelector('#assignment-customer-input');
+    const label = document.querySelector('label[for="assignment-customer-input"]');
+    const trigger = document.querySelector('button[aria-label*="Khách hàng cần liên kết"]');
+    return {
+      hasLabel: !!label,
+      controlMatch: label?.control === input,
+      inputLabelsMatch: input?.labels?.length === 1 && input.labels[0] === label,
+      triggerLabelClosed: trigger?.getAttribute('aria-label') ?? null,
+    };
+  })()`);
+  assert.equal(modalLabelCheck.hasLabel, true);
+  assert.equal(modalLabelCheck.controlMatch, true);
+  assert.equal(modalLabelCheck.inputLabelsMatch, true);
+  assert.equal(
+    modalLabelCheck.triggerLabelClosed,
+    "Mở Khách hàng cần liên kết",
+  );
+  const modalInputAx = await getAxCombobox("#assignment-customer-input");
+  assert.equal(
+    modalInputAx?.name?.value,
+    "Khách hàng cần liên kết",
+    "modal combobox AX accessible name matches native label without * pollution",
+  );
+  await evaluate(
+    `document.querySelector('dialog header button').focus(); true;`,
+  );
+  await clickCenter('label[for="assignment-customer-input"]');
+  assert.equal(
+    await evaluate(
+      `document.activeElement?.id === 'assignment-customer-input'`,
+    ),
+    true,
+    "clicking modal native <label> moves focus to Combobox.Input",
+  );
+  if (await evaluate(`!!document.querySelector('[role="listbox"]')`)) {
+    await keyPress("Escape", "Escape", 27);
+    await until(
+      `!document.querySelector('[role="listbox"]')`,
+      "close popup after modal label click",
+    );
+  }
+  assert.equal(
+    await evaluate(
+      `document.activeElement?.id === 'assignment-customer-input'`,
+    ),
+    true,
+    "assign-default input remains focused before snapshot",
+  );
+  recordAcceptance(
+    "V2-F01-LABEL-CONTRACT",
+    "PASS",
+    "BROWSER_ASSERTION",
+    "Modal combobox native <label for>, pointer click focus, AX name, trigger aria-label, and zero console errors verified",
+  );
+
   await snap("assignment-default");
 
   // F08 §47 Disabled Submit genuine pointer interaction
@@ -677,9 +845,21 @@ try {
   );
 
   // =========================================================================
-  // 3. F03 v9 Option/Hover, F08 Overlap Hit Test, F07 Actual Enter Selection & Escape
+  // 3. F03 v9 Option/Hover, V2-F07 Consecutive Navigate, F08 Overlap Hit Test, F07 Actual Enter & V2-F02 Selected Hover
   // =========================================================================
-  await navigateScenario("assign-open");
+  const seqOpen1 = await navigateScenario("assign-open");
+  const seqOpen2 = await navigateScenario("assign-open");
+  assert.equal(
+    seqOpen2,
+    seqOpen1 + 1,
+    "V2-F07 consecutive navigateScenario('assign-open') must advance navigationSequence cleanly",
+  );
+  recordAcceptance(
+    "V2-F07-NAVIGATION-SEQUENCE",
+    "PASS",
+    "BROWSER_ASSERTION",
+    `Consecutive assign-open navigation advanced navigationSequence ${seqOpen1} -> ${seqOpen2} cleanly`,
+  );
   await until(
     `!!document.querySelector('[role="listbox"]')`,
     "assign-open listbox",
@@ -847,25 +1027,82 @@ try {
     "ArrowDown -> Enter commits option without submit; Submit click submits once",
   );
 
-  // Capture hovered/selected option presentation (F03 assignment-selected-option-hover)
+  // V2-F02: Hover actual SELECTED option after reopening popup (zero orange left border stripe, hover feedback)
+  const reopenSelectedId = (await getFixtureState()).selectedId;
+  assert.equal(reopenSelectedId, highlightedMeta.highlightedCustomerId);
   await clickCenter("#assignment-customer-input");
   await until(
     `!!document.querySelector('[role="listbox"]')`,
     "reopen after select",
   );
-  await moveMouseCenter('[data-fixture-option="cust-002"]');
-  await delay(80);
-  const selectedOptColors = await evaluate(`(() => {
-    const selOpt = document.querySelector('[data-fixture-option="cust-001"]');
+  const selectedOptSelector = `[data-fixture-option="${reopenSelectedId}"]`;
+  const preHoverSelected = await evaluate(`(() => {
+    const selOpt = document.querySelector(${JSON.stringify(selectedOptSelector)});
+    const roleOpt = selOpt.closest('[role="option"]');
     const av = selOpt.querySelector('span');
+    const rs = getComputedStyle(roleOpt);
+    const os = getComputedStyle(selOpt);
     return {
-      selectedAvatarBg: getComputedStyle(av).backgroundColor,
-      selectedAvatarColor: getComputedStyle(av).color,
+      ariaSelected: roleOpt.getAttribute('aria-selected'),
+      dataSelected: roleOpt.hasAttribute('data-selected'),
+      roleBg: rs.backgroundColor,
+      borderLeftWidth: rs.borderLeftWidth,
+      borderLeftColor: rs.borderLeftColor,
+      innerBorderLeftWidth: os.borderLeftWidth,
+      avatarBg: getComputedStyle(av).backgroundColor,
+      avatarColor: getComputedStyle(av).color,
     };
   })()`);
-  assert.equal(selectedOptColors.selectedAvatarBg, "rgb(245, 138, 36)");
-  assert.equal(selectedOptColors.selectedAvatarColor, "rgb(255, 255, 255)");
+  assert.ok(
+    preHoverSelected.ariaSelected === "true" || preHoverSelected.dataSelected,
+    "V2-F02 target option is genuinely the selected option",
+  );
+  await moveMouseCenter(selectedOptSelector);
+  await delay(100);
+  const postHoverSelected = await evaluate(`(() => {
+    const selOpt = document.querySelector(${JSON.stringify(selectedOptSelector)});
+    const roleOpt = selOpt.closest('[role="option"]');
+    const av = selOpt.querySelector('span');
+    const rs = getComputedStyle(roleOpt);
+    const os = getComputedStyle(selOpt);
+    return {
+      matchesHover: roleOpt.matches(':hover') || selOpt.matches(':hover'),
+      dataHighlighted: roleOpt.hasAttribute('data-highlighted'),
+      ariaSelected: roleOpt.getAttribute('aria-selected'),
+      dataSelected: roleOpt.hasAttribute('data-selected'),
+      roleBg: rs.backgroundColor,
+      borderLeftWidth: rs.borderLeftWidth,
+      innerBorderLeftWidth: os.borderLeftWidth,
+      avatarBg: getComputedStyle(av).backgroundColor,
+      avatarColor: getComputedStyle(av).color,
+    };
+  })()`);
+  assert.equal(
+    postHoverSelected.matchesHover,
+    true,
+    "V2-F02 pointer must hover the actual selected option",
+  );
+  assert.ok(
+    postHoverSelected.ariaSelected === "true" || postHoverSelected.dataSelected,
+    "V2-F02 hovered option remains marked selected",
+  );
+  assert.equal(postHoverSelected.borderLeftWidth, "0px");
+  assert.equal(postHoverSelected.innerBorderLeftWidth, "0px");
+  assert.equal(postHoverSelected.avatarBg, "rgb(245, 138, 36)");
+  assert.equal(postHoverSelected.avatarColor, "rgb(255, 255, 255)");
   await snap("assignment-selected-option-hover");
+  evidence.interactions.selectedOptionHover = {
+    status: "PASS",
+    selectedId: reopenSelectedId,
+    preHoverSelected,
+    postHoverSelected,
+  };
+  recordAcceptance(
+    "V2-F02-SELECTED-HOVER",
+    "PASS",
+    "BROWSER_ASSERTION",
+    `Hovered actual selected option (${reopenSelectedId}); verified :hover, selected state, zero left border stripe, and avatar highlight`,
+  );
 
   // Independent two-step Escape test (F07 §41)
   await navigateScenario("assign-open");
@@ -988,7 +1225,11 @@ try {
   assert.equal(loadingGeo.inputDisabled, false);
   assert.equal(loadingGeo.optionCount, 0);
   assert.equal(loadingGeo.submitDisabled, true);
-  assert.ok(loadingGeo.popupText.length > 0);
+  assert.equal(
+    loadingGeo.popupText.includes("Đang tải dữ liệu..."),
+    true,
+    `V2-F08 loading popup must display 'Đang tải dữ liệu...', got: ${loadingGeo.popupText}`,
+  );
   await snap("assignment-loading");
 
   await navigateScenario("assign-empty");
@@ -1095,46 +1336,153 @@ try {
   assert.equal(selectedGeo.submitDisabled, false);
   await snap("assignment-selected");
 
-  // F08 §46 Native Tab & Shift+Tab cycle (popup closed) stays contained in dialog and skips disabled Submit
-  const tabCycleIds = [];
+  // V2-F04: 3 independent Tab/Shift+Tab keyboard traversals inside dialog + Space Checkbox toggle
+  const classifyActiveStop = async () =>
+    evaluate(`(() => {
+      const a = document.activeElement;
+      const dlg = document.querySelector('dialog');
+      const inDialog = !!dlg?.contains(a);
+      if (!a) return { inDialog: false, key: 'none' };
+      if (a.closest('header') && a.tagName === 'BUTTON') return { inDialog, key: 'header-close' };
+      if (a.id === 'assignment-customer-input') return { inDialog, key: 'combobox-input' };
+      if (a.getAttribute('aria-label') === 'Xóa lựa chọn') return { inDialog, key: 'clear-selection' };
+      if (a.tagName === 'INPUT' && a.type === 'checkbox') return { inDialog, key: 'checkbox' };
+      if (a.closest('footer') && a.getAttribute('data-variant') === 'secondary') return { inDialog, key: 'footer-cancel' };
+      if (a.closest('footer') && a.type === 'submit') return { inDialog, key: 'footer-submit' };
+      return { inDialog, key: a.id || a.getAttribute('aria-label') || a.tagName };
+    })()`);
+
+  // Traversal 1: assign-default (disabled Submit skipped, wraps Cancel -> Close)
+  await navigateScenario("assign-default");
+  await until(`!!document.querySelector('dialog')?.open`, "V2-F04 traversal 1");
   await evaluate(
     `document.querySelector('dialog header button').focus(); true;`,
   );
-  for (let i = 0; i < 6; i++) {
-    const info = await evaluate(`(() => ({
-      inDialog: document.querySelector('dialog').contains(document.activeElement),
-      tag: document.activeElement?.tagName,
-      ariaLabel: document.activeElement?.getAttribute('aria-label') || null,
-      type: document.activeElement?.getAttribute('type') || null,
-      id: document.activeElement?.id || null,
-    }))()`);
-    assert.equal(
-      info.inDialog,
-      true,
-      "Tab focus stays contained inside dialog",
-    );
-    tabCycleIds.push(info.id || info.ariaLabel || info.type || info.tag);
+  const t1Forward = [];
+  for (let i = 0; i < 4; i++) {
+    const stop = await classifyActiveStop();
+    assert.equal(stop.inDialog, true, "T1 focus stayed in dialog");
+    t1Forward.push(stop.key);
     await keyPress("Tab", "Tab", 9);
   }
-  await keyPress("Tab", "Tab", 9, true);
+  assert.deepEqual(t1Forward, [
+    "header-close",
+    "combobox-input",
+    "footer-cancel",
+    "header-close",
+  ]);
   assert.equal(
-    await evaluate(
-      `document.querySelector('dialog').contains(document.activeElement)`,
-    ),
-    true,
-    "Shift+Tab stays inside dialog",
+    t1Forward.includes("footer-submit"),
+    false,
+    "disabled Submit skipped",
   );
+
+  // Traversal 2: assign-selected (enabled Submit reachable -> Shift+Tab -> Clear -> disabled Submit skipped)
+  await navigateScenario("assign-selected");
+  await until(
+    `!!document.querySelector('[data-fixture-selected]')`,
+    "V2-F04 traversal 2",
+  );
+  await evaluate(
+    `document.querySelector('dialog header button').focus(); true;`,
+  );
+  const t2Forward = [];
+  for (let i = 0; i < 6; i++) {
+    const stop = await classifyActiveStop();
+    assert.equal(stop.inDialog, true, "T2 focus stayed in dialog");
+    t2Forward.push(stop.key);
+    if (i < 5) {
+      await keyPress("Tab", "Tab", 9);
+    }
+  }
+  assert.deepEqual(t2Forward, [
+    "header-close",
+    "combobox-input",
+    "clear-selection",
+    "footer-cancel",
+    "footer-submit",
+    "header-close",
+  ]);
+  await keyPress("Tab", "Tab", 9, true);
+  assert.equal((await classifyActiveStop()).key, "footer-submit");
+  await keyPress("Tab", "Tab", 9, true);
+  assert.equal((await classifyActiveStop()).key, "footer-cancel");
   await clickCenter('button[aria-label="Xóa lựa chọn"]');
   await until(
     `document.querySelector('dialog footer button[type="submit"]').disabled === true`,
     "ACT09 clear disables submit",
   );
-  evidence.interactions.tabContainment = { status: "PASS", stops: tabCycleIds };
+  await evaluate(
+    `document.querySelector('#assignment-customer-input').focus(); true;`,
+  );
+  await keyPress("Tab", "Tab", 9);
+  assert.equal(
+    (await classifyActiveStop()).key,
+    "footer-cancel",
+    "cleared Submit skipped",
+  );
+  await keyPress("Tab", "Tab", 9);
+  assert.equal((await classifyActiveStop()).key, "header-close");
+
+  // Traversal 3: reassign-unconfirmed (Tab to Checkbox -> actual Space toggle -> Tab Submit -> Shift+Tab)
+  await navigateScenario("reassign-unconfirmed");
+  await until(
+    `!!document.querySelector('dialog input[type="checkbox"]')`,
+    "V2-F04 traversal 3",
+  );
+  await evaluate(
+    `document.querySelector('dialog header button').focus(); true;`,
+  );
+  const t3PreSpace = [];
+  for (let i = 0; i < 4; i++) {
+    const stop = await classifyActiveStop();
+    assert.equal(stop.inDialog, true);
+    t3PreSpace.push(stop.key);
+    if (stop.key !== "checkbox") {
+      await keyPress("Tab", "Tab", 9);
+    }
+  }
+  assert.deepEqual(t3PreSpace, [
+    "header-close",
+    "combobox-input",
+    "clear-selection",
+    "checkbox",
+  ]);
+  await keyPress(" ", "Space", 32);
+  await until(
+    `(() => { const s = JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent); return document.querySelector('dialog input[type="checkbox"]').checked === true && !!s.confirmation && document.querySelector('dialog footer button[type="submit"]').disabled === false; })()`,
+    "V2-F04 Space key toggles checkbox & enables Submit",
+  );
+  const t3PostSpaceForward = [];
+  for (let i = 0; i < 2; i++) {
+    await keyPress("Tab", "Tab", 9);
+    t3PostSpaceForward.push((await classifyActiveStop()).key);
+  }
+  assert.deepEqual(t3PostSpaceForward, ["footer-cancel", "footer-submit"]);
+  await keyPress("Tab", "Tab", 9, true);
+  assert.equal((await classifyActiveStop()).key, "footer-cancel");
+  await keyPress("Tab", "Tab", 9, true);
+  assert.equal((await classifyActiveStop()).key, "checkbox");
+
+  evidence.interactions.tabContainment = {
+    status: "PASS",
+    t1Forward,
+    t2Forward,
+    t3PreSpace,
+    t3PostSpaceForward,
+    checkboxToggledBySpace: true,
+  };
   recordAcceptance(
     "ACT09-INT04",
     "PASS",
     "BROWSER_ASSERTION",
     "Native Tab/Shift+Tab cycle & Clear Selection verified",
+  );
+  recordAcceptance(
+    "V2-F04-KEYBOARD-TRAVERSAL",
+    "PASS",
+    "BROWSER_ASSERTION",
+    "3 independent Tab/Shift+Tab traversals (assign-default, assign-selected+clear, reassign-unconfirmed+Space toggle) verified",
   );
 
   // =========================================================================
@@ -1178,13 +1526,58 @@ try {
   assert.equal(inconsistentGeo.closeDisabled, false);
   await snap("assignment-inconsistent-projection");
 
-  // Restore consistent projection -> confirmation not reused
+  // V2-F06: Consistent confirmed -> Inconsistent projection (resets confirmation, disables checkbox & submit, hides comparison, shows alert) -> Restore consistent (stays null!) -> Re-confirm
+  await navigateScenario("reassign-unconfirmed");
+  await until(
+    `!!document.querySelector('dialog input[type="checkbox"]')`,
+    "V2-F06 start reassign-unconfirmed",
+  );
+  await clickCenter('dialog input[type="checkbox"]');
+  await until(
+    `!!JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).confirmation && document.querySelector('dialog footer button[type="submit"]').disabled === false`,
+    "V2-F06 confirmed before inconsistent toggle",
+  );
+  await evaluate(
+    `document.querySelector('#fixture-toggle-inconsistent').click(); true;`,
+  );
+  await until(
+    `!!document.querySelector('[data-customer-projection="inconsistent"]')`,
+    "V2-F06 switched to inconsistent projection",
+  );
+  const v2f06InconsistentState = await evaluate(`(() => {
+    const dlg = document.querySelector('dialog');
+    const st = JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent);
+    const cb = dlg.querySelector('input[type="checkbox"]');
+    return {
+      confirmation: st.confirmation,
+      alertCount: dlg.querySelectorAll('[role="alert"]').length,
+      hasComparison: !!dlg.querySelector('[class*="comparisonCard"]'),
+      hasCheckbox: !!cb,
+      checkboxDisabled: cb ? cb.disabled : null,
+      submitDisabled: dlg.querySelector('footer button[type="submit"]').disabled,
+    };
+  })()`);
+  assert.equal(v2f06InconsistentState.confirmation, null);
+  assert.equal(v2f06InconsistentState.alertCount, 1);
+  assert.equal(v2f06InconsistentState.hasComparison, false);
+  assert.ok(
+    !v2f06InconsistentState.hasCheckbox ||
+      v2f06InconsistentState.checkboxDisabled === true,
+  );
+  assert.equal(v2f06InconsistentState.submitDisabled, true);
+
   await evaluate(
     `document.querySelector('#fixture-toggle-inconsistent').click(); true;`,
   );
   await until(
     `!document.querySelector('[data-customer-projection="inconsistent"]')`,
-    "restored consistent projection",
+    "V2-F06 restored consistent projection",
+  );
+  const v2f06Restored = await getFixtureState();
+  assert.equal(
+    v2f06Restored.confirmation,
+    null,
+    "V2-F06 restored confirmation remains null",
   );
   assert.equal(
     await evaluate(
@@ -1197,6 +1590,18 @@ try {
       `document.querySelector('dialog footer button[type="submit"]').disabled`,
     ),
     true,
+  );
+  await clickCenter('dialog input[type="checkbox"]');
+  await until(
+    `document.querySelector('dialog input[type="checkbox"]').checked === true && document.querySelector('dialog footer button[type="submit"]').disabled === false`,
+    "V2-F06 re-confirm enables submit",
+  );
+  evidence.interactions.inconsistentProjectionReset = v2f06InconsistentState;
+  recordAcceptance(
+    "V2-F06-INCONSISTENT-RESET",
+    "PASS",
+    "BROWSER_ASSERTION",
+    "Confirmed -> inconsistent disables submit/hides comparison/clears confirmation -> restore keeps null -> re-confirm enables submit",
   );
   recordAcceptance(
     "F02-PROJECTION",
@@ -1351,39 +1756,220 @@ try {
     "Child rects, ellipsis & button separation verified without horizontal overflow",
   );
 
-  // 375x812 & 390x844 narrow container query for selectedPhone hiding + code visibility (F03)
-  await setViewport(375, 812, true);
-  await navigateScenario("assign-selected");
-  await until(
-    `!!document.querySelector('[data-fixture-selected]')`,
-    "375x812 assign-selected",
+  // V2-F03: Rich Selected Presentation Matrix across 1440x900, 390x844, 375x812
+  const selectedMatrixCases = [
+    {
+      vw: 1440,
+      vh: 900,
+      mobile: false,
+      scenario: "assign-selected",
+      expectNormalCode: true,
+      hasPhone: true,
+    },
+    {
+      vw: 1440,
+      vh: 900,
+      mobile: false,
+      scenario: "assign-selected-long-name",
+      expectNormalCode: true,
+      hasPhone: true,
+    },
+    {
+      vw: 1440,
+      vh: 900,
+      mobile: false,
+      scenario: "assign-selected-long-customer",
+      expectNormalCode: false,
+      hasPhone: true,
+    },
+    {
+      vw: 1440,
+      vh: 900,
+      mobile: false,
+      scenario: "assign-selected-no-phone",
+      expectNormalCode: true,
+      hasPhone: false,
+    },
+    {
+      vw: 390,
+      vh: 844,
+      mobile: true,
+      scenario: "assign-selected",
+      expectNormalCode: true,
+      hasPhone: true,
+    },
+    {
+      vw: 390,
+      vh: 844,
+      mobile: true,
+      scenario: "assign-selected-long-name",
+      expectNormalCode: true,
+      hasPhone: true,
+      snapName: "assignment-selected-long-390",
+    },
+    {
+      vw: 390,
+      vh: 844,
+      mobile: true,
+      scenario: "assign-selected-long-customer",
+      expectNormalCode: false,
+      hasPhone: true,
+    },
+    {
+      vw: 390,
+      vh: 844,
+      mobile: true,
+      scenario: "assign-selected-no-phone",
+      expectNormalCode: true,
+      hasPhone: false,
+    },
+    {
+      vw: 375,
+      vh: 812,
+      mobile: true,
+      scenario: "assign-selected",
+      expectNormalCode: true,
+      hasPhone: true,
+      snapName: "assignment-selected-narrow",
+    },
+    {
+      vw: 375,
+      vh: 812,
+      mobile: true,
+      scenario: "assign-selected-long-name",
+      expectNormalCode: true,
+      hasPhone: true,
+    },
+    {
+      vw: 375,
+      vh: 812,
+      mobile: true,
+      scenario: "assign-selected-long-customer",
+      expectNormalCode: false,
+      hasPhone: true,
+      snapName: "assignment-selected-long-375",
+    },
+    {
+      vw: 375,
+      vh: 812,
+      mobile: true,
+      scenario: "assign-selected-no-phone",
+      expectNormalCode: true,
+      hasPhone: false,
+    },
+  ];
+  const selectedMatrixResults = [];
+  for (const tc of selectedMatrixCases) {
+    await setViewport(tc.vw, tc.vh, tc.mobile);
+    await navigateScenario(tc.scenario);
+    await until(
+      `!!document.querySelector('[data-fixture-selected]')`,
+      `V2-F03 ${tc.vw}x${tc.vh} ${tc.scenario}`,
+    );
+    const m = await evaluate(`(() => {
+      const dlg = document.querySelector('dialog');
+      const host = dlg.querySelector('[class*="selectorHost"]');
+      const sel = dlg.querySelector('[data-fixture-selected]');
+      const textWrap = sel.querySelector('[class*="selectedText"]');
+      const nameEl = sel.querySelector('[data-fixture-selected-name]');
+      const codeEl = sel.querySelector('[data-fixture-selected-code]');
+      const phoneEl = sel.querySelector('[data-fixture-selected-phone]');
+      const sepCount = sel.querySelectorAll('[class*="metadataSeparator"]').length;
+      const clearBtn = dlg.querySelector('button[aria-label="Xóa lựa chọn"]');
+      const triggerBtn = dlg.querySelector('button[aria-label*="Khách hàng cần liên kết"]');
+      const hr = host.getBoundingClientRect();
+      const sr = sel.getBoundingClientRect();
+      const tr = textWrap.getBoundingClientRect();
+      const nr = nameEl.getBoundingClientRect();
+      const cr = codeEl.getBoundingClientRect();
+      const cbr = clearBtn.getBoundingClientRect();
+      const tbr = triggerBtn.getBoundingClientRect();
+      return {
+        hostWidth: Math.round(hr.width * 100) / 100,
+        identityWidth: Math.round(sr.width),
+        textWidth: Math.round(tr.width),
+        nameWidth: Math.round(nr.width),
+        codeClientWidth: codeEl.clientWidth,
+        codeScrollWidth: codeEl.scrollWidth,
+        codeRight: Math.round(cr.right * 100) / 100,
+        textRight: Math.round(tr.right * 100) / 100,
+        clearLeft: Math.round(cbr.left * 100) / 100,
+        clearRight: Math.round(cbr.right * 100) / 100,
+        triggerLeft: Math.round(tbr.left * 100) / 100,
+        clearSize: [Math.round(cbr.width), Math.round(cbr.height)],
+        triggerSize: [Math.round(tbr.width), Math.round(tbr.height)],
+        hasPhoneEl: !!phoneEl,
+        phoneDisplay: phoneEl ? getComputedStyle(phoneEl).display : null,
+        sepCount,
+        overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      };
+    })()`);
+    assert.equal(
+      m.overflowX,
+      false,
+      `V2-F03 no horizontal overflow (${tc.vw}x${tc.vh} ${tc.scenario})`,
+    );
+    assert.ok(
+      m.nameWidth > 0,
+      `V2-F03 name visible (${tc.vw}x${tc.vh} ${tc.scenario})`,
+    );
+    assert.ok(
+      m.codeClientWidth > 0,
+      `V2-F03 code visible (${tc.vw}x${tc.vh} ${tc.scenario})`,
+    );
+    if (tc.expectNormalCode) {
+      assert.ok(
+        m.codeScrollWidth <= m.codeClientWidth + 1,
+        `V2-F03 normal customer code must not truncate (${tc.vw}x${tc.vh} ${tc.scenario}): scrollWidth=${m.codeScrollWidth} clientWidth=${m.codeClientWidth}`,
+      );
+    }
+    assert.ok(
+      m.textRight <= m.clearLeft + 1,
+      `V2-F03 selected text must not collide with clear button (${tc.vw}x${tc.vh} ${tc.scenario})`,
+    );
+    assert.ok(
+      m.clearRight <= m.triggerLeft + 1,
+      `V2-F03 clear & trigger buttons must not overlap (${tc.vw}x${tc.vh} ${tc.scenario})`,
+    );
+    if (!tc.hasPhone) {
+      assert.equal(
+        m.hasPhoneEl,
+        false,
+        "V2-F03 no-phone omits selectedPhone element",
+      );
+      assert.equal(m.sepCount, 0, "V2-F03 no-phone omits dangling separator");
+    } else if (m.hostWidth <= 340) {
+      assert.equal(
+        m.phoneDisplay,
+        "none",
+        `V2-F03 container query hides selectedPhone <= 340px (${tc.vw}x${tc.vh} ${tc.scenario})`,
+      );
+    } else {
+      assert.notEqual(
+        m.phoneDisplay,
+        "none",
+        `V2-F03 desktop shows selectedPhone (${tc.vw}x${tc.vh} ${tc.scenario})`,
+      );
+    }
+    if (tc.snapName) {
+      await snap(tc.snapName);
+    }
+    selectedMatrixResults.push({
+      viewport: `${tc.vw}x${tc.vh}`,
+      scenario: tc.scenario,
+      ...m,
+    });
+  }
+  evidence.computed.selectedMatrix = selectedMatrixResults;
+  evidence.computed.narrowSelected = selectedMatrixResults.find(
+    (r) => r.viewport === "375x812" && r.scenario === "assign-selected",
   );
-  const narrowMetrics = await evaluate(`(() => {
-    const host = document.querySelector('[class*="selectorHost"]');
-    const phone = document.querySelector('[data-fixture-selected-phone]');
-    const code = document.querySelector('[data-fixture-selected-code]');
-    const clearBtn = document.querySelector('button[aria-label="Xóa lựa chọn"]');
-    return {
-      selectorHostWidth: Math.round(host.getBoundingClientRect().width),
-      phoneDisplay: getComputedStyle(phone).display,
-      codeRight: Math.round(code.getBoundingClientRect().right),
-      clearLeft: Math.round(clearBtn.getBoundingClientRect().left),
-      overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    };
-  })()`);
-  assert.ok(narrowMetrics.selectorHostWidth <= 340);
-  assert.equal(
-    narrowMetrics.phoneDisplay,
-    "none",
-    "F03 container query hides selectedPhone <= 340px",
+  recordAcceptance(
+    "V2-F03-SELECTED-MATRIX",
+    "PASS",
+    "BROWSER_ASSERTION",
+    `Verified ${selectedMatrixResults.length} rich-selected geometry combinations across 1440x900, 390x844, 375x812`,
   );
-  assert.ok(
-    narrowMetrics.codeRight <= narrowMetrics.clearLeft,
-    "F03 code does not collide with clear button",
-  );
-  assert.equal(narrowMetrics.overflowX, false);
-  await snap("assignment-selected-narrow");
-  evidence.computed.narrowSelected = narrowMetrics;
 
   // 390x844 assign-open mobile + 390x420 assign-open upward flip + 390x420 F04 full reassign scroll
   for (const [vw, vh, snapName] of [
@@ -1430,14 +2016,22 @@ try {
       overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       headerTop: Math.round(hdr.top),
       headerBottom: Math.round(hdr.bottom),
+      bodyTop: Math.round(body.getBoundingClientRect().top),
+      bodyBottom: Math.round(body.getBoundingClientRect().bottom),
       bodyClientHeight: body.clientHeight,
       bodyScrollHeight: body.scrollHeight,
       footerOutsideBody: footerRegion && footer.closest('[class*="body"]') === null,
       footerTopBefore: Math.round(fr.top),
       footerBottomBefore: Math.round(fr.bottom),
+      cancelLeft: Math.round(cancel.left),
+      cancelTop: Math.round(cancel.top),
+      cancelBottom: Math.round(cancel.bottom),
       cancelHeight: Math.round(cancel.height),
-      submitHeight: Math.round(submit.height),
+      submitRight: Math.round(submit.right),
       submitTop: Math.round(submit.top),
+      submitBottom: Math.round(submit.bottom),
+      submitHeight: Math.round(submit.height),
+      viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
     };
   })()`);
@@ -1447,24 +2041,56 @@ try {
     scrollMetricsBefore.bodyScrollHeight > scrollMetricsBefore.bodyClientHeight,
     "F04 short viewport body scrolls",
   );
+  assert.ok(
+    scrollMetricsBefore.headerTop >= 0,
+    "V2-F05 header within viewport",
+  );
+  assert.ok(
+    scrollMetricsBefore.headerBottom <= scrollMetricsBefore.footerTopBefore,
+  );
+  assert.ok(
+    scrollMetricsBefore.bodyBottom <= scrollMetricsBefore.footerTopBefore + 1,
+  );
   assert.ok(scrollMetricsBefore.cancelHeight >= 36);
   assert.ok(scrollMetricsBefore.submitHeight >= 36);
+  assert.ok(scrollMetricsBefore.cancelLeft >= 0);
+  assert.ok(
+    scrollMetricsBefore.submitRight <= scrollMetricsBefore.viewportWidth,
+  );
+  assert.ok(
+    scrollMetricsBefore.cancelTop >= scrollMetricsBefore.footerTopBefore,
+  );
+  assert.ok(
+    scrollMetricsBefore.submitTop >= scrollMetricsBefore.footerTopBefore,
+  );
   assert.ok(
     scrollMetricsBefore.footerBottomBefore <=
       scrollMetricsBefore.viewportHeight,
   );
 
-  // Scroll body to max -> footer must remain stationary!
+  // Scroll body to max -> footer must remain stationary + checkbox visibly above footer + hit-testing & real Submit/Cancel click!
   const footerAfterScroll = await evaluate(`(() => {
     const body = document.querySelector('dialog [class*="body"]');
     body.scrollTop = body.scrollHeight;
-    const fr = document.querySelector('dialog footer').getBoundingClientRect();
+    const footer = document.querySelector('dialog footer');
+    const fr = footer.getBoundingClientRect();
     const cb = document.querySelector('dialog input[type="checkbox"]').getBoundingClientRect();
+    const cancelBtn = footer.querySelector('button[data-variant="secondary"]');
+    const submitBtn = footer.querySelector('button[type="submit"]');
+    const cr = cancelBtn.getBoundingClientRect();
+    const sr = submitBtn.getBoundingClientRect();
+    const cancelHit = document.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2);
+    const submitHit = document.elementFromPoint(sr.left + sr.width / 2, sr.top + sr.height / 2);
     return {
       bodyScrollTop: body.scrollTop,
       footerTopAfter: Math.round(fr.top),
+      footerBottomAfter: Math.round(fr.bottom),
+      cbTop: Math.round(cb.top),
       cbBottom: Math.round(cb.bottom),
-      cbVisibleAboveFooter: cb.top >= body.getBoundingClientRect().top && cb.bottom <= document.querySelector('dialog footer').getBoundingClientRect().top + 2,
+      cbVisibleAboveFooter: cb.top >= body.getBoundingClientRect().top - 1 && cb.bottom <= fr.top + 2,
+      cancelHitMatches: cancelHit?.closest('button') === cancelBtn,
+      submitHitMatches: submitHit?.closest('button') === submitBtn,
+      submitDisabledInitially: submitBtn.disabled,
     };
   })()`);
   assert.ok(footerAfterScroll.bodyScrollTop > 0);
@@ -1474,12 +2100,39 @@ try {
     ) <= 1,
     "F04 footer remains fixed while body scrolls",
   );
+  assert.equal(
+    footerAfterScroll.cbVisibleAboveFooter,
+    true,
+    "V2-F05 scrolled checkbox must sit cleanly inside body bounds above footer",
+  );
+  assert.equal(
+    footerAfterScroll.cancelHitMatches,
+    true,
+    "V2-F05 elementFromPoint at Cancel center must hit Cancel button",
+  );
+  assert.equal(
+    footerAfterScroll.submitHitMatches,
+    true,
+    "V2-F05 elementFromPoint at Submit center must hit Submit button",
+  );
+  assert.equal(footerAfterScroll.submitDisabledInitially, false);
   await snap("reassignment-short-viewport");
-  // Toggle checkbox on scrolled short viewport
+
+  // Actual Submit click while scrolled at 390x420 -> increments submitCount, then uncheck + Cancel click closes modal
+  await clickCenter('dialog footer button[type="submit"]');
+  await until(
+    `JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).submitCount === 1`,
+    "V2-F05 actual Submit click succeeds on short viewport",
+  );
   await clickCenter('dialog input[type="checkbox"]');
   await until(
-    `document.querySelector('dialog input[type="checkbox"]').checked === false`,
+    `document.querySelector('dialog input[type="checkbox"]').checked === false && document.querySelector('dialog footer button[type="submit"]').disabled === true`,
     "F04 checkbox interactive in scrolled short viewport",
+  );
+  await clickCenter('dialog footer button[data-variant="secondary"]');
+  await until(
+    `!document.querySelector('dialog')?.open && JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).dismissCount === 1`,
+    "V2-F05 actual Cancel click dismisses short viewport dialog",
   );
   evidence.computed.shortViewportReassign = {
     before: scrollMetricsBefore,
@@ -1490,6 +2143,12 @@ try {
     "PASS",
     "BROWSER_ASSERTION",
     "Footer stays fixed outside scrollable body at 390x420 with usable checkbox and actions",
+  );
+  recordAcceptance(
+    "V2-F05-SHORT-VIEWPORT-ACTIONS",
+    "PASS",
+    "BROWSER_ASSERTION",
+    "390x420 full bounds, cbVisibleAboveFooter, elementFromPoint hit-testing, and real Submit/Cancel clicks verified",
   );
 
   // =========================================================================
@@ -1563,19 +2222,69 @@ try {
   );
 
   evidence.screenshots = [...capturedScreenshots].sort();
-  evidence.knownFrozenConsoleWarnings = [
-    ...new Set(knownFrozenConsoleWarnings),
-  ];
+  evidence.consoleErrorCount = consoleErrors.length;
   assert.deepEqual(runtimeErrors, [], "Zero runtime exceptions");
+  assert.deepEqual(
+    consoleErrors,
+    [],
+    "Zero console errors (including Base UI Combobox.Label contract)",
+  );
+
+  // V2-F08: Strict completeness validator over REQUIRED_BROWSER_EVIDENCE before emitting PASS
+  for (const requiredId of REQUIRED_BROWSER_EVIDENCE) {
+    const entry = evidence.acceptance[requiredId];
+    assert.ok(
+      entry,
+      `Missing required browser acceptance evidence ID: ${requiredId}`,
+    );
+    assert.equal(
+      entry.status,
+      "PASS",
+      `Required browser acceptance ID ${requiredId} must have status PASS (got ${entry?.status})`,
+    );
+  }
+
   await writeFile(
     join(outputDir, "evidence.json"),
     JSON.stringify(evidence, null, 2),
   );
+
+  // V2-F09: Emit human-readable acceptance-matrix.md generated strictly from evidence.json
+  const matrixLines = [
+    "# NEXORA-080 Task 01 v3 Browser Acceptance Matrix",
+    "",
+    `- **Design Revision**: \`${evidence.provenance.designRevision}\``,
+    `- **Tested Commit**: \`${evidence.provenance.testedCommitHead}\``,
+    `- **Dirty Worktree**: \`${String(evidence.provenance.dirtyWorktree)}\``,
+    `- **Bundle SHA-256**: \`${buildProvenance.bundleSha256}\``,
+    `- **Browser**: ${evidence.provenance.browser}`,
+    `- **Console Errors**: ${evidence.consoleErrorCount}`,
+    `- **Screenshots**: ${evidence.screenshots.length}`,
+    "",
+    "| Acceptance ID | Status | Evidence Type | Detail |",
+    "| --- | --- | --- | --- |",
+    ...Object.entries(evidence.acceptance).map(
+      ([id, row]) =>
+        `| \`${id}\` | ${row.status} | ${row.type} | ${String(row.detail).replace(/\|/g, "\\|")} |`,
+    ),
+    "",
+    "## Screenshots",
+    "",
+    ...evidence.screenshots.map((file) => `- \`${file}\``),
+    "",
+  ];
+  await writeFile(
+    join(outputDir, "acceptance-matrix.md"),
+    `${matrixLines.join("\n")}`,
+  );
+
   console.log(
     "CUSTOMER_ASSIGNMENT_MODAL_ACCEPTANCE_PASS",
     JSON.stringify({
       screenshots: evidence.screenshots.length,
       acceptanceKeys: Object.keys(evidence.acceptance).length,
+      requiredPassed: REQUIRED_BROWSER_EVIDENCE.length,
+      consoleErrorCount: evidence.consoleErrorCount,
       dirtyWorktree,
       headSha,
     }),

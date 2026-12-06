@@ -145,6 +145,7 @@ child.stderr.on("data", (chunk) => {
 
 let socket;
 const runtimeErrors = [];
+const consoleErrors = [];
 
 try {
   let wsUrl;
@@ -181,6 +182,16 @@ try {
           "EXCEPTION",
       );
     }
+    if (
+      msg.method === "Runtime.consoleAPICalled" &&
+      msg.params?.type === "error"
+    ) {
+      const formatted = (msg.params.args ?? [])
+        .map((arg) => arg.value ?? arg.description ?? "")
+        .filter(Boolean)
+        .join(" ");
+      consoleErrors.push(formatted || "CONSOLE_ERROR");
+    }
     if (msg.id && pending.has(msg.id)) {
       const { resolve: res, reject: rej } = pending.get(msg.id);
       pending.delete(msg.id);
@@ -215,6 +226,7 @@ try {
   const until = async (expr, label = expr) => {
     for (let i = 0; i < 80; i++) {
       assert.deepEqual(runtimeErrors, [], `runtime errors during: ${label}`);
+      assert.deepEqual(consoleErrors, [], `console errors during: ${label}`);
       if (await evaluate(expr)) return;
       await delay(50);
     }
@@ -363,6 +375,62 @@ try {
     "trigger removed from tab order alongside input",
   );
   assert.equal(baseGeo.height, 36, "default control height matches 36px token");
+
+  // V2-F01: Native <label htmlFor={inputId}> association, pointer focus, required/disabled AX naming
+  const labelBinding = await evaluate(`(() => {
+    const input = document.querySelector('#primary-input');
+    const field = input.closest('[data-size]');
+    const label = field.querySelector('label[for="primary-input"]');
+    const trigger = field.querySelector('button[aria-label*="Mở"], button[aria-label*="Đóng"]');
+    return {
+      hasLabel: !!label,
+      htmlFor: label?.htmlFor ?? null,
+      controlMatch: label?.control === input,
+      inputLabelsMatch: input.labels?.length === 1 && input.labels[0] === label,
+      triggerLabelClosed: trigger?.getAttribute('aria-label') ?? null,
+    };
+  })()`);
+  assert.equal(labelBinding.hasLabel, true);
+  assert.equal(labelBinding.htmlFor, "primary-input");
+  assert.equal(labelBinding.controlMatch, true);
+  assert.equal(labelBinding.inputLabelsMatch, true);
+  assert.equal(labelBinding.triggerLabelClosed, "Mở Tìm kiếm mục (primary)");
+
+  const closedAx = await getAxCombobox("#primary-input");
+  assert.equal(
+    closedAx?.name?.value,
+    "Tìm kiếm mục (primary)",
+    "required * stays aria-hidden and does not pollute AX accessible name",
+  );
+
+  // Clicking native <label> moves focus directly to #primary-input and toggling disabled preserves AX name
+  await evaluate(`document.querySelector('#primary-input').blur(); true;`);
+  await clickCenter('label[for="primary-input"]');
+  assert.equal(
+    await evaluate(`document.activeElement?.id === 'primary-input'`),
+    true,
+    "clicking native <label> focuses Combobox.Input",
+  );
+  if (await evaluate(`!!document.querySelector('[role="listbox"]')`)) {
+    await keyPress("Escape", "Escape", 27);
+    await until(
+      `!document.querySelector('[role="listbox"]')`,
+      "close popup after label focus",
+    );
+  }
+  await clickCenter('[data-toggle-disabled="primary"]');
+  const disabledAx = await getAxCombobox("#primary-input");
+  assert.equal(disabledAx?.name?.value, "Tìm kiếm mục (primary)");
+  assert.equal(
+    await evaluate(`document.querySelector('#primary-input').disabled`),
+    true,
+  );
+  await clickCenter('[data-toggle-disabled="primary"]');
+  assert.equal(
+    await evaluate(`document.querySelector('#primary-input').disabled`),
+    false,
+  );
+
   await snap("01-closed", '[data-harness="primary"]');
 
   // Size switcher check (medium=40, large=48, back to default=36)
@@ -4156,9 +4224,15 @@ try {
   assert.deepEqual(reference.task06Summary, referenceResults.task06Summary);
 
   assert.deepEqual(runtimeErrors, [], "Zero runtime exceptions");
+  assert.deepEqual(
+    consoleErrors,
+    [],
+    "Zero console errors (including Base UI label contract)",
+  );
   console.log(
     "SEARCHABLE_COMBOBOX_BROWSER_ACCEPTANCE_PASS",
     JSON.stringify({
+      consoleErrorCount: consoleErrors.length,
       baseGeo,
       openGeo,
       plainBaseline,

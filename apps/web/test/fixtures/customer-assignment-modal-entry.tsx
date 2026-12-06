@@ -257,6 +257,9 @@ function getInitialSelection(scenario: string): FixtureSelectionState {
   if (scenario === "assign-selected-long-customer") {
     return { selectedCustomer: FIXTURE_CUSTOMERS[12], confirmation: null };
   }
+  if (scenario === "assign-selected-long-name") {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[10], confirmation: null };
+  }
   if (scenario === "assign-selected-no-phone") {
     return { selectedCustomer: FIXTURE_CUSTOMERS[11], confirmation: null };
   }
@@ -308,6 +311,7 @@ function getInitialOpenFlag(scenario: string): boolean {
 function FixtureApp({ params }: { params: URLSearchParams }) {
   const scenario = params.get("scenario") ?? "assign-default";
   const launch = params.get("launch") === "1";
+  const navigationSequence = params.get("navigationSequence") ?? "";
 
   const isDetailRegression = scenario === "detail-regression";
   const isGhostMatrix = scenario === "ghost-on-dark-matrix";
@@ -673,6 +677,7 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
       <output hidden data-assignment-fixture-state>
         {JSON.stringify({
           scenario,
+          navigationSequence,
           modalOpen,
           detailOpen,
           reassignMode,

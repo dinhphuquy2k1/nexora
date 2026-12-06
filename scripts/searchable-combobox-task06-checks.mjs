@@ -254,6 +254,7 @@ export async function verifyTask06Acceptance({
       inDialog: !!document.querySelector('[role="listbox"]')?.closest('dialog'),
       dialogOpen: !!document.querySelector('dialog')?.open,
       disabled: !!document.querySelector('#hydration-input')?.disabled,
+      labelForMatch: document.querySelector('label[for="hydration-input"]')?.control === document.querySelector('#hydration-input'),
     }))()`);
     assert.equal(
       h.meta.ssrHasListbox,
@@ -267,6 +268,30 @@ export async function verifyTask06Acceptance({
       true,
       `${scenario}: hydration reused server input`,
     );
+    assert.equal(
+      h.labelForMatch,
+      true,
+      `${scenario}: native label stays bound to hydrated Combobox.Input`,
+    );
+    if (!h.hasListbox) {
+      const { root: hDoc } = await send("DOM.getDocument", { depth: 0 });
+      const { nodeId: hNodeId } = await send("DOM.querySelector", {
+        nodeId: hDoc.nodeId,
+        selector: "#hydration-input",
+      });
+      const { nodes: hAxNodes } = await send("Accessibility.getPartialAXTree", {
+        nodeId: hNodeId,
+        fetchRelatives: true,
+      });
+      const hAx = hAxNodes.find(
+        (n) => !n.ignored && n.role?.value === "combobox",
+      );
+      assert.equal(
+        hAx?.name?.value,
+        "Hydration Combobox",
+        `${scenario}: hydrated AX accessible name matches native label`,
+      );
+    }
     assert.ok(h.meta.ssrLength > 0);
     assert.ok(h.meta.serverInputClass);
     assert.equal(h.inputClass, h.meta.serverInputClass);
@@ -660,6 +685,21 @@ export async function verifyTask06Acceptance({
     "FORM14 submit valid",
   );
   assert.equal((await fmState()).lastValue, "ent-0001");
+  const { root: fmDoc } = await send("DOM.getDocument", { depth: 0 });
+  const { nodeId: fmNodeId } = await send("DOM.querySelector", {
+    nodeId: fmDoc.nodeId,
+    selector: "#matrix-input",
+  });
+  const { nodes: fmAxNodes } = await send("Accessibility.getPartialAXTree", {
+    nodeId: fmNodeId,
+    fetchRelatives: true,
+  });
+  assert.equal(
+    fmAxNodes.find((n) => !n.ignored && n.role?.value === "combobox")?.name
+      ?.value,
+    "Biểu mẫu xác thực",
+    "form matrix combobox retains accessible name from native label",
+  );
   formResults.FORM14 = "PASS";
 
   // FORM15: required inside native Overlay <form>
