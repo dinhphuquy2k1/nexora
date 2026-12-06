@@ -5,6 +5,7 @@ import { createWorkspaceApiClient } from "../lib/api/workspace-client.ts";
 import { createShipmentApi } from "../features/retail-packages/api.ts";
 import {
   assignmentFailure,
+  formatAssignmentReconciliationError,
   ShipmentApiError,
 } from "../features/retail-packages/errors.ts";
 import { readShipmentCustomerAssignment } from "../features/retail-packages/response.ts";
@@ -294,5 +295,33 @@ test("batch validation uses ordered unique IDs, expected action and actual histo
         batch,
       ),
     /MALFORMED_RESPONSE/,
+  );
+});
+
+test("reconciliation feedback distinguishes the write outcome from the read failure", () => {
+  const prefixes = {
+    confirmed: "Đã xác nhận thao tác cập nhật.",
+    rejected: "Yêu cầu cập nhật đã bị từ chối.",
+    unknown: "Chưa xác định được kết quả cập nhật.",
+  };
+  for (const [outcome, prefix] of Object.entries(prefixes)) {
+    for (const [status, suffix] of [
+      [401, "Cần xác thực lại để tiếp tục đối chiếu."],
+      [403, "Không thể đối chiếu dữ liệu do quyền truy cập."],
+      [404, "Kiện hàng hiện không khả dụng để đối chiếu."],
+      [500, "Chưa thể tải dữ liệu đối chiếu."],
+    ]) {
+      assert.equal(
+        formatAssignmentReconciliationError(
+          outcome,
+          new ShipmentApiError(status, { message: "private" }),
+        ),
+        `${prefix} ${suffix}`,
+      );
+    }
+  }
+  assert.equal(
+    assignmentFailure(new ShipmentApiError(401, {})).message,
+    "Cần xác thực lại để tiếp tục.",
   );
 });

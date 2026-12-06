@@ -652,3 +652,9 @@ only. Settlement notifications carry the authoritative detail and presentation
 session so a future page adapter can refresh and close the appropriate editor.
 
 Retail list integration and list/detail refresh handling are planned for Task 04.
+
+A settled access block is separate from an unresolved operation. A verified POST
+401 stops requests in that workspace context. A rejected POST 403 settles after
+an authoritative read while write access stays blocked. Reconciliation failures
+retain the POST outcome. The effective render view hides stale workspace state
+before the layout cleanup runs.

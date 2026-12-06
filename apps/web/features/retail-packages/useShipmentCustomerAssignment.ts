@@ -10,7 +10,11 @@ import type {
   CustomerAssignmentShipment,
 } from "./CustomerAssignmentModal";
 import { shipmentApi, type ShipmentApi } from "./api.ts";
-import { assignmentFailure, ShipmentApiError } from "./errors.ts";
+import {
+  assignmentFailure,
+  formatAssignmentReconciliationError,
+  ShipmentApiError,
+} from "./errors.ts";
 import { toRetailRow } from "./row.ts";
 import {
   buildAssignmentCommand,
@@ -45,7 +49,12 @@ type Operation = {
   readonly submittedSnapshot: CustomerAssignmentShipment;
   readonly acceptedConfirmation: AssignmentConfirmation | null;
 };
-export type AssignmentCompletion = AssignmentOperationIdentity & {
+export type AssignmentCompletion = Omit<
+  AssignmentOperationIdentity,
+  "modalSessionId"
+> & {
+  readonly originModalSessionId: number;
+  readonly presentationSessionId: number;
   readonly authoritativeShipment: ShipmentDetail;
   readonly observation: AssignmentObservation;
 } & (
@@ -68,6 +77,7 @@ interface State {
   observation: AssignmentObservation | null;
   errorMessage: string | null;
   operation: Operation | null;
+  rejectionMessage: string | null;
   action: ShipmentAssignmentAction | null;
   denied: boolean;
   expired: boolean;
@@ -88,6 +98,7 @@ const initial: State = {
   observation: null,
   errorMessage: null,
   operation: null,
+  rejectionMessage: null,
   action: null,
   denied: false,
   expired: false,
@@ -120,7 +131,8 @@ function mayEdit(state: State): boolean {
     state.phase === "idle" &&
     !state.operation &&
     !state.denied &&
-    !state.expired
+    !state.expired &&
+    state.completion === null
   );
 }
 
@@ -243,6 +255,7 @@ export function useShipmentCustomerAssignment({
       !ownsOpportunity() ||
       live.isOpen ||
       live.operation ||
+      live.completion ||
       live.denied ||
       live.expired ||
       !hasValidAssignmentProjection(shipment)
@@ -270,6 +283,14 @@ export function useShipmentCustomerAssignment({
             modalSessionId: ++sequence.current.session,
             denied: live.denied,
             expired: live.expired,
+            completion: live.completion,
+            phase: live.expired || live.denied ? "blocked" : "idle",
+            writeOutcome:
+              live.completion || live.expired || live.denied
+                ? live.writeOutcome
+                : null,
+            errorMessage:
+              live.expired || live.denied ? live.errorMessage : null,
           },
     );
     return true;
@@ -333,6 +354,8 @@ export function useShipmentCustomerAssignment({
     reviewed?: CustomerAssignmentShipment,
   ) {
     if (!ownsOperation(operation) || readOwner.current) return;
+    const writeOutcome = current.current.writeOutcome;
+    if (!writeOutcome) return;
     const read = {
       id: ++sequence.current.readAttempt,
       controller: new AbortController(),
@@ -371,11 +394,8 @@ export function useShipmentCustomerAssignment({
         confirmation: null,
         shipment: unavailable ? null : live.shipment,
         expired: live.expired || status === 401,
-        errorMessage: unavailable
-          ? assignmentFailure(error).message
-          : live.writeOutcome === "confirmed"
-            ? "Đã cập nhật khách hàng, nhưng chưa thể đối chiếu dữ liệu kiện hàng. Vui lòng tải lại dữ liệu."
-            : "Chưa thể đối chiếu dữ liệu kiện hàng. Vui lòng tải lại dữ liệu.",
+        selectedCustomer: unavailable ? null : live.selectedCustomer,
+        errorMessage: formatAssignmentReconciliationError(writeOutcome, error),
       });
       return;
     }
@@ -403,14 +423,14 @@ export function useShipmentCustomerAssignment({
       });
       return;
     }
-    if (live.denied || live.expired) {
-      publish({ ...observed, phase: "blocked" });
-      return;
-    }
-
+    const { operationId, workspaceEpoch, shipmentId, modalSessionId } =
+      operation.identity;
     const receipt = {
-      ...operation.identity,
-      modalSessionId: live.modalSessionId,
+      operationId,
+      workspaceEpoch,
+      shipmentId,
+      originModalSessionId: modalSessionId,
+      presentationSessionId: live.modalSessionId,
       authoritativeShipment: detail,
       observation,
     };
@@ -430,7 +450,7 @@ export function useShipmentCustomerAssignment({
       completion = { ...receipt, writeOutcome: live.writeOutcome };
     publish({
       ...observed,
-      phase: "idle",
+      phase: live.denied ? "blocked" : "idle",
       operation: null,
       completion,
       selectedCustomer:
@@ -441,7 +461,7 @@ export function useShipmentCustomerAssignment({
       errorMessage:
         completedWrite || live.writeOutcome === "unknown"
           ? null
-          : live.errorMessage,
+          : live.rejectionMessage,
     });
 
     if (completedWrite && live.action) {
@@ -481,12 +501,15 @@ export function useShipmentCustomerAssignment({
         writeOutcome: failure.outcome,
         confirmation: null,
         errorMessage: failure.message,
+        rejectionMessage:
+          failure.outcome === "rejected" ? failure.message : null,
         phase: mustRead ? "reconciling" : expired ? "blocked" : "idle",
-        operation: mustRead || expired ? operation : null,
+        operation: mustRead ? operation : null,
+        shipment: expired ? null : live.shipment,
         denied,
         expired,
         selectedCustomer:
-          inactive || status === 404 ? null : live.selectedCustomer,
+          expired || inactive || status === 404 ? null : live.selectedCustomer,
         inactiveTargets: inactive
           ? [...live.inactiveTargets, operation.command.customerId]
           : live.inactiveTargets,
@@ -534,7 +557,7 @@ export function useShipmentCustomerAssignment({
       writeOutcome: null,
       reconciliation: "idle",
       observation: null,
-      completion: null,
+      rejectionMessage: null,
       errorMessage: null,
       action: null,
     });
@@ -561,36 +584,61 @@ export function useShipmentCustomerAssignment({
     return true;
   }
 
+  function acknowledgeCompletion(
+    identity: Pick<AssignmentCompletion, "workspaceEpoch" | "operationId">,
+  ): boolean {
+    const receipt = state.completion;
+    const live = current.current;
+    if (
+      !receipt ||
+      !ownsEpoch(receipt.workspaceEpoch) ||
+      live.completion !== receipt ||
+      identity.workspaceEpoch !== receipt.workspaceEpoch ||
+      identity.operationId !== receipt.operationId
+    )
+      return false;
+    publish({ ...live, completion: null });
+    return true;
+  }
+
+  const hasCurrentEpoch =
+    state.epoch > 0 && state.epoch === getCurrentSessionEpoch();
+  const view = hasCurrentEpoch ? state : initial;
   const decision =
-    state.shipment &&
+    view.shipment &&
     buildAssignmentCommand(
-      state.shipment,
-      state.selectedCustomer,
-      state.confirmation,
+      view.shipment,
+      view.selectedCustomer,
+      view.confirmation,
     );
   return {
-    isOpen: state.isOpen,
-    modalSessionId: state.modalSessionId,
-    shipment: state.shipment,
-    selectedCustomer: state.selectedCustomer,
-    confirmation: state.confirmation,
-    phase: state.phase,
-    writeOutcome: state.writeOutcome,
-    reconciliation: state.reconciliation,
-    observation: state.observation,
-    busy: isBusy(state),
-    blocked: state.phase !== "idle" || state.denied || state.expired,
+    isOpen: view.isOpen,
+    modalSessionId: view.modalSessionId,
+    shipment: view.shipment,
+    selectedCustomer: view.selectedCustomer,
+    confirmation: view.confirmation,
+    phase: view.phase,
+    writeOutcome: view.writeOutcome,
+    reconciliation: view.reconciliation,
+    observation: view.observation,
+    busy: isBusy(view),
+    blocked:
+      !hasCurrentEpoch ||
+      view.phase !== "idle" ||
+      view.denied ||
+      view.expired ||
+      view.completion !== null,
     canSubmit:
-      mayEdit(state) &&
+      mayEdit(view) &&
       !!decision &&
       decision.ok &&
-      !state.inactiveTargets.includes(decision.command.customerId),
-    canClose: state.isOpen && !isBusy(state),
-    canRetryReconciliation: mayRetry(state),
-    canAcknowledgeReconciliation: mayAcknowledge(state),
-    errorMessage: state.errorMessage,
-    unresolvedOperation: state.operation?.identity ?? null,
-    completion: state.completion,
+      !view.inactiveTargets.includes(decision.command.customerId),
+    canClose: view.isOpen && !isBusy(view),
+    canRetryReconciliation: mayRetry(view),
+    canAcknowledgeReconciliation: mayAcknowledge(view),
+    errorMessage: view.errorMessage,
+    unresolvedOperation: view.operation?.identity ?? null,
+    completion: view.completion,
     openSession,
     closeSession,
     selectCustomer,
@@ -599,5 +647,11 @@ export function useShipmentCustomerAssignment({
     retryReconciliation,
     acknowledgeReconciliation,
     resumeRecovery,
+    acknowledgeCompletion,
+    accessBlock: view.expired
+      ? ("authentication-required" as const)
+      : view.denied
+        ? ("write-forbidden" as const)
+        : null,
   };
 }

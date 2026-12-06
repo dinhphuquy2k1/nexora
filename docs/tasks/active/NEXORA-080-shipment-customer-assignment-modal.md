@@ -14,10 +14,10 @@ Task 03 adds the isolated Retail assignment mutation controller and verification
 
 Task ID: NEXORA-080
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-06-shipment-customer-assignment-modal-v8
-Reviewed baseline: 79c4dc2cb06ae4a6778163476a89289a227b0814
-Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v8.md
-Design SHA-256: 4fee0379334b882f8dc1198459a7d05efe400730bed25446b55f98061c3c77af
+Plan revision: rev-2026-12-06-shipment-customer-assignment-modal-v9
+Reviewed baseline: 7c9ae11b8d82c24fc9eb889470fbb1b1e9d87c75
+Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v9.md
+Design SHA-256: e660173f726b1717d033f8a3986fa427a2c96f0b919f50801471de6b06bc6f71
 
 | Component                  | Existing implementations                                                                                                                                                 | Domain owner                              | Reuse alternatives                                              | Selected approach                                                                                                                                                                                                                                                                                                                                                             | Rationale                                                                                                                             | Risks                                                        | Verification                                                                                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -95,3 +95,7 @@ Physical mobile virtual keyboards, manual screen-reader sessions (`NVDA`/`VoiceO
 ## Task 03 checkpoint
 
 [Snapshot v8](../design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v8.md) records the scoped reuse review, transition policy, feature ownership and verification matrix. Documentation Impact is REQUIRED for Frontend Architecture, Reusable Components and Testing. The targeted transport/policy suite passed 5 tests, and the Strict Mode Chromium fixture passed 16 scenarios during implementation. Exact-source provenance and delivery checks are recorded on PR #80. Tasks 04 and 05 remain planned.
+
+## Task 03 revision v9
+
+[Snapshot v9](../design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v9.md) records the targeted access, feedback, receipt and epoch corrections. The Task 01 focus precondition and Task 03 HTTP composition are covered by the existing runners. Exact-source evidence is recorded on PR #80. Documentation Impact is REQUIRED.

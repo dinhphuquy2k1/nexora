@@ -100,7 +100,34 @@ export function assignmentFailure(error: unknown): AssignmentFailure {
   return {
     outcome: reason === "unknown" ? "unknown" : "rejected",
     reason,
-    message: assignmentMessages[reason],
+    message:
+      reason === "unauthenticated" &&
+      error instanceof ShipmentApiError &&
+      error.code !== "UNAUTHORIZED"
+        ? "Cần xác thực lại để tiếp tục."
+        : assignmentMessages[reason],
     requestId: error instanceof ShipmentApiError ? error.requestId : undefined,
   };
+}
+
+export function formatAssignmentReconciliationError(
+  outcome: AssignmentFailure["outcome"] | "confirmed",
+  error: unknown,
+): string {
+  const write = {
+    confirmed: "Đã xác nhận thao tác cập nhật.",
+    rejected: "Yêu cầu cập nhật đã bị từ chối.",
+    unknown: "Chưa xác định được kết quả cập nhật.",
+  }[outcome];
+  const status = error instanceof ShipmentApiError ? error.status : 0;
+  switch (status) {
+    case 401:
+      return `${write} Cần xác thực lại để tiếp tục đối chiếu.`;
+    case 403:
+      return `${write} Không thể đối chiếu dữ liệu do quyền truy cập.`;
+    case 404:
+      return `${write} Kiện hàng hiện không khả dụng để đối chiếu.`;
+    default:
+      return `${write} Chưa thể tải dữ liệu đối chiếu.`;
+  }
 }

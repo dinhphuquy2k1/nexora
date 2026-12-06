@@ -596,3 +596,8 @@ the existing `CustomerAssignmentModal` confirmation and shipment snapshot types,
 the full `CustomerPicker` selection type, the Workspace SDK client and shared
 Toast. Retail owns the mutation payload, guard and reconciliation. Task 04 will
 mount the controller at the page and compose the controlled components.
+
+The Retail page owner consumes the single completion receipt by exact workspace
+epoch and operation ID. This receipt survives editor close, distinguishes the
+origin and current presentation sessions, and remains pending until explicitly
+consumed. A pending receipt blocks new editor admission and mutation.

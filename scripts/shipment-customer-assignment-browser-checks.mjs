@@ -39,13 +39,31 @@ execFileSync(process.execPath, build, { cwd: root, stdio: "inherit" });
 const bundle = await readFile(join(bundleDir, "bundle.js"));
 const html = await readFile(join(bundleDir, "index.html"));
 const digest = await sha256File(join(bundleDir, "bundle.js"));
-const server = createServer((request, response) => {
+const httpRequests = [];
+let httpPlan = [];
+let releaseHttp;
+const server = createServer(async (request, response) => {
   const path = new URL(request.url, "http://127.0.0.1").pathname;
   if (path === "/")
     response.writeHead(200, { "content-type": "text/html" }).end(html);
   else if (path === "/bundle.js")
     response.writeHead(200, { "content-type": "text/javascript" }).end(bundle);
-  else response.writeHead(404).end();
+  else if (path.startsWith("/api/shipments/")) {
+    const buffers = [];
+    for await (const buffer of request) buffers.push(buffer);
+    const body = buffers.length
+      ? JSON.parse(Buffer.concat(buffers).toString())
+      : null;
+    httpRequests.push({ method: request.method, path, body });
+    const planned = httpPlan.shift();
+    if (planned?.hold)
+      await new Promise((resolve) => {
+        releaseHttp = resolve;
+      });
+    response
+      .writeHead(planned?.status ?? 500, { "content-type": "application/json" })
+      .end(JSON.stringify(planned?.body ?? { code: "UNEXPECTED_REQUEST" }));
+  } else response.writeHead(404).end();
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
@@ -133,13 +151,15 @@ try {
   let trace;
   let scenario = 0;
   let ids;
-  async function start(name) {
-    await send("Page.navigate", { url: `${origin}/?scenario=${++scenario}` });
+  async function start(name, http = false) {
+    await send("Page.navigate", {
+      url: `${origin}/?scenario=${++scenario}${http ? "&mode=http" : ""}`,
+    });
     let ready = false;
     for (let attempt = 0; attempt < 100; attempt += 1) {
       try {
         ready = await evaluate(
-          `location.search === "?scenario=${scenario}" && !!window.assignmentFixture`,
+          `new URLSearchParams(location.search).get("scenario") === "${scenario}" && !!window.assignmentFixture`,
         );
       } catch (error) {
         if (!/context|navigation/i.test(error.message)) throw error;
@@ -238,7 +258,7 @@ try {
   const failed = (await run("read-fail", 0, null)).state;
   assert.equal(failed.writeOutcome, "confirmed");
   assert.equal(failed.phase, "blocked");
-  assert.match(failed.errorMessage, /Đã cập nhật/);
+  assert.match(failed.errorMessage, /Đã xác nhận thao tác cập nhật/);
   assert.deepEqual(failed.toast, []);
   const hidden = (await run("close")).state;
   assert.equal(hidden.isOpen, false);
@@ -251,7 +271,14 @@ try {
   assert.equal(recovered.posts.length, 1);
   assert.equal(recovered.reads[1].id, recovered.shipmentId);
   assert.equal(recovered.completions.length, 1);
-  assert.equal(recovered.completion.modalSessionId, resumed.modalSessionId);
+  assert.equal(
+    recovered.completion.presentationSessionId,
+    resumed.modalSessionId,
+  );
+  assert.equal(
+    recovered.completion.originModalSessionId,
+    failed.unresolvedOperation.modalSessionId,
+  );
 
   await start("conflict adopts a fresh snapshot before a new explicit POST");
   await openSelect(0, 2);
@@ -263,6 +290,7 @@ try {
   assert.equal(conflict.confirmation, null);
   assert.equal(conflict.customerId, ids[1]);
   assert.equal((await run("submit")).result, false);
+  assert.deepEqual((await run("consume")).result, [false, true, false]);
   await run("confirm");
   const renewed = (await run("submit")).state;
   assert.equal(renewed.posts[0].shipments[0].expectedCustomerId, ids[0]);
@@ -330,6 +358,13 @@ try {
     );
     if (status === 401) {
       assert.equal(post.blocked, true);
+      assert.equal(post.unresolvedOperation, null);
+      assert.equal(post.accessBlock, "authentication-required");
+      assert.equal(
+        (await run("close")).state.accessBlock,
+        "authentication-required",
+      );
+      assert.equal((await run("resume")).result, false);
       continue;
     }
     const settled = (
@@ -341,6 +376,15 @@ try {
     if (status === 403 || readStatus === 404) {
       assert.equal(settled.blocked, true);
       assert.equal((await run("submit")).result, false);
+    }
+    if (status === 403) {
+      assert.equal(settled.accessBlock, "write-forbidden");
+      assert.equal(settled.unresolvedOperation, null);
+      assert.equal(settled.completion.writeOutcome, "rejected");
+      await run("close");
+      assert.deepEqual((await run("consume")).result, [false, true, false]);
+      assert.equal((await run("open", 1, null)).result, false);
+      assert.equal((await run("resume")).result, false);
     }
     if (status === 404 || (status === 409 && code === "CUSTOMER_INACTIVE"))
       assert.equal(settled.target, null, name);
@@ -405,6 +449,241 @@ try {
   assert.deepEqual(orphaned.toast, []);
   assert.deepEqual(orphaned.completions, []);
 
+  await start("receipt persists through close before and after commit");
+  await openSelect();
+  await run("submit");
+  await run("post-ok", 0);
+  const closedBefore = await run("close-before-commit", 0, 1);
+  assert.equal(closedBefore.result, true);
+  assert.ok(closedBefore.state.completion);
+  assert.equal(closedBefore.state.isOpen, false);
+  assert.equal((await run("open", 1, null)).result, false);
+  await run("retain");
+  assert.deepEqual((await run("consume")).result, [false, true, false]);
+  await openSelect();
+  await run("submit");
+  await run("post-ok", 1);
+  const settledReceipt = (await run("read-ok", 1, 1)).state.completion;
+  assert.equal((await run("select", 2)).result, false);
+  assert.equal((await run("submit")).result, false);
+  assert.equal((await run("stale-consume")).result, false);
+  assert.deepEqual((await run("close")).state.completion, settledReceipt);
+  assert.equal((await run("open", 1, null)).result, false);
+  await run("retain");
+  const epoch = (await run("switch-epoch")).state;
+  assert.equal((await run("stale-consume")).result, false);
+  assert.deepEqual(epoch.epochViews[0], {
+    isOpen: false,
+    shipment: null,
+    selectedCustomer: null,
+    confirmation: null,
+    completion: null,
+    unresolvedOperation: null,
+    observation: null,
+    errorMessage: null,
+    blocked: true,
+    canSubmit: false,
+    canClose: false,
+    canRetryReconciliation: false,
+    canAcknowledgeReconciliation: false,
+  });
+
+  for (const [outcome, status] of [
+    ["confirmed", 401],
+    ["confirmed", 403],
+    ["confirmed", 404],
+    ["unknown", 403],
+    ["unknown", 404],
+    ["rejected", 403],
+  ]) {
+    await start(`read access failure preserves ${outcome} ${status}`);
+    await openSelect();
+    await run("submit");
+    if (outcome === "confirmed") await run("post-ok", 0);
+    else if (outcome === "unknown") await run("post-fail", 0, null);
+    else await run("post-fail", 0, 403, "FORBIDDEN");
+    const failedRead = (await run("read-fail", 0, status)).state;
+    assert.equal(failedRead.writeOutcome, outcome);
+    assert.equal(failedRead.shipmentId, undefined);
+    assert.equal(failedRead.target, null);
+    assert.equal(failedRead.phase, "blocked");
+    assert.ok(failedRead.unresolvedOperation);
+    assert.match(
+      failedRead.errorMessage,
+      outcome === "confirmed"
+        ? /Đã xác nhận/
+        : outcome === "unknown"
+          ? /Chưa xác định/
+          : /đã bị từ chối/,
+    );
+    assert.match(
+      failedRead.errorMessage,
+      status === 401
+        ? /xác thực lại/
+        : status === 403
+          ? /quyền truy cập/
+          : /không khả dụng/,
+    );
+    assert.deepEqual(failedRead.toast, []);
+    assert.deepEqual((await run("retry")).result, [status !== 401, false]);
+    if (status !== 401) {
+      const retry = (await run("read-ok", 1, 1)).state;
+      assert.equal(retry.posts.length, 1);
+      assert.equal(retry.writeOutcome, outcome);
+      if (outcome === "rejected") {
+        assert.equal(retry.phase, "blocked");
+        assert.equal(retry.accessBlock, "write-forbidden");
+        assert.equal(retry.unresolvedOperation, null);
+        assert.equal(retry.completion.writeOutcome, "rejected");
+        assert.match(retry.errorMessage, /Yêu cầu bị từ chối/);
+      }
+    }
+  }
+
+  async function waitHttp(count) {
+    let state;
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      state = await evaluate("window.assignmentFixture.state");
+      if (state.httpSettled >= count && !state.busy) return state;
+      await delay(30);
+    }
+    assert.fail(
+      `HTTP settlement timed out at ${count}: ${JSON.stringify(state)}`,
+    );
+  }
+  const observedHttp = {};
+  for (const name of [
+    "success",
+    "malformed POST",
+    "conflict",
+    "recognized 401",
+    "unrecognized 401",
+    "stale 401",
+    "malformed GET",
+  ]) {
+    await start(`HTTP ${name}`, true);
+    const linked = name === "conflict";
+    await openSelect(linked ? 0 : null);
+    if (linked) await run("confirm");
+    const shipmentId = (await evaluate("window.assignmentFixture.state"))
+      .shipmentId;
+    const target = await evaluate("window.assignmentFixture.detail(0, 1)");
+    const original = await evaluate("window.assignmentFixture.detail(0, 0)");
+    const success = {
+      customer: target.customer,
+      requestedCount: 1,
+      assignedCount: 1,
+      reassignedCount: 0,
+      unchangedCount: 0,
+      updatedCount: 1,
+      results: [{ shipmentId, action: "ASSIGNED" }],
+    };
+    const post = name.endsWith("401")
+      ? {
+          status: 401,
+          body: {
+            code: name === "unrecognized 401" ? "OTHER" : "UNAUTHORIZED",
+          },
+          hold: name === "stale 401",
+        }
+      : linked
+        ? {
+            status: 409,
+            body: { code: "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT" },
+          }
+        : {
+            status: 200,
+            body:
+              name === "malformed POST"
+                ? { ...success, updatedCount: 0 }
+                : success,
+          };
+    const startIndex = httpRequests.length;
+    httpPlan = [post];
+    if (post.status !== 401)
+      httpPlan.push({
+        status: 200,
+        body:
+          name === "malformed GET"
+            ? { shipment: { id: shipmentId } }
+            : { shipment: linked ? original : target },
+      });
+    releaseHttp = undefined;
+    await run("submit");
+    if (name === "stale 401") {
+      for (let attempt = 0; attempt < 100 && !releaseHttp; attempt += 1)
+        await delay(30);
+      assert.ok(releaseHttp);
+      await run("switch-epoch");
+      await openSelect();
+      releaseHttp();
+    }
+    const state = await waitHttp(post.status === 401 ? 1 : 2);
+    if (name === "success")
+      assert.equal(state.completion.writeOutcome, "confirmed");
+    if (name === "malformed POST") {
+      assert.equal(state.writeOutcome, "unknown");
+      assert.equal(state.canAcknowledgeReconciliation, true);
+      assert.equal(state.completion, null);
+    }
+    if (linked) {
+      assert.equal(state.completion.writeOutcome, "rejected");
+      assert.equal(state.customerId, original.customerId);
+      assert.equal(state.confirmation, null);
+    }
+    if (name.endsWith("401")) {
+      assert.equal(state.notifications, name === "recognized 401" ? 1 : 0);
+      assert.equal(state.unresolvedOperation, null);
+      assert.equal(
+        state.accessBlock,
+        name === "stale 401" ? null : "authentication-required",
+      );
+      if (name === "unrecognized 401")
+        assert.match(state.errorMessage, /Cần xác thực lại/);
+      if (name === "stale 401") {
+        assert.equal(state.isOpen, true);
+        assert.equal(state.target, ids[1]);
+        assert.equal(state.writeOutcome, null);
+      }
+    }
+    if (name === "malformed GET") {
+      assert.equal(state.writeOutcome, "confirmed");
+      assert.ok(state.unresolvedOperation);
+      assert.match(state.errorMessage, /Đã xác nhận/);
+      httpPlan.push({ status: 200, body: { shipment: target } });
+      assert.deepEqual((await run("retry")).result, [true, false]);
+      assert.equal((await waitHttp(3)).completion.writeOutcome, "confirmed");
+    }
+    const expectedPost = {
+      method: "POST",
+      path: "/api/shipments/customer-assignment",
+      body: {
+        customerId: ids[1],
+        shipments: [
+          { id: shipmentId, expectedCustomerId: linked ? ids[0] : null },
+        ],
+        confirmReassignment: linked,
+      },
+    };
+    const get = {
+      method: "GET",
+      path: `/api/shipments/${shipmentId}`,
+      body: null,
+    };
+    const requests = httpRequests.slice(startIndex);
+    assert.deepEqual(
+      requests,
+      post.status === 401
+        ? [expectedPost]
+        : name === "malformed GET"
+          ? [expectedPost, get, get]
+          : [expectedPost, get],
+      name,
+    );
+    assert.deepEqual(httpPlan, []);
+    observedHttp[name] = { requests, state };
+  }
+
   assert.deepEqual(runtimeErrors, []);
   assert.deepEqual(consoleErrors, []);
   assert.deepEqual(readGitSourceIdentity(root), source);
@@ -423,6 +702,8 @@ try {
           encoding: "utf8",
         }).stdout.trim(),
         cases,
+        httpCases: observedHttp,
+        httpRequests,
       },
       null,
       2,
@@ -432,6 +713,7 @@ try {
     `SHIPMENT_CUSTOMER_ASSIGNMENT_BROWSER_PASS (${Object.keys(cases).length} scenarios)`,
   );
 } finally {
+  releaseHttp?.();
   websocket?.close();
   await terminateChildProcess(child);
   await cleanupBrowserProfile(profile);

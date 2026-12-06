@@ -1540,14 +1540,29 @@ export async function runCustomerAssignmentModalChecks({
       "Loading, empty + DOM query recovery, and error retry recovery verified",
     );
 
+    const showUnfocusedSelection = async (label) => {
+      const before = await getFixtureState();
+      assert.ok(before.selectedId);
+      await until(
+        `document.activeElement?.id === "assignment-customer-input"`,
+        `${label} initial autofocus`,
+      );
+      await keyPress("Tab", "Tab", 9, true);
+      await until(`!!document.querySelector('[data-fixture-selected]')`, label);
+      const after = await getFixtureState();
+      assert.equal(after.selectedId, before.selectedId);
+      assert.equal(after.pickerOpen, false);
+      assert.equal(
+        await evaluate(`!!document.activeElement?.closest('dialog[open]')`),
+        true,
+      );
+    };
+
     // =========================================================================
     // 6. assign-selected (v9 markup + Tab/Shift+Tab containment) & Clear Selection
     // =========================================================================
     await navigateScenario("assign-selected");
-    await until(
-      `!!document.querySelector('[data-fixture-selected]')`,
-      "assign-selected",
-    );
+    await showUnfocusedSelection("assign-selected");
     const selectedGeo = await evaluate(`(() => {
     const sel = document.querySelector('[data-fixture-selected]');
     const av = sel.querySelector('span');
@@ -1624,10 +1639,7 @@ export async function runCustomerAssignmentModalChecks({
 
     // Traversal 2: assign-selected (enabled Submit reachable -> Shift+Tab -> Clear -> disabled Submit skipped)
     await navigateScenario("assign-selected");
-    await until(
-      `!!document.querySelector('[data-fixture-selected]')`,
-      "V2-F04 traversal 2",
-    );
+    await showUnfocusedSelection("V2-F04 traversal 2");
     await evaluate(
       `document.querySelector('dialog header button').focus(); true;`,
     );
@@ -2116,10 +2128,7 @@ export async function runCustomerAssignmentModalChecks({
     for (const tc of selectedMatrixCases) {
       await setViewport(tc.vw, tc.vh, tc.mobile);
       await navigateScenario(tc.scenario);
-      await until(
-        `!!document.querySelector('[data-fixture-selected]')`,
-        `V2-F03 ${tc.vw}x${tc.vh} ${tc.scenario}`,
-      );
+      await showUnfocusedSelection(`V2-F03 ${tc.vw}x${tc.vh} ${tc.scenario}`);
       const m = await evaluate(`(() => {
       const dlg = document.querySelector('dialog');
       const host = dlg.querySelector('[class*="selectorHost"]');
