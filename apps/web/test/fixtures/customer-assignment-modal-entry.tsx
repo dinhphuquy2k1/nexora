@@ -1,6 +1,7 @@
 // Isolated actual-component fixture for NEXORA-080 Task 01 acceptance; never imported in production routes.
 import { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Link2, X } from "lucide-react";
 import { CustomerStatus } from "@nexora/shared";
 import {
   Button,
@@ -12,6 +13,7 @@ import {
 import "../../styles/globals.css";
 import {
   CustomerAssignmentModal,
+  type AssignmentConfirmation,
   type AssignmentCustomerSummary,
   type CustomerAssignmentShipment,
 } from "../../features/retail-packages/CustomerAssignmentModal";
@@ -104,6 +106,20 @@ const FIXTURE_CUSTOMERS: FixtureCustomer[] = [
     phone: "0909 554 321",
     status: CustomerStatus.ACTIVE,
   },
+  {
+    id: "cust-012",
+    code: "KH000139",
+    name: "Phạm Minh Tuấn",
+    phone: "",
+    status: CustomerStatus.ACTIVE,
+  },
+  {
+    id: "cust-013",
+    code: "KH-2026-ENTERPRISE-EXTENDED-CODE-998877665544332211",
+    name: "Tập đoàn Vận tải và Thương mại Điện tử Toàn Cầu Phương Đông Mở Rộng",
+    phone: "0919 888 777",
+    status: CustomerStatus.ACTIVE,
+  },
 ];
 
 const UNLINKED_SHIPMENT: CustomerAssignmentShipment = {
@@ -131,15 +147,16 @@ const LINKED_SHIPMENT: CustomerAssignmentShipment = {
 
 const LONG_SHIPMENT: CustomerAssignmentShipment = {
   id: "ship-long",
-  trackingCode: "SF-TRACKING-VERY-LONG-2026-12-05-999988887777",
-  carrierLabel: "Uniship Express Logistics Corridor",
+  trackingCode: "SFTRACKINGVERYLONG20261206999988887777666655554444",
+  carrierLabel:
+    "Uniship Express Logistics Corridor Cross-Border Synchronization Channel",
   productName:
     "Bộ sản phẩm thiết bị gia dụng thông minh đa năng nhập khẩu chính ngạch phiên bản giới hạn 2026",
-  customerId: "cust-011",
+  customerId: "cust-013",
   customer: {
-    id: "cust-011",
-    code: "KH000138",
-    name: "Công ty TNHH Thương mại Xuất nhập khẩu Thiết bị Gia dụng Đông Dương",
+    id: "cust-013",
+    code: "KH-2026-ENTERPRISE-EXTENDED-CODE-998877665544332211",
+    name: "Công ty TNHH Thương mại Xuất nhập khẩu Thiết bị Gia dụng Đông Dương Phiên Bản Doanh Nghiệp Dài",
     status: CustomerStatus.ACTIVE,
   },
 };
@@ -154,7 +171,9 @@ function getInitials(name: string): string {
 }
 
 function getCustomerLabel(item: FixtureCustomer): string {
-  return `${item.name} (${item.code}) · ${item.phone}`;
+  return item.phone
+    ? `${item.name} (${item.code}) · ${item.phone}`
+    : `${item.name} (${item.code})`;
 }
 
 function CustomerOption({
@@ -177,10 +196,14 @@ function CustomerOption({
         <div className={styles.optionName}>{item.name}</div>
         <div className={styles.optionMetadata}>
           <span className={styles.optionCode}>{item.code}</span>
-          <span className={styles.metadataSeparator} aria-hidden="true">
-            ·
-          </span>
-          <span className={styles.optionPhone}>{item.phone}</span>
+          {item.phone && (
+            <>
+              <span className={styles.metadataSeparator} aria-hidden="true">
+                ·
+              </span>
+              <span className={styles.optionPhone}>{item.phone}</span>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -193,12 +216,92 @@ function CustomerSelectedPresentation({ item }: { item: FixtureCustomer }) {
       <span className={styles.selectedAvatar} aria-hidden="true">
         {getInitials(item.name)}
       </span>
-      <span className={styles.selectedText}>
-        <span className={styles.selectedName}>{item.name}</span>{" "}
-        <span className={styles.selectedCode}>({item.code})</span>
-        <span className={styles.selectedMetadata}> · {item.phone}</span>
+      <span className={styles.selectedText} title={getCustomerLabel(item)}>
+        <span className={styles.selectedName} data-fixture-selected-name>
+          {item.name}
+        </span>
+        <span className={styles.selectedCode} data-fixture-selected-code>
+          ({item.code})
+        </span>
+        {item.phone && (
+          <span className={styles.selectedPhone} data-fixture-selected-phone>
+            · {item.phone}
+          </span>
+        )}
       </span>
     </span>
+  );
+}
+
+interface FixtureSelectionState {
+  selectedCustomer: FixtureCustomer | null;
+  confirmation: AssignmentConfirmation | null;
+}
+
+const INACTIVE_FIXTURE_CUSTOMER: FixtureCustomer = {
+  id: "cust-inactive",
+  code: "KH000199",
+  name: "Khách hàng ngừng hoạt động",
+  phone: "0900 000 000",
+  status: CustomerStatus.INACTIVE,
+};
+
+function getInitialSelection(scenario: string): FixtureSelectionState {
+  if (
+    scenario === "assign-selected" ||
+    scenario === "assign-submitting" ||
+    scenario === "assign-error-submit"
+  ) {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[0], confirmation: null };
+  }
+  if (scenario === "assign-selected-long-customer") {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[12], confirmation: null };
+  }
+  if (scenario === "assign-selected-no-phone") {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[11], confirmation: null };
+  }
+  if (
+    scenario === "reassign-selected" ||
+    scenario === "reassign-unconfirmed" ||
+    scenario === "assign-inconsistent-null" ||
+    scenario === "assign-inconsistent-mismatch"
+  ) {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[1], confirmation: null };
+  }
+  if (scenario === "long-content") {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[10], confirmation: null };
+  }
+  if (scenario === "assign-inconsistent-unlinked") {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[0], confirmation: null };
+  }
+  if (
+    scenario === "reassign-confirmed" ||
+    scenario === "reassign-submitting" ||
+    scenario === "reassignment-short-viewport"
+  ) {
+    return {
+      selectedCustomer: FIXTURE_CUSTOMERS[1],
+      confirmation: {
+        shipmentId: LINKED_SHIPMENT.id,
+        expectedCustomerId: LINKED_SHIPMENT.customerId ?? "",
+        targetCustomerId: FIXTURE_CUSTOMERS[1].id,
+      },
+    };
+  }
+  if (scenario === "reassign-same-customer") {
+    return { selectedCustomer: FIXTURE_CUSTOMERS[0], confirmation: null };
+  }
+  return { selectedCustomer: null, confirmation: null };
+}
+
+function getInitialOpenFlag(scenario: string): boolean {
+  return (
+    scenario === "assign-open" ||
+    scenario === "assign-hover-option" ||
+    scenario === "assign-keyboard-highlight" ||
+    scenario === "assign-loading" ||
+    scenario === "assign-empty" ||
+    scenario === "assign-error"
   );
 }
 
@@ -207,38 +310,32 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
   const launch = params.get("launch") === "1";
 
   const isDetailRegression = scenario === "detail-regression";
+  const isGhostMatrix = scenario === "ghost-on-dark-matrix";
   const initialReassign =
-    scenario.startsWith("reassign") || scenario === "long-content";
-  const initialOpen =
-    scenario === "assign-open" ||
-    scenario === "assign-hover-option" ||
-    scenario === "assign-keyboard-highlight" ||
-    scenario === "assign-loading" ||
-    scenario === "assign-empty" ||
-    scenario === "assign-error";
+    scenario.startsWith("reassign") ||
+    scenario === "long-content" ||
+    scenario === "assign-inconsistent-null" ||
+    scenario === "assign-inconsistent-mismatch";
+  const initialInconsistentKind: "none" | "null" | "mismatch" | "unlinked" =
+    scenario === "assign-inconsistent-null"
+      ? "null"
+      : scenario === "assign-inconsistent-mismatch"
+        ? "mismatch"
+        : scenario === "assign-inconsistent-unlinked"
+          ? "unlinked"
+          : "none";
 
-  const initialCustomer: FixtureCustomer | null =
-    scenario === "assign-selected" ||
-    scenario === "assign-submitting" ||
-    scenario === "assign-error-submit"
-      ? FIXTURE_CUSTOMERS[0]
-      : scenario === "reassign-selected" ||
-          scenario === "reassign-unconfirmed" ||
-          scenario === "reassign-confirmed" ||
-          scenario === "reassign-submitting"
-        ? FIXTURE_CUSTOMERS[1]
-        : scenario === "reassign-same-customer"
-          ? FIXTURE_CUSTOMERS[0]
-          : null;
-
-  const [modalOpen, setModalOpen] = useState(!launch && !isDetailRegression);
-  const [detailOpen, setDetailOpen] = useState(isDetailRegression);
+  const [modalOpen, setModalOpen] = useState(
+    !launch && !isDetailRegression && !isGhostMatrix,
+  );
+  const [detailOpen, setDetailOpen] = useState(isDetailRegression && !launch);
   const [launcherMounted, setLauncherMounted] = useState(true);
   const [reassignMode, setReassignMode] = useState(initialReassign);
-  const [selectedCustomer, setSelectedCustomer] =
-    useState<FixtureCustomer | null>(initialCustomer);
-  const [confirmed, setConfirmed] = useState(
-    scenario === "reassign-confirmed" || scenario === "reassign-submitting",
+  const [inconsistentKind, setInconsistentKind] = useState<
+    "none" | "null" | "mismatch" | "unlinked"
+  >(initialInconsistentKind);
+  const [selection, setSelection] = useState<FixtureSelectionState>(() =>
+    getInitialSelection(scenario),
   );
   const [busy, setBusy] = useState(
     scenario === "assign-submitting" || scenario === "reassign-submitting",
@@ -246,21 +343,47 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(
     scenario === "assign-error-submit"
       ? "Không thể liên kết khách hàng. Kiện hàng đã thay đổi trạng thái."
-      : null,
+      : scenario === "reassignment-short-viewport" ||
+          scenario === "long-content"
+        ? "Không thể cập nhật liên kết khách hàng cho mã vận đơn SFTRACKINGVERYLONG20261206999988887777666655554444 tại thời điểm hiện tại. Vui lòng kiểm tra lại dữ liệu và thử lại sau."
+        : null,
   );
-  const [pickerOpen, setPickerOpen] = useState(initialOpen);
+  const [pickerOpen, setPickerOpen] = useState(() =>
+    getInitialOpenFlag(scenario),
+  );
   const [searchValue, setSearchValue] = useState(
     scenario === "assign-empty" ? "KhongTonTai" : "",
   );
   const [pickerRetryRecovered, setPickerRetryRecovered] = useState(false);
   const [submitCount, setSubmitCount] = useState(0);
   const [dismissCount, setDismissCount] = useState(0);
+  const [ghostMatrixClicks, setGhostMatrixClicks] = useState(0);
   const pickerInputRef = useRef<HTMLInputElement>(null);
 
   const shipment: CustomerAssignmentShipment = useMemo(() => {
+    if (inconsistentKind === "null") {
+      return { ...LINKED_SHIPMENT, customer: null };
+    }
+    if (inconsistentKind === "mismatch") {
+      return {
+        ...LINKED_SHIPMENT,
+        customer: {
+          id: "cust-other",
+          code: "KH000999",
+          name: "Khách hàng lệch projection",
+          status: CustomerStatus.ACTIVE,
+        },
+      };
+    }
+    if (inconsistentKind === "unlinked") {
+      return {
+        ...UNLINKED_SHIPMENT,
+        customer: LINKED_SHIPMENT.customer,
+      };
+    }
     if (scenario === "long-content") return LONG_SHIPMENT;
     return reassignMode ? LINKED_SHIPMENT : UNLINKED_SHIPMENT;
-  }, [scenario, reassignMode]);
+  }, [scenario, reassignMode, inconsistentKind]);
 
   const filteredCustomers = useMemo(() => {
     const q = searchValue.trim().toLowerCase();
@@ -289,12 +412,44 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
 
   const pagination: ComboboxPagination = {
     kind: "complete",
-    total: FIXTURE_CUSTOMERS.length,
+    total: filteredCustomers.length,
   };
 
+  function selectCustomerAndInvalidate(nextCustomer: FixtureCustomer | null) {
+    setSelection((previous) => ({
+      selectedCustomer: nextCustomer,
+      confirmation:
+        previous.selectedCustomer?.id === nextCustomer?.id &&
+        nextCustomer?.status === CustomerStatus.ACTIVE
+          ? previous.confirmation
+          : null,
+    }));
+    setErrorMessage(null);
+  }
+
   function openModalForScenario() {
+    setReassignMode(initialReassign);
+    setInconsistentKind(initialInconsistentKind);
+    setSelection(getInitialSelection(scenario));
+    setSearchValue(scenario === "assign-empty" ? "KhongTonTai" : "");
+    setPickerOpen(
+      launch && scenario === "assign-default"
+        ? false
+        : getInitialOpenFlag(scenario) || launch,
+    );
+    setPickerRetryRecovered(false);
+    setBusy(
+      scenario === "assign-submitting" || scenario === "reassign-submitting",
+    );
+    setErrorMessage(
+      scenario === "assign-error-submit"
+        ? "Không thể liên kết khách hàng. Kiện hàng đã thay đổi trạng thái."
+        : scenario === "reassignment-short-viewport" ||
+            scenario === "long-content"
+          ? "Không thể cập nhật liên kết khách hàng cho mã vận đơn SFTRACKINGVERYLONG20261206999988887777666655554444 tại thời điểm hiện tại. Vui lòng kiểm tra lại dữ liệu và thử lại sau."
+          : null,
+    );
     setModalOpen(true);
-    setPickerOpen(initialOpen);
   }
 
   function handleDismiss() {
@@ -329,7 +484,13 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
           id="fixture-toggle-reassign"
           type="button"
           variant="secondary"
-          onClick={() => setReassignMode((r) => !r)}
+          onClick={() => {
+            setReassignMode((r) => !r);
+            setSelection((prev) => ({
+              selectedCustomer: prev.selectedCustomer,
+              confirmation: null,
+            }));
+          }}
         >
           ToggleReassign:{String(reassignMode)}
         </Button>
@@ -337,7 +498,7 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
           id="fixture-select-c2"
           type="button"
           variant="secondary"
-          onClick={() => setSelectedCustomer(FIXTURE_CUSTOMERS[1])}
+          onClick={() => selectCustomerAndInvalidate(FIXTURE_CUSTOMERS[1])}
         >
           SelectKH000126
         </Button>
@@ -345,9 +506,39 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
           id="fixture-select-c3"
           type="button"
           variant="secondary"
-          onClick={() => setSelectedCustomer(FIXTURE_CUSTOMERS[2])}
+          onClick={() => selectCustomerAndInvalidate(FIXTURE_CUSTOMERS[2])}
         >
           SelectKH000127
+        </Button>
+        <Button
+          id="fixture-select-inactive"
+          type="button"
+          variant="secondary"
+          onClick={() => selectCustomerAndInvalidate(INACTIVE_FIXTURE_CUSTOMER)}
+        >
+          SelectInactive
+        </Button>
+        <Button
+          id="fixture-toggle-inconsistent"
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            setInconsistentKind((k) => (k === "none" ? "null" : "none"));
+            setSelection((prev) => ({
+              selectedCustomer: prev.selectedCustomer,
+              confirmation: null,
+            }));
+          }}
+        >
+          ToggleInconsistent:{inconsistentKind}
+        </Button>
+        <Button
+          id="launch-detail-trigger"
+          type="button"
+          variant="secondary"
+          onClick={() => setDetailOpen(true)}
+        >
+          Chi tiết
         </Button>
         <Button
           id="fixture-remove-launcher"
@@ -362,52 +553,58 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
       {modalOpen && (
         <CustomerAssignmentModal
           shipment={shipment}
-          selectedCustomer={selectedCustomer}
-          confirmed={confirmed}
-          onConfirmedChange={setConfirmed}
+          selectedCustomer={selection.selectedCustomer}
+          confirmation={selection.confirmation}
+          onConfirmationChange={(nextConfirmation) =>
+            setSelection((prev) => ({
+              ...prev,
+              confirmation: nextConfirmation,
+            }))
+          }
           busy={busy}
           errorMessage={errorMessage}
           onClose={handleDismiss}
           onSubmit={() => setSubmitCount((c) => c + 1)}
           picker={
-            <SearchableCombobox<FixtureCustomer>
-              id="assignment-customer-input"
-              inputRef={pickerInputRef}
-              autoFocus
-              required
-              disabled={busy}
-              label={
-                reassignMode ? "Khách hàng mới" : "Khách hàng cần liên kết"
-              }
-              placeholder="Tìm theo tên, mã khách hàng, số điện thoại..."
-              items={filteredCustomers}
-              value={selectedCustomer}
-              onChange={(next) => {
-                setSelectedCustomer(next);
-                setErrorMessage(null);
-              }}
-              searchValue={searchValue}
-              onSearchChange={setSearchValue}
-              open={pickerOpen}
-              onOpenChange={(nextOpen) => {
-                setPickerOpen(nextOpen);
-                if (!nextOpen) setSearchValue("");
-              }}
-              datasetKey={`${scenario}|${searchValue}|${pickerRetryRecovered}`}
-              getItemKey={(item) => item.id}
-              getItemLabel={getCustomerLabel}
-              renderItem={(item, state) => (
-                <CustomerOption item={item} state={state} />
-              )}
-              renderSelected={(item) => (
-                <CustomerSelectedPresentation item={item} />
-              )}
-              status={pickerStatus}
-              pagination={pagination}
-              formatResultCount={({ loadedCount }) =>
-                `Hiển thị ${loadedCount} khách hàng hợp lệ`
-              }
-            />
+            <div className={styles.selectorHost}>
+              <SearchableCombobox<FixtureCustomer>
+                id="assignment-customer-input"
+                inputRef={pickerInputRef}
+                autoFocus
+                required
+                disabled={busy}
+                label={
+                  reassignMode ? "Khách hàng mới" : "Khách hàng cần liên kết"
+                }
+                placeholder="Tìm theo tên, mã khách hàng, số điện thoại..."
+                items={filteredCustomers}
+                value={selection.selectedCustomer}
+                onChange={(next) => {
+                  selectCustomerAndInvalidate(next);
+                }}
+                searchValue={searchValue}
+                onSearchChange={setSearchValue}
+                open={pickerOpen}
+                onOpenChange={(nextOpen) => {
+                  setPickerOpen(nextOpen);
+                  if (!nextOpen) setSearchValue("");
+                }}
+                datasetKey={`${scenario}|${searchValue}|${pickerRetryRecovered}`}
+                getItemKey={(item) => item.id}
+                getItemLabel={getCustomerLabel}
+                renderItem={(item, state) => (
+                  <CustomerOption item={item} state={state} />
+                )}
+                renderSelected={(item) => (
+                  <CustomerSelectedPresentation item={item} />
+                )}
+                status={pickerStatus}
+                pagination={pagination}
+                formatResultCount={({ loadedCount }) =>
+                  `Hiển thị ${loadedCount} khách hàng hợp lệ`
+                }
+              />
+            </div>
           }
         />
       )}
@@ -420,19 +617,76 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
         />
       )}
 
+      {scenario === "ghost-on-dark-matrix" && (
+        <section
+          className={styles.ghostMatrixSurface}
+          data-ghost-matrix="ready"
+        >
+          <Button
+            id="ghost-matrix-default"
+            type="button"
+            variant="ghost-on-dark"
+            size="default"
+            icon
+            aria-label="Dark Ghost Default"
+            onClick={() => setGhostMatrixClicks((c) => c + 1)}
+          >
+            <X aria-hidden="true" />
+          </Button>
+          <Button
+            id="ghost-matrix-medium"
+            type="button"
+            variant="ghost-on-dark"
+            size="medium"
+            icon
+            aria-label="Dark Ghost Medium"
+            onClick={() => setGhostMatrixClicks((c) => c + 1)}
+          >
+            <X aria-hidden="true" />
+          </Button>
+          <Button
+            id="ghost-matrix-large"
+            type="button"
+            variant="ghost-on-dark"
+            size="large"
+            icon
+            aria-label="Dark Ghost Large"
+            onClick={() => setGhostMatrixClicks((c) => c + 1)}
+          >
+            <Link2 aria-hidden="true" />
+          </Button>
+          <Button
+            id="ghost-matrix-disabled"
+            type="button"
+            variant="ghost-on-dark"
+            size="default"
+            icon
+            disabled
+            aria-label="Dark Ghost Disabled"
+            onClick={() => setGhostMatrixClicks((c) => c + 1)}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </section>
+      )}
+
       <output hidden data-assignment-fixture-state>
         {JSON.stringify({
           scenario,
           modalOpen,
           detailOpen,
           reassignMode,
-          selectedId: selectedCustomer?.id ?? null,
-          confirmed,
+          inconsistentKind,
+          selectedId: selection.selectedCustomer?.id ?? null,
+          confirmation: selection.confirmation,
+          searchValue,
+          filteredCount: filteredCustomers.length,
           busy,
           pickerOpen,
           pickerRetryRecovered,
           submitCount,
           dismissCount,
+          ghostMatrixClicks,
         })}
       </output>
     </main>

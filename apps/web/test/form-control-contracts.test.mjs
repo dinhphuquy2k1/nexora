@@ -746,14 +746,24 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
       /(?:^|\/)apps\/web\/test\/fixtures\/searchable-combobox-reference\.module\.css$/.test(
         normPath,
       );
+    const ownsAssignmentFixture =
+      /(?:^|\/)apps\/web\/test\/fixtures\/customer-assignment-modal-entry\.module\.css$/.test(
+        normPath,
+      );
     const ownedFixtureAliases = ownsReferenceFixture
       ? new Map([
           ["--_reference-option-avatar-bg", "#eef2f6"],
           ["--_reference-option-gap", "10px"],
           ["--_reference-metadata-gap", "6px"],
         ])
-      : new Map();
-    // The reference-only color is authorized for this exact fixture role in NEXORA-079 v9.
+      : ownsAssignmentFixture
+        ? new Map([
+            ["--_assignment-option-avatar-bg", "#eef2f6"],
+            ["--_assignment-option-gap", "10px"],
+            ["--_assignment-metadata-gap", "6px"],
+          ])
+        : new Map();
+    // The reference-only color is authorized strictly for these v9-aligned fixture roles (NEXORA-079 v9 / NEXORA-080 v2).
     for (const [selector, aliases] of [
       [".option", ownedVisualAliases],
       [".optionIdentity", ownedFixtureAliases],
@@ -898,7 +908,7 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
               });
             }
             const referenceMetadataDot =
-              ownsReferenceFixture &&
+              (ownsReferenceFixture || ownsAssignmentFixture) &&
               selector.trim() === ".metadataSeparator" &&
               prop === "color" &&
               val.trim() === "var(--color-border-subtle)";

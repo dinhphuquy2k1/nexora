@@ -986,8 +986,8 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
       React.createElement(CustomerAssignmentModal, {
         shipment: sampleUnlinkedShipment,
         selectedCustomer: null,
-        confirmed: false,
-        onConfirmedChange() {},
+        confirmation: null,
+        onConfirmationChange() {},
         picker: React.createElement("div", { "data-slot": "picker" }, "Picker"),
         onClose() {},
         onSubmit() {},
@@ -1007,7 +1007,7 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
     assert.match(html, /<button[^>]*disabled=""[^>]*type="submit"/);
   });
 
-  it("CustomerAssignmentModal keeps submit disabled for INACTIVE customers and supports reassign safeguards", () => {
+  it("CustomerAssignmentModal enforces F01 confirmation identity and CustomerStatus.ACTIVE safeguards", () => {
     const { CustomerAssignmentModal } = loadComponent(
       new URL(
         "../features/retail-packages/CustomerAssignmentModal.tsx",
@@ -1015,12 +1015,18 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
       ),
     );
 
+    const validConfirmation = {
+      shipmentId: "ship-2",
+      expectedCustomerId: "cust-1",
+      targetCustomerId: "cust-2",
+    };
+
     const inactiveHtml = render(
       React.createElement(CustomerAssignmentModal, {
         shipment: sampleUnlinkedShipment,
         selectedCustomer: inactiveCustomer,
-        confirmed: true,
-        onConfirmedChange() {},
+        confirmation: null,
+        onConfirmationChange() {},
         picker: React.createElement("div"),
         onClose() {},
         onSubmit() {},
@@ -1028,12 +1034,39 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
     );
     assert.match(inactiveHtml, /<button[^>]*disabled=""[^>]*type="submit"/);
 
+    // Inactive target in reassign disables both checkbox and submit even with confirmation
+    const inactiveReassignHtml = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: sampleLinkedShipment,
+        selectedCustomer: inactiveCustomer,
+        confirmation: {
+          shipmentId: "ship-2",
+          expectedCustomerId: "cust-1",
+          targetCustomerId: "cust-3",
+        },
+        onConfirmationChange() {},
+        picker: React.createElement("div"),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    const inactiveCheckbox = inactiveReassignHtml.match(
+      /<input[^>]*type="checkbox"[^>]*>/,
+    )?.[0];
+    assert.ok(inactiveCheckbox);
+    assert.match(inactiveCheckbox, /disabled=""/);
+    assert.doesNotMatch(inactiveCheckbox, /checked=""/);
+    assert.match(
+      inactiveReassignHtml,
+      /<button[^>]*disabled=""[^>]*type="submit"/,
+    );
+
     const reassignUnconfirmed = render(
       React.createElement(CustomerAssignmentModal, {
         shipment: sampleLinkedShipment,
         selectedCustomer: activeCustomerB,
-        confirmed: false,
-        onConfirmedChange() {},
+        confirmation: null,
+        onConfirmationChange() {},
         picker: React.createElement("div"),
         onClose() {},
         onSubmit() {},
@@ -1056,8 +1089,8 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
       React.createElement(CustomerAssignmentModal, {
         shipment: sampleLinkedShipment,
         selectedCustomer: activeCustomerB,
-        confirmed: true,
-        onConfirmedChange() {},
+        confirmation: validConfirmation,
+        onConfirmationChange() {},
         picker: React.createElement("div"),
         onClose() {},
         onSubmit() {},
@@ -1068,6 +1101,32 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
     )?.[0];
     assert.ok(confirmedSubmitBtn);
     assert.doesNotMatch(confirmedSubmitBtn, /disabled=""/);
+    const confirmedCheckbox = reassignConfirmed.match(
+      /<input[^>]*type="checkbox"[^>]*>/,
+    )?.[0];
+    assert.ok(confirmedCheckbox);
+    assert.match(confirmedCheckbox, /checked=""/);
+
+    // Mismatched targetCustomerId, shipmentId, and expectedCustomerId each immediately disable submit
+    for (const staleConfirmation of [
+      { ...validConfirmation, targetCustomerId: "cust-other" },
+      { ...validConfirmation, shipmentId: "ship-other" },
+      { ...validConfirmation, expectedCustomerId: "cust-wrong-expected" },
+    ]) {
+      const staleHtml = render(
+        React.createElement(CustomerAssignmentModal, {
+          shipment: sampleLinkedShipment,
+          selectedCustomer: activeCustomerB,
+          confirmation: staleConfirmation,
+          onConfirmationChange() {},
+          picker: React.createElement("div"),
+          onClose() {},
+          onSubmit() {},
+        }),
+      );
+      assert.match(staleHtml, /<button[^>]*disabled=""[^>]*type="submit"/);
+      assert.doesNotMatch(staleHtml, /<input[^>]*checked=""/);
+    }
 
     const sameCustomerHtml = render(
       React.createElement(CustomerAssignmentModal, {
@@ -1078,8 +1137,12 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
           name: "Nguyễn Thị Lan",
           status: "ACTIVE",
         },
-        confirmed: true,
-        onConfirmedChange() {},
+        confirmation: {
+          shipmentId: "ship-2",
+          expectedCustomerId: "cust-1",
+          targetCustomerId: "cust-1",
+        },
+        onConfirmationChange() {},
         picker: React.createElement("div"),
         onClose() {},
         onSubmit() {},
@@ -1092,7 +1155,7 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
     assert.match(sameCustomerHtml, /<button[^>]*disabled=""[^>]*type="submit"/);
   });
 
-  it("CustomerAssignmentModal preserves linked state for missing customer projection, renders busy/error safely, and keeps CustomerCell disabled", () => {
+  it("CustomerAssignmentModal blocks all three inconsistent customer projection states (busy:false, blocked:false) and keeps CustomerCell disabled", () => {
     const { CustomerAssignmentModal } = loadComponent(
       new URL(
         "../features/retail-packages/CustomerAssignmentModal.tsx",
@@ -1103,15 +1166,93 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
       new URL("../features/retail-packages/CustomerCell.tsx", import.meta.url),
     );
 
-    const inconsistentHtml = render(
-      React.createElement(CustomerAssignmentModal, {
+    const inconsistentShipments = [
+      {
+        label: "customerId set but customer null",
         shipment: {
           ...sampleLinkedShipment,
+          customerId: "550e8400-e29b-41d4-a716-446655440000",
           customer: null,
         },
+        confirmation: {
+          shipmentId: "ship-2",
+          expectedCustomerId: "550e8400-e29b-41d4-a716-446655440000",
+          targetCustomerId: "cust-2",
+        },
+      },
+      {
+        label: "customerId differs from customer.id",
+        shipment: {
+          ...sampleLinkedShipment,
+          customerId: "550e8400-e29b-41d4-a716-446655440001",
+          customer: {
+            id: "cust-wrong",
+            code: "KH999999",
+            name: "Sai Projection",
+          },
+        },
+        confirmation: {
+          shipmentId: "ship-2",
+          expectedCustomerId: "550e8400-e29b-41d4-a716-446655440001",
+          targetCustomerId: "cust-2",
+        },
+      },
+      {
+        label: "customerId null but customer populated",
+        shipment: {
+          ...sampleUnlinkedShipment,
+          customerId: null,
+          customer: {
+            id: "cust-orphan",
+            code: "KH888888",
+            name: "Projection Mồ Côi",
+          },
+        },
+        confirmation: null,
+      },
+    ];
+
+    for (const testCase of inconsistentShipments) {
+      const html = render(
+        React.createElement(CustomerAssignmentModal, {
+          shipment: testCase.shipment,
+          selectedCustomer: activeCustomerB,
+          confirmation: testCase.confirmation,
+          onConfirmationChange() {},
+          busy: false,
+          blocked: false,
+          errorMessage: "Secondary parent error should not duplicate",
+          picker: React.createElement("div"),
+          onClose() {},
+          onSubmit() {},
+        }),
+      );
+      assert.match(html, /data-customer-projection="inconsistent"/);
+      assert.match(html, />Chưa xác minh được khách hàng<\/dd>/);
+      assert.match(
+        html,
+        /Chưa thể xác minh thông tin khách hàng hiện tại của kiện hàng\. Vui lòng tải lại dữ liệu trước khi thay đổi liên kết\./,
+      );
+      // Only 1 alert banner (never duplicates parent errorMessage), never leaks raw UUID or wrong customer name
+      assert.equal((html.match(/role="alert"/g) ?? []).length, 1);
+      assert.doesNotMatch(html, /Secondary parent error/);
+      assert.doesNotMatch(html, /550e8400-e29b-41d4-a716/);
+      assert.doesNotMatch(html, /Sai Projection|KH999999|Projection Mồ Côi/);
+      assert.doesNotMatch(html, /Chưa liên kết/);
+      assert.doesNotMatch(html, /Khách hàng mới<\/span>/);
+      assert.match(html, /<button[^>]*disabled=""[^>]*type="submit"/);
+    }
+
+    const busyHtml = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: sampleLinkedShipment,
         selectedCustomer: activeCustomerB,
-        confirmed: true,
-        onConfirmedChange() {},
+        confirmation: {
+          shipmentId: "ship-2",
+          expectedCustomerId: "cust-1",
+          targetCustomerId: "cust-2",
+        },
+        onConfirmationChange() {},
         busy: true,
         errorMessage: "Không thể cập nhật liên kết khách hàng.",
         picker: React.createElement("div"),
@@ -1119,11 +1260,9 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
         onSubmit() {},
       }),
     );
-    assert.match(inconsistentHtml, /data-customer-projection="inconsistent"/);
-    assert.doesNotMatch(inconsistentHtml, /Chưa liên kết/);
-    assert.match(inconsistentHtml, /Đang cập nhật\.\.\./);
+    assert.match(busyHtml, /Đang cập nhật\.\.\./);
     assert.match(
-      inconsistentHtml,
+      busyHtml,
       /role="alert"[^>]*>.*Không thể cập nhật liên kết khách hàng\./s,
     );
 
