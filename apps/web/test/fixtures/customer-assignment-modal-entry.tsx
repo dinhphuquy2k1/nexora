@@ -22,6 +22,11 @@ import {
   createRetailFixtureApi,
   REFERENCE_DETAILS,
 } from "./retail-packages.ts";
+import {
+  formatCustomerAccessibleLabel,
+  getCustomerInitials,
+} from "../../features/customers/CustomerPicker";
+import pickerStyles from "../../features/customers/CustomerPicker.module.css";
 import styles from "./customer-assignment-modal-entry.module.css";
 
 interface FixtureCustomer extends AssignmentCustomerSummary {
@@ -163,19 +168,6 @@ const LONG_SHIPMENT: CustomerAssignmentShipment = {
 
 const DETAIL_REGRESSION_API = createRetailFixtureApi(REFERENCE_DETAILS);
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
-  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
-}
-
-function getCustomerLabel(item: FixtureCustomer): string {
-  return item.phone
-    ? `${item.name} (${item.code}) · ${item.phone}`
-    : `${item.name} (${item.code})`;
-}
-
 function CustomerOption({
   item,
   state,
@@ -185,23 +177,26 @@ function CustomerOption({
 }) {
   return (
     <div
-      className={styles.optionIdentity}
+      className={pickerStyles.optionIdentity}
       data-selected={state.selected || undefined}
       data-fixture-option={item.id}
     >
-      <span className={styles.optionAvatar} aria-hidden="true">
-        {getInitials(item.name)}
+      <span className={pickerStyles.optionAvatar} aria-hidden="true">
+        {getCustomerInitials(item.name)}
       </span>
-      <div className={styles.optionText}>
-        <div className={styles.optionName}>{item.name}</div>
-        <div className={styles.optionMetadata}>
-          <span className={styles.optionCode}>{item.code}</span>
+      <div className={pickerStyles.optionText}>
+        <div className={pickerStyles.optionName}>{item.name}</div>
+        <div className={pickerStyles.optionMetadata}>
+          <span className={pickerStyles.optionCode}>{item.code}</span>
           {item.phone && (
             <>
-              <span className={styles.metadataSeparator} aria-hidden="true">
+              <span
+                className={pickerStyles.metadataSeparator}
+                aria-hidden="true"
+              >
                 ·
               </span>
-              <span className={styles.optionPhone}>{item.phone}</span>
+              <span className={pickerStyles.optionPhone}>{item.phone}</span>
             </>
           )}
         </div>
@@ -212,19 +207,25 @@ function CustomerOption({
 
 function CustomerSelectedPresentation({ item }: { item: FixtureCustomer }) {
   return (
-    <span className={styles.selectedIdentity} data-fixture-selected>
-      <span className={styles.selectedAvatar} aria-hidden="true">
-        {getInitials(item.name)}
+    <span className={pickerStyles.selectedIdentity} data-fixture-selected>
+      <span className={pickerStyles.selectedAvatar} aria-hidden="true">
+        {getCustomerInitials(item.name)}
       </span>
-      <span className={styles.selectedText} title={getCustomerLabel(item)}>
-        <span className={styles.selectedName} data-fixture-selected-name>
+      <span
+        className={pickerStyles.selectedText}
+        title={formatCustomerAccessibleLabel(item)}
+      >
+        <span className={pickerStyles.selectedName} data-fixture-selected-name>
           {item.name}
         </span>
-        <span className={styles.selectedCode} data-fixture-selected-code>
+        <span className={pickerStyles.selectedCode} data-fixture-selected-code>
           ({item.code})
         </span>
         {item.phone && (
-          <span className={styles.selectedPhone} data-fixture-selected-phone>
+          <span
+            className={pickerStyles.selectedPhone}
+            data-fixture-selected-phone
+          >
             · {item.phone}
           </span>
         )}
@@ -570,7 +571,7 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
           onClose={handleDismiss}
           onSubmit={() => setSubmitCount((c) => c + 1)}
           picker={
-            <div className={styles.selectorHost}>
+            <div className={pickerStyles.selectorHost}>
               <SearchableCombobox<FixtureCustomer>
                 id="assignment-customer-input"
                 inputRef={pickerInputRef}
@@ -595,7 +596,7 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
                 }}
                 datasetKey={`${scenario}|${searchValue}|${pickerRetryRecovered}`}
                 getItemKey={(item) => item.id}
-                getItemLabel={getCustomerLabel}
+                getItemLabel={formatCustomerAccessibleLabel}
                 renderItem={(item, state) => (
                   <CustomerOption item={item} state={state} />
                 )}
