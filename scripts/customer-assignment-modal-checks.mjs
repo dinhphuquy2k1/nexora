@@ -1975,6 +1975,7 @@ export async function runCustomerAssignmentModalChecks({
       `!!document.querySelector('[data-customer-projection]') === false && document.querySelector('dialog')?.open`,
       "long-content",
     );
+    await showUnfocusedSelection("long-content selected presentation");
     const longMetrics = await evaluate(`(() => {
     const dlg = document.querySelector('dialog');
     const dlgRect = dlg.getBoundingClientRect();
