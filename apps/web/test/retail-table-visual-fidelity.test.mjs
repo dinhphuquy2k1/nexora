@@ -71,6 +71,8 @@ test("F02-F05: Tracking cell uses shared inline Button, dotted underline, compac
       visibleColumns: cols,
       onDetail: () => {},
       unavailable: false,
+      assignmentDisabled: true,
+      onAssignCustomer: () => {},
     }),
   );
   // Dense presentations do not participate in the standard size mapping.
@@ -119,6 +121,8 @@ test("F06-F09: CustomerCell and Eye use the shared dense Button and ~52px skelet
       visibleColumns: cols,
       onDetail: () => {},
       unavailable: false,
+      assignmentDisabled: true,
+      onAssignCustomer: () => {},
     }),
   );
   const customerCells = [

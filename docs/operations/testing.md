@@ -2081,21 +2081,32 @@ Docker and signed permissions against the exact candidate source.
 - **Boundary, SDK HTTP, CSS Ownership & SSR Tests**: `apps/web/test/customer-picker.test.mjs` verifies zero Shipment/RetailPackage or Base UI coupling in `apps/web/features/customers/{CustomerPicker.tsx,CustomerPicker.module.css,useCustomerPickerRead.ts,customer-picker-state.ts}`, narrowed `CustomerPickerProps` without caller-overridable transport/timing/open overrides (`FIX-07`), neutral `formatCustomerResultCount` formatting including disabled-row and `vi-VN` thousands formatting (`FIX-11`), `normalizeCustomerSearchQuery` and `buildCustomerListQuery` (`status=ACTIVE`, `pageSize=20`, empty `q` omitted, Vietnamese diacritics preserved across real `createCustomerApi` + `createNexoraClient` HTTP requests), the full `PG01`–`PG16` initial + append validate-before-commit pagination matrix rejecting wrong `page`, `pageSize`, `totalPages`, `total < merged`, initial/append short terminal pages (`items.length !== total`), and empty/duplicate-only pages without leaking incoming rows (`FIX-03`/`FIX-04`/`V7-F02`), `AppendRecovery` (`"retry-page"` vs `"refresh-dataset"`) and `DATASET_CHANGED_ERROR_MESSAGE` discrimination (`V7-F01`), query-length coordinator guard (`isCustomerQueryTooLong` & `canAcceptInitialRetryIntent`, `V7-F03`), static source contract verifying `hasInvalidLoadMoreRecovery` presence and absence of any no-op `onRetry: () => {}` fallback (`V7-F06`), synchronous intent ownership and `sessionEpoch` render isolation (`CB01`–`CB09`), duplicate Vietnamese names (`Nguyễn Thị Lan`), omitted metadata bullet when `phone === ""`, `CustomerStatus.ACTIVE` eligibility, and SSR under `ToastProvider`. `apps/web/test/workspace-auth.test.mjs` re-verifies central HTTP `401 UNAUTHORIZED` auth epoch fencing and malformed payload handling (`FIX-08`). `apps/web/test/form-control-contracts.test.mjs` verifies the `#eef2f6` / `--color-border-subtle` metadata dot exception scoped to `apps/web/features/customers/CustomerPicker.module.css`.
 - **Production Component & React 19 StrictMode Hook Lifecycle Chromium Acceptance**: Built via `node scripts/build-retail-fixture.mjs artifacts/customer-picker-fixture apps/web/test/fixtures/customer-picker-entry.tsx` and verified via `node scripts/customer-picker-browser-checks.mjs` (`?mode=production` inside compact native `RetailPackageDialog` under `<StrictMode>` + `ToastProvider` calling real `customerApi` over HTTP, plus `?mode=hook-harness` driving `useCustomerPickerRead` under `<StrictMode>` with non-cancellable deferred promises, `?initialOpen=1`/`?initialQuery=Lan` active-on-mount parameters, retained callback references, and `onUnauthenticated` spy counter; zero `runtimeErrors` and zero `consoleErrors`): covers closed-mount 0-fetch, StrictMode active-on-mount single initial fetches (`V7-F04`), native `<dialog>` portal containment, `CustomerStatus.INACTIVE` row disablement, separated clean 45-item complete vs `overlap-dedupe` (`39 / 60`) vs `terminal-short` (`44 < 45` `refresh-dataset`) datasets (`V7-F02`), `shrink-drift` explicit page-1 dataset refresh with `scrollTop = 0` reset and selected customer preservation without auto-polling (`V7-F01`), invalid oversized query (`> 200` chars) suppressing `"Thử lại"` then recovering on valid input (`V7-F03`), `IntersectionObserver` scroll append and manual `"Tải thêm"`, Page 3 append retry, browser wrong-page rejection without partial commit (`FIX-03`), no-progress stop, `300 ms` Vietnamese search debounce, duplicate-name selection, selected persistence across empty search and query clear, initial error retry, identical-query `sessionEpoch` reset with stale gate rejection and continuing session-2 pagination (`FIX-09`), production HTTP `401` clearing active Toast DOM (`FIX-08`), retained-callback matrices (`CB01`–`CB09` and `RC01`–`RC16` including settlement-before-commit microtask gating and mid-refresh query/close invalidation), `V7-F06` non-empty `hasAppendRetry`, `FIX-05` mid-debounce/in-flight disable/close/unmount/re-enable lifecycle, and `FIX-08` current vs stale initial/append `401` suppression. Task 01 visual parity continues to be verified via `node scripts/run-customer-assignment-modal-checks.mjs`. Integration of CustomerPicker browser acceptance into hosted CI lanes remains `PLANNED` for Task 05 (`FIX-10`).
 
-## Shipment Customer Assignment mutation verification — NEXORA-080 Task 03
+## Shipment Customer Assignment mutation & Retail integration verification — NEXORA-080 Tasks 03–04
 
 Build shared exports with `pnpm --filter @nexora/shared build`, then run
 `node --test apps/web/test/shipment-customer-assignment.test.mjs` for loopback SDK
-transport, response validation, admission, confirmation, and error policy.
+transport, response validation, admission, confirmation, and error policy, plus
+`node --test apps/web/test/retail-packages.test.mjs apps/web/test/retail-shipment-ui.test.mjs apps/web/test/retail-shipment-api.test.mjs apps/web/test/retail-pagination-recovery.test.mjs apps/web/test/retail-table-visual-fidelity.test.mjs apps/web/test/retail-sticky-contract.test.mjs apps/web/test/list-refresh.test.mjs`
+for enabled/disabled `CustomerCell` & `RetailPackageTable` triggers, three-state
+inconsistent projection suppression, nullable/recovery `CustomerAssignmentModal`
+contracts, and SSR `ToastProvider` composition.
+
 Run `node scripts/shipment-customer-assignment-browser-checks.mjs` from a clean
 checkout. The runner builds the fixture, executes the production hook under React
 Strict Mode with deferred POST and GET operations, then verifies source identity
 and the bundle digest. The evidence JSON under
 `artifacts/shipment-customer-assignment/` records case traces, payloads, settlements,
 and console/runtime errors. `--allow-dirty` is for iteration and marks evidence
-as non-exact. Run the existing CustomerPicker and modal suites for prior coverage.
+as non-exact. Run the existing CustomerPicker (`scripts/customer-picker-browser-checks.mjs`)
+and modal (`scripts/run-customer-assignment-modal-checks.mjs`) runners for prior coverage.
 
-Production integration is planned for Task 04. Real Docker/API end-to-end and
-browser CI integration are planned for Task 05.
+Task 04 (`v10`) Retail table integration extends `apps/web/test/fixtures/retail-entry.tsx`
+with isolated `fixtureMode=assignment` (wrapped in `<StrictMode>` and key-bumped
+`<ToastProvider>`) plus `RETAIL_ASSIGNMENT_INTEGRATION` (`INT01`–`INT12`) inside
+`scripts/retail-browser-checks.mjs` and `scripts/retail-table-checks.mjs`, exercising
+production `GET /api/customers` over loopback HTTP alongside synthetic assignment
+outcomes without modifying the production Shipment read/write APIs. Real Docker/API
+end-to-end verification and Task 02/03 browser CI integration remain planned for Task 05.
 
 For v9, the existing Task 01 runner verifies autofocus and committed selection
 before using keyboard focus to reveal the unfocused selected presentation (`22/22`

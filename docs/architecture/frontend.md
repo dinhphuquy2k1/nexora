@@ -617,10 +617,7 @@ unlinked state. The name links to the existing Customer detail route by UUID.
 List and Detail both reject missing or inconsistent Customer projections as
 malformed responses.
 
-One page-owned disclosure presents the linked Customer's actions. An open
-disclosure reads Customer Detail for the phone using the existing workspace
-client. Switching or closing aborts the previous read. Assignment, exact
-Customer filtering and sharing remain visible as unavailable actions.
+Disclosure reads Customer Detail for the phone using the existing workspace client. Switching or closing aborts the previous read. Exact Customer filtering and sharing remain visible as unavailable actions; Customer assignment activates via the Task 04 modal flow below.
 
 Retail composes shared inline and compact Buttons for its desktop tracking
 and index actions, Customer assignment, Edit, and More. Feature styles own
@@ -651,7 +648,7 @@ linkage still matches the observation the user reviewed. Recovery performs GET
 only. Settlement notifications carry the authoritative detail and presentation
 session so a future page adapter can refresh and close the appropriate editor.
 
-Retail list integration and list/detail refresh handling are planned for Task 04.
+Retail list integration is implemented in Task 04 (`v10`): `RetailPackageListPage` mounts one `useShipmentCustomerAssignment({ api })` controller, enables valid UUID unlinked (`Gắn khách hàng`) and linked (`Thay đổi khách hàng`) triggers across both desktop cells and `[data-mobile-customer]` mobile cards while rendering inconsistent projections as `"Chưa xác minh được khách hàng"` without customer links, menus, or triggers. Opening an editor enforces synchronous workspace epoch, layout-committed admission, canonical live URL (`parseRetailQuery`/`tryRetailQueryString`), current `read.revision`, overlay exclusivity (`assignment` vs `detail`), current-row projection equality, and `openSession(...)` success before closing `CustomerActionsMenu`. Pending `searchDraft` edits invalidate committed admission synchronously. List `denied` fails closed on both new opens and active editor visibility/submission/recovery, while ordinary non-denied list errors keep an already reconciled authoritative editor intact until closed. `RetailPackageDialog` (`returnFocusTarget`) restores usable triggers on cancel/Escape, falls back to `#retail-packages-heading` when confirmed or unavailable, and returns `null` after workspace epoch replacement; `CustomerAssignmentModal` supports nullable recovery mode and preserves focus across body transitions. Exact-identity completion receipts consume `{ workspaceEpoch, operationId }` once, call background `handleRefresh()` preserving query parameters, and dismiss only confirmed same-presentation editors.
 
 A settled access block is separate from an unresolved operation. A verified POST
 401 stops requests in that workspace context. A rejected POST 403 settles after

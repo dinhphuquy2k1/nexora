@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { CustomerStatus, type CustomerStatusCode } from "@nexora/shared";
 import { Button, Checkbox } from "@nexora/ui";
 import {
@@ -41,7 +41,7 @@ export interface AssignmentConfirmation {
 }
 
 export interface CustomerAssignmentModalProps {
-  readonly shipment: CustomerAssignmentShipment;
+  readonly shipment: CustomerAssignmentShipment | null;
   readonly selectedCustomer: AssignmentCustomerSummary | null;
   readonly confirmation: AssignmentConfirmation | null;
   readonly onConfirmationChange: (
@@ -49,7 +49,13 @@ export interface CustomerAssignmentModalProps {
   ) => void;
   readonly busy?: boolean;
   readonly blocked?: boolean;
+  readonly submitAllowed?: boolean;
   readonly errorMessage?: string | null;
+  readonly recoveryAction?: {
+    readonly label: string;
+    readonly onClick: () => void;
+  };
+  readonly returnFocusTarget?: () => HTMLElement | null | undefined;
   readonly picker: ReactNode;
   readonly onClose: () => void;
   readonly onSubmit: () => void;
@@ -146,23 +152,31 @@ export function CustomerAssignmentModal({
   onConfirmationChange,
   busy = false,
   blocked = false,
+  submitAllowed = true,
   errorMessage = null,
+  recoveryAction,
+  returnFocusTarget,
   picker,
   onClose,
   onSubmit,
 }: CustomerAssignmentModalProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const recoveryOnly = shipment === null;
   const mode: CustomerAssignmentMode =
-    shipment.customerId === null ? "assign" : "reassign";
-  const isReassign = mode === "reassign";
-  const hasInconsistentCustomerProjection = hasInconsistentProjection(shipment);
+    shipment?.customerId === null ? "assign" : "reassign";
+  const isReassign = !recoveryOnly && mode === "reassign";
+  const hasInconsistentCustomerProjection =
+    shipment !== null && hasInconsistentProjection(shipment);
 
   const isSameCustomer =
     isReassign &&
+    shipment !== null &&
     selectedCustomer !== null &&
     selectedCustomer.id === shipment.customerId;
 
   const isConfirmed =
     isReassign &&
+    shipment !== null &&
     !hasInconsistentCustomerProjection &&
     shipment.customerId !== null &&
     selectedCustomer !== null &&
@@ -174,6 +188,8 @@ export function CustomerAssignmentModal({
     confirmation.targetCustomerId === selectedCustomer.id;
 
   const canSubmit =
+    shipment !== null &&
+    submitAllowed &&
     selectedCustomer !== null &&
     selectedCustomer.status === CustomerStatus.ACTIVE &&
     !busy &&
@@ -181,8 +197,34 @@ export function CustomerAssignmentModal({
     !hasInconsistentCustomerProjection &&
     (!isReassign || (!isSameCustomer && isConfirmed));
 
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || !container.closest("dialog[open]")) return;
+    const active = document.activeElement;
+    const activeDisabled =
+      active instanceof HTMLButtonElement || active instanceof HTMLInputElement
+        ? active.disabled
+        : false;
+    if (
+      active instanceof HTMLElement &&
+      container.contains(active) &&
+      active.isConnected &&
+      !activeDisabled
+    ) {
+      return;
+    }
+    const target =
+      container.querySelector<HTMLButtonElement>(
+        "footer button:not(:disabled)",
+      ) ??
+      container.querySelector<HTMLButtonElement>(
+        "header button:not(:disabled)",
+      );
+    target?.focus();
+  }, [recoveryOnly, recoveryAction, busy, blocked]);
+
   function handleConfirmationChange(checked: boolean) {
-    if (busy) return;
+    if (busy || shipment === null) return;
 
     if (!checked) {
       onConfirmationChange(null);
@@ -207,17 +249,25 @@ export function CustomerAssignmentModal({
     });
   }
 
-  const title = isReassign ? "Thay đổi khách hàng" : "Gắn khách hàng";
-  const subtitle = isReassign
-    ? "Thay đổi khách hàng liên kết với kiện hàng trên Nexora."
-    : "Liên kết kiện hàng với khách hàng trên Nexora.";
-  const closeAriaLabel = isReassign
-    ? "Đóng cửa sổ thay đổi khách hàng"
-    : "Đóng cửa sổ gắn khách hàng";
+  const title = recoveryOnly
+    ? "Liên kết khách hàng"
+    : isReassign
+      ? "Thay đổi khách hàng"
+      : "Gắn khách hàng";
+  const subtitle = recoveryOnly
+    ? "Kiểm tra kết quả cập nhật."
+    : isReassign
+      ? "Thay đổi khách hàng liên kết với kiện hàng trên Nexora."
+      : "Liên kết kiện hàng với khách hàng trên Nexora.";
+  const closeAriaLabel = recoveryOnly
+    ? "Đóng cửa sổ liên kết khách hàng"
+    : isReassign
+      ? "Đóng cửa sổ thay đổi khách hàng"
+      : "Đóng cửa sổ gắn khách hàng";
 
-  const trackingLabel = shipment.trackingCode || "—";
-  const sourceLabel = shipment.carrierLabel || "—";
-  const productLabel = shipment.productName || "—";
+  const trackingLabel = shipment?.trackingCode || "—";
+  const sourceLabel = shipment?.carrierLabel || "—";
+  const productLabel = shipment?.productName || "—";
   const submitLabel = resolveSubmitLabel(mode, busy);
 
   function handleDismiss() {
@@ -227,16 +277,16 @@ export function CustomerAssignmentModal({
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (!canSubmit || recoveryAction) return;
     onSubmit();
   }
 
   const showReassignSection =
     isReassign && selectedCustomer !== null && !isSameCustomer;
-  const currentParty = getCurrentComparisonParty(
-    shipment,
-    hasInconsistentCustomerProjection,
-  );
+  const currentParty =
+    shipment !== null
+      ? getCurrentComparisonParty(shipment, hasInconsistentCustomerProjection)
+      : null;
   const showReassignComparison =
     showReassignSection &&
     !hasInconsistentCustomerProjection &&
@@ -249,13 +299,21 @@ export function CustomerAssignmentModal({
     selectedCustomer.status !== CustomerStatus.ACTIVE;
   const displayedErrorMessage = hasInconsistentCustomerProjection
     ? PROJECTION_ERROR_MESSAGE
-    : errorMessage;
+    : recoveryOnly
+      ? (errorMessage ?? "Không thể tải dữ liệu đối chiếu của kiện hàng.")
+      : errorMessage;
 
   return (
-    <RetailPackageDialog label={title} size="compact" onClose={handleDismiss}>
+    <RetailPackageDialog
+      label={title}
+      size="compact"
+      returnFocusTarget={returnFocusTarget}
+      onClose={handleDismiss}
+    >
       <div
+        ref={containerRef}
         className={styles.container}
-        data-assignment-mode={mode}
+        data-assignment-mode={recoveryOnly ? "recovery" : mode}
         data-assignment-busy={busy ? "true" : "false"}
       >
         <header className={styles.header}>
@@ -282,125 +340,129 @@ export function CustomerAssignmentModal({
 
         <form className={styles.form} onSubmit={handleFormSubmit}>
           <div className={styles.body}>
-            <dl className={styles.shipmentSummary}>
-              <div className={styles.summaryField}>
-                <dt className={styles.summaryLabel}>Mã vận đơn</dt>
-                <dd
-                  className={`${styles.summaryValue} ${styles.trackingValue}`}
-                  title={trackingLabel}
-                >
-                  {trackingLabel}
-                </dd>
-              </div>
-              <div className={styles.summaryField}>
-                <dt className={styles.summaryLabel}>Nguồn dữ liệu</dt>
-                <dd
-                  className={`${styles.summaryValue} ${styles.sourceValue}`}
-                  title={sourceLabel}
-                >
-                  {sourceLabel}
-                </dd>
-              </div>
-              <div className={styles.summaryField}>
-                <dt className={styles.summaryLabel}>Tên sản phẩm</dt>
-                <dd
-                  className={`${styles.summaryValue} ${styles.productValue}`}
-                  title={productLabel}
-                >
-                  {productLabel}
-                </dd>
-              </div>
-              <div className={styles.summaryField}>
-                <dt className={styles.summaryLabel}>Khách hàng hiện tại</dt>
-                {renderCurrentCustomerSummary(
-                  shipment,
-                  hasInconsistentCustomerProjection,
-                )}
-              </div>
-            </dl>
+            {shipment !== null && (
+              <>
+                <dl className={styles.shipmentSummary}>
+                  <div className={styles.summaryField}>
+                    <dt className={styles.summaryLabel}>Mã vận đơn</dt>
+                    <dd
+                      className={`${styles.summaryValue} ${styles.trackingValue}`}
+                      title={trackingLabel}
+                    >
+                      {trackingLabel}
+                    </dd>
+                  </div>
+                  <div className={styles.summaryField}>
+                    <dt className={styles.summaryLabel}>Nguồn dữ liệu</dt>
+                    <dd
+                      className={`${styles.summaryValue} ${styles.sourceValue}`}
+                      title={sourceLabel}
+                    >
+                      {sourceLabel}
+                    </dd>
+                  </div>
+                  <div className={styles.summaryField}>
+                    <dt className={styles.summaryLabel}>Tên sản phẩm</dt>
+                    <dd
+                      className={`${styles.summaryValue} ${styles.productValue}`}
+                      title={productLabel}
+                    >
+                      {productLabel}
+                    </dd>
+                  </div>
+                  <div className={styles.summaryField}>
+                    <dt className={styles.summaryLabel}>Khách hàng hiện tại</dt>
+                    {renderCurrentCustomerSummary(
+                      shipment,
+                      hasInconsistentCustomerProjection,
+                    )}
+                  </div>
+                </dl>
 
-            {isReassign && (
-              <div className={styles.warningPanel} role="note">
-                <AlertTriangle
-                  className={styles.warningIcon}
-                  aria-hidden="true"
-                />
-                <p className={styles.warningText}>
-                  Kiện hàng đang được liên kết với khách hàng khác. Việc xác
-                  nhận sẽ thay đổi khách hàng liên kết với kiện hàng trên
-                  Nexora.
-                </p>
-              </div>
-            )}
-
-            <div className={styles.pickerSection}>
-              {picker}
-              {isSameCustomer && (
-                <p className={styles.sameCustomerNotice} role="status">
-                  Kiện hàng này hiện đã được liên kết với khách hàng bạn vừa
-                  chọn. Vui lòng chọn khách hàng khác.
-                </p>
-              )}
-            </div>
-
-            {showReassignSection && selectedCustomer && (
-              <div className={styles.reassignmentSection}>
-                {showReassignComparison && currentParty && (
-                  <div className={styles.comparisonCard}>
-                    <div className={styles.comparisonParty}>
-                      <span className={styles.comparisonLabel}>
-                        Khách hàng hiện tại
-                      </span>
-                      <span
-                        className={`${styles.comparisonName} ${styles.comparisonCurrentName}`}
-                        title={currentParty.name}
-                      >
-                        {currentParty.name}
-                      </span>
-                      <span className={styles.comparisonCode}>
-                        {currentParty.code}
-                      </span>
-                    </div>
-                    <ArrowRight
-                      className={styles.comparisonArrow}
+                {isReassign && (
+                  <div className={styles.warningPanel} role="note">
+                    <AlertTriangle
+                      className={styles.warningIcon}
                       aria-hidden="true"
                     />
-                    <div className={styles.comparisonParty}>
-                      <span
-                        className={`${styles.comparisonLabel} ${styles.comparisonNewLabel}`}
-                      >
-                        Khách hàng mới
-                      </span>
-                      <span
-                        className={styles.comparisonName}
-                        title={selectedCustomer.name}
-                      >
-                        {selectedCustomer.name}
-                      </span>
-                      <span className={styles.comparisonCode}>
-                        {selectedCustomer.code}
-                      </span>
-                    </div>
+                    <p className={styles.warningText}>
+                      Kiện hàng đang được liên kết với khách hàng khác. Việc xác
+                      nhận sẽ thay đổi khách hàng liên kết với kiện hàng trên
+                      Nexora.
+                    </p>
                   </div>
                 )}
 
-                <Checkbox
-                  className={styles.confirmCheckbox}
-                  checked={isConfirmed}
-                  disabled={isConfirmationDisabled}
-                  onChange={(event) =>
-                    handleConfirmationChange(event.target.checked)
-                  }
-                >
-                  <span className={styles.confirmText}>
-                    Tôi xác nhận thay đổi khách hàng liên kết cho kiện hàng{" "}
-                    <strong className={styles.confirmTracking}>
-                      {trackingLabel}
-                    </strong>{" "}
-                    trên Nexora.
-                  </span>
-                </Checkbox>
-              </div>
+                <div className={styles.pickerSection}>
+                  {picker}
+                  {isSameCustomer && (
+                    <p className={styles.sameCustomerNotice} role="status">
+                      Kiện hàng này hiện đã được liên kết với khách hàng bạn vừa
+                      chọn. Vui lòng chọn khách hàng khác.
+                    </p>
+                  )}
+                </div>
+
+                {showReassignSection && selectedCustomer && (
+                  <div className={styles.reassignmentSection}>
+                    {showReassignComparison && currentParty && (
+                      <div className={styles.comparisonCard}>
+                        <div className={styles.comparisonParty}>
+                          <span className={styles.comparisonLabel}>
+                            Khách hàng hiện tại
+                          </span>
+                          <span
+                            className={`${styles.comparisonName} ${styles.comparisonCurrentName}`}
+                            title={currentParty.name}
+                          >
+                            {currentParty.name}
+                          </span>
+                          <span className={styles.comparisonCode}>
+                            {currentParty.code}
+                          </span>
+                        </div>
+                        <ArrowRight
+                          className={styles.comparisonArrow}
+                          aria-hidden="true"
+                        />
+                        <div className={styles.comparisonParty}>
+                          <span
+                            className={`${styles.comparisonLabel} ${styles.comparisonNewLabel}`}
+                          >
+                            Khách hàng mới
+                          </span>
+                          <span
+                            className={styles.comparisonName}
+                            title={selectedCustomer.name}
+                          >
+                            {selectedCustomer.name}
+                          </span>
+                          <span className={styles.comparisonCode}>
+                            {selectedCustomer.code}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <Checkbox
+                      className={styles.confirmCheckbox}
+                      checked={isConfirmed}
+                      disabled={isConfirmationDisabled}
+                      onChange={(event) =>
+                        handleConfirmationChange(event.target.checked)
+                      }
+                    >
+                      <span className={styles.confirmText}>
+                        Tôi xác nhận thay đổi khách hàng liên kết cho kiện hàng{" "}
+                        <strong className={styles.confirmTracking}>
+                          {trackingLabel}
+                        </strong>{" "}
+                        trên Nexora.
+                      </span>
+                    </Checkbox>
+                  </div>
+                )}
+              </>
             )}
 
             {displayedErrorMessage && (
@@ -421,14 +483,26 @@ export function CustomerAssignmentModal({
                 disabled={busy}
                 onClick={handleDismiss}
               >
-                Hủy
+                {recoveryOnly || recoveryAction ? "Đóng" : "Hủy"}
               </Button>
-              <Button type="submit" disabled={!canSubmit}>
-                {busy && (
-                  <Loader2 className={styles.spinIcon} aria-hidden="true" />
-                )}
-                <span>{submitLabel}</span>
-              </Button>
+              {recoveryOnly || recoveryAction ? (
+                recoveryAction && (
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    onClick={recoveryAction.onClick}
+                  >
+                    {recoveryAction.label}
+                  </Button>
+                )
+              ) : (
+                <Button type="submit" disabled={!canSubmit}>
+                  {busy && (
+                    <Loader2 className={styles.spinIcon} aria-hidden="true" />
+                  )}
+                  <span>{submitLabel}</span>
+                </Button>
+              )}
             </footer>
           </div>
         </form>

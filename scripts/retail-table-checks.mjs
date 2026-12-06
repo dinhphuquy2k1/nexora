@@ -389,19 +389,22 @@ export async function verifyRetailNumeric({
   assert.match(text, /2 kg/);
   assert.doesNotMatch(text, /2\.999 kg/);
   assert.ok(text.includes("25.000đ"));
-  const assignment = `${card} [data-mobile-customer] button:disabled`;
-  assert.equal(
-    await evaluate(
-      `document.querySelector(${JSON.stringify(assignment)})?.textContent.trim()`,
-    ),
-    "Gắn khách hàng",
+  const assignment = `${card} [data-mobile-customer] button`;
+  const assignmentState = await evaluate(
+    `(() => { const b = document.querySelector(${JSON.stringify(assignment)}); return b ? [b.textContent.trim(), b.disabled] : null; })()`,
   );
+  assert.deepEqual(assignmentState, ["Gắn khách hàng", false]);
   await pickerPointer(send, evaluate, assignment);
-  assert.equal(
-    await evaluate("!!document.querySelector('dialog[open]')"),
-    false,
+  await until(
+    "!!document.querySelector('dialog[open][aria-label=\"Gắn khách hàng\"]')",
   );
-  // A coordinate at the card center can hit the new disabled Customer action.
+  assert.equal(
+    await evaluate("!!document.querySelector('[data-detail-state]')"),
+    false,
+    "mobile assign trigger must not simultaneously open shipment detail",
+  );
+  await key("Escape");
+  await until("!document.querySelector('dialog[open]')");
   // Target the tracking display to verify the existing pointer-to-drawer path.
   await pickerPointer(send, evaluate, tracking);
   await until(

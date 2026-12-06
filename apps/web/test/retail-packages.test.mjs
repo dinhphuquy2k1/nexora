@@ -46,13 +46,23 @@ function listReadComponent(data) {
       },
     ],
   ]);
-  return loadComponent(
+  const { ToastProvider } = loadComponent(
+    new URL("../../../packages/ui/src/index.tsx", import.meta.url),
+    cache,
+  );
+  const mod = loadComponent(
     new URL(
       "../features/retail-packages/RetailPackageListPage.tsx",
       import.meta.url,
     ),
     cache,
-  ).RetailPackageListPage;
+  );
+  return (props) =>
+    React.createElement(
+      ToastProvider,
+      null,
+      React.createElement(mod.RetailPackageListPage, props),
+    );
 }
 
 import { NAVIGATION_ITEMS } from "../lib/navigation/nav-config.ts";
@@ -301,17 +311,27 @@ describe("Retail Packages — components and truthfulness", () => {
 });
 
 it("production availability cannot become fake data, while available-empty preserves the list chrome", () => {
+  const cache = new Map();
+  const { ToastProvider } = loadComponent(
+    new URL("../../../packages/ui/src/index.tsx", import.meta.url),
+    cache,
+  );
   const { RetailPackageListPage } = loadComponent(
     new URL(
       "../features/retail-packages/RetailPackageListPage.tsx",
       import.meta.url,
     ),
+    cache,
   );
   const unavailable = render(
-    React.createElement(RetailPackageListPage, {
-      initialPackages: SYNTHETIC_PACKAGES,
-      availability: "unavailable",
-    }),
+    React.createElement(
+      ToastProvider,
+      null,
+      React.createElement(RetailPackageListPage, {
+        initialPackages: SYNTHETIC_PACKAGES,
+        availability: "unavailable",
+      }),
+    ),
   );
   assert.match(unavailable, /Đang tải danh sách kiện lẻ/);
   assert.doesNotMatch(unavailable, /data-package-id/);
@@ -418,6 +438,8 @@ it("desktop and mobile distinguish unavailable data from an available empty resu
         visibleColumns: RETAIL_PACKAGE_COLUMNS,
         onDetail: () => {},
         unavailable,
+        assignmentDisabled: true,
+        onAssignCustomer() {},
       }),
     );
     const message = unavailable
@@ -430,17 +452,27 @@ it("desktop and mobile distinguish unavailable data from an available empty resu
 
 describe("Retail Packages — Visual Parity (M3 v4)", () => {
   it("Reload button preserves icon/label and disables during initial loading", () => {
+    const cache = new Map();
+    const { ToastProvider } = loadComponent(
+      new URL("../../../packages/ui/src/index.tsx", import.meta.url),
+      cache,
+    );
     const { RetailPackageListPage } = loadComponent(
       new URL(
         "../features/retail-packages/RetailPackageListPage.tsx",
         import.meta.url,
       ),
+      cache,
     );
     const html = render(
-      React.createElement(RetailPackageListPage, {
-        initialPackages: [],
-        availability: "unavailable",
-      }),
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(RetailPackageListPage, {
+          initialPackages: [],
+          availability: "unavailable",
+        }),
+      ),
     );
     assert.match(
       html,
@@ -582,6 +614,8 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
           visibleColumns: basicCols,
           unavailable: false,
           onDetail: () => {},
+          assignmentDisabled: true,
+          onAssignCustomer() {},
         }),
       );
 
@@ -708,18 +742,28 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
     });
 
     it("RetailPackageListPage unavailable state renders em-dash count and honest accessible label", () => {
+      const cache = new Map();
+      const { ToastProvider } = loadComponent(
+        new URL("../../../packages/ui/src/index.tsx", import.meta.url),
+        cache,
+      );
       const { RetailPackageListPage } = loadComponent(
         new URL(
           "../features/retail-packages/RetailPackageListPage.tsx",
           import.meta.url,
         ),
+        cache,
       );
 
       const html = render(
-        React.createElement(RetailPackageListPage, {
-          initialPackages: [],
-          availability: "unavailable",
-        }),
+        React.createElement(
+          ToastProvider,
+          null,
+          React.createElement(RetailPackageListPage, {
+            initialPackages: [],
+            availability: "unavailable",
+          }),
+        ),
       );
 
       // Must render em-dash for count, not 0
@@ -828,6 +872,8 @@ it("Retail accessible service state distinguishes unknown from explicit disabled
       paginated: [pkg],
       visibleColumns: RETAIL_PACKAGE_COLUMNS,
       onDetail() {},
+      assignmentDisabled: true,
+      onAssignCustomer() {},
     }),
   );
   assert.match(html, /aria-label="Chưa xác định bảo hiểm"/);
@@ -856,6 +902,8 @@ it("Retail packing columns render enabled, disabled and unknown service facts", 
         ],
         visibleColumns: RETAIL_PACKAGE_COLUMNS,
         onDetail() {},
+        assignmentDisabled: true,
+        onAssignCustomer() {},
       }),
     );
     for (const [enabled, disabled, unknown] of [
@@ -1273,12 +1321,201 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
         assignmentDescriptionId: "desc-1",
         expanded: false,
         onOpen() {},
+        assignmentDisabled: true,
+        onAssignCustomer() {},
       }),
     );
     assert.match(
       cellHtml,
       /<button[^>]*disabled=""[^>]*>.*Gắn khách hàng/s,
-      "Task 01 must keep production table triggers disabled",
+      "CustomerCell must respect assignmentDisabled",
+    );
+  });
+
+  it("NEXORA-080 Task 04: CustomerCell admission & invalid-projection safety + CustomerAssignmentModal recovery contract", () => {
+    const { CustomerCell } = loadComponent(
+      new URL("../features/retail-packages/CustomerCell.tsx", import.meta.url),
+    );
+    const { CustomerAssignmentModal } = loadComponent(
+      new URL(
+        "../features/retail-packages/CustomerAssignmentModal.tsx",
+        import.meta.url,
+      ),
+    );
+
+    const shipUuidA = "10000000-0000-4000-8000-000000000010";
+    const shipUuidB = "10000000-0000-4000-8000-000000000011";
+    const custUuidA = "00000000-0000-4000-8000-000000000125";
+    const custUuidB = "00000000-0000-4000-8000-000000000126";
+
+    const enabledUnlinked = render(
+      React.createElement(CustomerCell, {
+        row: {
+          ...sampleUnlinkedShipment,
+          id: shipUuidA,
+          customerId: null,
+          customer: null,
+        },
+        menuId: "m1",
+        assignmentDescriptionId: "d1",
+        expanded: false,
+        assignmentDisabled: false,
+        onOpen() {},
+        onAssignCustomer() {},
+      }),
+    );
+    assert.match(enabledUnlinked, /<button[^>]*>.*Gắn khách hàng/s);
+    assert.doesNotMatch(enabledUnlinked, /disabled=""/);
+    assert.doesNotMatch(enabledUnlinked, /Chưa triển khai/);
+
+    const enabledLinked = render(
+      React.createElement(CustomerCell, {
+        row: {
+          ...sampleLinkedShipment,
+          id: shipUuidB,
+          customerId: custUuidA,
+          customer: {
+            id: custUuidA,
+            code: "KH000125",
+            name: "Nguyễn Thị Lan",
+            status: "ACTIVE",
+          },
+        },
+        menuId: "m2",
+        assignmentDescriptionId: "d1",
+        expanded: false,
+        assignmentDisabled: false,
+        onOpen() {},
+        onAssignCustomer() {},
+      }),
+    );
+    const pencilBtn = enabledLinked.match(
+      /<button[^>]*aria-label="Thay đổi khách hàng liên kết cho kiện[^"]*"[^>]*>/,
+    )?.[0];
+    assert.ok(pencilBtn);
+    assert.doesNotMatch(pencilBtn, /disabled=""/);
+    assert.doesNotMatch(enabledLinked, /Chưa triển khai/);
+
+    const nonUuidRow = render(
+      React.createElement(CustomerCell, {
+        row: { ...sampleUnlinkedShipment, id: "not-a-uuid" },
+        menuId: "m3",
+        assignmentDescriptionId: "d1",
+        expanded: false,
+        assignmentDisabled: false,
+        onOpen() {},
+        onAssignCustomer() {},
+      }),
+    );
+    assert.match(nonUuidRow, /<button[^>]*disabled=""[^>]*>.*Gắn khách hàng/s);
+
+    for (const badRow of [
+      {
+        ...sampleLinkedShipment,
+        id: shipUuidA,
+        customerId: custUuidA,
+        customer: null,
+      },
+      {
+        ...sampleLinkedShipment,
+        id: shipUuidA,
+        customerId: custUuidA,
+        customer: {
+          id: custUuidB,
+          code: "KH000126",
+          name: "Trần Hoàng Long",
+          status: "ACTIVE",
+        },
+      },
+      {
+        ...sampleUnlinkedShipment,
+        id: shipUuidA,
+        customerId: null,
+        customer: {
+          id: custUuidA,
+          code: "KH000125",
+          name: "Nguyễn Thị Lan",
+          status: "ACTIVE",
+        },
+      },
+    ]) {
+      const badHtml = render(
+        React.createElement(CustomerCell, {
+          row: badRow,
+          menuId: "m4",
+          assignmentDescriptionId: "d1",
+          expanded: false,
+          assignmentDisabled: false,
+          onOpen() {},
+          onAssignCustomer() {},
+        }),
+      );
+      assert.match(badHtml, /data-customer-projection="inconsistent"/);
+      assert.match(badHtml, /Chưa xác minh được khách hàng/);
+      assert.doesNotMatch(badHtml, /Chưa liên kết/);
+      assert.doesNotMatch(badHtml, /href="\/customers\//);
+      assert.doesNotMatch(badHtml, /Mở menu thao tác khách hàng/);
+      assert.doesNotMatch(badHtml, /Gắn khách hàng|Thay đổi khách hàng/);
+    }
+
+    const submitLockedHtml = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: {
+          ...sampleLinkedShipment,
+          id: shipUuidB,
+          customerId: custUuidA,
+          customer: {
+            id: custUuidA,
+            code: "KH000125",
+            name: "Nguyễn Thị Lan",
+            status: "ACTIVE",
+          },
+        },
+        selectedCustomer: {
+          id: custUuidB,
+          code: "KH000126",
+          name: "Trần Hoàng Long",
+          status: "ACTIVE",
+        },
+        confirmation: {
+          shipmentId: shipUuidB,
+          expectedCustomerId: custUuidA,
+          targetCustomerId: custUuidB,
+        },
+        submitAllowed: false,
+        onConfirmationChange() {},
+        picker: React.createElement("div", { "data-picker-ok": "1" }),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    assert.match(submitLockedHtml, /data-picker-ok="1"/);
+    assert.match(submitLockedHtml, /<button[^>]*disabled=""[^>]*type="submit"/);
+
+    const nullShipmentHtml = render(
+      React.createElement(CustomerAssignmentModal, {
+        shipment: null,
+        selectedCustomer: null,
+        confirmation: null,
+        onConfirmationChange() {},
+        errorMessage: "Không thể tải dữ liệu đối chiếu.",
+        recoveryAction: { label: "Tải lại dữ liệu", onClick() {} },
+        picker: React.createElement("div", { "data-should-not-render": "1" }),
+        onClose() {},
+        onSubmit() {},
+      }),
+    );
+    assert.match(nullShipmentHtml, /role="alert"/);
+    assert.match(nullShipmentHtml, /Không thể tải dữ liệu đối chiếu\./);
+    assert.doesNotMatch(nullShipmentHtml, /data-should-not-render/);
+    assert.doesNotMatch(nullShipmentHtml, /<button[^>]*type="submit"/);
+    assert.match(
+      nullShipmentHtml,
+      /<button[^>]*type="button"[^>]*>Tải lại dữ liệu<\/button>/,
+    );
+    assert.match(
+      nullShipmentHtml,
+      /<button[^>]*type="button"[^>]*>Đóng<\/button>/,
     );
   });
 });

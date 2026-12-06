@@ -1,23 +1,23 @@
 # NEXORA-080 — Shipment Customer Assignment Modal Shell & Visual Implementation
 
 Status: VERIFICATION PENDING
-Capability: IMPLEMENTED (Tasks 00–03; Tasks 04–05 planned)
+Capability: IMPLEMENTED (Tasks 00–04; Task 05 planned)
 Verification: PARTIALLY VERIFIED
 
 ## Scope
 
-Execute **Task 00 (Pre-code Design Review & Component Inventory)** and **Task 01 (Modal Shell & Visual Implementation)** for single-shipment Customer Assignment (`assign` and `reassign` modes) on the Retail Packages workflow, closing merged `NEXORA-079` under Rule A (`TASK_WORKFLOW.md §1.7`). Tasks 02–05 (`CustomerPicker`, Assignment Mutation, Retail Table Integration, Final E2E/CI) are planned and scoped with acceptance contracts in [Snapshot v1](../design-reviews/NEXORA-080-rev-2026-12-05-shipment-customer-assignment-modal-v1.md) and remain strictly excluded from Task 01 implementation.
+Execute **Task 00 (Pre-code Design Review & Component Inventory)** and **Task 01 (Modal Shell & Visual Implementation)** for single-shipment Customer Assignment (`assign` and `reassign` modes) on the Retail Packages workflow, closing merged `NEXORA-079` under Rule A (`TASK_WORKFLOW.md §1.7`).
 
-Task 03 adds the isolated Retail assignment mutation controller and verification. Task 04 owns page integration and Task 05 owns production E2E verification.
+Task 02 delivers production `CustomerPicker`. Task 03 delivers the isolated Retail assignment mutation controller (`v9` owner-accepted). Task 04 (`v10`) integrates modal, picker, controller, enabled `CustomerCell` triggers, fail-closed guards, focus-return policy, and exact-identity receipt consumption into `RetailPackageListPage`. Task 05 (`Real Docker/API E2E & CI Regression`) remains `NOT STARTED`.
 
 ## Design Review & Reuse Decision
 
 Task ID: NEXORA-080
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-06-shipment-customer-assignment-modal-v9
-Reviewed baseline: 7c9ae11b8d82c24fc9eb889470fbb1b1e9d87c75
-Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v9.md
-Design SHA-256: e660173f726b1717d033f8a3986fa427a2c96f0b919f50801471de6b06bc6f71
+Plan revision: rev-2026-12-06-shipment-customer-assignment-modal-v10
+Reviewed baseline: 554b3e873a722445a495b6f0ca369bf44189e48e
+Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v10.md
+Design SHA-256: 2ede4129efae45fe5c16e53f3bc5173c28fa56038949cbe9e5ab998cb14c6b74
 
 | Component                  | Existing implementations                                                                                                                                                 | Domain owner                              | Reuse alternatives                                              | Selected approach                                                                                                                                                                                                                                                                                                                                                             | Rationale                                                                                                                             | Risks                                                        | Verification                                                                                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,6 +43,7 @@ Documentation Impact: REQUIRED
 - Document Shared `Button` `"ghost-on-dark"` variant and native `<label htmlFor={inputId}>` contract on `SearchableCombobox` in `docs/architecture/reusable-components.md` and `docs/architecture/design-system.md`.
 - Document `CustomerAssignmentModal` fixture/runner and `CustomerPicker` lifecycle/API checks in `docs/operations/testing.md`, and transfer approved `#eef2f6` avatar exception note to production `CustomerPicker.module.css` in `docs/architecture/design-system.md`.
 - Document Task 03 (`v8` & `v9`) `useShipmentCustomerAssignment` admission, terminal `401`/`403` access settlement, outcome-preserving reconciliation feedback, independent exact-identity completion receipts (`originModalSessionId` vs `presentationSessionId`), workspace epoch render isolation, Task 01 unfocused-selection keyboard precondition fix, and separated deferred + HTTP loopback verification in `docs/architecture/frontend.md`, `docs/architecture/reusable-components.md`, and `docs/operations/testing.md`.
+- Document Task 04 (`v10`) production Retail integration in `docs/architecture/frontend.md`, `docs/architecture/reusable-components.md`, and `docs/operations/testing.md`: enabled desktop/mobile `CustomerCell` triggers on valid UUID projections, `"Chưa xác minh được khách hàng"` inconsistent-projection isolation, `RetailPackageListPage` synchronous admission/revision fencing, `searchDraft` invalidation, overlay exclusivity (`assignment` vs `detail`), `listAccessDenied` fail-closed isolation vs ordinary list error preservation, exact-identity receipt refresh + focus return (`RetailPackageDialog` `returnFocusTarget`, nullable `CustomerAssignmentModal`), and `fixtureMode=assignment` (`INT01`–`INT12`) Chromium integration checks.
 
 ### Canonical owners
 
@@ -88,6 +89,18 @@ Execute `pnpm docs:check`, `pnpm preflight:check`, `pnpm --filter @nexora/ui tes
 | Task 03 v9 targeted Node, UI & repo static suites | `pnpm format:check`, `pnpm lint`, `pnpm docs:check`, `pnpm preflight:check`, `pnpm contracts:check`, `@nexora/ui typecheck` & `test` (`54/54`), `@nexora/web typecheck`, and `node --test apps/web/test/{shipment-customer-assignment,retail-packages,workspace-auth,customer-picker,form-control-contracts,shared-ui,control-sizes}.test.mjs scripts/customer-assignment-modal-checks.test.mjs` (`102/102` across 9 suites covering SDK payload, response parsing, confirmation policy, `formatAssignmentReconciliationError` & unrecognized 401 policy) | 2026-12-06 | PASS |
 | Task 01 & Task 02 v9 regression runners (`V8-F01`) | `node scripts/run-customer-assignment-modal-checks.mjs` (`22/22` required browser evidence entries `PASS`, `consoleErrorCount: 0`, keyboard Tab precondition before selected overlay inspection, `21` screenshots) and `node scripts/build-retail-fixture.mjs artifacts/customer-picker-fixture apps/web/test/fixtures/customer-picker-entry.tsx` + `node scripts/customer-picker-browser-checks.mjs` (`54` cases, `31` requests, `0` runtime/console errors) | 2026-12-06 | PASS |
 | Task 03 v9 Chromium deferred + HTTP composition suite (`V8-F02`–`F06`, `V8-F08`) | `node scripts/shipment-customer-assignment-browser-checks.mjs` (`SHIPMENT_CUSTOMER_ASSIGNMENT_BROWSER_PASS`, `30` scenarios = `23` deferred `[POST=27, GET=34]` + `7` loopback HTTP `[POST=7, GET=5]`, exact source & bundle digest provenance, `0` runtime/console errors, covering terminal 401/403, receipt close-before/after-commit persistence & exact consumption, epoch render isolation, and real Workspace 401 + stale 401 fencing) | 2026-12-06 | PASS |
+| Task 04 v10 design snapshot & frozen-boundary audit (`v10`) | Immutable snapshot `rev-2026-12-06-shipment-customer-assignment-modal-v10` above `554b3e873a722445a495b6f0ca369bf44189e48e`, SHA-256 `2ede4129efae45fe5c16e53f3bc5173c28fa56038949cbe9e5ab998cb14c6b74`; independent read-only code review reported `0` P1 / `0` P2 findings and confirmed zero frozen-file, new-production-file, or new-runner additions | 2026-12-06 | PASS |
+| Task 04 v10 Retail integration Playwright/CDP & Node checks (`INT01`–`INT12`) | `pnpm format:check`, `pnpm lint`, `pnpm test:lint`, `pnpm docs:check`, `pnpm preflight:check`, `pnpm contracts:check`, `pnpm --filter @nexora/ui typecheck` & `test`, `pnpm --filter @nexora/web typecheck`, 14 Web/runner unit & SSR suites (`158/158`), plus `verifyRetailBrowser({ fixtureOnly: true })` covering `RETAIL_ASSIGNMENT_INTEGRATION` (`INT01`–`INT12` with `<StrictMode>` + real loopback `GET /api/customers` + `RETAIL_ASSIGNMENT_INTEGRATION_PASS`); clean-HEAD re-run recorded on PR #80 | 2026-12-06 | PASS |
+
+### Task 04 Revision v10 Acceptance Mapping (`INT01`–`INT12`)
+
+| Flow            | Scenario / boundary                                | Verified behavior                                                                                                                                                                     | Result |
+| --------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `INT01`–`INT03` | Desktop & mobile (`390×844`) assign / reassign     | Enabled triggers open compact `CustomerAssignmentModal` without simultaneous `PackageDetailDrawer` or `CustomerActionsMenu`; real HTTP `GET /api/customers` feeds `CustomerPicker`    | PASS   |
+| `INT04`         | Cancel / Escape / Busy / Returned focus / Epoch    | Cancel/Escape returns focus to original trigger (`#retail-packages-heading` when confirmed or removed); busy blocks dismissal; epoch change suppresses old focus                      | PASS   |
+| `INT05`–`INT06` | Corrupt projections / Non-UUID / Pending draft     | All three mismatch shapes show `"Chưa xác minh được khách hàng"` with zero links/menus/triggers; non-UUID disabled; pending search draft & stale error rows disable triggers          | PASS   |
+| `INT07`–`INT09` | Single receipt / Conflict / Unknown recovery       | StrictMode exact receipt triggers one background `handleRefresh()`; 409 conflict & ordinary list error keep authoritative modal open; `"Đã kiểm tra"` refreshes without success toast | PASS   |
+| `INT10`–`INT12` | GET 404 / POST 401/403 / List denial / Exclusivity | Unresolved closed notice + detail exclusivity + `"Tải lại dữ liệu"`; POST `401` (`auth`), POST `403` (`forbidden`), list `denied` fail-closed modal (`"Đóng"`), query preserved       | PASS   |
 
 ### Task 03 Revision v9 Acceptance Mapping (`§14.2`)
 
@@ -108,9 +121,9 @@ Execute `pnpm docs:check`, `pnpm preflight:check`, `pnpm --filter @nexora/ui tes
 
 ## Remaining Checks
 
-Physical mobile virtual keyboards, manual screen-reader sessions (`NVDA`/`VoiceOver`/`TalkBack`), hosted Task 05 real-API E2E & Task 02/03 browser CI integration (`PLANNED — TASK 05`), **Task 03 v9 owner checkpoint review**, and **Tasks 04–05 implementation** (mounting `CustomerPicker` and `useShipmentCustomerAssignment` in `RetailPackageListPage`, enabling `CustomerCell` / `CustomerActionsMenu` / `RetailPackageTable` triggers, `CustomerCell` status polish, real Backend E2E & CI integration) remain pending (`NOT STARTED`).
+Physical mobile virtual keyboards, manual screen-reader sessions (`NVDA`/`VoiceOver`/`TalkBack`), hosted Task 05 real-API E2E & Task 02/03 browser CI integration (`PLANNED — TASK 05`), and **Task 04 v10 owner checkpoint review** remain pending (`NOT STARTED`).
 
-Historical note: `Tasks 03–05 NOT STARTED` in Task 02 v7 evidence rows above reflects the repository state at the prior Task 02 v7 checkpoint before Task 03 (`v8`/`v9`) was implemented.
+Historical note: `Tasks 03–05 NOT STARTED` / `Tasks 04–05 planned` in prior Task 02–03 rows reflects the repository state at those respective checkpoints.
 
 ## Task 03 checkpoint
 
@@ -119,3 +132,7 @@ Historical note: `Tasks 03–05 NOT STARTED` in Task 02 v7 evidence rows above r
 ## Task 03 revision v9
 
 [Snapshot v9](../design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v9.md) records the targeted access, feedback, receipt and epoch corrections. The Task 01 focus precondition and Task 03 HTTP composition are covered by the existing runners. Exact-source evidence is recorded on PR #80. Documentation Impact is REQUIRED.
+
+## Task 04 revision v10
+
+[Snapshot v10](../design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v10.md) (`2ede4129efae45fe5c16e53f3bc5173c28fa56038949cbe9e5ab998cb14c6b74`) integrates accepted Task 01–03 units into `RetailPackageListPage`, `RetailPackageTable`, `CustomerCell`, `RetailPackageDialog`, and `CustomerAssignmentModal` above owner-accepted `554b3e873a722445a495b6f0ca369bf44189e48e`. Task 05 (Real Backend E2E & CI Integration) remains `NOT STARTED`.

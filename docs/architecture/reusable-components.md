@@ -591,13 +591,6 @@ Feature-owned Customer selector under `apps/web/features/customers/` (`CustomerP
 
 ### Shipment assignment controller composition
 
-NEXORA-080 Task 03 adds a Retail-owned mutation policy and controller that consume
-the existing `CustomerAssignmentModal` confirmation and shipment snapshot types,
-the full `CustomerPicker` selection type, the Workspace SDK client and shared
-Toast. Retail owns the mutation payload, guard and reconciliation. Task 04 will
-mount the controller at the page and compose the controlled components.
+NEXORA-080 Tasks 03–04 compose the Retail-owned mutation policy and `useShipmentCustomerAssignment` controller in `RetailPackageListPage`, passing `CustomerAssignmentModal` confirmation/shipment snapshot props, nullable/recovery `submitAllowed`/`recoveryAction` props, `RetailPackageDialog` `returnFocusTarget`, and production `CustomerPicker` (`customerApi.list`) while enabling desktop and `[data-mobile-customer]` `CustomerCell` triggers on valid UUID projections.
 
-The Retail page owner consumes the single completion receipt by exact workspace
-epoch and operation ID. This receipt survives editor close, distinguishes the
-origin and current presentation sessions, and remains pending until explicitly
-consumed. A pending receipt blocks new editor admission and mutation.
+The Retail page owner consumes the single completion receipt by exact workspace epoch and operation ID synchronously, triggers background `handleRefresh()`, enforces overlay exclusivity (`assignment` vs `detail`), invalidates committed admission on `searchDraft` edits, isolates list `denied` fail-closed from ordinary non-denied list errors, and closes only confirmed same-presentation editors with focus return to `#retail-packages-heading`. A pending receipt or unresolved operation keeps its own notice/recovery path isolated from unrelated overlays.

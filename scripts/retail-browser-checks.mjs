@@ -420,9 +420,86 @@ export async function verifyRetailBrowser({
     ]);
     await readFile(files.get("/bundle.js")); // Missing real compiled fixture is a failure, not a skip.
     const customerRequests = [];
+    const pickerHttpRequests = [];
     let phoneCase = "ready";
+    const PICKER_CUSTOMERS = [
+      {
+        id: "00000000-0000-4000-8000-000000000125",
+        code: "KH000125",
+        name: "Nguyễn Thị Lan",
+        phone: "0901000125",
+        status: "ACTIVE",
+        statusLabel: "Đang hoạt động",
+        email: null,
+        note: null,
+        addresses: [],
+        createdAt: "2026-12-03T00:00:00Z",
+        updatedAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000126",
+        code: "KH000126",
+        name: "Trần Hoàng Long",
+        phone: "0901000126",
+        status: "ACTIVE",
+        statusLabel: "Đang hoạt động",
+        email: null,
+        note: null,
+        addresses: [],
+        createdAt: "2026-12-03T00:00:00Z",
+        updatedAt: "2026-12-03T00:00:00Z",
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000127",
+        code: "KH000127",
+        name: "Phạm Minh Anh",
+        phone: "0901000127",
+        status: "ACTIVE",
+        statusLabel: "Đang hoạt động",
+        email: null,
+        note: null,
+        addresses: [],
+        createdAt: "2026-12-03T00:00:00Z",
+        updatedAt: "2026-12-03T00:00:00Z",
+      },
+    ];
     server = createServer((req, res) => {
-      const path = new URL(req.url, "http://localhost").pathname;
+      const reqUrl = new URL(req.url, "http://localhost");
+      const path = reqUrl.pathname;
+      if (req.method === "GET" && path === "/api/customers") {
+        const q = (reqUrl.searchParams.get("q") ?? "").trim();
+        const status = reqUrl.searchParams.get("status");
+        const page = Number(reqUrl.searchParams.get("page") ?? "1");
+        const pageSize = Number(reqUrl.searchParams.get("pageSize") ?? "20");
+        pickerHttpRequests.push({
+          url: req.url,
+          q: reqUrl.searchParams.get("q"),
+          status,
+          page,
+          pageSize,
+        });
+        const filtered = PICKER_CUSTOMERS.filter(
+          (customer) =>
+            !q ||
+            customer.name.toLowerCase().includes(q.toLowerCase()) ||
+            customer.code.toLowerCase().includes(q.toLowerCase()),
+        );
+        res.writeHead(200, {
+          "content-type": "application/json; charset=utf-8",
+        });
+        res.end(
+          JSON.stringify({
+            customers: filtered,
+            pagination: {
+              page,
+              pageSize,
+              total: filtered.length,
+              totalPages: filtered.length === 0 ? 0 : 1,
+            },
+          }),
+        );
+        return;
+      }
       if (
         req.method === "GET" &&
         /^\/customers\/10000000-0000-4000-8000-00000000010[01]$/.test(path)
@@ -565,7 +642,10 @@ export async function verifyRetailBrowser({
         title:link.title, clipped:link.scrollWidth>link.clientWidth,
         hrefs:[a,b].map(e=>e.querySelector('a').getAttribute('href')),
         icons:[...a.querySelectorAll('button')].map(e=>[bounds(e).width,bounds(e).height,!!e.querySelector('svg'),bounds(e).right<=bounds(a).right]),
-        unlinked:c.textContent.includes('Chưa liên kết') && c.querySelector('button').disabled,
+        unlinked:
+          c.textContent.includes("Chưa liên kết") &&
+          !c.querySelector("button").disabled &&
+          c.querySelector("button").textContent.includes("Gắn khách hàng"),
       };
     })()`);
     assert.equal(customerGeometry.width, 210);
@@ -695,7 +775,7 @@ export async function verifyRetailBrowser({
     assert.equal(denseGeometry.unlinked.padding, "0px");
     assert.equal(denseGeometry.unlinked.space, "nowrap");
     assert.equal(denseGeometry.unlinked.icon, 12);
-    assert.equal(denseGeometry.unlinked.disabled, true);
+    assert.equal(denseGeometry.unlinked.disabled, false);
     assert.equal(denseGeometry.unlinked.below, true);
     assert.equal(denseGeometry.unlinked.contained, true);
     assert.equal(denseGeometry.indexPadding, "4px");
@@ -717,16 +797,18 @@ export async function verifyRetailBrowser({
     const trackingStatus = `${rowPrefix} [data-column=trackingCode] [role=status]`;
     const copyMessage = (message) =>
       `document.querySelector(${JSON.stringify(trackingStatus)})?.textContent===${JSON.stringify(message)}`;
+    const moreButton = `${rowPrefix} [data-column=customer] button[aria-expanded]`;
+    const pencil = `${rowPrefix} [data-column=customer] button[aria-label^="Thay đổi khách hàng"]`;
+    const assign =
+      "tbody tr[data-package-id]:last-of-type [data-column=customer] button";
     const focusTargets = [
       `${rowPrefix} [data-column=index] button`,
       `${rowPrefix} [data-column=trackingCode] button:first-of-type`,
       copyButton,
       `${rowPrefix} [data-column=customer] a`,
-      `${rowPrefix} [data-column=customer] button[aria-expanded]`,
+      pencil,
+      moreButton,
     ];
-    const pencil = `${rowPrefix} [data-column=customer] button:disabled`;
-    const assign =
-      "tbody tr[data-package-id]:last-of-type [data-column=customer] button:disabled";
     const { root: axRoot } = await send("DOM.getDocument");
     const actionAX = async (selector) => {
       const { nodeId } = await send("DOM.querySelector", {
@@ -756,22 +838,18 @@ export async function verifyRetailBrowser({
       [focusTargets[0], `Xem lộ trình: ${trackingCode}`, false],
       [focusTargets[1], `Xem lộ trình: ${trackingCode}`, false],
       [copyButton, `Sao chép mã vận đơn ${trackingCode}`, false],
-      [pencil, `Thay đổi khách hàng liên kết cho kiện ${trackingCode}`, true],
+      [pencil, `Thay đổi khách hàng liên kết cho kiện ${trackingCode}`, false],
       [
-        focusTargets[4],
+        moreButton,
         `Mở menu thao tác khách hàng ${customerGeometry.title} · ${trackingCode}`,
         false,
       ],
-      [assign, "Gắn khách hàng", true],
+      [assign, "Gắn khách hàng", false],
     ]) {
       const action = await actionAX(selector);
       assert.equal(action.name, name);
       assert.equal(action.disabled, disabled);
-      if (disabled)
-        assert.equal(
-          action.description,
-          "Chức năng gắn và thay đổi khách hàng chưa được triển khai.",
-        );
+      assert.doesNotMatch(String(action.description ?? ""), /Chưa triển khai/);
     }
     const contrast = {
       enabledEye: await evaluate(browserContrastExpression(focusTargets[0])),
@@ -779,13 +857,9 @@ export async function verifyRetailBrowser({
         browserContrastExpression(focusTargets[1]),
       ),
       enabledCopy: await evaluate(browserContrastExpression(copyButton)),
-      enabledMore: await evaluate(browserContrastExpression(focusTargets[4])),
-      disabledPencil: await evaluate(
-        browserContrastExpression(pencil, { includeOpacity: true }),
-      ),
-      disabledAssign: await evaluate(
-        browserContrastExpression(assign, { includeOpacity: true }),
-      ),
+      enabledPencil: await evaluate(browserContrastExpression(pencil)),
+      enabledMore: await evaluate(browserContrastExpression(moreButton)),
+      enabledAssign: await evaluate(browserContrastExpression(assign)),
     };
     const subtleForeground = await evaluate(`(() => {
       const sample = document.createElement("span");
@@ -804,7 +878,7 @@ export async function verifyRetailBrowser({
       const style = document.documentElement.style;
       const token = "--color-table-action-text-subtle";
       const saved = style.getPropertyValue(token), priority = style.getPropertyPriority(token);
-      const actions = [${JSON.stringify(copyButton)}, ${JSON.stringify(focusTargets[4])}]
+      const actions = [${JSON.stringify(copyButton)}, ${JSON.stringify(moreButton)}]
         .map(selector => document.querySelector(selector));
       const savedStyles = actions.map(action => action.getAttribute("style"));
       try {
@@ -839,7 +913,7 @@ export async function verifyRetailBrowser({
         return b.left-ring>=port.left&&b.right+ring<=port.right&&e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
       })()`);
       assert.equal(focused, true, `visible compact focus ${target}`);
-      if (target === copyButton || target === focusTargets[4]) {
+      if (target === copyButton || target === moreButton) {
         const state = await evaluate(browserContrastExpression(target));
         assert.equal(state.color, subtleForeground);
         assert.ok(state.ratio >= 3, "focused non-text action contrast");
@@ -847,11 +921,11 @@ export async function verifyRetailBrowser({
       await captureCustomer(`focus-${i}`);
     }
     contrast.focusVisibleMore = await evaluate(
-      browserContrastExpression(focusTargets[4]),
+      browserContrastExpression(moreButton),
     );
     await pickerPointer(send, evaluate, focusTargets[0], "hover");
     contrast.enabledMoreOnHoveredRow = await evaluate(
-      browserContrastExpression(focusTargets[4]),
+      browserContrastExpression(moreButton),
     );
     assert.equal(contrast.enabledMoreOnHoveredRow.hover, false);
     assert.equal(
@@ -860,10 +934,8 @@ export async function verifyRetailBrowser({
       ),
       true,
     );
-    await pickerPointer(send, evaluate, focusTargets[4], "hover");
-    contrast.hoverMore = await evaluate(
-      browserContrastExpression(focusTargets[4]),
-    );
+    await pickerPointer(send, evaluate, moreButton, "hover");
+    contrast.hoverMore = await evaluate(browserContrastExpression(moreButton));
     assert.equal(contrast.hoverMore.hover, true);
     await pickerPointer(send, evaluate, copyButton, "hover");
     contrast.hoverCopy = await evaluate(browserContrastExpression(copyButton));
@@ -992,6 +1064,7 @@ export async function verifyRetailBrowser({
     await evaluate(
       `document.querySelector(${JSON.stringify(firstLink)}).focus();true`,
     );
+    await key("Tab");
     await key("Tab");
     await until(
       `document.activeElement===document.querySelector(${JSON.stringify(customerTrigger(0))})`,
@@ -1139,30 +1212,19 @@ export async function verifyRetailBrowser({
       assert.equal(await evaluate("innerWidth"), 1280);
       assert.equal(await evaluate("navigator.maxTouchPoints"), 1);
       await pickerPointer(send, evaluate, pencil);
-      assert.equal(await evaluate(panelMissing), true);
-      assert.equal(
-        await evaluate(
-          `document.activeElement.matches(${JSON.stringify(pencil)})`,
-        ),
-        false,
+      await until(
+        "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Thay đổi khách hàng'",
       );
-      await tap(pencil);
       assert.equal(await evaluate(panelMissing), true);
-      const disabledActivations = await evaluate(`(() => {
-        document.activeElement.blur();
-        window.disabledCustomerActivations = 0;
-        for (const selector of [${JSON.stringify(pencil)}, ${JSON.stringify(assign)}]) {
-          const action = document.querySelector(selector);
-          action.addEventListener("click", () => window.disabledCustomerActivations++);
-          action.focus();
-          if (document.activeElement === action) return false;
-        }
-        return true;
-      })()`);
-      assert.equal(disabledActivations, true);
-      await key("Enter");
-      await key(" ");
-      assert.equal(await evaluate("window.disabledCustomerActivations"), 0);
+      await key("Escape");
+      await until("!document.querySelector('dialog[open]')");
+      await tap(pencil);
+      await until(
+        "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Thay đổi khách hàng'",
+      );
+      assert.equal(await evaluate(panelMissing), true);
+      await key("Escape");
+      await until("!document.querySelector('dialog[open]')");
       assert.equal(await evaluate(panelMissing), true);
       await tap(customerTrigger(0));
       await until(
@@ -1170,7 +1232,7 @@ export async function verifyRetailBrowser({
       );
       const desktopTouch = await evaluate(`(() => {
         const more = document.querySelector(${JSON.stringify(customerTrigger(0))});
-        const edit = more.parentElement.querySelector("button:disabled");
+        const edit = more.parentElement.querySelector('button[aria-label^="Thay đổi khách hàng"]');
         const link = more.closest("td").querySelector("a");
         const code = link.nextElementSibling;
         const menu = document.querySelector(${JSON.stringify(panel)});
@@ -2235,6 +2297,482 @@ export async function verifyRetailBrowser({
       );
     }
     await snapshot("reference-sample");
+
+    // =========================================================================
+    // NEXORA-080 Task 04: Retail Package List Assignment Integration (INT01-INT12)
+    // =========================================================================
+    checks.step("RETAIL_ASSIGNMENT_INTEGRATION");
+    const selectPickerCustomer = async (searchText, customerId) => {
+      await until(
+        "!!document.querySelector('dialog[open] input[role=\"combobox\"]')",
+      );
+      const inputSel = "dialog[open] input[role='combobox']";
+      await pickerPointer(send, evaluate, inputSel);
+      await until("!!document.querySelector('[role=\"listbox\"]')");
+      await evaluate(`(()=>{
+        const el=document.querySelector(${JSON.stringify(inputSel)});
+        const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+        desc.set.call(el,${JSON.stringify(searchText)});
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        return true;
+      })()`);
+      const optSel = `[data-customer-id="${customerId}"]`;
+      await until(`!!document.querySelector(${JSON.stringify(optSel)})`);
+      await pickerPointer(send, evaluate, optSel);
+    };
+    const clickDialogButton = async (label) => {
+      await evaluate(`(()=>{
+        const b=[...document.querySelectorAll('dialog[open] button')].find(x=>x.textContent.trim()===${JSON.stringify(label)});
+        if(!b) throw Error('Missing dialog button: '+${JSON.stringify(label)});
+        b.click();
+        return true;
+      })()`);
+    };
+
+    // INT01 + INT02 + INT04 + INT11 (Desktop Assign -> Focus -> Query Preserved -> Reassign -> Cancel Focus)
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await navigate(
+      fixtureOrigin + "/fixture?fixtureMode=assignment&pageSize=10&status=all",
+    );
+    await until(
+      "document.querySelectorAll('tbody [data-package-id]').length===10",
+    );
+    const pickerHttpBeforeInt01 = pickerHttpRequests.length;
+    const row0Id = "00000000-0000-4000-8000-000000000100";
+    const row1Id = "00000000-0000-4000-8000-000000000101";
+    const row2Id = "00000000-0000-4000-8000-000000000102";
+    const row0Prefix = `tbody tr[data-package-id="${row0Id}"]`;
+    const row1Prefix = `tbody tr[data-package-id="${row1Id}"]`;
+    const row2Prefix = `tbody tr[data-package-id="${row2Id}"]`;
+    const assignRow0Sel = `${row0Prefix} [data-column=customer] button`;
+    await pickerPointer(send, evaluate, assignRow0Sel);
+    await until(
+      "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Gắn khách hàng'",
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('dialog[open] button[type=submit]').disabled",
+      ),
+      true,
+      "INT01 submit disabled before customer selection",
+    );
+    await selectPickerCustomer(
+      "Nguyễn Thị Lan",
+      "00000000-0000-4000-8000-000000000125",
+    );
+    await until(
+      "!document.querySelector('dialog[open] button[type=submit]').disabled",
+    );
+    const listBeforeInt01 = await evaluate(
+      "window.__retailFixture.events.filter(e=>e.method==='list').length",
+    );
+    await clickDialogButton("Gắn khách hàng");
+    await until("!document.querySelector('dialog[open]')");
+    await until(
+      `document.querySelector('${row0Prefix} [data-column=customer]').textContent.includes('Nguyễn Thị Lan')`,
+    );
+    const listAfterInt01 = await evaluate(
+      "window.__retailFixture.events.filter(e=>e.method==='list').length",
+    );
+    assert.equal(
+      listAfterInt01 - listBeforeInt01,
+      1,
+      "INT07 exact single list refresh after StrictMode receipt",
+    );
+    assert.equal(
+      await evaluate("document.activeElement?.id"),
+      "retail-packages-heading",
+      "INT04 confirmed close returns focus to stable heading",
+    );
+    assert.ok(
+      pickerHttpRequests
+        .slice(pickerHttpBeforeInt01)
+        .some(
+          (req) =>
+            req.status === "ACTIVE" && req.pageSize === 20 && req.page === 1,
+        ),
+      "INT01 production CustomerPicker uses real GET /api/customers HTTP contract",
+    );
+
+    // INT02: Reassign row 2 (linked to KH000125) -> requires comparison & checkbox
+    const pencilRow1Sel = `${row1Prefix} [data-column=customer] button[aria-label^='Thay đổi khách hàng']`;
+    await evaluate(
+      `document.querySelector(${JSON.stringify(pencilRow1Sel)}).focus();true`,
+    );
+    await pickerPointer(send, evaluate, pencilRow1Sel);
+    await until(
+      "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Thay đổi khách hàng'",
+    );
+    await selectPickerCustomer(
+      "Trần Hoàng Long",
+      "00000000-0000-4000-8000-000000000126",
+    );
+    await until(
+      "document.querySelector('dialog[open]').textContent.includes('Khách hàng mới')",
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('dialog[open] button[type=submit]').disabled",
+      ),
+      true,
+      "INT02 submit blocked before confirmation",
+    );
+    await evaluate(
+      "document.querySelector('dialog[open] input[type=checkbox]').click();true",
+    );
+    await until(
+      "!document.querySelector('dialog[open] button[type=submit]').disabled",
+    );
+    await clickDialogButton("Thay đổi khách hàng");
+    await until("!document.querySelector('dialog[open]')");
+    await until(
+      `document.querySelector('${row1Prefix} [data-column=customer]').textContent.includes('Trần Hoàng Long')`,
+    );
+
+    // INT04: Cancel returns focus to usable original trigger + Busy refuses Escape
+    await evaluate(
+      `document.querySelector(${JSON.stringify(pencilRow1Sel)}).focus();true`,
+    );
+    await pickerPointer(send, evaluate, pencilRow1Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await clickDialogButton("Hủy");
+    await until("!document.querySelector('dialog[open]')");
+    assert.equal(
+      await evaluate(
+        `document.activeElement===document.querySelector(${JSON.stringify(pencilRow1Sel)})`,
+      ),
+      true,
+      "INT04 cancel returns focus to original trigger",
+    );
+
+    // Busy dismissal blocked during held assignCustomer
+    await pickerPointer(send, evaluate, pencilRow1Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await selectPickerCustomer(
+      "Phạm Minh Anh",
+      "00000000-0000-4000-8000-000000000127",
+    );
+    await evaluate(
+      "document.querySelector('dialog[open] input[type=checkbox]').click();true",
+    );
+    await until(
+      "!document.querySelector('dialog[open] button[type=submit]').disabled",
+    );
+    await evaluate("window.__retailFixture.setHoldAssignment(true);true");
+    await clickDialogButton("Thay đổi khách hàng");
+    await until(
+      "document.querySelector('dialog[open] [data-assignment-busy=\"true\"]')!==null",
+    );
+    await key("Escape");
+    await delay(80);
+    assert.equal(
+      await evaluate("!!document.querySelector('dialog[open]')"),
+      true,
+      "INT04 Escape must not close modal while busy",
+    );
+    await evaluate("window.__retailFixture.releaseAssignment();true");
+    await until("!document.querySelector('dialog[open]')");
+    await until(
+      `document.querySelector('${row1Prefix} [data-column=customer]').textContent.includes('Phạm Minh Anh')`,
+    );
+
+    // INT03 (Mobile 390x844 assign trigger without simultaneous detail) & INT11 query preserved
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const mobileCard5Sel =
+      '[data-mobile-shipment]:has(button[aria-label="Xem chi tiết kiện hàng FIXTURE0005"])';
+    const mobileAssignSel = `${mobileCard5Sel} [data-mobile-customer] button`;
+    await pickerPointer(send, evaluate, mobileAssignSel);
+    await until(
+      "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Gắn khách hàng'",
+    );
+    assert.equal(
+      await evaluate("!!document.querySelector('[data-detail-state]')"),
+      false,
+      "INT03/INT12 mobile assign must not open detail drawer simultaneously",
+    );
+    await selectPickerCustomer(
+      "Nguyễn Thị Lan",
+      "00000000-0000-4000-8000-000000000125",
+    );
+    await clickDialogButton("Gắn khách hàng");
+    await until("!document.querySelector('dialog[open]')");
+    await until(
+      `document.querySelector(${JSON.stringify(mobileCard5Sel + " [data-mobile-customer]")}).textContent.includes('Nguyễn Thị Lan')`,
+    );
+    assert.equal(
+      await evaluate("new URLSearchParams(location.search).get('pageSize')"),
+      "10",
+      "INT11 assignment refresh preserves query parameters",
+    );
+
+    // INT05 + INT06 + INT08 + INT09 + INT10 + INT12 on desktop
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    // INT05 invalid projections (3 mismatch states render Chưa xác minh được khách hàng, 0 triggers/links/menus)
+    await evaluate(
+      "window.__retailFixture.setCorruptRows(true);window.scrollTo(0, 0);true",
+    );
+    await click("Làm mới dữ liệu");
+    await until(
+      "document.querySelectorAll('tbody [data-customer-projection=\"inconsistent\"]').length===3",
+    );
+    assert.deepEqual(
+      await evaluate(`(()=>{
+        const bad=[2,3,4].map(i=>document.querySelectorAll('tbody tr[data-package-id] [data-column=customer]')[i]);
+        return bad.map(td=>({
+          text:td.textContent.trim(),
+          links:td.querySelectorAll('a').length,
+          buttons:td.querySelectorAll('button').length,
+        }));
+      })()`),
+      [
+        { text: "Chưa xác minh được khách hàng", links: 0, buttons: 0 },
+        { text: "Chưa xác minh được khách hàng", links: 0, buttons: 0 },
+        { text: "Chưa xác minh được khách hàng", links: 0, buttons: 0 },
+      ],
+      "INT05 corrupt projections must never show Chưa liên kết, customer links, or triggers",
+    );
+    await evaluate("window.__retailFixture.setCorruptRows(false);true");
+
+    // INT06 pending search immediately disables triggers
+    await click("Làm mới dữ liệu");
+    await until(
+      "document.querySelectorAll('[data-customer-projection=\"inconsistent\"]').length===0",
+    );
+    await type("Tìm kiếm kiện lẻ", "FIXTURE");
+    assert.equal(
+      await evaluate(
+        `document.querySelector('${row2Prefix} [data-column=customer] button').disabled`,
+      ),
+      true,
+      "INT06 pending search draft disables triggers before debounce completes",
+    );
+    await evaluate(`(()=>{
+      const el=document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]');
+      const desc=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+      desc.set.call(el,'');
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+      return true;
+    })()`);
+    await key("Enter");
+    await until(
+      `!document.querySelector('${row2Prefix} [data-column=customer] button').disabled`,
+    );
+
+    // INT08 conflict keeps open modal, updates authoritative current customer, resets confirmation, refreshes list
+    await pickerPointer(send, evaluate, pencilRow1Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await selectPickerCustomer(
+      "Nguyễn Thị Lan",
+      "00000000-0000-4000-8000-000000000125",
+    );
+    await evaluate(
+      "document.querySelector('dialog[open] input[type=checkbox]').click();true",
+    );
+    await evaluate("window.__retailFixture.fail(true);true");
+    await evaluate(
+      "window.__retailFixture.setNextAssignmentOutcome('conflict-reassigned-to-b');true",
+    );
+    await clickDialogButton("Thay đổi khách hàng");
+    await until(
+      "document.querySelector('dialog[open] [role=alert]')?.textContent.includes('đã thay đổi') && document.querySelector('dialog[open]').textContent.includes('Trần Hoàng Long') && document.querySelector('dialog[open] input[type=checkbox]')?.checked===false",
+    );
+    await evaluate("window.__retailFixture.fail(false);true");
+    await key("Escape");
+    await until("!document.querySelector('dialog[open]')");
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(pencilRow1Sel)}).disabled`,
+      ),
+      true,
+      "INT08 failed list refresh leaves retained-row triggers disabled until recovered",
+    );
+    await click("Làm mới dữ liệu");
+    await until(
+      "document.querySelector('[data-read-state]')?.dataset.readState==='ready'",
+    );
+
+    // INT09 unknown outcome -> explicit acknowledgement -> fresh GET -> refresh without success toast
+    await pickerPointer(send, evaluate, pencilRow1Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await selectPickerCustomer(
+      "Phạm Minh Anh",
+      "00000000-0000-4000-8000-000000000127",
+    );
+    await evaluate(
+      "document.querySelector('dialog[open] input[type=checkbox]').click();true",
+    );
+    await evaluate(
+      "window.__retailFixture.setNextAssignmentOutcome('network-unknown-applied');true",
+    );
+    const assignsBeforeInt09 = await evaluate(
+      "window.__retailFixture.assignmentCalls.length",
+    );
+    await clickDialogButton("Thay đổi khách hàng");
+    await until(
+      "[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Đã kiểm tra')",
+    );
+    assert.equal(
+      await evaluate("window.__retailFixture.assignmentCalls.length"),
+      assignsBeforeInt09 + 1,
+      "INT09 unknown write must never auto-retry POST",
+    );
+    await clickDialogButton("Đã kiểm tra");
+    await until(
+      "!document.querySelector('[data-assignment-notice=\"unresolved\"]') && [...document.querySelectorAll('dialog[open] button')].every(b=>b.textContent.trim()!=='Đã kiểm tra')",
+    );
+    await clickDialogButton("Hủy");
+    await until("!document.querySelector('dialog[open]')");
+
+    // INT10 shipment=null GET 404 recovery + closed notice + resume + GET 200 + terminal POST 403
+    const row2AssignSel = `${row2Prefix} [data-column=customer] button`;
+    await pickerPointer(send, evaluate, row2AssignSel);
+    await until("!!document.querySelector('dialog[open]')");
+    await selectPickerCustomer(
+      "Nguyễn Thị Lan",
+      "00000000-0000-4000-8000-000000000125",
+    );
+    await evaluate("window.__retailFixture.setNextGetOutcome('404');true");
+    await clickDialogButton("Gắn khách hàng");
+    await until(
+      "document.querySelector('dialog[open] [data-assignment-mode=\"recovery\"]')!==null && [...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Tải lại dữ liệu')",
+    );
+    await clickDialogButton("Đóng");
+    await until(
+      "!document.querySelector('dialog[open]') && !!document.querySelector('[data-assignment-notice=\"unresolved\"]')",
+    );
+    // INT12: Detail drawer opens when unresolved recovery is closed, and blocks resume while detail is open!
+    await pickerPointer(
+      send,
+      evaluate,
+      `${row0Prefix} [data-column=index] button`,
+    );
+    await until(
+      "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
+    );
+    assert.equal(
+      await evaluate(
+        "document.querySelector('[data-assignment-notice=\"unresolved\"] button').disabled",
+      ),
+      true,
+      "INT12 open detail drawer blocks assignment resume",
+    );
+    await key("Escape");
+    await until("!document.querySelector('dialog[open]')");
+    await pickerPointer(
+      send,
+      evaluate,
+      '[data-assignment-notice="unresolved"] button',
+    );
+    await until(
+      "!!document.querySelector('dialog[open] [data-assignment-mode=\"recovery\"]')",
+    );
+    await clickDialogButton("Tải lại dữ liệu");
+    await until("!document.querySelector('dialog[open]')");
+
+    // INT10 list authorization denial fails closed + INT12 workspace epoch isolation
+    await navigate(
+      fixtureOrigin + "/fixture?fixtureMode=assignment&pageSize=10&status=all",
+    );
+    await until(
+      "document.querySelectorAll('tbody [data-package-id]').length===10",
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(assignRow0Sel)}).focus();true`,
+    );
+    await pickerPointer(send, evaluate, assignRow0Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await evaluate("window.__retailFixture.bumpWorkspaceEpoch();true");
+    await until("!document.querySelector('dialog[open]')");
+    assert.notEqual(
+      await evaluate(
+        `document.activeElement===document.querySelector(${JSON.stringify(assignRow0Sel)})`,
+      ),
+      true,
+      "INT12 workspace replacement suppresses focus return to old-epoch trigger",
+    );
+    // Settled POST 401 -> auth notice after close
+    await pickerPointer(send, evaluate, assignRow0Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await selectPickerCustomer(
+      "Nguyễn Thị Lan",
+      "00000000-0000-4000-8000-000000000125",
+    );
+    await evaluate(
+      "window.__retailFixture.setNextAssignmentOutcome('unauthorized-401');true",
+    );
+    await clickDialogButton("Gắn khách hàng");
+    await until(
+      "!!document.querySelector('dialog[open] [role=alert]') && !!document.querySelector('dialog[open] [data-assignment-mode=\"recovery\"]')",
+    );
+    await clickDialogButton("Đóng");
+    await until(
+      "!document.querySelector('dialog[open]') && !!document.querySelector('[data-assignment-notice=\"auth\"]')",
+    );
+    // Reload clean epoch -> test list authorization denial closing open modal, then POST 403 forbidden notice
+    await navigate(
+      fixtureOrigin + "/fixture?fixtureMode=assignment&pageSize=10&status=all",
+    );
+    await until(
+      "document.querySelectorAll('tbody [data-package-id]').length===10",
+    );
+    // List authorization denial while modal is open fails closed (shipment=null, zero picker/submit/recovery, only Đóng)
+    await pickerPointer(send, evaluate, assignRow0Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await evaluate("window.__retailFixture.fail('denied');true");
+    await evaluate(
+      "document.querySelector('button[aria-label=\"Làm mới dữ liệu\"]').click();true",
+    );
+    await until(
+      "document.querySelector('dialog[open] [data-assignment-mode=\"recovery\"]')!==null && !document.querySelector('dialog[open] [role=combobox]') && !document.querySelector('dialog[open] button[type=submit]')",
+    );
+    await clickDialogButton("Đóng");
+    await until("!document.querySelector('dialog[open]')");
+    await evaluate("window.__retailFixture.fail(false);true");
+    await click("Làm mới dữ liệu");
+    await until(
+      "document.querySelectorAll('tbody [data-package-id]').length===10",
+    );
+    // Settled POST 403 -> denied notice, no fake resume, triggers remain blocked
+    await pickerPointer(send, evaluate, assignRow0Sel);
+    await until("!!document.querySelector('dialog[open]')");
+    await selectPickerCustomer(
+      "Nguyễn Thị Lan",
+      "00000000-0000-4000-8000-000000000125",
+    );
+    await evaluate(
+      "window.__retailFixture.setNextAssignmentOutcome('forbidden-403');true",
+    );
+    await clickDialogButton("Gắn khách hàng");
+    await until(
+      "document.querySelector('dialog[open] [role=alert]')?.textContent.includes('từ chối')",
+    );
+    await clickDialogButton("Hủy");
+    await until(
+      `!document.querySelector('dialog[open]') && !!document.querySelector('[data-assignment-notice="forbidden"]') && document.querySelector('${row0Prefix} [data-column=customer] button').disabled`,
+    );
+    const integrationCounts = await evaluate(`({
+      syntheticAssignmentCalls: window.__retailFixture.assignmentCalls.length,
+      pickerHttpRequests: ${pickerHttpRequests.length},
+    })`);
+    console.log(
+      "RETAIL_ASSIGNMENT_INTEGRATION_PASS",
+      JSON.stringify(integrationCounts),
+    );
     assert.equal(errors.length, 0);
     assert.deepEqual(badRequests, []);
   } finally {

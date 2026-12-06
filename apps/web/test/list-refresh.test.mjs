@@ -54,6 +54,8 @@ for (const hasRows of [false, true])
           manualRefreshing: true,
           unavailable: false,
           onDetail() {},
+          assignmentDisabled: true,
+          onAssignCustomer() {},
         }),
       );
       assert.equal((html.match(/data-skeleton="true"/g) ?? []).length, 5);

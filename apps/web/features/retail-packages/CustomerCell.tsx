@@ -1,6 +1,11 @@
+import { isCustomerStatus } from "@nexora/shared";
 import { Button } from "@nexora/ui";
 import Link from "next/link";
 import { Link2, MoreHorizontal, Pencil } from "lucide-react";
+import {
+  hasValidAssignmentProjection,
+  sameAssignmentUuid,
+} from "./shipment-assignment-policy.ts";
 import type { RetailRow } from "./types.ts";
 import styles from "./CustomerCell.module.css";
 
@@ -15,7 +20,10 @@ export function CustomerCell({
   menuId,
   assignmentDescriptionId,
   expanded,
+  assignmentDisabled,
+  assignmentDisabledReason,
   onOpen,
+  onAssignCustomer,
   mobile = false,
 }: {
   row: RetailRow;
@@ -23,21 +31,63 @@ export function CustomerCell({
   menuId: string;
   assignmentDescriptionId: string;
   expanded: boolean;
+  assignmentDisabled: boolean;
+  assignmentDisabledReason?: string;
   onOpen: (anchor: CustomerMenuAnchor) => void;
+  onAssignCustomer: (row: RetailRow, trigger: HTMLButtonElement) => void;
 }) {
+  const projectionValid = hasValidAssignmentProjection(row);
   const { customer } = row;
+  const consistentLinkage =
+    row.customerId === null
+      ? customer == null
+      : customer != null &&
+        sameAssignmentUuid(row.customerId, customer.id) &&
+        typeof customer.code === "string" &&
+        customer.code.trim().length > 0 &&
+        typeof customer.name === "string" &&
+        customer.name.trim().length > 0 &&
+        isCustomerStatus(customer.status);
+
+  if (!consistentLinkage) {
+    return (
+      <div className={styles.text}>
+        <span
+          className={styles.secondary}
+          data-customer-projection="inconsistent"
+        >
+          Chưa xác minh được khách hàng
+        </span>
+      </div>
+    );
+  }
+
+  const assignTriggerDisabled = assignmentDisabled || !projectionValid;
+  const disabledDescriptionId =
+    assignTriggerDisabled && assignmentDisabledReason
+      ? assignmentDescriptionId
+      : undefined;
+
   if (!customer)
     return (
       <div className={styles.text}>
         <span
-          title="Chưa triển khai"
+          title={assignTriggerDisabled ? assignmentDisabledReason : undefined}
           onClick={(event) => event.stopPropagation()}
         >
           <Button
             presentation="inline"
             tone="accent"
-            disabled
-            aria-describedby={assignmentDescriptionId}
+            disabled={assignTriggerDisabled}
+            aria-describedby={disabledDescriptionId}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ")
+                event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              onAssignCustomer(row, event.currentTarget);
+            }}
           >
             <Link2 aria-hidden="true" />
             <span>Gắn khách hàng</span>
@@ -66,16 +116,27 @@ export function CustomerCell({
       </div>
       <div className={styles.actions}>
         <span
-          title="Thay đổi khách hàng liên kết · Chưa triển khai"
+          title={
+            assignTriggerDisabled
+              ? assignmentDisabledReason
+              : "Thay đổi khách hàng liên kết"
+          }
           onClick={(event) => event.stopPropagation()}
         >
           <Button
             presentation="compact"
             compactSize={mobile ? "touch" : "default"}
-            disabled
-            aria-describedby={assignmentDescriptionId}
+            disabled={assignTriggerDisabled}
+            aria-describedby={disabledDescriptionId}
             aria-label={`Thay đổi khách hàng liên kết cho kiện ${row.trackingCode}`}
-            title="Thay đổi khách hàng liên kết"
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ")
+                event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              onAssignCustomer(row, event.currentTarget);
+            }}
           >
             <Pencil aria-hidden="true" />
           </Button>

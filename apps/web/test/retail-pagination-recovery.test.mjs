@@ -55,8 +55,59 @@ function recover({
           useMemo: (fn) => fn(),
           useRef: (value) => ({ current: value }),
           useEffect: (fn, deps) => {
-            if (deps.length) effects.push(fn);
+            if (deps?.length) effects.push(fn);
           },
+        };
+      if (name === "./useShipmentCustomerAssignment.ts")
+        return {
+          useShipmentCustomerAssignment: () => ({
+            isOpen: false,
+            modalSessionId: 0,
+            shipment: null,
+            selectedCustomer: null,
+            confirmation: null,
+            phase: "idle",
+            writeOutcome: null,
+            reconciliation: "idle",
+            observation: null,
+            busy: false,
+            blocked: false,
+            canSubmit: false,
+            canClose: false,
+            canRetryReconciliation: false,
+            canAcknowledgeReconciliation: false,
+            errorMessage: null,
+            unresolvedOperation: null,
+            completion: null,
+            accessBlock: null,
+            openSession() {
+              return false;
+            },
+            closeSession() {
+              return false;
+            },
+            selectCustomer() {
+              return false;
+            },
+            setConfirmation() {
+              return false;
+            },
+            submit() {
+              return false;
+            },
+            retryReconciliation() {
+              return false;
+            },
+            acknowledgeReconciliation() {
+              return false;
+            },
+            resumeRecovery() {
+              return false;
+            },
+            acknowledgeCompletion() {
+              return false;
+            },
+          }),
         };
       if (name === "./useRetailQuery.ts")
         return {
