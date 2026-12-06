@@ -634,3 +634,21 @@ trigger's position in the page. A skeleton transition closes the disclosure
 before an outdated anchor can be used. Phone lookup distinguishes loading, a successful result and a read error.
 Customer Detail requires a nonblank phone, so blank or mismatched data is a
 read error.
+
+### Retail Shipment customer assignment mutation — NEXORA-080 Task 03
+
+The Retail feature owns the page-scoped `useShipmentCustomerAssignment` controller.
+A submitted assignment captures one internal Shipment UUID, the expected nullable
+Customer UUID and the explicit confirmation tuple for reassignment. Admission
+acquires a synchronous write guard. Workspace epoch, editor session, operation
+and reconciliation attempt ownership fence retained callbacks and late settlements.
+
+The controller tracks confirmed, rejected and unknown POST outcomes separately
+from the owner-scoped Shipment detail GET. An uncertain outcome holds the write
+guard through modal dismissal and may be resumed while its controller is mounted.
+Acknowledgement repeats the detail read and releases the guard only when the
+linkage still matches the observation the user reviewed. Recovery performs GET
+only. Settlement notifications carry the authoritative detail and presentation
+session so a future page adapter can refresh and close the appropriate editor.
+
+Retail list integration and list/detail refresh handling are planned for Task 04.

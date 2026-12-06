@@ -1,21 +1,23 @@
 # NEXORA-080 — Shipment Customer Assignment Modal Shell & Visual Implementation
 
-Status: IN PROGRESS
-Capability: IMPLEMENTED (Task 01 modal shell & presentation + Task 02 production CustomerPicker; Tasks 03–05 planned)
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED (Tasks 00–03; Tasks 04–05 planned)
 Verification: PARTIALLY VERIFIED
 
 ## Scope
 
 Execute **Task 00 (Pre-code Design Review & Component Inventory)** and **Task 01 (Modal Shell & Visual Implementation)** for single-shipment Customer Assignment (`assign` and `reassign` modes) on the Retail Packages workflow, closing merged `NEXORA-079` under Rule A (`TASK_WORKFLOW.md §1.7`). Tasks 02–05 (`CustomerPicker`, Assignment Mutation, Retail Table Integration, Final E2E/CI) are planned and scoped with acceptance contracts in [Snapshot v1](../design-reviews/NEXORA-080-rev-2026-12-05-shipment-customer-assignment-modal-v1.md) and remain strictly excluded from Task 01 implementation.
 
+Task 03 adds the isolated Retail assignment mutation controller and verification. Task 04 owns page integration and Task 05 owns production E2E verification.
+
 ## Design Review & Reuse Decision
 
 Task ID: NEXORA-080
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-06-shipment-customer-assignment-modal-v7
-Reviewed baseline: 19f89a005586c413a29e6d4f5c767e3b4ef3cc9c
-Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v7.md
-Design SHA-256: 5003806f9c6445902b598302a30b55879b445891571f019cf8abfcd1a71a2b46
+Plan revision: rev-2026-12-06-shipment-customer-assignment-modal-v8
+Reviewed baseline: 79c4dc2cb06ae4a6778163476a89289a227b0814
+Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v8.md
+Design SHA-256: 4fee0379334b882f8dc1198459a7d05efe400730bed25446b55f98061c3c77af
 
 | Component                  | Existing implementations                                                                                                                                                 | Domain owner                              | Reuse alternatives                                              | Selected approach                                                                                                                                                                                                                                                                                                                                                             | Rationale                                                                                                                             | Risks                                                        | Verification                                                                                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -89,3 +91,7 @@ Execute `pnpm docs:check`, `pnpm preflight:check`, `pnpm --filter @nexora/ui tes
 ## Remaining Checks
 
 Physical mobile virtual keyboards, manual screen-reader sessions (`NVDA`/`VoiceOver`/`TalkBack`), hosted Customer Assignment E2E & Task 02 browser CI integration (`PLANNED — TASK 05`), Task 02 v7 owner checkpoint review, and Tasks 03–05 implementation (`useShipmentCustomerAssignment`, `retail-packages/api.ts` mutation, `RetailPackageListPage` modal mount, `CustomerCell` status polish & verification) remain pending (`NOT STARTED`).
+
+## Task 03 checkpoint
+
+[Snapshot v8](../design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v8.md) records the scoped reuse review, transition policy, feature ownership and verification matrix. Documentation Impact is REQUIRED for Frontend Architecture, Reusable Components and Testing. The targeted transport/policy suite passed 5 tests, and the Strict Mode Chromium fixture passed 16 scenarios during implementation. Exact-source provenance and delivery checks are recorded on PR #80. Tasks 04 and 05 remain planned.

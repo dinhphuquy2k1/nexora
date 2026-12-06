@@ -375,6 +375,9 @@ export function createRetailFixtureApi(
       signal?.addEventListener("abort", abort, { once: true });
     });
   return {
+    async assignCustomer() {
+      throw Error("Assignment is outside the retail read fixture");
+    },
     async list(query, signal) {
       events.push({ method: "list", query: { ...query } });
       await wait(signal);

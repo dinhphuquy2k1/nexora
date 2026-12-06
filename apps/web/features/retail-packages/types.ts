@@ -86,3 +86,10 @@ export interface RetailQuery {
   readonly pageSize: number;
   readonly filters: readonly FilterCondition[];
 }
+
+export type ShipmentCustomerAssignment =
+  components["schemas"]["ShipmentCustomerAssignmentDto"];
+export type ShipmentCustomerAssignmentResult =
+  components["schemas"]["ShipmentCustomerAssignmentResultDto"];
+export type ShipmentAssignmentAction =
+  components["schemas"]["ShipmentAssignmentOutcomeDto"]["action"];
