@@ -573,17 +573,14 @@ export function SearchableCombobox<T>({
           if (!effectiveOpen) requestOpenChange(true, eventDetails.event);
         }}
       >
-        <Combobox.Label
-          render={<label htmlFor={inputId} />}
-          className={styles.label}
-        >
+        <label htmlFor={inputId} className={styles.label}>
           <span>{label}</span>
           {required && (
             <span className={styles.requiredMark} aria-hidden="true">
               *
             </span>
           )}
-        </Combobox.Label>
+        </label>
 
         <Combobox.InputGroup
           ref={anchorRef}
