@@ -6,13 +6,9 @@ import {
   SearchableCombobox,
   useToast,
   type ComboboxOptionState,
+  type ComboboxResultCountInfo,
 } from "@nexora/ui";
-import {
-  CUSTOMER_PICKER_DEBOUNCE_MS,
-  CUSTOMER_PICKER_PAGE_SIZE,
-  useCustomerPickerRead,
-  type CustomerPickerReadApi,
-} from "./useCustomerPickerRead.ts";
+import { useCustomerPickerRead } from "./useCustomerPickerRead.ts";
 import type { Summary } from "./types.ts";
 import styles from "./CustomerPicker.module.css";
 
@@ -23,17 +19,22 @@ export interface CustomerPickerProps {
   readonly disabled?: boolean;
   readonly required?: boolean;
   readonly autoFocus?: boolean;
-  readonly initialOpen?: boolean;
   readonly id?: string;
   readonly name?: string;
   readonly "aria-describedby"?: string;
   readonly sessionEpoch?: number | string;
-  readonly api?: CustomerPickerReadApi;
-  readonly pageSize?: number;
-  readonly debounceMs?: number;
 }
 
 const countFormat = new Intl.NumberFormat("vi-VN");
+
+export function formatCustomerResultCount({
+  loadedCount,
+  total,
+}: ComboboxResultCountInfo): string {
+  return total !== undefined && total > loadedCount
+    ? `Hiển thị ${countFormat.format(loadedCount)} / ${countFormat.format(total)} khách hàng`
+    : `Hiển thị ${countFormat.format(loadedCount)} khách hàng`;
+}
 
 export function getCustomerInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -111,17 +112,13 @@ export function CustomerPicker({
   disabled = false,
   required = false,
   autoFocus = false,
-  initialOpen = false,
   id,
   name,
   "aria-describedby": ariaDescribedBy,
   sessionEpoch,
-  api,
-  pageSize = CUSTOMER_PICKER_PAGE_SIZE,
-  debounceMs = CUSTOMER_PICKER_DEBOUNCE_MS,
 }: CustomerPickerProps) {
   const toast = useToast();
-  const [open, setOpen] = useState(initialOpen);
+  const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
 
   const read = useCustomerPickerRead({
@@ -129,9 +126,6 @@ export function CustomerPicker({
     disabled,
     searchValue,
     sessionEpoch,
-    pageSize,
-    debounceMs,
-    api,
     onUnauthenticated: toast.clear,
   });
 
@@ -162,11 +156,7 @@ export function CustomerPicker({
         status={read.status}
         pagination={read.pagination}
         datasetKey={read.datasetKey}
-        formatResultCount={({ loadedCount, total }) =>
-          total !== undefined && total > loadedCount
-            ? `Hiển thị ${countFormat.format(loadedCount)} / ${countFormat.format(total)} khách hàng`
-            : `Hiển thị ${countFormat.format(loadedCount)} khách hàng hợp lệ`
-        }
+        formatResultCount={formatCustomerResultCount}
         disabled={disabled}
         required={required}
         autoFocus={autoFocus}

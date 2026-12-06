@@ -35,6 +35,18 @@ function makeCustomer(index, overrides = {}) {
   };
 }
 
+function makePagePayload(customers, page, total, pageSize = 20) {
+  return {
+    customers,
+    pagination: {
+      page,
+      pageSize,
+      total,
+      totalPages: total === 0 ? 0 : Math.ceil(total / pageSize),
+    },
+  };
+}
+
 const DATASET_ALL = Array.from({ length: 45 }, (_, i) =>
   i === 18
     ? makeCustomer(i + 1, {
@@ -105,7 +117,9 @@ export async function runCustomerPickerBrowserChecks({
   const serverState = {
     failInitialOnce: false,
     failPage3Once: false,
+    wrongPageOnAppendOnce: false,
     return401ForQuery: null,
+    sessionGateHits: 0,
     holdGates: new Map(),
   };
 
@@ -158,15 +172,65 @@ export async function runCustomerPickerBrowserChecks({
           }
         });
 
-        if (q === "slow-old" && serverState.holdGates.has("slow-old")) {
-          await serverState.holdGates.get("slow-old").promise;
+        if (q === "session-same" && page === 1) {
+          serverState.sessionGateHits += 1;
+          const hit = serverState.sessionGateHits;
+          if (hit === 1 && serverState.holdGates.has("session-1-gate")) {
+            await serverState.holdGates.get("session-1-gate").promise;
+            res.writeHead(200, {
+              "content-type": "application/json; charset=utf-8",
+            });
+            res.end(
+              JSON.stringify(
+                makePagePayload(
+                  [
+                    makeCustomer(880, {
+                      name: "SESSION ONE STALE ROW",
+                      code: "KH880000",
+                    }),
+                  ],
+                  1,
+                  1,
+                ),
+              ),
+            );
+            return;
+          }
+          res.writeHead(200, {
+            "content-type": "application/json; charset=utf-8",
+          });
+          const session2Items = Array.from({ length: 40 }, (_, i) =>
+            makeCustomer(800 + i + 1, {
+              name: `Session Two Row ${String(i + 1).padStart(2, "0")}`,
+              code: `KH800${String(i + 1).padStart(3, "0")}`,
+            }),
+          );
+          res.end(
+            JSON.stringify(
+              makePagePayload(
+                page === 1
+                  ? session2Items.slice(0, 20)
+                  : session2Items.slice(20, 40),
+                page,
+                40,
+              ),
+            ),
+          );
+          return;
         }
-        if (
-          q === "race-append" &&
-          page === 2 &&
-          serverState.holdGates.has("race-append-p2")
-        ) {
-          await serverState.holdGates.get("race-append-p2").promise;
+
+        if (q === "session-same" && page === 2) {
+          res.writeHead(200, {
+            "content-type": "application/json; charset=utf-8",
+          });
+          const session2Page2 = Array.from({ length: 20 }, (_, i) =>
+            makeCustomer(820 + i + 1, {
+              name: `Session Two Row ${String(21 + i).padStart(2, "0")}`,
+              code: `KH800${String(21 + i).padStart(3, "0")}`,
+            }),
+          );
+          res.end(JSON.stringify(makePagePayload(session2Page2, 2, 40)));
+          return;
         }
 
         if (entry.aborted || res.destroyed) {
@@ -193,6 +257,33 @@ export async function runCustomerPickerBrowserChecks({
           return;
         }
 
+        if (
+          q === "wrong-append" &&
+          page === 2 &&
+          serverState.wrongPageOnAppendOnce
+        ) {
+          serverState.wrongPageOnAppendOnce = false;
+          res.writeHead(200, {
+            "content-type": "application/json; charset=utf-8",
+          });
+          // Return page 5 WITH new incoming customers -> FIX-03 validate-before-commit must reject ALL incoming rows!
+          res.end(
+            JSON.stringify(
+              makePagePayload(
+                [
+                  makeCustomer(950, {
+                    name: "INVALID PAGE 5 LEAK ROW",
+                    code: "KH950000",
+                  }),
+                ],
+                5,
+                120,
+              ),
+            ),
+          );
+          return;
+        }
+
         if (page === 3 && serverState.failPage3Once) {
           serverState.failPage3Once = false;
           res.writeHead(500, { "content-type": "application/json" });
@@ -204,124 +295,71 @@ export async function runCustomerPickerBrowserChecks({
 
         if (q === "Nguyễn Thị Lan") {
           res.end(
-            JSON.stringify({
-              customers: DUPLICATE_LANS,
-              pagination: { page: 1, pageSize, total: 2, totalPages: 1 },
-            }),
+            JSON.stringify(makePagePayload(DUPLICATE_LANS, 1, 2, pageSize)),
           );
           return;
         }
 
         if (q === "khongtontai") {
-          res.end(
-            JSON.stringify({
-              customers: [],
-              pagination: { page: 1, pageSize, total: 0, totalPages: 0 },
-            }),
-          );
+          res.end(JSON.stringify(makePagePayload([], 1, 0, pageSize)));
           return;
         }
 
         if (q === "noprogress") {
-          const items = DATASET_ALL.slice(0, 20);
           res.end(
-            JSON.stringify({
-              customers: items,
-              pagination: { page, pageSize, total: 40, totalPages: 3 },
-            }),
+            JSON.stringify(
+              makePagePayload(DATASET_ALL.slice(0, 20), page, 40, pageSize),
+            ),
           );
           return;
         }
 
-        if (q === "slow-old") {
+        if (q === "wrong-append") {
+          const items = Array.from({ length: 40 }, (_, i) =>
+            makeCustomer(400 + i + 1, {
+              name: `Valid Append Row ${String(i + 1).padStart(2, "0")}`,
+              code: `KH400${String(i + 1).padStart(3, "0")}`,
+            }),
+          );
           res.end(
-            JSON.stringify({
-              customers: [
-                makeCustomer(901, { code: "KH900901", name: "STALE OLD ROW" }),
-              ],
-              pagination: { page: 1, pageSize, total: 1, totalPages: 1 },
-            }),
-          );
-          return;
-        }
-
-        if (q === "race-append") {
-          const raceItems = Array.from({ length: 40 }, (_, i) =>
-            makeCustomer(500 + i + 1, {
-              code: `KH500${String(i + 1).padStart(3, "0")}`,
-              name: `Race Append Row ${String(i + 1).padStart(2, "0")}`,
-            }),
-          );
-          const slice =
-            page === 1 ? raceItems.slice(0, 20) : raceItems.slice(20, 40);
-          res.end(
-            JSON.stringify({
-              customers: slice,
-              pagination: { page, pageSize, total: 40, totalPages: 2 },
-            }),
-          );
-          return;
-        }
-
-        if (q === "fast-new") {
-          const fastItems = Array.from({ length: 40 }, (_, i) =>
-            makeCustomer(600 + i + 1, {
-              code: `KH600${String(i + 1).padStart(3, "0")}`,
-              name: `Fast New Row ${String(i + 1).padStart(2, "0")}`,
-            }),
-          );
-          const slice =
-            page === 1 ? fastItems.slice(0, 20) : fastItems.slice(20, 40);
-          res.end(
-            JSON.stringify({
-              customers: slice,
-              pagination: { page, pageSize, total: 40, totalPages: 2 },
-            }),
-          );
-          return;
-        }
-
-        if (q === "dataset-c") {
-          const cItems = Array.from({ length: 40 }, (_, i) =>
-            makeCustomer(700 + i + 1, {
-              code: `KH700${String(i + 1).padStart(3, "0")}`,
-              name: `Dataset C Row ${String(i + 1).padStart(2, "0")}`,
-            }),
-          );
-          const slice = page === 1 ? cItems.slice(0, 20) : cItems.slice(20, 40);
-          res.end(
-            JSON.stringify({
-              customers: slice,
-              pagination: { page, pageSize, total: 40, totalPages: 2 },
-            }),
+            JSON.stringify(
+              makePagePayload(
+                page === 1 ? items.slice(0, 20) : items.slice(20, 40),
+                page,
+                40,
+                pageSize,
+              ),
+            ),
           );
           return;
         }
 
         if (page === 1) {
           res.end(
-            JSON.stringify({
-              customers: DATASET_ALL.slice(0, 20),
-              pagination: { page: 1, pageSize, total: 45, totalPages: 3 },
-            }),
+            JSON.stringify(
+              makePagePayload(DATASET_ALL.slice(0, 20), 1, 45, pageSize),
+            ),
           );
           return;
         }
         if (page === 2) {
-          // Include overlapping item 20 from page 1 to verify client UUID dedupe.
+          // 1 overlapping UUID + 19 new items = 20 rows within pageSize=20 -> 39 unique items total.
           res.end(
-            JSON.stringify({
-              customers: [DATASET_ALL[19], ...DATASET_ALL.slice(20, 40)],
-              pagination: { page: 2, pageSize, total: 45, totalPages: 3 },
-            }),
+            JSON.stringify(
+              makePagePayload(
+                [DATASET_ALL[19], ...DATASET_ALL.slice(20, 39)],
+                2,
+                45,
+                pageSize,
+              ),
+            ),
           );
           return;
         }
         res.end(
-          JSON.stringify({
-            customers: DATASET_ALL.slice(40, 45),
-            pagination: { page: 3, pageSize, total: 45, totalPages: 3 },
-          }),
+          JSON.stringify(
+            makePagePayload(DATASET_ALL.slice(39, 45), 3, 45, pageSize),
+          ),
         );
         return;
       }
@@ -450,6 +488,7 @@ export async function runCustomerPickerBrowserChecks({
     const until = async (expr, label = expr) => {
       for (let i = 0; i < 100; i++) {
         assert.deepEqual(runtimeErrors, [], `runtime errors during: ${label}`);
+        assert.deepEqual(consoleErrors, [], `console errors during: ${label}`);
         if (await evaluate(expr)) return;
         await delay(50);
       }
@@ -510,10 +549,8 @@ export async function runCustomerPickerBrowserChecks({
         input.focus();
         input.select();
       })()`);
-      if (value === "") {
-        await keyPress("Backspace", "Backspace", 8);
-      } else {
-        await keyPress("Backspace", "Backspace", 8);
+      await keyPress("Backspace", "Backspace", 8);
+      if (value !== "") {
         await send("Input.insertText", { text: value });
       }
     };
@@ -532,92 +569,83 @@ export async function runCustomerPickerBrowserChecks({
       mobile: false,
     });
 
-    // 1. Closed at mount -> zero customer requests; open -> single StrictMode initial load + dialog portal.
+    // =========================================================================
+    // PART A: PRODUCTION CustomerPicker ACCEPTANCE (?mode=production)
+    // Uses zero test props (`api`, `pageSize`, `debounceMs`, `initialOpen` absent).
+    // =========================================================================
     await send("Page.navigate", { url: `${origin}/?autoFocus=1` });
     await until(`Boolean(document.getElementById("prod-customer-picker"))`);
     await delay(150);
-    assert.equal(
-      requests.length,
-      0,
-      "Closed combobox at mount must dispatch 0 API requests",
-    );
-    verified.push("closed-mount-no-fetch");
+    assert.equal(requests.length, 0, "Closed mount must dispatch 0 HTTP calls");
+    const autoFocusInDialog = await evaluate(`(() => {
+      const dialog = document.querySelector("dialog[open]");
+      const input = document.getElementById("prod-customer-picker");
+      return Boolean(dialog && input && dialog.contains(document.activeElement));
+    })()`);
+    assert.equal(autoFocusInDialog, true);
+    verified.push("prod-closed-mount-no-fetch", "prod-autofocus-in-dialog");
 
     const openTrigger = `document.querySelector('button[aria-label="Mở Khách hàng cần liên kết"]')`;
     await clickCenter(openTrigger);
     await until(
       `document.querySelectorAll('[role="option"]').length === 20`,
-      "Initial 20 ACTIVE customers loaded under StrictMode",
+      "Initial 20 ACTIVE customers loaded via production customerApi under StrictMode",
     );
     await delay(100);
     assert.equal(
       requests.length,
       1,
-      "StrictMode initial open must emit exactly 1 HTTP request",
+      "StrictMode open must emit strictly 1 request",
     );
     assert.equal(
       requests[0].url,
       "/api/customers?status=ACTIVE&page=1&pageSize=20",
     );
-    const portalAndDisabledCheck = await evaluate(`(() => {
+    const initialDomCheck = await evaluate(`(() => {
       const dialog = document.querySelector("dialog[open]");
       const listbox = document.querySelector('[role="listbox"]');
       const inactive = document.querySelector('[data-customer-id="${makeUuid(19)}"]')?.closest('[role="option"]');
       return {
         portalInsideDialog: Boolean(dialog && listbox && dialog.contains(listbox)),
         inactiveDisabled: inactive?.getAttribute("aria-disabled") === "true" || inactive?.hasAttribute("data-disabled"),
-        footerText: document.querySelector("dialog[open]")?.innerText ?? "",
+        dialogText: dialog?.innerText ?? "",
       };
     })()`);
-    assert.equal(portalAndDisabledCheck.portalInsideDialog, true);
-    assert.equal(portalAndDisabledCheck.inactiveDisabled, true);
-    assert.match(portalAndDisabledCheck.footerText, /20\s*\/\s*45/);
+    assert.equal(initialDomCheck.portalInsideDialog, true);
+    assert.equal(initialDomCheck.inactiveDisabled, true);
+    // FIX-11 neutral wording ("Hiển thị 20 / 45 khách hàng", never "hợp lệ")
+    assert.match(initialDomCheck.dialogText, /Hiển thị 20 \/ 45 khách hàng/);
+    assert.doesNotMatch(initialDomCheck.dialogText, /khách hàng hợp lệ/);
     verified.push(
-      "strictmode-single-initial-fetch",
-      "dialog-portal",
-      "inactive-row-disabled",
+      "prod-strictmode-single-initial-fetch",
+      "prod-dialog-portal",
+      "prod-inactive-row-disabled",
+      "fix11-neutral-count-partial",
     );
 
-    // 2. Infinite scroll Page 1 -> Page 2 via IntersectionObserver + UUID dedupe + scrollTop preserved.
+    // Infinite scroll Page 1 -> Page 2 + UUID dedupe + scroll preservation
     await evaluate(`(() => {
-      const listbox = document.querySelector('[role="listbox"]');
-      const vp = listbox.parentElement;
+      const vp = document.querySelector('[role="listbox"]').parentElement;
       vp.scrollTop = vp.scrollHeight;
-      window.__scrollBeforePage2 = vp.scrollTop;
     })()`);
     await until(
-      `document.querySelectorAll('[role="option"]').length === 40`,
-      "Page 2 appended & overlapping UUID deduped (20 + 20 = 40)",
+      `document.querySelectorAll('[role="option"]').length === 39`,
+      "Page 2 appended & overlapping UUID deduped (20 + 19 = 39)",
     );
     const afterPage2 = await evaluate(`(() => {
-      const listbox = document.querySelector('[role="listbox"]');
-      const vp = listbox.parentElement;
-      const item20Matches = document.querySelectorAll('[data-customer-id="${makeUuid(20)}"]').length;
+      const vp = document.querySelector('[role="listbox"]').parentElement;
       return {
         scrollTop: vp.scrollTop,
-        scrollBefore: window.__scrollBeforePage2,
-        item20Matches,
-        optionCount: document.querySelectorAll('[role="option"]').length,
+        item20Matches: document.querySelectorAll('[data-customer-id="${makeUuid(20)}"]').length,
         dialogText: document.querySelector("dialog[open]").innerText,
       };
     })()`);
-    assert.equal(
-      afterPage2.item20Matches,
-      1,
-      "Overlapping UUID must be deduped",
-    );
-    assert.ok(
-      afterPage2.scrollTop > 0,
-      "Scroll offset must not reset to 0 on append",
-    );
-    assert.match(afterPage2.dialogText, /40\s*\/\s*45/);
-    verified.push(
-      "infinite-scroll-intersection-observer",
-      "uuid-dedupe",
-      "scroll-preserved",
-    );
+    assert.equal(afterPage2.item20Matches, 1);
+    assert.ok(afterPage2.scrollTop > 0);
+    assert.match(afterPage2.dialogText, /Hiển thị 39 \/ 45 khách hàng/);
+    verified.push("prod-infinite-scroll-dedupe-scroll-preserved");
 
-    // 3. Append error on Page 3 keeps rows 1..40, then retry Load More completes 45 rows.
+    // Append error + retry Load More -> completes 45 rows with FIX-11 wording "Hiển thị 45 khách hàng"
     serverState.failPage3Once = true;
     await evaluate(`(() => {
       const vp = document.querySelector('[role="listbox"]').parentElement;
@@ -625,33 +653,58 @@ export async function runCustomerPickerBrowserChecks({
     })()`);
     await until(
       `[...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Thử lại')`,
-      "Page 3 append failure surfaces Retry button while retaining 40 loaded rows",
-    );
-    assert.equal(
-      await evaluate(`document.querySelectorAll('[role="option"]').length`),
-      40,
+      "Page 3 append error surfaces Retry",
     );
     await clickCenter(
       `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Thử lại')`,
     );
     await until(
       `document.querySelectorAll('[role="option"]').length === 45`,
-      "Retry append loads final Page 3 (45 unique items)",
+      "Retry completes 45 rows",
     );
-    assert.match(
-      await evaluate(`document.querySelector("dialog[open]").innerText`),
-      /45 khách hàng hợp lệ/,
+    const fullCountText = await evaluate(
+      `document.querySelector("dialog[open]").innerText`,
     );
-    verified.push(
-      "append-error-retains-items",
-      "append-retry-completes-dataset",
-    );
+    assert.match(fullCountText, /Hiển thị 45 khách hàng/);
+    assert.doesNotMatch(fullCountText, /khách hàng hợp lệ/);
+    verified.push("prod-append-retry", "fix11-neutral-count-complete");
 
-    // 4. No-progress append stops auto-trigger without Page 3 loop.
+    // FIX-03 in browser: wrong returned page (page=5 WITH new incoming customer) commits ZERO rows + retry succeeds!
+    serverState.wrongPageOnAppendOnce = true;
+    await setSearchInput("wrong-append");
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Valid Append Row 01')`,
+    );
+    await until(
+      `[...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Tải thêm')`,
+    );
+    await clickCenter(
+      `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Tải thêm')`,
+    );
+    await until(
+      `[...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Thử lại')`,
+      "Wrong returned page rejected in browser",
+    );
+    const wrongAppendCheck = await evaluate(`({
+      count: document.querySelectorAll('[role="option"]').length,
+      text: document.querySelector('dialog[open]').innerText,
+    })`);
+    assert.equal(wrongAppendCheck.count, 20);
+    assert.doesNotMatch(wrongAppendCheck.text, /INVALID PAGE 5 LEAK ROW/);
+    // Retry loads valid Page 2 cleanly!
+    await clickCenter(
+      `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Thử lại')`,
+    );
+    await until(
+      `document.querySelectorAll('[role="option"]').length === 40 && document.querySelector('dialog[open]').innerText.includes('Valid Append Row 40')`,
+      "Retry after invalid page commits valid Page 2",
+    );
+    verified.push("fix03-browser-wrong-page-no-partial-commit-and-retry");
+
+    // No-progress duplicate append stop
     await setSearchInput("noprogress");
     await until(
       `document.querySelectorAll('[data-customer-id]').length === 20 && document.querySelector('[data-customer-id]')?.getAttribute('data-customer-id') === '${makeUuid(1)}'`,
-      "noprogress page 1 ready",
     );
     await evaluate(`(() => {
       const vp = document.querySelector('[role="listbox"]').parentElement;
@@ -659,231 +712,599 @@ export async function runCustomerPickerBrowserChecks({
     })()`);
     await until(
       `[...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Thử lại')`,
-      "No-progress duplicate-only page 2 stops auto-append via load-more-error",
     );
-    await delay(150);
-    const noProgressPages = requests
-      .filter((r) => r.q === "noprogress")
-      .map((r) => r.page);
-    assert.deepEqual(noProgressPages, [1, 2]);
-    verified.push("no-progress-pagination-stop");
+    await delay(120);
+    assert.deepEqual(
+      requests.filter((r) => r.q === "noprogress").map((r) => r.page),
+      [1, 2],
+    );
+    verified.push("prod-no-progress-stop");
 
-    // 5. Vietnamese search debounce (300ms) + duplicate names + selection + selected preserved across empty query + clear query.
+    // 300ms Vietnamese debounce, duplicate names, selection, preserved across empty query & clear query
     const countBeforeDebounce = requests.length;
     await setSearchInput("Nguyễn Thị Lan");
     await delay(180);
-    assert.equal(
-      requests.length,
-      countBeforeDebounce,
-      "Must wait ~300ms debounce before emitting search request",
-    );
+    assert.equal(requests.length, countBeforeDebounce);
     await until(
       `document.querySelectorAll('[data-customer-id="00000000-0000-4000-8000-000000000125"]').length === 1 && document.querySelectorAll('[data-customer-id="00000000-0000-4000-8000-000000000137"]').length === 1`,
-      "Duplicate Vietnamese customer names render distinctly",
     );
-    const lanNoPhoneText = await evaluate(
-      `document.querySelector('[data-customer-id="00000000-0000-4000-8000-000000000137"]').innerText`,
+    assert.doesNotMatch(
+      await evaluate(
+        `document.querySelector('[data-customer-id="00000000-0000-4000-8000-000000000137"]').innerText`,
+      ),
+      /·/,
     );
-    assert.doesNotMatch(lanNoPhoneText, /·/);
     await clickCenter(
       `document.querySelector('[data-customer-id="00000000-0000-4000-8000-000000000125"]')`,
     );
     await until(
       `JSON.parse(document.querySelector('[data-picker-fixture-state]').textContent).selectedId === '00000000-0000-4000-8000-000000000125'`,
-      "Selected Nguyễn Thị Lan (KH000125)",
     );
-
-    // Search non-matching query while selected -> selection preserved!
     await clickCenter(openTrigger);
     await until(`Boolean(document.querySelector('[role="listbox"]'))`);
     await setSearchInput("khongtontai");
     await until(
       `document.querySelector('dialog[open]').innerText.includes('Không tìm thấy khách hàng phù hợp.')`,
-      "Empty result renders cleanly while selected remains set",
     );
     assert.equal(
       (await getState()).selectedId,
       "00000000-0000-4000-8000-000000000125",
     );
-
-    // Clear query -> reloads page 1 without `q`.
     const beforeClear = requests.length;
     await setSearchInput("");
-    await until(
-      `document.querySelectorAll('[role="option"]').length === 20`,
-      "Clearing query reloads default ACTIVE page 1",
-    );
+    await until(`document.querySelectorAll('[role="option"]').length === 20`);
     assert.equal(
       requests.slice(beforeClear).some((r) => r.q === null && r.page === 1),
       true,
     );
     verified.push(
-      "debounce-300ms",
-      "duplicate-name-discrimination",
-      "selection-preserved-across-empty-search",
-      "clear-query-reload",
+      "prod-debounce-300ms",
+      "prod-duplicate-names",
+      "prod-selection-preserved-empty-and-clear",
     );
 
-    // 6. Initial Page 1 Error + Retry.
+    // Initial error + Retry
     serverState.failInitialOnce = true;
     await setSearchInput("fail-init");
     await until(
       `document.querySelector('[role="alert"]') && [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Thử lại')`,
-      "Initial error + retry shown",
     );
     await clickCenter(
       `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Thử lại')`,
     );
-    await until(
-      `document.querySelectorAll('[role="option"]').length === 20`,
-      "Retry recovers Page 1 items",
-    );
-    verified.push("initial-error-and-retry");
+    await until(`document.querySelectorAll('[role="option"]').length === 20`);
+    verified.push("prod-initial-error-and-retry");
 
-    // 7. Non-cancellable stale response & append-lock isolation.
-    await clickCenter(
-      `document.querySelector('[data-picker-toggle-noncancellable]')`,
-    );
-    await until(
-      `JSON.parse(document.querySelector('[data-picker-fixture-state]').textContent).nonCancellable === true`,
-    );
-    createGate("slow-old");
-    await setSearchInput("slow-old");
+    // FIX-09 Identical-query session transition + gated stale rejection + session 2 pagination
+    createGate("session-1-gate");
+    await setSearchInput("session-same");
     for (let i = 0; i < 60; i++) {
-      if (requests.some((r) => r.q === "slow-old")) break;
+      if (requests.some((r) => r.q === "session-same")) break;
       await delay(25);
     }
     assert.equal(
-      requests.some((r) => r.q === "slow-old"),
+      requests.some((r) => r.q === "session-same"),
       true,
     );
-
-    await setSearchInput("fast-new");
+    // Keep same query "session-same" open and bump sessionEpoch on parent without outside-click dismiss!
+    await evaluate(`window.dispatchEvent(new Event("nexora-bump-session"))`);
     await until(
-      `document.querySelector('dialog[open]').innerText.includes('Fast New Row 01')`,
-      "fast-new renders while slow-old is still in flight",
+      `document.querySelector('dialog[open]').innerText.includes('Session Two Row 01')`,
+      "Session 2 loads fresh dataset with same query",
     );
-    releaseGate("slow-old");
-    await delay(150);
-    const afterSlowResolveText = await evaluate(
+    releaseGate("session-1-gate");
+    await delay(120);
+    const session2Text = await evaluate(
       `document.querySelector('dialog[open]').innerText`,
     );
-    assert.doesNotMatch(afterSlowResolveText, /STALE OLD ROW/);
-    assert.match(afterSlowResolveText, /Fast New Row 01/);
-
-    // Verify fast-new's append lock was not poisoned by stale response: scroll -> appends page 2 cleanly!
-    await evaluate(`(() => {
-      const vp = document.querySelector('[role="listbox"]').parentElement;
-      vp.scrollTop = vp.scrollHeight;
-    })()`);
-    await until(
-      `document.querySelector('dialog[open]').innerText.includes('Fast New Row 21')`,
-      "fast-new appends page 2 cleanly after discarded stale initial request",
-    );
-
-    // Delayed non-cancellable append from old dataset (`race-append` page 2) cannot hijack new dataset (`dataset-c`)!
-    await setSearchInput("race-append");
-    await until(
-      `document.querySelector('dialog[open]').innerText.includes('Race Append Row 01')`,
-    );
-    createGate("race-append-p2");
-    await evaluate(`(() => {
-      const vp = document.querySelector('[role="listbox"]').parentElement;
-      vp.scrollTop = vp.scrollHeight;
-    })()`);
-    for (let i = 0; i < 60; i++) {
-      if (requests.some((r) => r.q === "race-append" && r.page === 2)) break;
-      await delay(25);
-    }
-    await setSearchInput("dataset-c");
-    await until(
-      `document.querySelector('dialog[open]').innerText.includes('Dataset C Row 01')`,
-    );
-    releaseGate("race-append-p2");
-    await delay(150);
-    // Click manual Load More on dataset-c to verify both manual Load More and append lock isolation!
-    await until(
-      `[...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Tải thêm')`,
-      "Manual Load More button visible for dataset-c",
-    );
+    assert.doesNotMatch(session2Text, /SESSION ONE STALE ROW/);
+    assert.match(session2Text, /Session Two Row 01/);
+    // Pagination on session 2 still works!
     await clickCenter(
       `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Tải thêm')`,
     );
     await until(
-      `document.querySelector('dialog[open]').innerText.includes('Dataset C Row 21')`,
-      "dataset-c appends page 2 cleanly after old non-cancellable append resolves",
+      `document.querySelector('dialog[open]').innerText.includes('Session Two Row 21')`,
+      "Session 2 appends Page 2 cleanly",
     );
-    verified.push(
-      "manual-load-more-click",
-      "non-cancellable-stale-initial-discard",
-      "non-cancellable-stale-append-isolation",
-    );
+    verified.push("fix09-prod-session-reset-same-query-behavior");
 
-    // 8. 401 Unauthenticated clears cleanly without throwing uncaught error.
+    // FIX-08 Production 401 Toast DOM clearing + alert
+    await evaluate(`window.dispatchEvent(new Event("nexora-enqueue-toast"))`);
+    await until(
+      `document.body.innerText.includes('TOAST_ACTIVE_BEFORE_401')`,
+      "Test toast visible before 401",
+    );
     serverState.return401ForQuery = "auth-401";
     await setSearchInput("auth-401");
     await until(
-      `Boolean(document.querySelector('[role="alert"]'))`,
-      "401 unauthenticated surfaces error alert safely",
+      `Boolean(document.querySelector('[role="alert"]')) && !document.body.innerText.includes('TOAST_ACTIVE_BEFORE_401')`,
+      "HTTP 401 clears active toast DOM and displays inline alert",
     );
-    verified.push("unauthenticated-401-safe");
+    verified.push("fix08-prod-401-clears-toast-dom");
 
-    // 9. Reopen sessionEpoch + disabled state guard.
-    await clickCenter(
-      `document.querySelector('[data-picker-toggle-noncancellable]')`,
-    );
+    // Disabled state blocks fetches
     await clickCenter(
       `document.querySelector('[data-picker-toggle-disabled]')`,
     );
     await until(
       `document.getElementById("prod-customer-picker").disabled === true`,
     );
-    const reqsBeforeDisabledClick = requests.length;
+    const reqBeforeDis = requests.length;
     await clickCenter(openTrigger);
     await delay(150);
-    assert.equal(
-      requests.length,
-      reqsBeforeDisabledClick,
-      "Disabled picker must not fetch",
-    );
-    await clickCenter(
-      `document.querySelector('[data-picker-toggle-disabled]')`,
-    );
-    await clickCenter(`document.querySelector('[data-picker-reopen-session]')`);
-    await until(
-      `JSON.parse(document.querySelector('[data-picker-fixture-state]').textContent).sessionEpoch === 2`,
-    );
-    verified.push("disabled-blocks-fetch", "session-epoch-reset");
+    assert.equal(requests.length, reqBeforeDis);
+    verified.push("prod-disabled-blocks-fetch");
 
-    // 10. initialOpen + autoFocus path on fresh load.
-    const reqsBeforeInitialOpen = requests.length;
-    await send("Page.navigate", {
-      url: `${origin}/?initialOpen=1&autoFocus=1`,
-    });
+    // =========================================================================
+    // PART B: HOOK LIFECYCLE HARNESS (?mode=hook-harness) under React 19 StrictMode
+    // Proves CB01-CB09, FIX-05 (session/disable/close/unmount/re-enable), FIX-08 (401 current & stale)
+    // =========================================================================
+    await send("Page.navigate", { url: `${origin}/?mode=hook-harness` });
+    await until(`Boolean(window.__pickerHookHarness)`);
+
+    const makeHookPage = (prefixIndex, page, total = 40, count = 20) =>
+      makePagePayload(
+        Array.from({ length: count }, (_, i) =>
+          makeCustomer(prefixIndex * 100 + (page - 1) * 20 + i + 1),
+        ),
+        page,
+        total,
+        20,
+      );
+
+    // 1. StrictMode open initial load -> strictly 1 request!
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ open: true, searchValue: "A" })`,
+    );
     await until(
-      `document.querySelectorAll('[role="option"]').length === 20`,
-      "initialOpen loads Page 1 under StrictMode",
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.length === 1`,
     );
     assert.equal(
-      requests.length - reqsBeforeInitialOpen,
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
       1,
-      "initialOpen under StrictMode must emit exactly 1 HTTP request",
+      "StrictMode hook mount+open must emit strictly 1 HTTP request",
     );
-    const autoFocusInDialog = await evaluate(`(() => {
-      const dialog = document.querySelector("dialog[open]");
-      const input = document.getElementById("prod-customer-picker");
-      return Boolean(dialog && input && dialog.contains(document.activeElement));
-    })()`);
-    assert.equal(autoFocusInDialog, true);
-    verified.push("initial-open-strictmode-autofocus");
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(1, ${JSON.stringify(makeHookPage(1, 1, 60))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
 
-    assert.deepEqual(runtimeErrors, [], "Expected zero runtime/console errors");
+    // CB01: Capture load-more on A -> switch to B -> call old load-more -> 0 new requests
+    const cbA = await evaluate(`window.__pickerHookHarness.captureLoadMore()`);
+    await evaluate(`window.__pickerHookHarness.setProps({ searchValue: "B" })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "B")`,
+    );
+    const bReq1 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "B").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${bReq1}, ${JSON.stringify(makeHookPage(2, 1, 60))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().datasetKey.endsWith(":B") && window.__pickerHookHarness.getSnapshot().itemsCount === 20`,
+    );
+    const countCB01 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbA)})`,
+    );
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countCB01,
+    );
+    verified.push("CB01");
+
+    // CB05: Call active B load-more 3 times rapidly -> strictly 1 request
+    const cbB1 = await evaluate(`window.__pickerHookHarness.captureLoadMore()`);
+    const countCB05 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(`
+      window.__pickerHookHarness.callCaptured(${JSON.stringify(cbB1)});
+      window.__pickerHookHarness.callCaptured(${JSON.stringify(cbB1)});
+      window.__pickerHookHarness.callCaptured(${JSON.stringify(cbB1)});
+    `);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.length === 1`,
+    );
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countCB05 + 1,
+    );
+    verified.push("CB05");
+
+    // CB02: Reject B append 500 -> capture appendRetry -> switch to C -> invoke old appendRetry -> 0 new requests
+    const bAppendSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests[0].seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${bAppendSeq}, { status: 500 })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    const cbBRetry = await evaluate(
+      `window.__pickerHookHarness.captureAppendRetry()`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ searchValue: "C" })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "C")`,
+    );
+    const cSeq1 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "C").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${cSeq1}, ${JSON.stringify(makeHookPage(3, 1, 60))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().datasetKey.endsWith(":C") && window.__pickerHookHarness.getSnapshot().itemsCount === 20`,
+    );
+    const countCB02 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbBRetry)})`,
+    );
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countCB02,
+    );
+    verified.push("CB02");
+
+    // CB06 & CB09: Capture page-1 loadMore -> resolve page 2 AND invoke same captured callback in settlement microtask before commit (CB09) -> call after page advance (CB06) -> 0 duplicates
+    const cbC1 = await evaluate(`window.__pickerHookHarness.captureLoadMore()`);
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbC1)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.length === 1`,
+    );
+    const cPage2Seq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests[0].seq`,
+    );
+    const countBeforeCB09 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${cPage2Seq}, ${JSON.stringify(makeHookPage(3, 2, 60))}, ${JSON.stringify(cbC1)})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 40`);
+    await delay(80);
+    // Calling old page-1 loadMore again after advancing to page 3 (CB06) also emits 0 requests:
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbC1)})`,
+    );
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countBeforeCB09,
+    );
+    verified.push("CB06", "CB09");
+
+    // CB03: Initial error -> capture initialRetry -> switch to D -> call old initialRetry -> D unaffected & 0 new requests
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "ERR_X" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "ERR_X")`,
+    );
+    const errSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "ERR_X").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${errSeq}, { status: 503 })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().statusKind === "error"`,
+    );
+    const cbInitRetry = await evaluate(
+      `window.__pickerHookHarness.captureInitialRetry()`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ searchValue: "D" })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "D")`,
+    );
+    const dSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "D").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${dSeq}, ${JSON.stringify(makeHookPage(4, 1, 40))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().datasetKey.endsWith(":D") && window.__pickerHookHarness.getSnapshot().itemsCount === 20`,
+    );
+    const countCB03 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbInitRetry)})`,
+    );
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countCB03,
+    );
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().itemsCount`),
+      20,
+    );
+    verified.push("CB03");
+
+    // CB04: Same query A ("D") -> B ("E") -> A ("D"): old gen callback from first "D" rejected
+    const cbDFirstGen = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ searchValue: "E" })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "E")`,
+    );
+    const eSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "E").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${eSeq}, ${JSON.stringify(makeHookPage(5, 1, 40))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().datasetKey.endsWith(":E")`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ searchValue: "D" })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "D")`,
+    );
+    const dSeq2 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "D").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${dSeq2}, ${JSON.stringify(makeHookPage(4, 1, 40))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().datasetKey.endsWith(":D") && window.__pickerHookHarness.getSnapshot().itemsCount === 20`,
+    );
+    const countCB04 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbDFirstGen)})`,
+    );
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countCB04,
+    );
+    verified.push("CB04");
+
+    // CB08 + Stale 401 (FIX-08): Active request on "F" while non-cancellable old "D" append resolves 200 & initial 401 settles late -> "F" owner stays intact & unauthCount === 0!
+    const cbDLoadMore2 = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbDLoadMore2)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "D" && r.page === 2)`,
+    );
+    const staleDAppendSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "D" && r.page === 2).seq`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ searchValue: "F" })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "F")`,
+    );
+    const activeFSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "F").seq`,
+    );
+    // Settle stale D append with 401 WHILE active F request is still pending:
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${staleDAppendSeq}, { status: 401, code: "UNAUTHORIZED" })`,
+    );
+    await delay(60);
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().unauthCount`),
+      0,
+    );
+    // Active F resolves cleanly afterward (proving stale settlement did NOT release F's owner):
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${activeFSeq}, ${JSON.stringify(makeHookPage(6, 1, 40))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().datasetKey.endsWith(":F") && window.__pickerHookHarness.getSnapshot().itemsCount === 20`,
+    );
+    verified.push("CB08", "FIX08-stale-append-401-ignored");
+
+    // FIX-05 session transition while query stays "F": synchronous stale clear BEFORE effect completes + session 1 late 401 ignored!
+    const fAppendCb = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(fAppendCb)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "F" && r.page === 2)`,
+    );
+    const fSession1AppendSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "F" && r.page === 2).seq`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ sessionEpoch: 2 })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().itemsCount === 0 && window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "F" && r.page === 1)`,
+    );
+    const fSession2Seq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "F" && r.page === 1).seq`,
+    );
+    // Stale 401 from old session 1 must NOT trigger current cleanup!
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${fSession1AppendSeq}, { status: 401, code: "UNAUTHORIZED" })`,
+    );
+    await delay(60);
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().unauthCount`),
+      0,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${fSession2Seq}, ${JSON.stringify(makeHookPage(7, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    verified.push("FIX05-session-same-query-and-stale-401");
+
+    // FIX-08 Current initial 401 & current append 401 increment onUnauthenticated strictly for authorized current owner
+    const cbF2LoadMore = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbF2LoadMore)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.length === 1`,
+    );
+    const curAppend401Seq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests[0].seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${curAppend401Seq}, { status: 401, code: "UNAUTHORIZED" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().unauthCount === 1 && window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().itemsCount`),
+      20,
+    );
+
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "AUTH_INIT" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "AUTH_INIT")`,
+    );
+    const curInit401Seq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "AUTH_INIT").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${curInit401Seq}, { status: 401, code: "UNAUTHORIZED" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().unauthCount === 2 && window.__pickerHookHarness.getSnapshot().statusKind === "error"`,
+    );
+    verified.push("FIX08-current-initial-and-append-401");
+
+    // FIX-05 disable during debounce window + disable while in-flight + re-enable immediate fetch + CB07 close/unmount
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "G_ACTIVE" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "G_ACTIVE")`,
+    );
+    const gSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "G_ACTIVE").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${gSeq}, ${JSON.stringify(makeHookPage(8, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const cbBeforeClose = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    // Edit query then cancel mid-debounce (30ms < 120ms debounceMs):
+    const countBeforeDebounceDisable = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "DISABLED_DEBOUNCE" })`,
+    );
+    await delay(30);
+    await evaluate(`window.__pickerHookHarness.setProps({ disabled: true })`);
+    await delay(180);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countBeforeDebounceDisable,
+    );
+    // Call cbBeforeClose while disabled/closed -> 0 requests (CB07)
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbBeforeClose)})`,
+    );
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countBeforeDebounceDisable,
+    );
+
+    // Re-enable -> fetches immediately (0ms delay), then disable while in-flight -> late settle ignored!
+    await evaluate(`window.__pickerHookHarness.setProps({ disabled: false })`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "DISABLED_DEBOUNCE")`,
+    );
+    const disInflightSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "DISABLED_DEBOUNCE").seq`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ disabled: true })`);
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${disInflightSeq}, ${JSON.stringify(makeHookPage(9, 1, 40))})`,
+    );
+    await delay(60);
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().itemsCount`),
+      0,
+    );
+
+    // Close & unmount with in-flight request + stale 401 -> 0 unauth increments, CB07 zero calls!
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ disabled: false, open: true, searchValue: "UNMOUNT_Q" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "UNMOUNT_Q")`,
+    );
+    const unmSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "UNMOUNT_Q").seq`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ mounted: false })`);
+    await until(
+      `document.querySelector('[data-hook-harness-mounted="0"]') !== null`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${unmSeq}, { status: 401, code: "UNAUTHORIZED" })`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbBeforeClose)})`,
+    );
+    await delay(60);
+    assert.equal(
+      await evaluate(
+        `Number(document.querySelector('[data-hook-unauth-count]').textContent)`,
+      ),
+      2,
+    );
+    verified.push("CB07", "FIX05-disable-debounce-inflight-reenable-unmount");
+
+    assert.deepEqual(runtimeErrors, [], "Expected zero runtime errors");
+    assert.deepEqual(consoleErrors, [], "Expected zero console errors");
 
     const evidence = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       gitIdentity: readGitIdentity(),
       verifiedCases: verified,
-      requestCount: requests.length,
+      productionRequestCount: requests.length,
       runtimeErrorCount: runtimeErrors.length,
       consoleErrorCount: consoleErrors.length,
     };
@@ -892,7 +1313,7 @@ export async function runCustomerPickerBrowserChecks({
       JSON.stringify(evidence, null, 2),
     );
     console.log(
-      `CUSTOMER_PICKER_BROWSER_ACCEPTANCE_PASS cases=${verified.length} requests=${requests.length}`,
+      `CUSTOMER_PICKER_BROWSER_ACCEPTANCE_PASS cases=${verified.length} prodRequests=${requests.length} runtimeErrors=${runtimeErrors.length} consoleErrors=${consoleErrors.length}`,
     );
   } finally {
     if (socket && socket.readyState === globalThis.WebSocket.OPEN) {

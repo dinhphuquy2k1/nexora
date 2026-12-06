@@ -4,242 +4,60 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import { CustomerInputLimits, CustomerStatus } from "@nexora/shared";
+import { CustomerInputLimits } from "@nexora/shared";
 import type { ComboboxPagination, SearchableComboboxStatus } from "@nexora/ui";
 import { customerApi } from "./api.ts";
 import { customerError } from "./errors.ts";
-import type { CustomerPage, Query, Summary } from "./types.ts";
+import {
+  CUSTOMER_PICKER_DEBOUNCE_MS,
+  CUSTOMER_PICKER_PAGE_SIZE,
+  EMPTY_ITEMS,
+  PAGINATION_ERROR_MESSAGE,
+  applyAppendPageResult,
+  applyInitialPageResult,
+  buildAppendIntentKey,
+  buildCustomerDatasetKey,
+  buildCustomerListQuery,
+  buildInitialRetryIntentKey,
+  canAcceptAppendIntent,
+  canAcceptInitialRetryIntent,
+  computeEffectivePickerActive,
+  createIdlePickerState,
+  createLoadingPickerState,
+  createPickerCoordinator,
+  isAuthorizedOwner,
+  normalizeCustomerSearchQuery,
+  type AppendIntent,
+  type CustomerPickerReadApi,
+  type CustomerPickerReadState,
+  type InitialRetryIntent,
+  type RequestIdentity,
+  type RuntimeCoordinator,
+} from "./customer-picker-state.ts";
+import type { Summary } from "./types.ts";
 
-export const CUSTOMER_PICKER_PAGE_SIZE = 20;
-export const CUSTOMER_PICKER_DEBOUNCE_MS = 300;
-
-export type RequestIdentity = {
-  readonly generation: number;
-  readonly requestId: number;
-};
-
-export interface CustomerPickerReadResult {
-  readonly customers: CustomerPage["customers"];
-  readonly pagination: CustomerPage["pagination"];
-}
-
-export interface CustomerPickerReadApi {
-  readonly list: (
-    query: Query,
-    signal?: AbortSignal,
-  ) => Promise<CustomerPickerReadResult>;
-}
-
-export interface CustomerPickerReadState {
-  readonly sessionId: number;
-  readonly generation: number;
-  readonly requestId: number;
-  readonly active: boolean;
-  readonly datasetQuery: string;
-  readonly items: readonly Summary[];
-  readonly total: number | undefined;
-  readonly nextPage: number | null;
-  readonly status: SearchableComboboxStatus;
-  readonly appendKind: "idle" | "loading-more" | "load-more-error" | "complete";
-  readonly appendErrorMessage: string | null;
-  readonly appendAttempt: number;
-}
-
-const EMPTY_ITEMS: readonly Summary[] = [];
+export {
+  CUSTOMER_PICKER_DEBOUNCE_MS,
+  CUSTOMER_PICKER_PAGE_SIZE,
+  applyAppendPageResult,
+  applyInitialPageResult,
+  buildCustomerDatasetKey,
+  buildCustomerListQuery,
+  createIdlePickerState,
+  dedupeCustomersById,
+  normalizeCustomerSearchQuery,
+  type CustomerPickerReadApi,
+  type CustomerPickerReadResult,
+  type CustomerPickerReadState,
+  type RequestIdentity,
+} from "./customer-picker-state.ts";
 
 const useIsoLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect;
-
-export function normalizeCustomerSearchQuery(raw: string): string {
-  return raw.trim();
-}
-
-export function buildCustomerListQuery(
-  normalizedQuery: string,
-  page: number,
-  pageSize = CUSTOMER_PICKER_PAGE_SIZE,
-): Query {
-  return normalizedQuery
-    ? {
-        q: normalizedQuery,
-        status: CustomerStatus.ACTIVE,
-        page,
-        pageSize,
-      }
-    : {
-        status: CustomerStatus.ACTIVE,
-        page,
-        pageSize,
-      };
-}
-
-export function buildCustomerDatasetKey(
-  sessionId: number,
-  generation: number,
-  normalizedQuery: string,
-): string {
-  return `customer-picker:${sessionId}:${generation}:${normalizedQuery}`;
-}
-
-export function dedupeCustomersById(
-  existing: readonly Summary[],
-  incoming: readonly Summary[],
-): { items: Summary[]; addedCount: number } {
-  const seen = new Set<string>(existing.map((item) => item.id));
-  const merged = [...existing];
-  let addedCount = 0;
-
-  for (const item of incoming) {
-    if (seen.has(item.id)) {
-      continue;
-    }
-    seen.add(item.id);
-    merged.push(item);
-    addedCount += 1;
-  }
-
-  return { items: merged, addedCount };
-}
-
-export function applyInitialPageResult(
-  previous: CustomerPickerReadState,
-  result: CustomerPickerReadResult,
-): CustomerPickerReadState {
-  const { customers, pagination } = result;
-
-  if (pagination.page !== 1) {
-    return {
-      ...previous,
-      items: EMPTY_ITEMS,
-      total: undefined,
-      nextPage: null,
-      status: {
-        kind: "error",
-        message: "Dữ liệu phân trang khách hàng không hợp lệ.",
-      },
-      appendKind: "idle",
-      appendErrorMessage: null,
-    };
-  }
-
-  const { items: uniqueItems } = dedupeCustomersById(EMPTY_ITEMS, customers);
-  if (uniqueItems.length === 0) {
-    if (pagination.total > 0 || pagination.totalPages > 0) {
-      return {
-        ...previous,
-        items: EMPTY_ITEMS,
-        total: undefined,
-        nextPage: null,
-        status: {
-          kind: "error",
-          message: "Dữ liệu phân trang khách hàng không đồng nhất.",
-        },
-        appendKind: "idle",
-        appendErrorMessage: null,
-      };
-    }
-
-    return {
-      ...previous,
-      items: EMPTY_ITEMS,
-      total: 0,
-      nextPage: null,
-      status: {
-        kind: "empty",
-        message: previous.datasetQuery
-          ? "Không tìm thấy khách hàng phù hợp."
-          : "Chưa có khách hàng đang hoạt động.",
-      },
-      appendKind: "complete",
-      appendErrorMessage: null,
-    };
-  }
-
-  const hasMore =
-    pagination.page < pagination.totalPages &&
-    uniqueItems.length < pagination.total;
-
-  return {
-    ...previous,
-    items: uniqueItems,
-    total: pagination.total,
-    nextPage: hasMore ? 2 : null,
-    status: { kind: "ready" },
-    appendKind: hasMore ? "idle" : "complete",
-    appendErrorMessage: null,
-    appendAttempt: hasMore ? 1 : 0,
-  };
-}
-
-export function applyAppendPageResult(
-  previous: CustomerPickerReadState,
-  expectedPage: number,
-  result: CustomerPickerReadResult,
-): CustomerPickerReadState {
-  const { customers, pagination } = result;
-  const { items: merged, addedCount } = dedupeCustomersById(
-    previous.items,
-    customers,
-  );
-
-  const invalidPagination =
-    pagination.page !== expectedPage || pagination.total < merged.length;
-  const noProgress =
-    (customers.length === 0 || addedCount === 0) &&
-    pagination.page <= pagination.totalPages;
-
-  if (invalidPagination || noProgress) {
-    return {
-      ...previous,
-      items: merged.length > previous.items.length ? merged : previous.items,
-      nextPage: expectedPage,
-      appendKind: "load-more-error",
-      appendErrorMessage:
-        "Không có thêm dữ liệu mới hoặc thông tin phân trang đã thay đổi.",
-      appendAttempt: previous.appendAttempt + 1,
-    };
-  }
-
-  const hasMore =
-    pagination.page < pagination.totalPages && merged.length < pagination.total;
-
-  return {
-    ...previous,
-    items: merged,
-    total: pagination.total,
-    nextPage: hasMore ? expectedPage + 1 : null,
-    appendKind: hasMore ? "idle" : "complete",
-    appendErrorMessage: null,
-    appendAttempt: hasMore
-      ? previous.appendAttempt + 1
-      : previous.appendAttempt,
-  };
-}
-
-export function createIdlePickerState(
-  sessionId = 0,
-  generation = 0,
-  datasetQuery = "",
-  requestId = 0,
-): CustomerPickerReadState {
-  return {
-    sessionId,
-    generation,
-    requestId,
-    active: false,
-    datasetQuery,
-    items: EMPTY_ITEMS,
-    total: undefined,
-    nextPage: null,
-    status: { kind: "idle" },
-    appendKind: "idle",
-    appendErrorMessage: null,
-    appendAttempt: 0,
-  };
-}
 
 export interface UseCustomerPickerReadOptions {
   readonly open: boolean;
@@ -260,16 +78,14 @@ export interface UseCustomerPickerReadReturn {
   readonly requestIdentity: RequestIdentity;
 }
 
-interface RuntimeCoordinator {
-  sessionId: number;
-  generation: number;
-  requestId: number;
-  activeOwner: RequestIdentity | null;
-  controller: AbortController | null;
-  timer: ReturnType<typeof setTimeout> | null;
-  hasDispatchedInOpenCycle: boolean;
-  lastSessionEpoch: number | string | undefined;
-  mounted: boolean;
+function cancelPendingTransport(coordinator: RuntimeCoordinator): void {
+  if (coordinator.timer !== null) {
+    clearTimeout(coordinator.timer);
+    coordinator.timer = null;
+  }
+  coordinator.controller?.abort();
+  coordinator.controller = null;
+  coordinator.activeOwner = null;
 }
 
 export function useCustomerPickerRead({
@@ -286,60 +102,40 @@ export function useCustomerPickerRead({
   const normalizedQuery = normalizeCustomerSearchQuery(searchValue);
 
   const [state, setState] = useState<CustomerPickerReadState>(() =>
-    createIdlePickerState(0, 0, normalizedQuery),
+    createIdlePickerState(0, 0, sessionEpoch, normalizedQuery, 0),
   );
 
   const latestApiRef = useRef<CustomerPickerReadApi>(api);
-  const latestStateRef = useRef<CustomerPickerReadState>(state);
-  const runtimeRef = useRef<RuntimeCoordinator>({
-    sessionId: 0,
-    generation: 0,
-    requestId: 0,
-    activeOwner: null,
-    controller: null,
-    timer: null,
-    hasDispatchedInOpenCycle: false,
-    lastSessionEpoch: sessionEpoch,
-    mounted: true,
-  });
+  const latestOnUnauthenticatedRef = useRef(onUnauthenticated);
+  const coordinatorRef = useRef<RuntimeCoordinator | null>(null);
+  if (coordinatorRef.current === null) {
+    coordinatorRef.current = createPickerCoordinator(
+      sessionEpoch,
+      normalizedQuery,
+    );
+  }
 
   useIsoLayoutEffect(() => {
     latestApiRef.current = api;
-    latestStateRef.current = state;
+    latestOnUnauthenticatedRef.current = onUnauthenticated;
   });
 
-  const cancelPendingTransport = useCallback((runtime: RuntimeCoordinator) => {
-    if (runtime.timer !== null) {
-      clearTimeout(runtime.timer);
-      runtime.timer = null;
-    }
-    runtime.controller?.abort();
-    runtime.controller = null;
-    runtime.activeOwner = null;
-  }, []);
-
-  const isCurrentOwner = useCallback(
-    (runtime: RuntimeCoordinator, owner: RequestIdentity) =>
-      runtime.mounted &&
-      runtime.generation === owner.generation &&
-      runtime.activeOwner?.generation === owner.generation &&
-      runtime.activeOwner?.requestId === owner.requestId,
-    [],
-  );
-
   const dispatchInitialRequest = useCallback(
-    (expectedGeneration: number, query: string) => {
-      const runtime = runtimeRef.current;
+    (expectedGeneration: number, expectedDatasetKey: string, query: string) => {
+      const coordinator = coordinatorRef.current;
       if (
-        !runtime ||
-        !runtime.mounted ||
-        runtime.generation !== expectedGeneration
+        !coordinator ||
+        !coordinator.mounted ||
+        !coordinator.isActive ||
+        coordinator.generation !== expectedGeneration ||
+        coordinator.datasetKey !== expectedDatasetKey ||
+        coordinator.datasetQuery !== query
       ) {
         return;
       }
 
       if (query.length > CustomerInputLimits.QUERY_TEXT) {
-        runtime.activeOwner = null;
+        coordinator.activeOwner = null;
         setState((prev) =>
           prev.generation !== expectedGeneration
             ? prev
@@ -359,44 +155,49 @@ export function useCustomerPickerRead({
         return;
       }
 
-      cancelPendingTransport(runtime);
+      cancelPendingTransport(coordinator);
       const owner: RequestIdentity = {
         generation: expectedGeneration,
-        requestId: ++runtime.requestId,
+        requestId: ++coordinator.requestId,
       };
       const controller = new AbortController();
-      runtime.activeOwner = owner;
-      runtime.controller = controller;
-      runtime.hasDispatchedInOpenCycle = true;
+      coordinator.activeOwner = owner;
+      coordinator.controller = controller;
+      coordinator.hasActiveEntered = true;
+
       setState((prev) =>
         prev.generation !== owner.generation
           ? prev
-          : { ...prev, requestId: owner.requestId },
+          : {
+              ...prev,
+              requestId: owner.requestId,
+              status: { kind: "loading" },
+            },
       );
 
       void latestApiRef.current
         .list(buildCustomerListQuery(query, 1, pageSize), controller.signal)
         .then((res) => {
-          if (!isCurrentOwner(runtime, owner)) {
+          if (!isAuthorizedOwner(coordinator, owner)) {
             return;
           }
-          runtime.activeOwner = null;
-          runtime.controller = null;
+          coordinator.activeOwner = null;
+          coordinator.controller = null;
           setState((prev) =>
             prev.generation !== owner.generation
               ? prev
-              : applyInitialPageResult(prev, res),
+              : applyInitialPageResult(prev, res, pageSize),
           );
         })
         .catch((err: unknown) => {
-          if (!isCurrentOwner(runtime, owner)) {
+          if (!isAuthorizedOwner(coordinator, owner)) {
             return;
           }
-          runtime.activeOwner = null;
-          runtime.controller = null;
+          coordinator.activeOwner = null;
+          coordinator.controller = null;
           const mapped = customerError(err);
           if (mapped.unauthenticated) {
-            onUnauthenticated?.();
+            latestOnUnauthenticatedRef.current?.();
           }
           setState((prev) =>
             prev.generation !== owner.generation
@@ -416,61 +217,168 @@ export function useCustomerPickerRead({
           );
         });
     },
-    [cancelPendingTransport, isCurrentOwner, onUnauthenticated, pageSize],
+    [pageSize],
   );
 
-  const retryInitial = useCallback(() => {
-    const runtime = runtimeRef.current;
-    if (!runtime || !isActive) {
-      return;
-    }
-    const gen = runtime.generation;
-    setState((prev) =>
-      prev.generation !== gen
-        ? prev
-        : {
-            ...prev,
-            items: EMPTY_ITEMS,
-            total: undefined,
-            nextPage: null,
-            status: { kind: "loading" },
-            appendKind: "idle",
-            appendErrorMessage: null,
-          },
-    );
-    dispatchInitialRequest(gen, normalizedQuery);
-  }, [dispatchInitialRequest, isActive, normalizedQuery]);
+  // Pre-paint lifecycle fencing: synchronously invalidate prior generation/session/timers
+  // before paint or scroll/DOM observers can interact with stale commitments.
+  useIsoLayoutEffect(() => {
+    const coordinator = coordinatorRef.current;
+    if (!coordinator) return;
+    coordinator.mounted = true;
 
-  const dispatchAppendRequest = useCallback(
-    (isRetry: boolean) => {
-      const runtime = runtimeRef.current;
-      const current = latestStateRef.current;
+    const sessionChanged = !Object.is(coordinator.sessionEpoch, sessionEpoch);
+    const activeChanged = coordinator.isActive !== isActive;
+    const queryChanged = coordinator.datasetQuery !== normalizedQuery;
+
+    if (!sessionChanged && !activeChanged && !queryChanged) {
+      return () => {
+        coordinator.mounted = false;
+        cancelPendingTransport(coordinator);
+      };
+    }
+
+    cancelPendingTransport(coordinator);
+    coordinator.generation += 1;
+    coordinator.consumedIntents.clear();
+
+    if (sessionChanged) {
+      coordinator.sessionId += 1;
+      coordinator.sessionEpoch = sessionEpoch;
+      coordinator.hasActiveEntered = false;
+    }
+
+    coordinator.isActive = isActive;
+    coordinator.datasetQuery = normalizedQuery;
+    coordinator.datasetKey = buildCustomerDatasetKey(
+      coordinator.sessionId,
+      coordinator.generation,
+      normalizedQuery,
+    );
+
+    if (!isActive) {
+      coordinator.hasActiveEntered = false;
+      coordinator.scheduledGeneration = -1;
+      setState(
+        createIdlePickerState(
+          coordinator.sessionId,
+          coordinator.generation,
+          sessionEpoch,
+          normalizedQuery,
+          coordinator.requestId,
+        ),
+      );
+      return () => {
+        coordinator.mounted = false;
+        cancelPendingTransport(coordinator);
+      };
+    }
+
+    setState(
+      createLoadingPickerState(
+        coordinator.sessionId,
+        coordinator.generation,
+        sessionEpoch,
+        normalizedQuery,
+        coordinator.requestId,
+      ),
+    );
+
+    return () => {
+      coordinator.mounted = false;
+      cancelPendingTransport(coordinator);
+    };
+  }, [isActive, sessionEpoch, normalizedQuery]);
+
+  // Passive effect owns timer scheduling for initial / debounced fetches with StrictMode safety.
+  useEffect(() => {
+    const coordinator = coordinatorRef.current;
+    if (!coordinator) return;
+    coordinator.mounted = true;
+
+    if (!isActive) {
+      return () => {
+        coordinator.mounted = false;
+        cancelPendingTransport(coordinator);
+      };
+    }
+
+    const targetGeneration = coordinator.generation;
+    const targetDatasetKey = coordinator.datasetKey;
+    const targetQuery = coordinator.datasetQuery;
+
+    if (coordinator.scheduledGeneration === targetGeneration) {
+      return () => {
+        coordinator.mounted = false;
+        cancelPendingTransport(coordinator);
+      };
+    }
+
+    const delayMs = coordinator.hasActiveEntered ? debounceMs : 0;
+    coordinator.timer = setTimeout(() => {
+      coordinator.timer = null;
+      coordinator.scheduledGeneration = targetGeneration;
+      dispatchInitialRequest(targetGeneration, targetDatasetKey, targetQuery);
+    }, delayMs);
+
+    return () => {
+      coordinator.mounted = false;
+      cancelPendingTransport(coordinator);
+    };
+  }, [
+    isActive,
+    sessionEpoch,
+    normalizedQuery,
+    debounceMs,
+    dispatchInitialRequest,
+  ]);
+
+  const effectiveActive = computeEffectivePickerActive({
+    isActive,
+    state,
+    sessionEpoch,
+    normalizedQuery,
+  });
+
+  const retryInitialForIntent = useCallback(
+    (intent: InitialRetryIntent) => {
+      const coordinator = coordinatorRef.current;
       if (
-        !runtime ||
-        !runtime.mounted ||
-        !isActive ||
-        runtime.generation !== current.generation ||
-        runtime.activeOwner !== null ||
-        current.status.kind !== "ready" ||
-        current.nextPage === null
+        !coordinator ||
+        !canAcceptInitialRetryIntent(coordinator, state, isActive, intent)
+      ) {
+        return;
+      }
+      coordinator.consumedIntents.add(intent.intentKey);
+      coordinator.scheduledGeneration = intent.generation;
+      dispatchInitialRequest(
+        intent.generation,
+        intent.datasetKey,
+        intent.datasetQuery,
+      );
+    },
+    [dispatchInitialRequest, isActive, state],
+  );
+
+  const dispatchAppendForIntent = useCallback(
+    (intent: AppendIntent) => {
+      const coordinator = coordinatorRef.current;
+      if (
+        !coordinator ||
+        !canAcceptAppendIntent(coordinator, state, isActive, intent)
       ) {
         return;
       }
 
-      if (isRetry) {
-        if (current.appendKind !== "load-more-error") return;
-      } else if (current.appendKind !== "idle") {
-        return;
-      }
+      coordinator.consumedIntents.add(intent.intentKey);
 
-      const targetPage = current.nextPage;
       const owner: RequestIdentity = {
-        generation: runtime.generation,
-        requestId: ++runtime.requestId,
+        generation: intent.generation,
+        requestId: ++coordinator.requestId,
       };
       const controller = new AbortController();
-      runtime.activeOwner = owner;
-      runtime.controller = controller;
+      coordinator.activeOwner = owner;
+      coordinator.controller = controller;
 
       setState((prev) =>
         prev.generation !== owner.generation
@@ -485,30 +393,34 @@ export function useCustomerPickerRead({
 
       void latestApiRef.current
         .list(
-          buildCustomerListQuery(current.datasetQuery, targetPage, pageSize),
+          buildCustomerListQuery(
+            intent.datasetQuery,
+            intent.expectedPage,
+            pageSize,
+          ),
           controller.signal,
         )
         .then((res) => {
-          if (!isCurrentOwner(runtime, owner)) {
+          if (!isAuthorizedOwner(coordinator, owner)) {
             return;
           }
-          runtime.activeOwner = null;
-          runtime.controller = null;
+          coordinator.activeOwner = null;
+          coordinator.controller = null;
           setState((prev) =>
             prev.generation !== owner.generation
               ? prev
-              : applyAppendPageResult(prev, targetPage, res),
+              : applyAppendPageResult(prev, intent.expectedPage, res, pageSize),
           );
         })
         .catch((err: unknown) => {
-          if (!isCurrentOwner(runtime, owner)) {
+          if (!isAuthorizedOwner(coordinator, owner)) {
             return;
           }
-          runtime.activeOwner = null;
-          runtime.controller = null;
+          coordinator.activeOwner = null;
+          coordinator.controller = null;
           const mapped = customerError(err);
           if (mapped.unauthenticated) {
-            onUnauthenticated?.();
+            latestOnUnauthenticatedRef.current?.();
           }
           setState((prev) =>
             prev.generation !== owner.generation
@@ -522,105 +434,92 @@ export function useCustomerPickerRead({
           );
         });
     },
-    [isActive, isCurrentOwner, onUnauthenticated, pageSize],
+    [isActive, pageSize, state],
   );
 
-  const handleLoadMore = useCallback(() => {
-    dispatchAppendRequest(false);
-  }, [dispatchAppendRequest]);
+  const datasetKey = buildCustomerDatasetKey(
+    state.sessionId,
+    state.generation,
+    state.datasetQuery,
+  );
 
-  const handleRetryLoadMore = useCallback(() => {
-    dispatchAppendRequest(true);
-  }, [dispatchAppendRequest]);
-
-  useEffect(() => {
-    const runtime = runtimeRef.current;
-    runtime.mounted = true;
-
-    const sessionChanged = runtime.lastSessionEpoch !== sessionEpoch;
-    if (sessionChanged) {
-      runtime.sessionId += 1;
-      runtime.lastSessionEpoch = sessionEpoch;
-      runtime.hasDispatchedInOpenCycle = false;
+  const handleInitialRetry = useMemo(() => {
+    if (!effectiveActive || state.status.kind !== "error") {
+      return undefined;
     }
-
-    cancelPendingTransport(runtime);
-    const nextGeneration = ++runtime.generation;
-
-    if (!isActive) {
-      runtime.hasDispatchedInOpenCycle = false;
-      const latest = latestStateRef.current;
-      if (
-        latest.active ||
-        latest.status.kind !== "idle" ||
-        latest.sessionId !== runtime.sessionId ||
-        latest.datasetQuery !== normalizedQuery
-      ) {
-        setState(
-          createIdlePickerState(
-            runtime.sessionId,
-            nextGeneration,
-            normalizedQuery,
-            runtime.requestId,
-          ),
-        );
-      }
-      return () => {
-        runtime.mounted = false;
-        cancelPendingTransport(runtime);
-      };
-    }
-
-    const activeSessionId = runtime.sessionId;
-    setState({
-      sessionId: activeSessionId,
-      generation: nextGeneration,
-      requestId: runtime.requestId,
-      active: true,
-      datasetQuery: normalizedQuery,
-      items: EMPTY_ITEMS,
-      total: undefined,
-      nextPage: null,
-      status: { kind: "loading" },
-      appendKind: "idle",
-      appendErrorMessage: null,
-      appendAttempt: 0,
-    });
-
-    const delayMs = runtime.hasDispatchedInOpenCycle ? debounceMs : 0;
-    runtime.timer = setTimeout(() => {
-      runtime.timer = null;
-      dispatchInitialRequest(nextGeneration, normalizedQuery);
-    }, delayMs);
-
-    return () => {
-      runtime.mounted = false;
-      cancelPendingTransport(runtime);
+    const intent: InitialRetryIntent = {
+      sessionId: state.sessionId,
+      generation: state.generation,
+      datasetKey,
+      datasetQuery: state.datasetQuery,
+      requestId: state.requestId,
+      intentKey: buildInitialRetryIntentKey(state.generation, state.requestId),
     };
+    return () => retryInitialForIntent(intent);
   }, [
-    isActive,
-    normalizedQuery,
-    sessionEpoch,
-    pageSize,
-    debounceMs,
-    cancelPendingTransport,
-    dispatchInitialRequest,
+    datasetKey,
+    effectiveActive,
+    retryInitialForIntent,
+    state.datasetQuery,
+    state.generation,
+    state.requestId,
+    state.sessionId,
+    state.status.kind,
   ]);
 
-  const effectiveActive =
-    isActive && state.active && state.datasetQuery === normalizedQuery;
+  const handleLoadMore = useMemo(() => {
+    if (
+      !effectiveActive ||
+      state.status.kind !== "ready" ||
+      state.nextPage === null ||
+      (state.appendKind !== "idle" && state.appendKind !== "load-more-error")
+    ) {
+      return undefined;
+    }
+    const mode = state.appendKind === "load-more-error" ? "retry" : "load-more";
+    const intent: AppendIntent = {
+      sessionId: state.sessionId,
+      generation: state.generation,
+      datasetKey,
+      datasetQuery: state.datasetQuery,
+      expectedPage: state.nextPage,
+      attempt: state.appendAttempt,
+      mode,
+      intentKey: buildAppendIntentKey(
+        state.generation,
+        state.nextPage,
+        state.appendAttempt,
+        mode,
+      ),
+    };
+    return () => dispatchAppendForIntent(intent);
+  }, [
+    datasetKey,
+    dispatchAppendForIntent,
+    effectiveActive,
+    state.appendAttempt,
+    state.appendKind,
+    state.datasetQuery,
+    state.generation,
+    state.nextPage,
+    state.sessionId,
+    state.status.kind,
+  ]);
 
-  const status: SearchableComboboxStatus = !isActive
-    ? { kind: "idle" }
-    : !effectiveActive
-      ? { kind: "loading" }
-      : state.status.kind === "error"
-        ? {
-            kind: "error",
-            message: state.status.message,
-            onRetry: retryInitial,
-          }
-        : state.status;
+  let status: SearchableComboboxStatus;
+  if (!isActive) {
+    status = { kind: "idle" };
+  } else if (!effectiveActive) {
+    status = { kind: "loading" };
+  } else if (state.status.kind === "error") {
+    status = {
+      kind: "error",
+      message: state.status.message,
+      onRetry: handleInitialRetry,
+    };
+  } else {
+    status = state.status;
+  }
 
   let pagination: ComboboxPagination | undefined;
   if (effectiveActive && status.kind === "ready") {
@@ -633,10 +532,18 @@ export function useCustomerPickerRead({
       pagination = {
         kind: "load-more-error",
         total: state.total,
-        message: state.appendErrorMessage ?? "Không thể tải thêm khách hàng.",
-        onRetry: handleRetryLoadMore,
+        message: state.appendErrorMessage ?? PAGINATION_ERROR_MESSAGE,
+        onRetry:
+          handleLoadMore ??
+          (() => {
+            /* exhausted/stale safety fallback */
+          }),
       };
-    } else if (state.appendKind === "idle" && state.nextPage !== null) {
+    } else if (
+      state.appendKind === "idle" &&
+      state.nextPage !== null &&
+      handleLoadMore
+    ) {
       pagination = {
         kind: "has-more",
         total: state.total,
@@ -655,11 +562,7 @@ export function useCustomerPickerRead({
     items: effectiveActive ? state.items : EMPTY_ITEMS,
     status,
     pagination,
-    datasetKey: buildCustomerDatasetKey(
-      state.sessionId,
-      state.generation,
-      normalizedQuery,
-    ),
+    datasetKey,
     requestIdentity: {
       generation: state.generation,
       requestId: state.requestId,
