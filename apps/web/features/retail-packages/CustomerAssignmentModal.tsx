@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { CustomerStatus, type CustomerStatusCode } from "@nexora/shared";
 import { Button, Checkbox } from "@nexora/ui";
 import {
@@ -34,11 +34,19 @@ export interface AssignmentCustomerSummary {
   readonly status: CustomerStatusCode;
 }
 
+export interface AssignmentConfirmation {
+  readonly shipmentId: string;
+  readonly expectedCustomerId: string;
+  readonly targetCustomerId: string;
+}
+
 export interface CustomerAssignmentModalProps {
   readonly shipment: CustomerAssignmentShipment;
   readonly selectedCustomer: AssignmentCustomerSummary | null;
-  readonly confirmed: boolean;
-  readonly onConfirmedChange: (confirmed: boolean) => void;
+  readonly confirmation: AssignmentConfirmation | null;
+  readonly onConfirmationChange: (
+    confirmation: AssignmentConfirmation | null,
+  ) => void;
   readonly busy?: boolean;
   readonly blocked?: boolean;
   readonly errorMessage?: string | null;
@@ -47,8 +55,36 @@ export interface CustomerAssignmentModalProps {
   readonly onSubmit: () => void;
 }
 
-function renderCurrentCustomerSummary(shipment: CustomerAssignmentShipment) {
+const PROJECTION_ERROR_MESSAGE =
+  "Chưa thể xác minh thông tin khách hàng hiện tại của kiện hàng. Vui lòng tải lại dữ liệu trước khi thay đổi liên kết.";
+
+function hasInconsistentProjection(
+  shipment: CustomerAssignmentShipment,
+): boolean {
   if (shipment.customerId === null) {
+    return shipment.customer !== null;
+  }
+  return (
+    shipment.customer === null || shipment.customer.id !== shipment.customerId
+  );
+}
+
+function renderCurrentCustomerSummary(
+  shipment: CustomerAssignmentShipment,
+  inconsistent: boolean,
+) {
+  if (inconsistent) {
+    return (
+      <dd
+        className={`${styles.summaryValue} ${styles.inconsistentCustomer}`}
+        data-customer-projection="inconsistent"
+      >
+        Chưa xác minh được khách hàng
+      </dd>
+    );
+  }
+
+  if (shipment.customerId === null || shipment.customer === null) {
     return (
       <dd className={`${styles.summaryValue} ${styles.unlinkedValue}`}>
         Chưa liên kết
@@ -56,47 +92,36 @@ function renderCurrentCustomerSummary(shipment: CustomerAssignmentShipment) {
     );
   }
 
-  if (shipment.customer !== null) {
-    const fullText = `${shipment.customer.name} (${shipment.customer.code})`;
-    return (
-      <dd
-        className={`${styles.summaryValue} ${styles.currentCustomer}`}
-        title={fullText}
-      >
-        <span className={styles.currentCustomerName}>
-          {shipment.customer.name}
-        </span>{" "}
-        <span className={styles.currentCustomerCode}>
-          ({shipment.customer.code})
-        </span>
-      </dd>
-    );
-  }
-
+  const fullText = `${shipment.customer.name} (${shipment.customer.code})`;
   return (
     <dd
       className={`${styles.summaryValue} ${styles.currentCustomer}`}
-      data-customer-projection="inconsistent"
-      title={shipment.customerId}
+      title={fullText}
     >
-      <span className={styles.currentCustomerName}>Khách hàng đã liên kết</span>{" "}
+      <span className={styles.currentCustomerName}>
+        {shipment.customer.name}
+      </span>
       <span className={styles.currentCustomerCode}>
-        ({shipment.customerId})
+        ({shipment.customer.code})
       </span>
     </dd>
   );
 }
 
-function getCurrentComparisonParty(shipment: CustomerAssignmentShipment) {
-  if (shipment.customer !== null) {
-    return {
-      name: shipment.customer.name,
-      code: shipment.customer.code,
-    };
+function getCurrentComparisonParty(
+  shipment: CustomerAssignmentShipment,
+  inconsistent: boolean,
+) {
+  if (
+    inconsistent ||
+    shipment.customerId === null ||
+    shipment.customer === null
+  ) {
+    return null;
   }
   return {
-    name: "Khách hàng đã liên kết",
-    code: shipment.customerId ?? "—",
+    name: shipment.customer.name,
+    code: shipment.customer.code,
   };
 }
 
@@ -117,8 +142,8 @@ function resolveSubmitLabel(
 export function CustomerAssignmentModal({
   shipment,
   selectedCustomer,
-  confirmed,
-  onConfirmedChange,
+  confirmation,
+  onConfirmationChange,
   busy = false,
   blocked = false,
   errorMessage = null,
@@ -129,47 +154,58 @@ export function CustomerAssignmentModal({
   const mode: CustomerAssignmentMode =
     shipment.customerId === null ? "assign" : "reassign";
   const isReassign = mode === "reassign";
+  const hasInconsistentCustomerProjection = hasInconsistentProjection(shipment);
 
   const isSameCustomer =
     isReassign &&
     selectedCustomer !== null &&
     selectedCustomer.id === shipment.customerId;
 
+  const isConfirmed =
+    isReassign &&
+    !hasInconsistentCustomerProjection &&
+    shipment.customerId !== null &&
+    selectedCustomer !== null &&
+    selectedCustomer.status === CustomerStatus.ACTIVE &&
+    !isSameCustomer &&
+    confirmation !== null &&
+    confirmation.shipmentId === shipment.id &&
+    confirmation.expectedCustomerId === shipment.customerId &&
+    confirmation.targetCustomerId === selectedCustomer.id;
+
   const canSubmit =
     selectedCustomer !== null &&
     selectedCustomer.status === CustomerStatus.ACTIVE &&
     !busy &&
     !blocked &&
-    (!isReassign || (!isSameCustomer && confirmed));
+    !hasInconsistentCustomerProjection &&
+    (!isReassign || (!isSameCustomer && isConfirmed));
 
-  const confirmContextRef = useRef({
-    shipmentId: shipment.id,
-    currentCustomerId: shipment.customerId,
-    selectedCustomerId: selectedCustomer?.id ?? null,
-  });
+  function handleConfirmationChange(checked: boolean) {
+    if (busy) return;
 
-  useEffect(() => {
-    const nextSelectedId = selectedCustomer?.id ?? null;
-    const prev = confirmContextRef.current;
-    const contextChanged =
-      prev.shipmentId !== shipment.id ||
-      prev.currentCustomerId !== shipment.customerId ||
-      prev.selectedCustomerId !== nextSelectedId;
-    confirmContextRef.current = {
-      shipmentId: shipment.id,
-      currentCustomerId: shipment.customerId,
-      selectedCustomerId: nextSelectedId,
-    };
-    if (contextChanged && confirmed) {
-      onConfirmedChange(false);
+    if (!checked) {
+      onConfirmationChange(null);
+      return;
     }
-  }, [
-    shipment.id,
-    shipment.customerId,
-    selectedCustomer?.id,
-    confirmed,
-    onConfirmedChange,
-  ]);
+
+    if (
+      shipment.customerId === null ||
+      selectedCustomer === null ||
+      selectedCustomer.id === shipment.customerId ||
+      selectedCustomer.status !== CustomerStatus.ACTIVE ||
+      blocked ||
+      hasInconsistentCustomerProjection
+    ) {
+      return;
+    }
+
+    onConfirmationChange({
+      shipmentId: shipment.id,
+      expectedCustomerId: shipment.customerId,
+      targetCustomerId: selectedCustomer.id,
+    });
+  }
 
   const title = isReassign ? "Thay đổi khách hàng" : "Gắn khách hàng";
   const subtitle = isReassign
@@ -195,9 +231,25 @@ export function CustomerAssignmentModal({
     onSubmit();
   }
 
-  const showReassignComparison =
+  const showReassignSection =
     isReassign && selectedCustomer !== null && !isSameCustomer;
-  const currentParty = getCurrentComparisonParty(shipment);
+  const currentParty = getCurrentComparisonParty(
+    shipment,
+    hasInconsistentCustomerProjection,
+  );
+  const showReassignComparison =
+    showReassignSection &&
+    !hasInconsistentCustomerProjection &&
+    currentParty !== null;
+  const isConfirmationDisabled =
+    busy ||
+    blocked ||
+    hasInconsistentCustomerProjection ||
+    selectedCustomer === null ||
+    selectedCustomer.status !== CustomerStatus.ACTIVE;
+  const displayedErrorMessage = hasInconsistentCustomerProjection
+    ? PROJECTION_ERROR_MESSAGE
+    : errorMessage;
 
   return (
     <RetailPackageDialog label={title} size="compact" onClose={handleDismiss}>
@@ -242,7 +294,10 @@ export function CustomerAssignmentModal({
               </div>
               <div className={styles.summaryField}>
                 <dt className={styles.summaryLabel}>Nguồn dữ liệu</dt>
-                <dd className={styles.summaryValue} title={sourceLabel}>
+                <dd
+                  className={`${styles.summaryValue} ${styles.sourceValue}`}
+                  title={sourceLabel}
+                >
                   {sourceLabel}
                 </dd>
               </div>
@@ -257,7 +312,10 @@ export function CustomerAssignmentModal({
               </div>
               <div className={styles.summaryField}>
                 <dt className={styles.summaryLabel}>Khách hàng hiện tại</dt>
-                {renderCurrentCustomerSummary(shipment)}
+                {renderCurrentCustomerSummary(
+                  shipment,
+                  hasInconsistentCustomerProjection,
+                )}
               </div>
             </dl>
 
@@ -285,50 +343,54 @@ export function CustomerAssignmentModal({
               )}
             </div>
 
-            {showReassignComparison && selectedCustomer && (
+            {showReassignSection && selectedCustomer && (
               <div className={styles.reassignmentSection}>
-                <div className={styles.comparisonCard}>
-                  <div className={styles.comparisonParty}>
-                    <span className={styles.comparisonLabel}>
-                      Khách hàng hiện tại
-                    </span>
-                    <span
-                      className={`${styles.comparisonName} ${styles.comparisonCurrentName}`}
-                      title={currentParty.name}
-                    >
-                      {currentParty.name}
-                    </span>
-                    <span className={styles.comparisonCode}>
-                      {currentParty.code}
-                    </span>
+                {showReassignComparison && currentParty && (
+                  <div className={styles.comparisonCard}>
+                    <div className={styles.comparisonParty}>
+                      <span className={styles.comparisonLabel}>
+                        Khách hàng hiện tại
+                      </span>
+                      <span
+                        className={`${styles.comparisonName} ${styles.comparisonCurrentName}`}
+                        title={currentParty.name}
+                      >
+                        {currentParty.name}
+                      </span>
+                      <span className={styles.comparisonCode}>
+                        {currentParty.code}
+                      </span>
+                    </div>
+                    <ArrowRight
+                      className={styles.comparisonArrow}
+                      aria-hidden="true"
+                    />
+                    <div className={styles.comparisonParty}>
+                      <span
+                        className={`${styles.comparisonLabel} ${styles.comparisonNewLabel}`}
+                      >
+                        Khách hàng mới
+                      </span>
+                      <span
+                        className={styles.comparisonName}
+                        title={selectedCustomer.name}
+                      >
+                        {selectedCustomer.name}
+                      </span>
+                      <span className={styles.comparisonCode}>
+                        {selectedCustomer.code}
+                      </span>
+                    </div>
                   </div>
-                  <ArrowRight
-                    className={styles.comparisonArrow}
-                    aria-hidden="true"
-                  />
-                  <div className={styles.comparisonParty}>
-                    <span
-                      className={`${styles.comparisonLabel} ${styles.comparisonNewLabel}`}
-                    >
-                      Khách hàng mới
-                    </span>
-                    <span
-                      className={styles.comparisonName}
-                      title={selectedCustomer.name}
-                    >
-                      {selectedCustomer.name}
-                    </span>
-                    <span className={styles.comparisonCode}>
-                      {selectedCustomer.code}
-                    </span>
-                  </div>
-                </div>
+                )}
 
                 <Checkbox
                   className={styles.confirmCheckbox}
-                  checked={confirmed}
-                  disabled={busy}
-                  onChange={(event) => onConfirmedChange(event.target.checked)}
+                  checked={isConfirmed}
+                  disabled={isConfirmationDisabled}
+                  onChange={(event) =>
+                    handleConfirmationChange(event.target.checked)
+                  }
                 >
                   <span className={styles.confirmText}>
                     Tôi xác nhận thay đổi khách hàng liên kết cho kiện hàng{" "}
@@ -341,13 +403,17 @@ export function CustomerAssignmentModal({
               </div>
             )}
 
-            {errorMessage && (
+            {displayedErrorMessage && (
               <div className={styles.errorAlert} role="alert">
                 <AlertCircle className={styles.errorIcon} aria-hidden="true" />
-                <span className={styles.errorText}>{errorMessage}</span>
+                <span className={styles.errorText}>
+                  {displayedErrorMessage}
+                </span>
               </div>
             )}
+          </div>
 
+          <div className={styles.footerRegion}>
             <footer className={styles.footer}>
               <Button
                 type="button"

@@ -83,7 +83,7 @@
 }
 
 .body {
-  padding: var(--space-5);
+  padding: var(--space-5) var(--space-5) var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -104,6 +104,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: var(--space-4);
   row-gap: var(--space-3);
+  flex-shrink: 0;
 }
 
 .summaryField {
@@ -141,7 +142,9 @@
   white-space: nowrap;
 }
 
-.productValue {
+.productValue,
+.sourceValue {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -152,18 +155,36 @@
   color: var(--color-text-muted);
 }
 
+.inconsistentCustomer {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-status-error-text);
+}
+
 .currentCustomer {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
   white-space: nowrap;
+  overflow: hidden;
 }
 
 .currentCustomerName {
+  flex: 0 999 auto;
+  min-width: var(--space-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: var(--font-weight-semibold);
   color: var(--color-primary);
 }
 
 .currentCustomerCode {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: calc(100% - var(--space-5));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: ui-monospace, monospace;
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-normal);
@@ -181,6 +202,7 @@
   background: var(--amber-50);
   border: 1px solid var(--amber-200);
   color: var(--amber-900);
+  flex-shrink: 0;
 }
 
 .warningIcon {
@@ -203,6 +225,7 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .sameCustomerNotice {
@@ -218,6 +241,7 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .comparisonCard {
@@ -269,6 +293,11 @@
   line-height: var(--line-height-snug);
   font-variant-numeric: tabular-nums;
   color: var(--color-text-muted);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .comparisonArrow {
@@ -292,12 +321,14 @@
   font-weight: var(--font-weight-normal);
   line-height: var(--line-height-snug);
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 
 .confirmTracking {
   font-family: ui-monospace, monospace;
   font-weight: var(--font-weight-bold);
   color: var(--color-primary);
+  overflow-wrap: anywhere;
 }
 
 .errorAlert {
@@ -309,6 +340,7 @@
   background: var(--color-status-error-bg);
   border: 1px solid var(--color-status-error-border);
   color: var(--color-status-error-text);
+  flex-shrink: 0;
 }
 
 .errorIcon {
@@ -319,10 +351,19 @@
 }
 
 .errorText {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-normal);
   line-height: var(--line-height-snug);
   overflow-wrap: anywhere;
+}
+
+.footerRegion {
+  flex: 0 0 auto;
+  min-width: 0;
+  background: var(--color-surface);
+  padding: 0 var(--space-5) var(--space-5);
 }
 
 .footer {
@@ -334,7 +375,6 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--space-2);
-  flex-shrink: 0;
 }
 
 .spinIcon {
@@ -363,6 +403,10 @@
 
   .body {
     padding: var(--space-4);
+  }
+
+  .footerRegion {
+    padding: 0 var(--space-4) var(--space-4);
   }
 
   .productValue {
