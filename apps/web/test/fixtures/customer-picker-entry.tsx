@@ -182,7 +182,11 @@ interface HookHarnessApi {
     itemsCount: number;
     itemIds: string[];
     statusKind: string;
+    statusMessage: string | null;
+    hasInitialRetry: boolean;
     paginationKind: string | null;
+    hasLoadMore: boolean;
+    hasAppendRetry: boolean;
     requestKey: string | null;
     datasetKey: string;
     requestIdentity: { generation: number; requestId: number };
@@ -236,7 +240,11 @@ function HookReadProbe({
     itemsCount: number;
     itemIds: string[];
     statusKind: string;
+    statusMessage: string | null;
+    hasInitialRetry: boolean;
     paginationKind: string | null;
+    hasLoadMore: boolean;
+    hasAppendRetry: boolean;
     requestKey: string | null;
     datasetKey: string;
     requestIdentity: { generation: number; requestId: number };
@@ -275,7 +283,22 @@ function HookReadProbe({
       itemsCount: read.items.length,
       itemIds: read.items.map((item) => item.id),
       statusKind: read.status.kind,
+      statusMessage:
+        read.status.kind === "error" || read.status.kind === "empty"
+          ? (read.status.message ?? null)
+          : read.pagination?.kind === "load-more-error"
+            ? read.pagination.message
+            : null,
+      hasInitialRetry:
+        read.status.kind === "error" &&
+        typeof read.status.onRetry === "function",
       paginationKind: read.pagination?.kind ?? null,
+      hasLoadMore:
+        read.pagination?.kind === "has-more" &&
+        typeof read.pagination.onLoadMore === "function",
+      hasAppendRetry:
+        read.pagination?.kind === "load-more-error" &&
+        typeof read.pagination.onRetry === "function",
       requestKey:
         read.pagination?.kind === "has-more"
           ? read.pagination.requestKey
@@ -298,9 +321,17 @@ function HookReadProbe({
 }
 
 function HookLifecycleHarness() {
-  const [open, setOpen] = useState(false);
+  const initialConfig = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      initialOpen: params.get("initialOpen") === "1",
+      initialQuery: params.get("initialQuery") ?? "",
+    };
+  }, []);
+
+  const [open, setOpen] = useState(initialConfig.initialOpen);
   const [disabled, setDisabled] = useState(false);
-  const [searchValue, setSearchValue] = useState("");
+  const [searchValue, setSearchValue] = useState(initialConfig.initialQuery);
   const [sessionEpoch, setSessionEpoch] = useState<number | string>(1);
   const [mounted, setMounted] = useState(true);
   const [unauthCount, setUnauthCount] = useState(0);
@@ -314,7 +345,11 @@ function HookLifecycleHarness() {
     itemsCount: 0,
     itemIds: [] as string[],
     statusKind: "idle",
+    statusMessage: null as string | null,
+    hasInitialRetry: false,
     paginationKind: null as string | null,
+    hasLoadMore: false,
+    hasAppendRetry: false,
     requestKey: null as string | null,
     datasetKey: "",
     requestIdentity: { generation: 0, requestId: 0 },

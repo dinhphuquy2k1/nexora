@@ -1,4 +1,4 @@
-import { CustomerStatus } from "@nexora/shared";
+import { CustomerInputLimits, CustomerStatus } from "@nexora/shared";
 import type { SearchableComboboxStatus } from "@nexora/ui";
 import type { CustomerPage, Query, Summary } from "./types.ts";
 
@@ -6,6 +6,10 @@ export const CUSTOMER_PICKER_PAGE_SIZE = 20;
 export const CUSTOMER_PICKER_DEBOUNCE_MS = 300;
 export const PAGINATION_ERROR_MESSAGE =
   "Không có thêm dữ liệu mới hoặc thông tin phân trang đã thay đổi.";
+export const DATASET_CHANGED_ERROR_MESSAGE =
+  "Danh sách khách hàng đã thay đổi. Vui lòng thử lại để tải dữ liệu mới nhất.";
+
+export type AppendRecovery = "retry-page" | "refresh-dataset";
 
 export type RequestIdentity = {
   readonly generation: number;
@@ -23,6 +27,7 @@ export type AppendIntent = DatasetIdentity & {
   readonly expectedPage: number;
   readonly attempt: number;
   readonly mode: "load-more" | "retry";
+  readonly recovery: AppendRecovery | null;
   readonly intentKey: string;
 };
 
@@ -57,6 +62,7 @@ export interface CustomerPickerReadState {
   readonly status: SearchableComboboxStatus;
   readonly appendKind: "idle" | "loading-more" | "load-more-error" | "complete";
   readonly appendErrorMessage: string | null;
+  readonly appendRecovery: AppendRecovery | null;
   readonly appendAttempt: number;
 }
 
@@ -110,13 +116,18 @@ export function buildCustomerDatasetKey(
   return `customer-picker:${sessionId}:${generation}:${normalizedQuery}`;
 }
 
+export function isCustomerQueryTooLong(normalizedQuery: string): boolean {
+  return normalizedQuery.length > CustomerInputLimits.QUERY_TEXT;
+}
+
 export function buildAppendIntentKey(
   generation: number,
   expectedPage: number,
   attempt: number,
   mode: "load-more" | "retry",
+  recovery: AppendRecovery | null,
 ): string {
-  return `append:${generation}:${expectedPage}:${attempt}:${mode}`;
+  return `append:${generation}:${expectedPage}:${attempt}:${mode}:${recovery ?? "none"}`;
 }
 
 export function buildInitialRetryIntentKey(
@@ -146,6 +157,7 @@ export function createIdlePickerState(
     status: { kind: "idle" },
     appendKind: "idle",
     appendErrorMessage: null,
+    appendRecovery: null,
     appendAttempt: 0,
   };
 }
@@ -170,7 +182,22 @@ export function createLoadingPickerState(
     status: { kind: "loading" },
     appendKind: "idle",
     appendErrorMessage: null,
+    appendRecovery: null,
     appendAttempt: 0,
+  };
+}
+
+export function createAppendFailure(
+  previous: CustomerPickerReadState,
+  recovery: AppendRecovery,
+  message: string,
+): CustomerPickerReadState {
+  return {
+    ...previous,
+    appendKind: "load-more-error",
+    appendErrorMessage: message,
+    appendRecovery: recovery,
+    appendAttempt: previous.appendAttempt + 1,
   };
 }
 
@@ -239,6 +266,7 @@ export function applyInitialPageResult(
       },
       appendKind: "idle",
       appendErrorMessage: null,
+      appendRecovery: null,
     };
   }
 
@@ -256,6 +284,7 @@ export function applyInitialPageResult(
         },
         appendKind: "idle",
         appendErrorMessage: null,
+        appendRecovery: null,
       };
     }
 
@@ -274,10 +303,14 @@ export function applyInitialPageResult(
       },
       appendKind: "complete",
       appendErrorMessage: null,
+      appendRecovery: null,
     };
   }
 
-  if (uniqueItems.length > pagination.total) {
+  const isTerminalShort =
+    pagination.page === pagination.totalPages &&
+    uniqueItems.length !== pagination.total;
+  if (uniqueItems.length > pagination.total || isTerminalShort) {
     return {
       ...previous,
       items: EMPTY_ITEMS,
@@ -289,6 +322,7 @@ export function applyInitialPageResult(
       },
       appendKind: "idle",
       appendErrorMessage: null,
+      appendRecovery: null,
     };
   }
 
@@ -304,6 +338,7 @@ export function applyInitialPageResult(
     status: { kind: "ready" },
     appendKind: hasMore ? "idle" : "complete",
     appendErrorMessage: null,
+    appendRecovery: null,
     appendAttempt: hasMore ? 1 : 0,
   };
 }
@@ -315,35 +350,37 @@ export function applyAppendPageResult(
   expectedPageSize = CUSTOMER_PICKER_PAGE_SIZE,
 ): CustomerPickerReadState {
   const { customers, pagination } = result;
+  if (!isPageEnvelopeValid(result, expectedPage, expectedPageSize)) {
+    // Retryable transport/envelope mismatch preserves accepted dataset and retries same page.
+    return createAppendFailure(
+      previous,
+      "retry-page",
+      PAGINATION_ERROR_MESSAGE,
+    );
+  }
+
   const { items: candidateItems, addedCount } = dedupeCustomersById(
     previous.items,
     customers,
   );
 
-  const envelopeValid = isPageEnvelopeValid(
-    result,
-    expectedPage,
-    expectedPageSize,
-  );
-  const countConsistent = candidateItems.length <= pagination.total;
-  const hasProgress =
-    customers.length > 0 &&
-    addedCount > 0 &&
-    pagination.page <= pagination.totalPages;
+  const countOverTotal = candidateItems.length > pagination.total;
+  const pageOutOfRange = pagination.page > pagination.totalPages;
+  const noProgress = customers.length === 0 || addedCount === 0;
+  const terminalIncomplete =
+    pagination.page === pagination.totalPages &&
+    candidateItems.length < pagination.total;
 
-  if (!envelopeValid || !countConsistent || !hasProgress) {
-    // Validate-before-commit: never merge incoming items from a rejected response.
-    return {
-      ...previous,
-      appendKind: "load-more-error",
-      appendErrorMessage: PAGINATION_ERROR_MESSAGE,
-      appendAttempt: previous.appendAttempt + 1,
-    };
+  if (countOverTotal || pageOutOfRange || noProgress || terminalIncomplete) {
+    // Validate-before-commit: drifted/shrunk/exhausted datasets require explicit page-1 refresh.
+    return createAppendFailure(
+      previous,
+      "refresh-dataset",
+      DATASET_CHANGED_ERROR_MESSAGE,
+    );
   }
 
-  const hasMore =
-    pagination.page < pagination.totalPages &&
-    candidateItems.length < pagination.total;
+  const hasMore = pagination.page < pagination.totalPages;
 
   return {
     ...previous,
@@ -352,6 +389,7 @@ export function applyAppendPageResult(
     nextPage: hasMore ? expectedPage + 1 : null,
     appendKind: hasMore ? "idle" : "complete",
     appendErrorMessage: null,
+    appendRecovery: null,
     appendAttempt: hasMore
       ? previous.appendAttempt + 1
       : previous.appendAttempt,
@@ -450,9 +488,17 @@ export function canAcceptAppendIntent(
   }
 
   if (intent.mode === "retry") {
-    return state.appendKind === "load-more-error";
+    return (
+      state.appendKind === "load-more-error" &&
+      intent.recovery !== null &&
+      state.appendRecovery === intent.recovery
+    );
   }
-  return state.appendKind === "idle";
+  return (
+    state.appendKind === "idle" &&
+    state.appendRecovery === null &&
+    intent.recovery === null
+  );
 }
 
 export function canAcceptInitialRetryIntent(
@@ -466,6 +512,7 @@ export function canAcceptInitialRetryIntent(
     coordinator.isActive &&
     isActive &&
     state.active &&
+    !isCustomerQueryTooLong(intent.datasetQuery) &&
     state.status.kind === "error" &&
     coordinator.activeOwner === null &&
     !coordinator.consumedIntents.has(intent.intentKey) &&

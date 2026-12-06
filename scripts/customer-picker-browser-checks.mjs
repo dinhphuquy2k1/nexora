@@ -118,6 +118,8 @@ export async function runCustomerPickerBrowserChecks({
     failInitialOnce: false,
     failPage3Once: false,
     wrongPageOnAppendOnce: false,
+    shrinkTotal: 45,
+    shrinkPhase: 1,
     return401ForQuery: null,
     sessionGateHits: 0,
     holdGates: new Map(),
@@ -334,6 +336,117 @@ export async function runCustomerPickerBrowserChecks({
           return;
         }
 
+        if (q === "overlap-dedupe") {
+          const items = Array.from({ length: 60 }, (_, i) =>
+            makeCustomer(600 + i + 1, {
+              name: `Overlap Dedupe Row ${String(i + 1).padStart(2, "0")}`,
+              code: `KH600${String(i + 1).padStart(3, "0")}`,
+            }),
+          );
+          if (page === 1) {
+            res.end(
+              JSON.stringify(
+                makePagePayload(items.slice(0, 20), 1, 60, pageSize),
+              ),
+            );
+            return;
+          }
+          if (page === 2) {
+            res.end(
+              JSON.stringify(
+                makePagePayload(
+                  [items[19], ...items.slice(20, 39)],
+                  2,
+                  60,
+                  pageSize,
+                ),
+              ),
+            );
+            return;
+          }
+          res.end(
+            JSON.stringify(
+              makePagePayload(items.slice(39, 59), page, 60, pageSize),
+            ),
+          );
+          return;
+        }
+
+        if (q === "terminal-short") {
+          const items = Array.from({ length: 45 }, (_, i) =>
+            makeCustomer(660 + i + 1, {
+              name: `Terminal Short Row ${String(i + 1).padStart(2, "0")}`,
+              code: `KH660${String(i + 1).padStart(3, "0")}`,
+            }),
+          );
+          if (page === 1) {
+            res.end(
+              JSON.stringify(
+                makePagePayload(items.slice(0, 20), 1, 45, pageSize),
+              ),
+            );
+            return;
+          }
+          if (page === 2) {
+            res.end(
+              JSON.stringify(
+                makePagePayload(
+                  [items[19], ...items.slice(20, 39)],
+                  2,
+                  45,
+                  pageSize,
+                ),
+              ),
+            );
+            return;
+          }
+          res.end(
+            JSON.stringify(
+              makePagePayload(items.slice(39, 44), page, 45, pageSize),
+            ),
+          );
+          return;
+        }
+
+        if (q === "shrink-drift") {
+          if (serverState.shrinkPhase === 1) {
+            const items = Array.from({ length: 45 }, (_, i) =>
+              makeCustomer(700 + i + 1, {
+                name: `Shrink Phase1 Row ${String(i + 1).padStart(2, "0")}`,
+                code: `KH700${String(i + 1).padStart(3, "0")}`,
+              }),
+            );
+            res.end(
+              JSON.stringify(
+                makePagePayload(
+                  items.slice((page - 1) * 20, page * 20),
+                  page,
+                  serverState.shrinkTotal,
+                  pageSize,
+                ),
+              ),
+            );
+            return;
+          }
+          const freshItems = Array.from({ length: 35 }, (_, i) =>
+            makeCustomer(750 + i + 1, {
+              name: `Shrink Fresh Row ${String(i + 1).padStart(2, "0")}`,
+              code: `KH750${String(i + 1).padStart(3, "0")}`,
+            }),
+          );
+          res.end(
+            JSON.stringify(
+              makePagePayload(
+                freshItems.slice((page - 1) * 20, page * 20),
+                page,
+                35,
+                pageSize,
+              ),
+            ),
+          );
+          return;
+        }
+
         if (page === 1) {
           res.end(
             JSON.stringify(
@@ -343,22 +456,16 @@ export async function runCustomerPickerBrowserChecks({
           return;
         }
         if (page === 2) {
-          // 1 overlapping UUID + 19 new items = 20 rows within pageSize=20 -> 39 unique items total.
           res.end(
             JSON.stringify(
-              makePagePayload(
-                [DATASET_ALL[19], ...DATASET_ALL.slice(20, 39)],
-                2,
-                45,
-                pageSize,
-              ),
+              makePagePayload(DATASET_ALL.slice(20, 40), 2, 45, pageSize),
             ),
           );
           return;
         }
         res.end(
           JSON.stringify(
-            makePagePayload(DATASET_ALL.slice(39, 45), 3, 45, pageSize),
+            makePagePayload(DATASET_ALL.slice(40, 45), 3, 45, pageSize),
           ),
         );
         return;
@@ -623,14 +730,14 @@ export async function runCustomerPickerBrowserChecks({
       "fix11-neutral-count-partial",
     );
 
-    // Infinite scroll Page 1 -> Page 2 + UUID dedupe + scroll preservation
+    // Infinite scroll Page 1 -> Page 2 (clean 40/45) + scroll preservation
     await evaluate(`(() => {
       const vp = document.querySelector('[role="listbox"]').parentElement;
       vp.scrollTop = vp.scrollHeight;
     })()`);
     await until(
-      `document.querySelectorAll('[role="option"]').length === 39`,
-      "Page 2 appended & overlapping UUID deduped (20 + 19 = 39)",
+      `document.querySelectorAll('[role="option"]').length === 40`,
+      "Page 2 appended cleanly (20 + 20 = 40)",
     );
     const afterPage2 = await evaluate(`(() => {
       const vp = document.querySelector('[role="listbox"]').parentElement;
@@ -642,8 +749,8 @@ export async function runCustomerPickerBrowserChecks({
     })()`);
     assert.equal(afterPage2.item20Matches, 1);
     assert.ok(afterPage2.scrollTop > 0);
-    assert.match(afterPage2.dialogText, /Hiển thị 39 \/ 45 khách hàng/);
-    verified.push("prod-infinite-scroll-dedupe-scroll-preserved");
+    assert.match(afterPage2.dialogText, /Hiển thị 40 \/ 45 khách hàng/);
+    verified.push("prod-infinite-scroll-clean-scroll-preserved");
 
     // Append error + retry Load More -> completes 45 rows with FIX-11 wording "Hiển thị 45 khách hàng"
     serverState.failPage3Once = true;
@@ -668,6 +775,57 @@ export async function runCustomerPickerBrowserChecks({
     assert.match(fullCountText, /Hiển thị 45 khách hàng/);
     assert.doesNotMatch(fullCountText, /khách hàng hợp lệ/);
     verified.push("prod-append-retry", "fix11-neutral-count-complete");
+
+    // V7-F02 separate scenario 1: overlap-dedupe continues (39 / 60 unique) with scroll preserved
+    await setSearchInput("overlap-dedupe");
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Overlap Dedupe Row 01')`,
+    );
+    await evaluate(`(() => {
+      const vp = document.querySelector('[role="listbox"]').parentElement;
+      vp.scrollTop = vp.scrollHeight;
+    })()`);
+    await until(
+      `document.querySelectorAll('[role="option"]').length === 39`,
+      "Overlap dedupe stops at 39 unique on page 2 while total is 60",
+    );
+    const overlapCheck = await evaluate(`({
+      scrollTop: document.querySelector('[role="listbox"]').parentElement.scrollTop,
+      item620Matches: document.querySelectorAll('[data-customer-id="${makeUuid(620)}"]').length,
+      text: document.querySelector('dialog[open]').innerText,
+      hasLoadMore: [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Tải thêm'),
+    })`);
+    assert.equal(overlapCheck.item620Matches, 1);
+    assert.ok(overlapCheck.scrollTop > 0);
+    assert.match(overlapCheck.text, /Hiển thị 39 \/ 60 khách hàng/);
+    assert.equal(overlapCheck.hasLoadMore, true);
+    verified.push("v7-f02-prod-overlap-dedupe-continues");
+
+    // V7-F02 separate scenario 2: terminal-short (44 / 45 on page 3) refuses complete and surfaces refresh-dataset recovery
+    await setSearchInput("terminal-short");
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Terminal Short Row 01')`,
+    );
+    await clickCenter(
+      `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Tải thêm')`,
+    );
+    await until(`document.querySelectorAll('[role="option"]').length === 39`);
+    await clickCenter(
+      `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Tải thêm')`,
+    );
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Danh sách khách hàng đã thay đổi. Vui lòng thử lại để tải dữ liệu mới nhất.')`,
+      "Terminal incomplete final page triggers dataset-changed recovery instead of complete",
+    );
+    const terminalShortText = await evaluate(
+      `document.querySelector('dialog[open]').innerText`,
+    );
+    assert.doesNotMatch(terminalShortText, /Hiển thị 44 khách hàng/);
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[role="option"]').length`),
+      39,
+    );
+    verified.push("v7-f02-prod-terminal-short-not-complete");
 
     // FIX-03 in browser: wrong returned page (page=5 WITH new incoming customer) commits ZERO rows + retry succeeds!
     serverState.wrongPageOnAppendOnce = true;
@@ -775,6 +933,108 @@ export async function runCustomerPickerBrowserChecks({
     await until(`document.querySelectorAll('[role="option"]').length === 20`);
     verified.push("prod-initial-error-and-retry");
 
+    // V7-F01 Dataset Refresh in production UI:
+    // Load 40/45 rows (shrink-drift) -> server shrinks dataset to 35 -> p3 fails with dataset-changed alert
+    // retaining 40 rows & 0 auto-requests -> click "Thử lại" -> explicit page-1 refresh -> scrollTop=0 ->
+    // selectedId preserved -> p2 completes 35/35 rows!
+    serverState.shrinkPhase = 1;
+    serverState.shrinkTotal = 45;
+    await setSearchInput("shrink-drift");
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Shrink Phase1 Row 01')`,
+    );
+    await evaluate(`(() => {
+      const vp = document.querySelector('[role="listbox"]').parentElement;
+      vp.scrollTop = vp.scrollHeight;
+    })()`);
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Shrink Phase1 Row 40')`,
+    );
+    serverState.shrinkPhase = 2;
+    serverState.shrinkTotal = 35;
+    const reqBeforeShrinkP3 = requests.length;
+    await clickCenter(
+      `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Tải thêm')`,
+    );
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Danh sách khách hàng đã thay đổi. Vui lòng thử lại để tải dữ liệu mới nhất.')`,
+      "Dataset shrink triggers dataset-changed recovery",
+    );
+    await delay(120);
+    assert.deepEqual(
+      requests.slice(reqBeforeShrinkP3).map((r) => r.page),
+      [3],
+      "Must NOT auto-refresh on dataset change",
+    );
+    assert.equal(
+      await evaluate(`document.querySelectorAll('[role="option"]').length`),
+      40,
+      "Retains existing 40 rows until user confirms retry",
+    );
+    assert.equal(
+      (await getState()).selectedId,
+      "00000000-0000-4000-8000-000000000125",
+    );
+    const reqBeforeDatasetRefresh = requests.length;
+    await clickCenter(
+      `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Thử lại')`,
+    );
+    await until(
+      `document.querySelector('dialog[open]').innerText.includes('Shrink Fresh Row 01')`,
+      "Retry performs explicit page-1 dataset refresh",
+    );
+    assert.deepEqual(
+      requests
+        .slice(reqBeforeDatasetRefresh)
+        .map((r) => ({ q: r.q, page: r.page })),
+      [{ q: "shrink-drift", page: 1 }],
+    );
+    const afterRefreshCheck = await evaluate(`({
+      scrollTop: document.querySelector('[role="listbox"]').parentElement.scrollTop,
+      count: document.querySelectorAll('[role="option"]').length,
+    })`);
+    assert.equal(afterRefreshCheck.scrollTop, 0);
+    assert.equal(afterRefreshCheck.count, 20);
+    assert.equal(
+      (await getState()).selectedId,
+      "00000000-0000-4000-8000-000000000125",
+    );
+    await clickCenter(
+      `[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Tải thêm')`,
+    );
+    await until(
+      `document.querySelectorAll('[role="option"]').length === 35 && document.querySelector('dialog[open]').innerText.includes('Hiển thị 35 khách hàng')`,
+      "Fresh dataset completes at 35 rows",
+    );
+    verified.push(
+      "v7-f01-prod-shrink-refresh-scroll-reset-and-selection-preserved",
+    );
+
+    // V7-F03 Invalid Search in production UI:
+    // >200 chars -> error shown, 0 HTTP requests, "Thử lại" ABSENT -> edit back to valid -> succeeds -> 503 shows "Thử lại"
+    const reqBeforeLongQuery = requests.length;
+    await setSearchInput("x".repeat(201));
+    await delay(360);
+    assert.equal(requests.length, reqBeforeLongQuery);
+    const tooLongDom = await evaluate(`({
+      hasAlert: Boolean(document.querySelector('[role="alert"]')),
+      hasRetry: [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Thử lại'),
+    })`);
+    assert.equal(tooLongDom.hasAlert, true);
+    assert.equal(tooLongDom.hasRetry, false);
+    await setSearchInput("Nguyễn Thị Lan");
+    await until(
+      `document.querySelectorAll('[role="option"]').length === 2`,
+      "Editing back to valid query resumes normal search",
+    );
+    serverState.failInitialOnce = true;
+    await setSearchInput("fail-init");
+    await until(
+      `Boolean(document.querySelector('[role="alert"]')) && [...document.querySelectorAll('dialog[open] button')].some((b) => b.textContent.trim() === 'Thử lại')`,
+      "Valid query 503 shows Retry button",
+    );
+    verified.push("v7-f03-prod-too-long-suppresses-retry-then-recovers");
+
     // FIX-09 Identical-query session transition + gated stale rejection + session 2 pagination
     createGate("session-1-gate");
     await setSearchInput("session-same");
@@ -838,11 +1098,9 @@ export async function runCustomerPickerBrowserChecks({
 
     // =========================================================================
     // PART B: HOOK LIFECYCLE HARNESS (?mode=hook-harness) under React 19 StrictMode
-    // Proves CB01-CB09, FIX-05 (session/disable/close/unmount/re-enable), FIX-08 (401 current & stale)
+    // Proves V7-F04 (active-on-mount), CB01-CB09, RC01-RC16, V7-F03, V7-F06,
+    // FIX-05 (session/disable/close/unmount/re-enable), FIX-08 (401 current & stale)
     // =========================================================================
-    await send("Page.navigate", { url: `${origin}/?mode=hook-harness` });
-    await until(`Boolean(window.__pickerHookHarness)`);
-
     const makeHookPage = (prefixIndex, page, total = 40, count = 20) =>
       makePagePayload(
         Array.from({ length: count }, (_, i) =>
@@ -852,6 +1110,74 @@ export async function runCustomerPickerBrowserChecks({
         total,
         20,
       );
+
+    // V7-F04 (Case 1): StrictMode mounted with initialOpen=1 & empty query -> strictly 1 request (0 post-settle duplicates)
+    await send("Page.navigate", {
+      url: `${origin}/?mode=hook-harness&initialOpen=1`,
+    });
+    await until(`Boolean(window.__pickerHookHarness)`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.length === 1`,
+    );
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      1,
+    );
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().pendingRequests[0].q`,
+      ),
+      null,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(1, ${JSON.stringify(makeHookPage(1, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      1,
+    );
+
+    // V7-F04 (Case 2): StrictMode mounted with initialOpen=1&initialQuery=Lan -> strictly 1 request (0 post-settle duplicates)
+    await send("Page.navigate", {
+      url: `${origin}/?mode=hook-harness&initialOpen=1&initialQuery=Lan`,
+    });
+    await until(`Boolean(window.__pickerHookHarness)`);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.length === 1`,
+    );
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      1,
+    );
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().pendingRequests[0].q`,
+      ),
+      "Lan",
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(1, ${JSON.stringify(makeHookPage(2, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      1,
+    );
+    verified.push("v7-f04-strictmode-active-on-mount");
+
+    await send("Page.navigate", { url: `${origin}/?mode=hook-harness` });
+    await until(`Boolean(window.__pickerHookHarness)`);
 
     // 1. StrictMode open initial load -> strictly 1 request!
     await evaluate(
@@ -1296,6 +1622,438 @@ export async function runCustomerPickerBrowserChecks({
       2,
     );
     verified.push("CB07", "FIX05-disable-debounce-inflight-reenable-unmount");
+
+    // V7-F03, V7-F06, and RC01-RC16: Pagination recovery & dataset refresh harness verification
+    await send("Page.navigate", { url: `${origin}/?mode=hook-harness` });
+    await until(`Boolean(window.__pickerHookHarness)`);
+
+    // V7-F03: query exceeding limit -> error without Retry button & 0 HTTP requests
+    const countBeforeTooLong = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ open: true, disabled: false, searchValue: ${JSON.stringify("z".repeat(201))} })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().statusKind === "error"`,
+    );
+    await delay(60);
+    const snapTooLong = await evaluate(
+      `window.__pickerHookHarness.getSnapshot()`,
+    );
+    assert.equal(snapTooLong.hasInitialRetry, false);
+    assert.equal(snapTooLong.requestLog.length, countBeforeTooLong);
+    verified.push("v7-f03-hook-too-long-no-retry");
+
+    // RC01: Same-page 5xx retry -> retries page 2, NOT page 1, keeps hasAppendRetry (V7-F06)
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "RC_SAME_PAGE" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_SAME_PAGE")`,
+    );
+    const rc01P1 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_SAME_PAGE").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc01P1}, ${JSON.stringify(makeHookPage(20, 1, 60))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const cbRc01LoadMore = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc01LoadMore)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_SAME_PAGE" && r.page === 2)`,
+    );
+    const rc01P2Fail = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_SAME_PAGE" && r.page === 2).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${rc01P2Fail}, { status: 503 })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    const snapRc01Err = await evaluate(
+      `window.__pickerHookHarness.getSnapshot()`,
+    );
+    assert.equal(snapRc01Err.hasAppendRetry, true);
+    assert.notEqual(
+      snapRc01Err.statusMessage,
+      "Danh sách khách hàng đã thay đổi. Vui lòng thử lại để tải dữ liệu mới nhất.",
+    );
+    const cbRc01Retry = await evaluate(
+      `window.__pickerHookHarness.captureAppendRetry()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc01Retry)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_SAME_PAGE" && r.page === 2)`,
+    );
+    const rc01P2Ok = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_SAME_PAGE" && r.page === 2).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc01P2Ok}, ${JSON.stringify(makeHookPage(20, 2, 60))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 40`);
+    verified.push("RC01", "v7-f06-hook-append-retry-present");
+
+    // RC02, RC05, RC06, RC07, RC08, RC09, RC15, RC16: Shrink triggers dataset refresh,
+    // double-click -> 1 page-1 request, settlement microtask & old callbacks -> 0 extras,
+    // preserves trimmed normalized query & sessionId prefix, clears old items on refresh
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "  RC_SHRINK  " })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_SHRINK")`,
+    );
+    const rc02P1 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_SHRINK").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc02P1}, ${JSON.stringify(makeHookPage(21, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const datasetKeyBeforeShrink = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().datasetKey`,
+    );
+    const oldLoadMoreBeforeShrink = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(oldLoadMoreBeforeShrink)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_SHRINK" && r.page === 2)`,
+    );
+    const rc02P2 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_SHRINK" && r.page === 2).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc02P2}, ${JSON.stringify(makeHookPage(21, 2, 10, 0))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    const snapRc02 = await evaluate(`window.__pickerHookHarness.getSnapshot()`);
+    assert.equal(snapRc02.hasAppendRetry, true);
+    assert.equal(
+      snapRc02.statusMessage,
+      "Danh sách khách hàng đã thay đổi. Vui lòng thử lại để tải dữ liệu mới nhất.",
+    );
+    assert.equal(snapRc02.itemsCount, 20);
+    const cbRc02Refresh = await evaluate(
+      `window.__pickerHookHarness.captureAppendRetry()`,
+    );
+    const countBeforeRefreshClick = snapRc02.requestLog.length;
+    await evaluate(`
+      window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc02Refresh)});
+      window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc02Refresh)});
+    `);
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_SHRINK" && r.page === 1)`,
+    );
+    const snapMidRefresh = await evaluate(
+      `window.__pickerHookHarness.getSnapshot()`,
+    );
+    assert.equal(snapMidRefresh.requestLog.length, countBeforeRefreshClick + 1);
+    assert.equal(snapMidRefresh.statusKind, "loading");
+    assert.equal(snapMidRefresh.itemsCount, 0);
+    assert.equal(
+      snapMidRefresh.datasetKey.split(":")[1],
+      datasetKeyBeforeShrink.split(":")[1],
+    );
+    assert.notEqual(snapMidRefresh.datasetKey, datasetKeyBeforeShrink);
+    const rc02RefreshSeq = snapMidRefresh.pendingRequests.find(
+      (r) => r.q === "RC_SHRINK" && r.page === 1,
+    ).seq;
+    // RC08 settlement microtask invokes cbRc02Refresh before commit; RC05/RC06 test old callbacks afterwards
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc02RefreshSeq}, ${JSON.stringify(makeHookPage(22, 1, 30))}, ${JSON.stringify(cbRc02Refresh)})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const countAfterRefreshSettle = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+    );
+    await evaluate(`
+      window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc02Refresh)});
+      window.__pickerHookHarness.callCaptured(${JSON.stringify(oldLoadMoreBeforeShrink)});
+    `);
+    await delay(80);
+    assert.equal(
+      await evaluate(
+        `window.__pickerHookHarness.getSnapshot().requestLog.length`,
+      ),
+      countAfterRefreshSettle,
+    );
+    verified.push(
+      "RC02",
+      "RC05",
+      "RC06",
+      "RC07",
+      "RC08",
+      "RC09",
+      "RC15",
+      "RC16",
+    );
+
+    // RC03 & RC10: Duplicate-only append with blank query -> preserves null q on refresh
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "   " })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === null && r.page === 1)`,
+    );
+    const rc03P1 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === null && r.page === 1).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc03P1}, ${JSON.stringify(makeHookPage(23, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const cbRc03Load = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc03Load)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === null && r.page === 2)`,
+    );
+    const rc03P2 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === null && r.page === 2).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc03P2}, ${JSON.stringify({
+        customers: makeHookPage(23, 1, 40).customers,
+        pagination: { page: 2, pageSize: 20, total: 40, totalPages: 2 },
+      })})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().statusMessage`),
+      "Danh sách khách hàng đã thay đổi. Vui lòng thử lại để tải dữ liệu mới nhất.",
+    );
+    const cbRc03Refresh = await evaluate(
+      `window.__pickerHookHarness.captureAppendRetry()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc03Refresh)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === null && r.page === 1)`,
+    );
+    const rc03RefreshSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === null && r.page === 1).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc03RefreshSeq}, ${JSON.stringify(makeHookPage(24, 1, 20))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    verified.push("RC03", "RC10");
+
+    // RC04, RC11, RC12: Terminal incomplete -> refresh -> initial 5xx -> wrong-page initial -> valid retry
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "RC_TERM_ERR" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_TERM_ERR")`,
+    );
+    const rc04P1 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_TERM_ERR").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc04P1}, ${JSON.stringify(makeHookPage(25, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const cbRc04Load = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc04Load)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_TERM_ERR" && r.page === 2)`,
+    );
+    const rc04P2 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_TERM_ERR" && r.page === 2).seq`,
+    );
+    // Page 2 is terminal (total=40, totalPages=2) but only 19 items returned -> 39 < 40 -> refresh-dataset!
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc04P2}, ${JSON.stringify(makeHookPage(25, 2, 40, 19))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    const cbRc04Refresh = await evaluate(
+      `window.__pickerHookHarness.captureAppendRetry()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc04Refresh)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_TERM_ERR" && r.page === 1)`,
+    );
+    // RC11: refresh page 1 rejects 503 -> initial error + hasInitialRetry
+    const rc11Seq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_TERM_ERR" && r.page === 1).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.rejectRequest(${rc11Seq}, { status: 503 })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().statusKind === "error" && window.__pickerHookHarness.getSnapshot().hasInitialRetry === true`,
+    );
+    const cbRc11Retry = await evaluate(
+      `window.__pickerHookHarness.captureInitialRetry()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc11Retry)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_TERM_ERR" && r.page === 1)`,
+    );
+    // RC12: refresh retry resolves wrong initial page (page: 2 instead of 1) -> error + retryable again
+    const rc12Seq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_TERM_ERR" && r.page === 1).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc12Seq}, ${JSON.stringify(makeHookPage(25, 2, 40, 20))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().statusKind === "error" && window.__pickerHookHarness.getSnapshot().hasInitialRetry === true`,
+    );
+    const cbRc12Retry = await evaluate(
+      `window.__pickerHookHarness.captureInitialRetry()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc12Retry)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_TERM_ERR" && r.page === 1)`,
+    );
+    const rc12OkSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_TERM_ERR" && r.page === 1).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc12OkSeq}, ${JSON.stringify(makeHookPage(26, 1, 20))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    verified.push("RC04", "RC11", "RC12");
+
+    // RC13 & RC14: Query change or close mid-refresh discards stale refresh
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "RC_DISCARD" })`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_DISCARD")`,
+    );
+    const rc13P1 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_DISCARD").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc13P1}, ${JSON.stringify(makeHookPage(27, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const cbRc13Load = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc13Load)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_DISCARD" && r.page === 2)`,
+    );
+    const rc13P2 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_DISCARD" && r.page === 2).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc13P2}, ${JSON.stringify(makeHookPage(27, 2, 10, 0))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    const cbRc13Refresh = await evaluate(
+      `window.__pickerHookHarness.captureAppendRetry()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc13Refresh)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_DISCARD" && r.page === 1)`,
+    );
+    const staleRefreshSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_DISCARD" && r.page === 1).seq`,
+    );
+    // RC13: switch query mid-refresh -> resolve stale refresh -> ignored!
+    await evaluate(
+      `window.__pickerHookHarness.setProps({ searchValue: "RC_AFTER_SWITCH" })`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${staleRefreshSeq}, ${JSON.stringify(makeHookPage(28, 1, 20))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_AFTER_SWITCH")`,
+    );
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().itemsCount`),
+      0,
+    );
+    // Resolve RC_AFTER_SWITCH, shrink again, trigger refresh, then RC14 close (open=false) mid-refresh!
+    const rc14SetupSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_AFTER_SWITCH").seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc14SetupSeq}, ${JSON.stringify(makeHookPage(29, 1, 40))})`,
+    );
+    await until(`window.__pickerHookHarness.getSnapshot().itemsCount === 20`);
+    const cbRc14Load = await evaluate(
+      `window.__pickerHookHarness.captureLoadMore()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc14Load)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_AFTER_SWITCH" && r.page === 2)`,
+    );
+    const rc14P2 = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_AFTER_SWITCH" && r.page === 2).seq`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc14P2}, ${JSON.stringify(makeHookPage(29, 2, 10, 0))})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().paginationKind === "load-more-error"`,
+    );
+    const cbRc14Refresh = await evaluate(
+      `window.__pickerHookHarness.captureAppendRetry()`,
+    );
+    await evaluate(
+      `window.__pickerHookHarness.callCaptured(${JSON.stringify(cbRc14Refresh)})`,
+    );
+    await until(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.some((r) => r.q === "RC_AFTER_SWITCH" && r.page === 1)`,
+    );
+    const rc14RefreshSeq = await evaluate(
+      `window.__pickerHookHarness.getSnapshot().pendingRequests.find((r) => r.q === "RC_AFTER_SWITCH" && r.page === 1).seq`,
+    );
+    await evaluate(`window.__pickerHookHarness.setProps({ open: false })`);
+    await evaluate(
+      `window.__pickerHookHarness.resolveRequest(${rc14RefreshSeq}, ${JSON.stringify(makeHookPage(30, 1, 20))})`,
+    );
+    await delay(60);
+    assert.equal(
+      await evaluate(`window.__pickerHookHarness.getSnapshot().itemsCount`),
+      0,
+    );
+    verified.push("RC13", "RC14");
 
     assert.deepEqual(runtimeErrors, [], "Expected zero runtime errors");
     assert.deepEqual(consoleErrors, [], "Expected zero console errors");

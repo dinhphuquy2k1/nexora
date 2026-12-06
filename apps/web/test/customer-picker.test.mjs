@@ -5,12 +5,13 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CustomerStatus } from "@nexora/shared";
+import { CustomerInputLimits, CustomerStatus } from "@nexora/shared";
 import { createNexoraClient } from "../../../packages/sdk/src/index.ts";
 import { createCustomerApi } from "../features/customers/api.ts";
 import {
   CUSTOMER_PICKER_DEBOUNCE_MS,
   CUSTOMER_PICKER_PAGE_SIZE,
+  DATASET_CHANGED_ERROR_MESSAGE,
   applyAppendPageResult,
   applyInitialPageResult,
   buildAppendIntentKey,
@@ -23,6 +24,7 @@ import {
   createIdlePickerState,
   createPickerCoordinator,
   dedupeCustomersById,
+  isCustomerQueryTooLong,
   normalizeCustomerSearchQuery,
 } from "../features/customers/customer-picker-state.ts";
 import "../features/customers/useCustomerPickerRead.ts";
@@ -97,6 +99,16 @@ test("Task 02 boundaries: CustomerPicker belongs to customers feature with zero 
   );
   assert.equal(CUSTOMER_PICKER_PAGE_SIZE, 20);
   assert.equal(CUSTOMER_PICKER_DEBOUNCE_MS, 300);
+  assert.match(
+    hookTs,
+    /\bhasInvalidLoadMoreRecovery\b/,
+    "useCustomerPickerRead must degrade invalid load-more recovery safely via hasInvalidLoadMoreRecovery",
+  );
+  assert.doesNotMatch(
+    hookTs,
+    /onRetry:\s*\(\)\s*=>\s*\{\s*\}/,
+    "useCustomerPickerRead must never project a no-op onRetry fallback",
+  );
 });
 
 test("Query normalization & SDK HTTP contract preserve Vietnamese accents, empty q omission, and ACTIVE pageSize=20", async () => {
@@ -177,7 +189,7 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
   };
   assert.equal(buildCustomerDatasetKey(1, 2, "lan"), "customer-picker:1:2:lan");
 
-  // Initial valid page & valid empty dataset
+  // PG01 Initial valid paginated page & PG02 valid empty & PG03 initial final complete
   const ready1 = applyInitialPageResult(base, {
     customers: Array.from({ length: 20 }, (_, i) => makeCustomer(i + 1)),
     pagination: { page: 1, pageSize: 20, total: 45, totalPages: 3 },
@@ -186,6 +198,7 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
   assert.equal(ready1.items.length, 20);
   assert.equal(ready1.nextPage, 2);
   assert.equal(ready1.appendKind, "idle");
+  assert.equal(ready1.appendRecovery, null);
   assert.equal(ready1.appendAttempt, 1);
 
   const emptyValid = applyInitialPageResult(base, {
@@ -193,8 +206,21 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
     pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
   });
   assert.equal(emptyValid.status.kind, "empty");
+  assert.equal(emptyValid.appendKind, "complete");
+  assert.equal(emptyValid.nextPage, null);
+  assert.equal(emptyValid.appendRecovery, null);
 
-  // Initial rejections (never expose customers)
+  const initialSingleComplete = applyInitialPageResult(base, {
+    customers: Array.from({ length: 12 }, (_, i) => makeCustomer(i + 1)),
+    pagination: { page: 1, pageSize: 20, total: 12, totalPages: 1 },
+  });
+  assert.equal(initialSingleComplete.status.kind, "ready");
+  assert.equal(initialSingleComplete.items.length, 12);
+  assert.equal(initialSingleComplete.appendKind, "complete");
+  assert.equal(initialSingleComplete.nextPage, null);
+  assert.equal(initialSingleComplete.appendRecovery, null);
+
+  // PG04 Initial rejections (including initial terminal incomplete total=20/totalPages=1 with only 3 unique items)
   for (const [label, invalidInitial] of [
     [
       "wrong initial page",
@@ -215,6 +241,13 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
       {
         customers: [makeCustomer(1), makeCustomer(2), makeCustomer(3)],
         pagination: { page: 1, pageSize: 20, total: 2, totalPages: 1 },
+      },
+    ],
+    [
+      "PG04 initial final page missing unique records (3 < 20 on totalPages=1)",
+      {
+        customers: [makeCustomer(1), makeCustomer(2), makeCustomer(3)],
+        pagination: { page: 1, pageSize: 20, total: 20, totalPages: 1 },
       },
     ],
     [
@@ -255,9 +288,34 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
     assert.equal(res.items.length, 0, `No items exposed for ${label}`);
     assert.equal(res.total, undefined, `No invalid total kept for ${label}`);
     assert.equal(res.nextPage, null, `No pagination active for ${label}`);
+    assert.equal(
+      res.appendRecovery,
+      null,
+      `No appendRecovery on initial error for ${label}`,
+    );
   }
 
-  // Page 2 valid append with overlap within pageSize=20
+  // Page 2 clean 20 + 20 append & PG05 complete at 45/45
+  const cleanPage2 = applyAppendPageResult(ready1, 2, {
+    customers: Array.from({ length: 20 }, (_, i) => makeCustomer(i + 21)),
+    pagination: { page: 2, pageSize: 20, total: 45, totalPages: 3 },
+  });
+  assert.equal(cleanPage2.items.length, 40);
+  assert.equal(cleanPage2.nextPage, 3);
+  assert.equal(cleanPage2.appendKind, "idle");
+  assert.equal(cleanPage2.appendRecovery, null);
+
+  const cleanComplete = applyAppendPageResult(cleanPage2, 3, {
+    customers: Array.from({ length: 5 }, (_, i) => makeCustomer(i + 41)),
+    pagination: { page: 3, pageSize: 20, total: 45, totalPages: 3 },
+  });
+  assert.equal(cleanComplete.items.length, 45);
+  assert.equal(cleanComplete.total, 45);
+  assert.equal(cleanComplete.appendKind, "complete");
+  assert.equal(cleanComplete.nextPage, null);
+  assert.equal(cleanComplete.appendRecovery, null);
+
+  // Page 2 with overlap dedupe (20 + 19 new = 39) -> PG06 last page incomplete (39 + 5 = 44 < 45) requires refresh-dataset!
   const overlapPage2 = applyAppendPageResult(ready1, 2, {
     customers: [
       makeCustomer(20), // overlap with page 1
@@ -268,53 +326,85 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
   assert.equal(overlapPage2.items.length, 39);
   assert.equal(overlapPage2.nextPage, 3);
   assert.equal(overlapPage2.appendKind, "idle");
+  assert.equal(overlapPage2.appendRecovery, null);
 
-  // FIX-03 Validate-Before-Commit: NONE of these rejected append payloads may commit incoming customers!
-  for (const [label, rejectedAppend] of [
+  // V7-F01 / V7-F02 / FIX-03 Validate-Before-Commit Matrix (PG06-PG12, PG15)
+  for (const [label, expectedRecovery, rejectedAppend] of [
     [
-      "wrong returned page with incoming new customer IDs",
+      "PG11 wrong returned page with incoming new customer IDs",
+      "retry-page",
       {
         customers: [makeCustomer(901), makeCustomer(902)],
         pagination: { page: 5, pageSize: 20, total: 120, totalPages: 6 },
       },
     ],
     [
-      "total smaller than merged unique items",
-      {
-        customers: Array.from({ length: 10 }, (_, i) => makeCustomer(i + 400)),
-        pagination: { page: 3, pageSize: 20, total: 42, totalPages: 3 },
-      },
-    ],
-    [
-      "invalid totalPages with incoming new customers",
+      "PG12 invalid totalPages with incoming new customers",
+      "retry-page",
       {
         customers: [makeCustomer(903)],
         pagination: { page: 3, pageSize: 20, total: 45, totalPages: 1 },
       },
     ],
     [
-      "pageSize mismatch on append",
+      "PG12 pageSize mismatch on append",
+      "retry-page",
       {
         customers: [makeCustomer(904)],
         pagination: { page: 3, pageSize: 10, total: 45, totalPages: 5 },
       },
     ],
     [
-      "raw records exceed pageSize on append",
+      "PG12 raw records exceed pageSize on append",
+      "retry-page",
       {
         customers: Array.from({ length: 21 }, (_, i) => makeCustomer(i + 500)),
         pagination: { page: 3, pageSize: 20, total: 80, totalPages: 4 },
       },
     ],
     [
-      "duplicate-only append page",
+      "PG06 last page incomplete after overlap (39 + 5 = 44 < 45)",
+      "refresh-dataset",
+      {
+        customers: Array.from({ length: 5 }, (_, i) => makeCustomer(i + 41)),
+        pagination: { page: 3, pageSize: 20, total: 45, totalPages: 3 },
+      },
+    ],
+    [
+      "PG07 total shrinks below accepted unique count (40 loaded, total=35)",
+      "refresh-dataset",
+      {
+        customers: [],
+        pagination: { page: 3, pageSize: 20, total: 35, totalPages: 2 },
+      },
+    ],
+    [
+      "PG07 total shrinks slightly below candidate count with incoming rows",
+      "refresh-dataset",
+      {
+        customers: Array.from({ length: 5 }, (_, i) => makeCustomer(i + 400)),
+        pagination: { page: 3, pageSize: 20, total: 42, totalPages: 3 },
+      },
+    ],
+    [
+      "PG08 expected page exceeds totalPages (page=3 > totalPages=2)",
+      "refresh-dataset",
+      {
+        customers: [makeCustomer(905)],
+        pagination: { page: 3, pageSize: 20, total: 40, totalPages: 2 },
+      },
+    ],
+    [
+      "PG09 duplicate-only append page",
+      "refresh-dataset",
       {
         customers: [makeCustomer(1), makeCustomer(2)],
         pagination: { page: 3, pageSize: 20, total: 60, totalPages: 3 },
       },
     ],
     [
-      "empty append page with metadata still ahead",
+      "PG10 empty append page with metadata still ahead",
+      "refresh-dataset",
       {
         customers: [],
         pagination: { page: 3, pageSize: 20, total: 60, totalPages: 3 },
@@ -327,6 +417,14 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
       "load-more-error",
       `Expected load-more-error for ${label}`,
     );
+    assert.equal(
+      out.appendRecovery,
+      expectedRecovery,
+      `Expected recovery=${expectedRecovery} for ${label}`,
+    );
+    if (expectedRecovery === "refresh-dataset") {
+      assert.equal(out.appendErrorMessage, DATASET_CHANGED_ERROR_MESSAGE);
+    }
     assert.deepEqual(
       out.items.map((x) => x.id),
       overlapPage2.items.map((x) => x.id),
@@ -337,14 +435,25 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
     assert.equal(out.sessionId, overlapPage2.sessionId);
     assert.equal(out.generation, overlapPage2.generation);
     assert.equal(out.datasetQuery, overlapPage2.datasetQuery);
+    assert.equal(out.appendAttempt, overlapPage2.appendAttempt + 1);
   }
 
-  // Legitimate concurrent count increase & valid last page completion
-  const grownCountAppend = applyAppendPageResult(ready1, 2, {
-    customers: Array.from({ length: 20 }, (_, i) => makeCustomer(i + 21)),
-    pagination: { page: 2, pageSize: 20, total: 47, totalPages: 3 },
-  });
+  // PG13 Legitimate concurrent count increase & PG14 valid last page decrease + PG16 clears appendRecovery
+  const grownCountAppend = applyAppendPageResult(
+    {
+      ...ready1,
+      appendKind: "load-more-error",
+      appendRecovery: "retry-page",
+      appendErrorMessage: "Temporary",
+    },
+    2,
+    {
+      customers: Array.from({ length: 20 }, (_, i) => makeCustomer(i + 21)),
+      pagination: { page: 2, pageSize: 20, total: 47, totalPages: 3 },
+    },
+  );
   assert.equal(grownCountAppend.appendKind, "idle");
+  assert.equal(grownCountAppend.appendRecovery, null);
   assert.equal(grownCountAppend.total, 47);
   assert.equal(grownCountAppend.nextPage, 3);
 
@@ -353,6 +462,7 @@ test("FIX-03/04 Pagination validate-before-commit preserves accepted state acros
     pagination: { page: 3, pageSize: 20, total: 41, totalPages: 3 },
   });
   assert.equal(shrunkLastPage.appendKind, "complete");
+  assert.equal(shrunkLastPage.appendRecovery, null);
   assert.equal(shrunkLastPage.total, 41);
   assert.equal(shrunkLastPage.nextPage, null);
 });
@@ -406,7 +516,8 @@ test("FIX-02/FIX-05 Synchronous intent ownership & sessionEpoch render isolation
     expectedPage: 2,
     attempt: 1,
     mode: "load-more",
-    intentKey: buildAppendIntentKey(10, 2, 1, "load-more"),
+    recovery: null,
+    intentKey: buildAppendIntentKey(10, 2, 1, "load-more", null),
   };
   assert.equal(
     canAcceptAppendIntent(coord, readyState, true, appendIntentA),
@@ -464,6 +575,75 @@ test("FIX-02/FIX-05 Synchronous intent ownership & sessionEpoch render isolation
       retryIntent,
     ),
     false,
+  );
+
+  // V7-F03: Oversized query rejected even if retry intent were constructed
+  const maxQ = "a".repeat(CustomerInputLimits.QUERY_TEXT);
+  const tooLongQ = "a".repeat(CustomerInputLimits.QUERY_TEXT + 1);
+  assert.equal(isCustomerQueryTooLong(maxQ), false);
+  assert.equal(isCustomerQueryTooLong(tooLongQ), true);
+  coord.datasetQuery = tooLongQ;
+  coord.datasetKey = buildCustomerDatasetKey(1, 12, tooLongQ);
+  assert.equal(
+    canAcceptInitialRetryIntent(
+      coord,
+      {
+        ...readyState,
+        generation: 12,
+        requestId: 4,
+        datasetQuery: tooLongQ,
+        status: { kind: "error", message: "Quá dài" },
+      },
+      true,
+      {
+        sessionId: 1,
+        generation: 12,
+        datasetKey: coord.datasetKey,
+        datasetQuery: tooLongQ,
+        requestId: 4,
+        intentKey: buildInitialRetryIntentKey(12, 4),
+      },
+    ),
+    false,
+  );
+
+  // V7-F01: Mismatched or missing recovery discriminator rejected synchronously
+  coord.datasetQuery = "Lan";
+  coord.datasetKey = buildCustomerDatasetKey(1, 12, "Lan");
+  const refreshRetryState = {
+    ...readyState,
+    generation: 12,
+    appendKind: "load-more-error",
+    appendRecovery: "refresh-dataset",
+    appendErrorMessage: DATASET_CHANGED_ERROR_MESSAGE,
+  };
+  assert.equal(
+    canAcceptAppendIntent(coord, refreshRetryState, true, {
+      sessionId: 1,
+      generation: 12,
+      datasetKey: coord.datasetKey,
+      datasetQuery: "Lan",
+      expectedPage: 2,
+      attempt: 1,
+      mode: "retry",
+      recovery: "retry-page",
+      intentKey: buildAppendIntentKey(12, 2, 1, "retry", "retry-page"),
+    }),
+    false,
+  );
+  assert.equal(
+    canAcceptAppendIntent(coord, refreshRetryState, true, {
+      sessionId: 1,
+      generation: 12,
+      datasetKey: coord.datasetKey,
+      datasetQuery: "Lan",
+      expectedPage: 2,
+      attempt: 1,
+      mode: "retry",
+      recovery: "refresh-dataset",
+      intentKey: buildAppendIntentKey(12, 2, 1, "retry", "refresh-dataset"),
+    }),
+    true,
   );
 });
 

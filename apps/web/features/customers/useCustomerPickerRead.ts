@@ -26,10 +26,12 @@ import {
   canAcceptAppendIntent,
   canAcceptInitialRetryIntent,
   computeEffectivePickerActive,
+  createAppendFailure,
   createIdlePickerState,
   createLoadingPickerState,
   createPickerCoordinator,
   isAuthorizedOwner,
+  isCustomerQueryTooLong,
   normalizeCustomerSearchQuery,
   type AppendIntent,
   type CustomerPickerReadApi,
@@ -43,13 +45,16 @@ import type { Summary } from "./types.ts";
 export {
   CUSTOMER_PICKER_DEBOUNCE_MS,
   CUSTOMER_PICKER_PAGE_SIZE,
+  DATASET_CHANGED_ERROR_MESSAGE,
   applyAppendPageResult,
   applyInitialPageResult,
   buildCustomerDatasetKey,
   buildCustomerListQuery,
   createIdlePickerState,
   dedupeCustomersById,
+  isCustomerQueryTooLong,
   normalizeCustomerSearchQuery,
+  type AppendRecovery,
   type CustomerPickerReadApi,
   type CustomerPickerReadResult,
   type CustomerPickerReadState,
@@ -134,7 +139,7 @@ export function useCustomerPickerRead({
         return;
       }
 
-      if (query.length > CustomerInputLimits.QUERY_TEXT) {
+      if (isCustomerQueryTooLong(query)) {
         coordinator.activeOwner = null;
         setState((prev) =>
           prev.generation !== expectedGeneration
@@ -150,6 +155,7 @@ export function useCustomerPickerRead({
                 },
                 appendKind: "idle",
                 appendErrorMessage: null,
+                appendRecovery: null,
               },
         );
         return;
@@ -213,6 +219,7 @@ export function useCustomerPickerRead({
                   },
                   appendKind: "idle",
                   appendErrorMessage: null,
+                  appendRecovery: null,
                 },
           );
         });
@@ -360,6 +367,36 @@ export function useCustomerPickerRead({
     [dispatchInitialRequest, isActive, state],
   );
 
+  const executeDatasetRefresh = useCallback(
+    (coordinator: RuntimeCoordinator) => {
+      // Explicit generation transition: invalidate old dataset callbacks/responses and reload page 1 immediately.
+      cancelPendingTransport(coordinator);
+      coordinator.generation += 1;
+      coordinator.datasetKey = buildCustomerDatasetKey(
+        coordinator.sessionId,
+        coordinator.generation,
+        coordinator.datasetQuery,
+      );
+      coordinator.consumedIntents.clear();
+      coordinator.scheduledGeneration = coordinator.generation;
+      setState(
+        createLoadingPickerState(
+          coordinator.sessionId,
+          coordinator.generation,
+          coordinator.sessionEpoch,
+          coordinator.datasetQuery,
+          coordinator.requestId,
+        ),
+      );
+      dispatchInitialRequest(
+        coordinator.generation,
+        coordinator.datasetKey,
+        coordinator.datasetQuery,
+      );
+    },
+    [dispatchInitialRequest],
+  );
+
   const dispatchAppendForIntent = useCallback(
     (intent: AppendIntent) => {
       const coordinator = coordinatorRef.current;
@@ -371,6 +408,11 @@ export function useCustomerPickerRead({
       }
 
       coordinator.consumedIntents.add(intent.intentKey);
+
+      if (intent.mode === "retry" && intent.recovery === "refresh-dataset") {
+        executeDatasetRefresh(coordinator);
+        return;
+      }
 
       const owner: RequestIdentity = {
         generation: intent.generation,
@@ -388,6 +430,7 @@ export function useCustomerPickerRead({
               requestId: owner.requestId,
               appendKind: "loading-more",
               appendErrorMessage: null,
+              appendRecovery: null,
             },
       );
 
@@ -425,16 +468,11 @@ export function useCustomerPickerRead({
           setState((prev) =>
             prev.generation !== owner.generation
               ? prev
-              : {
-                  ...prev,
-                  appendKind: "load-more-error",
-                  appendErrorMessage: mapped.message,
-                  appendAttempt: prev.appendAttempt + 1,
-                },
+              : createAppendFailure(prev, "retry-page", mapped.message),
           );
         });
     },
-    [isActive, pageSize, state],
+    [executeDatasetRefresh, isActive, pageSize, state],
   );
 
   const datasetKey = buildCustomerDatasetKey(
@@ -442,30 +480,6 @@ export function useCustomerPickerRead({
     state.generation,
     state.datasetQuery,
   );
-
-  const handleInitialRetry = useMemo(() => {
-    if (!effectiveActive || state.status.kind !== "error") {
-      return undefined;
-    }
-    const intent: InitialRetryIntent = {
-      sessionId: state.sessionId,
-      generation: state.generation,
-      datasetKey,
-      datasetQuery: state.datasetQuery,
-      requestId: state.requestId,
-      intentKey: buildInitialRetryIntentKey(state.generation, state.requestId),
-    };
-    return () => retryInitialForIntent(intent);
-  }, [
-    datasetKey,
-    effectiveActive,
-    retryInitialForIntent,
-    state.datasetQuery,
-    state.generation,
-    state.requestId,
-    state.sessionId,
-    state.status.kind,
-  ]);
 
   const handleLoadMore = useMemo(() => {
     if (
@@ -477,6 +491,10 @@ export function useCustomerPickerRead({
       return undefined;
     }
     const mode = state.appendKind === "load-more-error" ? "retry" : "load-more";
+    const recovery = mode === "retry" ? state.appendRecovery : null;
+    if (mode === "retry" && recovery === null) {
+      return undefined;
+    }
     const intent: AppendIntent = {
       sessionId: state.sessionId,
       generation: state.generation,
@@ -485,11 +503,13 @@ export function useCustomerPickerRead({
       expectedPage: state.nextPage,
       attempt: state.appendAttempt,
       mode,
+      recovery,
       intentKey: buildAppendIntentKey(
         state.generation,
         state.nextPage,
         state.appendAttempt,
         mode,
+        recovery,
       ),
     };
     return () => dispatchAppendForIntent(intent);
@@ -499,9 +519,66 @@ export function useCustomerPickerRead({
     effectiveActive,
     state.appendAttempt,
     state.appendKind,
+    state.appendRecovery,
     state.datasetQuery,
     state.generation,
     state.nextPage,
+    state.sessionId,
+    state.status.kind,
+  ]);
+
+  const hasInvalidLoadMoreRecovery =
+    effectiveActive &&
+    state.status.kind === "ready" &&
+    state.appendKind === "load-more-error" &&
+    !handleLoadMore;
+
+  const handleInitialRetry = useMemo(() => {
+    const canRetryError = state.status.kind === "error";
+    if (
+      !effectiveActive ||
+      (!canRetryError && !hasInvalidLoadMoreRecovery) ||
+      isCustomerQueryTooLong(normalizedQuery)
+    ) {
+      return undefined;
+    }
+    const intent: InitialRetryIntent = {
+      sessionId: state.sessionId,
+      generation: state.generation,
+      datasetKey,
+      datasetQuery: state.datasetQuery,
+      requestId: state.requestId,
+      intentKey: buildInitialRetryIntentKey(state.generation, state.requestId),
+    };
+    if (hasInvalidLoadMoreRecovery) {
+      // Safe fallback to page-1 refresh if append error state ever lacked a valid page target.
+      return () => {
+        const coordinator = coordinatorRef.current;
+        if (
+          !coordinator ||
+          !coordinator.mounted ||
+          !isActive ||
+          !coordinator.isActive ||
+          coordinator.activeOwner !== null
+        ) {
+          return;
+        }
+        if (coordinator.generation !== intent.generation) return;
+        executeDatasetRefresh(coordinator);
+      };
+    }
+    return () => retryInitialForIntent(intent);
+  }, [
+    datasetKey,
+    effectiveActive,
+    executeDatasetRefresh,
+    hasInvalidLoadMoreRecovery,
+    isActive,
+    normalizedQuery,
+    retryInitialForIntent,
+    state.datasetQuery,
+    state.generation,
+    state.requestId,
     state.sessionId,
     state.status.kind,
   ]);
@@ -511,6 +588,12 @@ export function useCustomerPickerRead({
     status = { kind: "idle" };
   } else if (!effectiveActive) {
     status = { kind: "loading" };
+  } else if (hasInvalidLoadMoreRecovery) {
+    status = {
+      kind: "error",
+      message: state.appendErrorMessage ?? PAGINATION_ERROR_MESSAGE,
+      onRetry: handleInitialRetry,
+    };
   } else if (state.status.kind === "error") {
     status = {
       kind: "error",
@@ -528,16 +611,12 @@ export function useCustomerPickerRead({
         kind: "loading-more",
         total: state.total,
       };
-    } else if (state.appendKind === "load-more-error") {
+    } else if (state.appendKind === "load-more-error" && handleLoadMore) {
       pagination = {
         kind: "load-more-error",
         total: state.total,
         message: state.appendErrorMessage ?? PAGINATION_ERROR_MESSAGE,
-        onRetry:
-          handleLoadMore ??
-          (() => {
-            /* exhausted/stale safety fallback */
-          }),
+        onRetry: handleLoadMore,
       };
     } else if (
       state.appendKind === "idle" &&
