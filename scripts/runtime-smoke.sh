@@ -23,8 +23,9 @@ validate_model() {
  node --input-type=module -e '
  import assert from "node:assert/strict";
  import { execFileSync } from "node:child_process";
+ import { writeFileSync } from "node:fs";
  const project = process.env.COMPOSE_PROJECT_NAME;
- const docker = (args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+ const docker = (args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 15000 });
  try {
    const contextHost = () => JSON.parse(
      docker(["context", "inspect", docker(["context", "show"]).trim()])
@@ -37,17 +38,20 @@ validate_model() {
    const args = ["config", "--format", "json"];
    const canonical = JSON.parse(docker([...base, ...args]));
    const effective = JSON.parse(docker([...config, ...args]));
+   const buildOverride = { services: {}, secrets: {} };
    for (const [name, service] of Object.entries(effective.services)) {
      assert.ok(canonical.services[name]);
      const build = service.build;
      if (build?.secrets) {
        for (const entry of build.secrets) assert.ok(effective.secrets?.[entry.source]?.file === "/etc/ssl/certs/ca-certificates.crt");
+       buildOverride.services[name] = { build: { secrets: build.secrets } };
        delete build.secrets;
      }
    }
-   for (const secret of Object.values(effective.secrets ?? {})) {
+   for (const [name, secret] of Object.entries(effective.secrets ?? {})) {
      assert.equal(secret.file, "/etc/ssl/certs/ca-certificates.crt");
      assert.equal(secret.external, undefined);
+     buildOverride.secrets[name] = { file: secret.file };
    }
    delete effective.secrets;
    assert.deepEqual(effective, canonical);
@@ -66,14 +70,20 @@ validate_model() {
      assert.equal(docker([resource, ...command, "--filter", "label=com.docker.compose.project=" + project]).trim(), "");
    }
    assert.ok(!docker(["network", "ls", "--format", "{{.Name}}"]).trim().split("\n").includes(project + "_default"));
+   if (override) writeFileSync(process.argv[1], JSON.stringify(buildOverride), { mode: 0o600 });
    console.log("Disposable Compose model and fresh project validated");
  } catch {
    console.error("Unsafe or unavailable disposable Compose model");
    process.exitCode = 1;
- }'
+ }' "$1"
 }
-validate_model
 mfa_work=$(mktemp -d)
+trap 'rm -rf "$mfa_work"' EXIT
+validate_model "$mfa_work/build-override.json"
+if [ -n "${NEXORA_COMPOSE_OVERRIDE:-}" ]; then
+  # Consume only the privately generated build delta. The caller can edit its file.
+  export NEXORA_COMPOSE_OVERRIDE="$mfa_work/build-override.json"
+fi
 cleanup(){
   status=$?
   trap - EXIT

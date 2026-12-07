@@ -3245,7 +3245,8 @@ export async function verifyRetailAssignmentE2E({
   const started = performance.now();
   let expected, admitted, failure, interruptedRequest;
   let attempts = 0;
-  let evidence;
+  let evidence, scenarioFailure;
+  let observingToasts = false;
   const command = (shipment, customer, original) => ({
     customerId: customer.id,
     shipments: [{ id: shipment.id, expectedCustomerId: original }],
@@ -3260,6 +3261,7 @@ export async function verifyRetailAssignmentE2E({
       updatedAt: state.updated_at,
       ui,
     };
+    console.log("RETAIL_ASSIGNMENT_SCENARIO_PASS", name);
   };
   const assertState = (shipment, customerId) => {
     const state = readShipment(shipment.id);
@@ -3285,6 +3287,12 @@ export async function verifyRetailAssignmentE2E({
     return state;
   };
 
+  const decodeBody = (raw) =>
+    JSON.parse(
+      raw.base64Encoded
+        ? Buffer.from(raw.body, "base64").toString("utf8")
+        : raw.body,
+    );
   const listener = ({ data }) => {
     const message = JSON.parse(data);
     if (
@@ -3305,7 +3313,7 @@ export async function verifyRetailAssignmentE2E({
         !response.fromDiskCache &&
         !response.fromServiceWorker
       )
-        reads.push(url);
+        reads.push({ url, requestId: message.params.requestId });
     }
     if (message.method !== "Fetch.requestPaused") return;
     const p = message.params;
@@ -3321,11 +3329,8 @@ export async function verifyRetailAssignmentE2E({
           admitted && admitted.networkId && admitted.networkId === p.networkId,
         );
         assert.equal(p.responseStatusCode, admitted.status);
-        const raw = await send("Fetch.getResponseBody", { requestId });
-        const body = JSON.parse(
-          raw.base64Encoded
-            ? Buffer.from(raw.body, "base64").toString("utf8")
-            : raw.body,
+        const body = decodeBody(
+          await send("Fetch.getResponseBody", { requestId }),
         );
         if (admitted.action)
           assert.deepEqual(body.results, [
@@ -3363,8 +3368,9 @@ export async function verifyRetailAssignmentE2E({
           request.postData ??
           (await send("Network.getRequestPostData", { requestId: p.networkId }))
             .postData;
-        assert.deepEqual(JSON.parse(postData), expected.body);
-        admitted = { ...expected, networkId: p.networkId };
+        const body = JSON.parse(postData);
+        assert.deepEqual(body, expected.body);
+        admitted = { ...expected, body, networkId: p.networkId };
         expected = undefined;
         await send("Fetch.continueRequest", {
           requestId,
@@ -3454,27 +3460,34 @@ export async function verifyRetailAssignmentE2E({
     );
     await until(exists(input));
   }
+  const searchRead = (start, path, query) =>
+    reads
+      .slice(start)
+      .find(
+        ({ url }) =>
+          url.pathname === path && url.searchParams.get("q") === query,
+      );
+  async function readResponse({ requestId }) {
+    return decodeBody(await send("Network.getResponseBody", { requestId }));
+  }
   async function searchPicker(customer, present = true) {
     await pointer(input);
     const previous = reads.length;
     await type(input, customer.name);
     await until(
-      () =>
-        reads
-          .slice(previous)
-          .some(
-            (u) =>
-              u.pathname === "/api/customers" &&
-              u.searchParams.get("q") === customer.name,
-          ),
+      () => searchRead(previous, "/api/customers", customer.name),
       "actual CustomerPicker GET",
     );
     const option = `[data-customer-id="${customer.id}"]`;
     if (present) await pointer(option);
     else {
       await until(
-        `document.querySelector('dialog[open] [role=combobox]')?.getAttribute('aria-expanded')==='true' && !document.querySelector('dialog[open] [aria-busy=true]')`,
+        textHas("dialog[open]", "Không tìm thấy khách hàng phù hợp."),
       );
+      const result = await readResponse(
+        searchRead(previous, "/api/customers", customer.name),
+      );
+      assert.deepEqual(result.customers, []);
       assert.equal(await evaluate(exists(option)), false);
     }
   }
@@ -3508,13 +3521,10 @@ export async function verifyRetailAssignmentE2E({
   function confirmCustomer() {
     return pointer("dialog[open] input[type=checkbox]");
   }
-  const countRead = (path) => reads.filter((u) => u.pathname === path).length;
+  const countRead = (path) =>
+    reads.filter(({ url }) => url.pathname === path).length;
   const clickAck = () => pointer("dialog[open] button[data-e2e-ack]");
   const detailPath = (shipment) => "/api/shipments/" + shipment.id;
-  const successToasts = () =>
-    evaluate(
-      "document.querySelectorAll('[data-toast-id^=shipment-assignment-]').length",
-    );
   await send("Network.enable");
   socket.addEventListener("message", listener);
   try {
@@ -3568,6 +3578,7 @@ export async function verifyRetailAssignmentE2E({
     });
 
     phase("E2E02");
+    assert.deepEqual(assertState(s1, a.id), assigned);
     await open(s1, true);
     await until(textHas("dialog[open]", a.name));
     await searchPicker(b);
@@ -3645,6 +3656,7 @@ export async function verifyRetailAssignmentE2E({
     await closeEditor();
 
     phase("E2E04");
+    assert.deepEqual(assertState(s2, b.id), competed);
     assert.equal(readCustomer(c.id).status, "ACTIVE");
     await open(s2, true);
     await searchPicker(c);
@@ -3684,7 +3696,16 @@ export async function verifyRetailAssignmentE2E({
     await open(s3);
     await searchPicker(foreign, false);
     await closeEditor();
+    const beforeForeignSearch = reads.length;
     await load(s4.tracking);
+    await until(
+      () => searchRead(beforeForeignSearch, "/api/shipments", s4.tracking),
+      "actual foreign shipment search",
+    );
+    const foreignShipments = await readResponse(
+      searchRead(beforeForeignSearch, "/api/shipments", s4.tracking),
+    );
+    assert.deepEqual(foreignShipments.shipments, []);
     assert.equal(await evaluate(exists(row(s4))), false);
     assert.equal(
       await evaluate(
@@ -3706,6 +3727,7 @@ export async function verifyRetailAssignmentE2E({
     });
 
     phase("E2E06");
+    assert.deepEqual(assertState(s3, null), ownBefore);
     await load(s3.tracking);
     await send("Emulation.setDeviceMetricsOverride", {
       width: 390,
@@ -3724,7 +3746,28 @@ export async function verifyRetailAssignmentE2E({
     })()`);
     assert.equal(footer, true);
     const beforeLossReads = countRead(detailPath(s3));
-    const beforeToast = await successToasts();
+    await evaluate(`(() => {
+      const selector = '[data-toast-id^="shipment-assignment-"]';
+      const ids = new Set();
+      const collect = records => {
+        for (const record of records) {
+          for (const node of [record.target, ...record.addedNodes]) {
+            if (!(node instanceof Element)) continue;
+            if (node.matches(selector)) ids.add(node.dataset.toastId);
+            for (const toast of node.querySelectorAll(selector)) ids.add(toast.dataset.toastId);
+          }
+        }
+      };
+      const observer = new MutationObserver(collect);
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.__assignmentToastCount = () => {
+        collect(observer.takeRecords());
+        return ids.size;
+      };
+      window.__stopAssignmentToastObserver = () => observer.disconnect();
+      return true;
+    })()`);
+    observingToasts = true;
     let committed;
     await mutate(
       {
@@ -3762,18 +3805,19 @@ export async function verifyRetailAssignmentE2E({
         countRead("/api/shipments") === beforeAckList + 1,
       "acknowledgement fresh GET and list refresh",
     );
-    assert.equal(await successToasts(), beforeToast);
     assert.deepEqual(assertState(s3, a.id), committed);
     await closeEditor();
     await send("Emulation.clearDeviceMetricsOverride");
     await shown(s3, a);
+    const successToastCount = await evaluate("window.__assignmentToastCount()");
+    assert.equal(successToastCount, 0);
     record("E2E06", committed, {
       committedBeforeInterruption: true,
       transportFailureObserved: true,
       unknownAcknowledged: true,
       freshGetCount: countRead(detailPath(s3)) - beforeAck,
       listRefreshCount: countRead("/api/shipments") - beforeAckList,
-      successToastCount: 0,
+      successToastCount,
     });
     if (failure) throw failure;
     assert.deepEqual(runtimeErrors, []);
@@ -3802,20 +3846,28 @@ export async function verifyRetailAssignmentE2E({
       scenarios,
       runtimeErrors,
     };
+  } catch (error) {
+    scenarioFailure = error;
   } finally {
-    await Promise.race([Promise.allSettled([...pending]), delay(1000)]);
     try {
+      await Promise.race([Promise.allSettled([...pending]), delay(1000)]);
       await Promise.allSettled(
         [...paused].map((requestId) =>
           send("Fetch.failRequest", { requestId, errorReason: "Aborted" }),
         ),
       );
       await send("Fetch.disable");
+      await Promise.allSettled([...pending]);
+      if (observingToasts)
+        await evaluate("window.__stopAssignmentToastObserver(); true");
+      await send("Emulation.clearDeviceMetricsOverride");
+    } catch (error) {
+      scenarioFailure ??= error;
     } finally {
       socket.removeEventListener("message", listener);
-      await send("Emulation.clearDeviceMetricsOverride");
     }
   }
+  if (scenarioFailure) throw scenarioFailure;
   if (failure) throw failure;
   assert.equal(
     await evaluate('fetch("/api/auth/session").then(r => r.status)'),
