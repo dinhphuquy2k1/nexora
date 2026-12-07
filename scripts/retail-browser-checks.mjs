@@ -458,7 +458,7 @@ export async function verifyRetailBrowser({
         async function customerRoundTrip() {
           await sidebar(
             "/customers",
-            "!!document.querySelector('#customer-search')",
+            `document.querySelector('button[aria-label="Thêm khách hàng"]')?.disabled === false`,
           );
           await click("Thêm khách hàng");
           await until(
