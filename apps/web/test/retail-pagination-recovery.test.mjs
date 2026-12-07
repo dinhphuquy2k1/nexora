@@ -47,6 +47,8 @@ function recover({
     productName: "Fixture",
   };
   let requests = 0;
+  const receiptCalls = [];
+  let queuedReceipt;
   let state = 0;
   const query = {
     page,
@@ -73,13 +75,18 @@ function recover({
           useRef: (value) => (refs[refIndex++] ??= { current: value }),
           useEffect: (fn, deps) => {
             if (deps?.length) effects.push(fn);
+            if (
+              currentRead?.completion &&
+              deps?.includes(currentRead.completion)
+            )
+              queuedReceipt = fn;
           },
         };
       if (name === "./useShipmentCustomerAssignment.ts")
         return {
           useShipmentCustomerAssignment: () => ({
             isOpen: Boolean(currentRead?.editor),
-            modalSessionId: 0,
+            modalSessionId: currentRead?.completion?.presentationSessionId ?? 0,
             shipment: currentRead?.editor ? shipment : null,
             selectedCustomer: null,
             confirmation: null,
@@ -95,13 +102,14 @@ function recover({
             canAcknowledgeReconciliation: false,
             errorMessage: null,
             unresolvedOperation: null,
-            completion: null,
+            completion: currentRead?.completion ?? null,
             accessBlock: null,
             openSession() {
               requests += 1;
               return false;
             },
             closeSession() {
+              receiptCalls.push("close");
               return false;
             },
             selectCustomer() {
@@ -124,7 +132,8 @@ function recover({
               return false;
             },
             acknowledgeCompletion() {
-              return false;
+              receiptCalls.push("acknowledge");
+              return true;
             },
           }),
         };
@@ -149,7 +158,10 @@ function recover({
             ]),
             loading: status === "loading",
             revision: 0,
-            refresh: () => 1,
+            refresh: () => {
+              receiptCalls.push("refresh");
+              return 1;
+            },
             data: data
               ? {
                   shipments: currentRead?.editor === false ? [shipment] : [],
@@ -196,6 +208,7 @@ function recover({
       state = 0;
       refIndex = 0;
       layout.length = 0;
+      queuedReceipt = undefined;
       const tree = module.exports.RetailPackageListPage({ api });
       for (const effect of layout) effect();
       // Deliberately omit passive read effects so a raw flag gap remains observable.
@@ -205,6 +218,8 @@ function recover({
         refresh: find(tree, (props) => props.ariaLabel === "Làm mới dữ liệu")
           ?.onClick,
         requests: () => requests,
+        flushReceipt: queuedReceipt,
+        receiptCalls,
       };
     }, shipment);
   }
@@ -302,6 +317,34 @@ test("V11-09: retained row action fails before refresh commit and after replacem
       assert.equal(after.requests(), 0);
       after.table.onAssignCustomer(shipment, trigger);
       assert.equal(after.requests(), 1);
+    },
+  });
+});
+
+test("Task 05 page receipt effect ignores a pending prior epoch after workspace replacement", () => {
+  const completion = {
+    workspaceEpoch: 1,
+    operationId: 8,
+    presentationSessionId: 3,
+    writeOutcome: "confirmed",
+  };
+  recover({
+    sequence(render) {
+      const old = render({ epoch: 1, editor: true, completion });
+      render({ epoch: 2, editor: true });
+      old.flushReceipt();
+      assert.deepEqual(old.receiptCalls, []);
+    },
+  });
+  recover({
+    sequence(render) {
+      const current = render({ epoch: 1, editor: true, completion });
+      current.flushReceipt();
+      assert.deepEqual(current.receiptCalls, [
+        "acknowledge",
+        "refresh",
+        "close",
+      ]);
     },
   });
 });

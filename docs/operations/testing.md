@@ -2127,3 +2127,9 @@ remains Task 05.
 ### Retail overlay cascade regression (NEXORA-080 V10-F08)
 
 The [Task 01 modal runner](../../scripts/run-customer-assignment-modal-checks.mjs) checks the outer shell for compact assign/reassign and detail, using both orders of the compiled Shared Overlay and Retail rules. The [authenticated Retail smoke](../../scripts/retail-browser-checks.mjs) checks the actual Customers → Retail sidebar sequence in the same Next.js document, including drawer and dialog geometry. Shipment GET fixtures supply rows without submitting a customer or shipment mutation. Record the fixture and authenticated route results separately.
+
+### NEXORA-080 real shipment assignment acceptance
+
+Run `sh scripts/runtime-smoke.sh` for the existing disposable runtime and authenticated browser sequence. The shipment assignment phase validates effective Compose isolation before startup, checks running container ownership and local endpoint identity, then uses synthetic fixture rows owned by the two existing authenticated actors. Only the declared single-row assignment requests are forwarded. The existing Retail read-only suite retains its mutation guard.
+
+Foundation release and sequential runs use the existing Task 01 modal, Task 02 CustomerPicker and Task 03 assignment-controller runners. The canonical CustomerPicker command is `node scripts/customer-picker-browser-checks.mjs`. It builds once from clean source and verifies artifact digests before recording evidence. Run the producer and runner through Foundation to record PR HEAD, checkout and workflow identity separately. If a suite fails, the required job fails. Reverting the scoped Task 05 workflow and smoke changes restores the earlier verification path without schema or storage changes.

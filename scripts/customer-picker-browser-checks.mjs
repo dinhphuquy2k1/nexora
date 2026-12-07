@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,6 +11,11 @@ import {
   cleanupBrowserProfile,
   terminateChildProcess,
 } from "./browser-teardown.mjs";
+
+import {
+  readGitSourceIdentity,
+  sha256File,
+} from "./customer-assignment-modal-checks.mjs";
 
 const scriptsDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(scriptsDir, "..");
@@ -72,21 +77,11 @@ const DUPLICATE_LANS = [
   }),
 ];
 
-function readGitIdentity() {
-  const runGit = (args) =>
-    execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" }).trim();
-  return {
-    sourceCommit: runGit(["rev-parse", "HEAD"]),
-    sourceTree: runGit(["rev-parse", "HEAD^{tree}"]),
-    dirtyWorktree:
-      runGit(["status", "--porcelain", "--untracked-files=all"]).length > 0,
-  };
-}
-
 export async function runCustomerPickerBrowserChecks({
   bundleDir = resolve(repoRoot, "artifacts/customer-picker-fixture"),
   outputDir = resolve(repoRoot, "artifacts/customer-picker"),
   fontPath = resolve(repoRoot, "apps/web/assets/fonts/InterVariable.woff2"),
+  buildProvenance = null,
 } = {}) {
   const executable =
     process.env.CHROME_BIN ??
@@ -2058,9 +2053,17 @@ export async function runCustomerPickerBrowserChecks({
     assert.deepEqual(runtimeErrors, [], "Expected zero runtime errors");
     assert.deepEqual(consoleErrors, [], "Expected zero console errors");
 
+    if (buildProvenance) {
+      assert.deepEqual(readGitSourceIdentity(repoRoot), buildProvenance.source);
+      assert.deepEqual(
+        await pickerDigests(bundleDir, fontPath),
+        buildProvenance.digests,
+      );
+    }
     const evidence = {
-      schemaVersion: 2,
-      gitIdentity: readGitIdentity(),
+      schemaVersion: 3,
+      gitIdentity: readGitSourceIdentity(repoRoot),
+      buildProvenance,
       verifiedCases: verified,
       productionRequestCount: requests.length,
       runtimeErrorCount: runtimeErrors.length,
@@ -2084,9 +2087,54 @@ export async function runCustomerPickerBrowserChecks({
   }
 }
 
+async function pickerDigests(bundleDir, fontPath) {
+  return {
+    bundle: await sha256File(join(bundleDir, "bundle.js")),
+    html: await sha256File(join(bundleDir, "index.html")),
+    font: await sha256File(fontPath),
+  };
+}
+
 if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  await runCustomerPickerBrowserChecks();
+  const bundleDir = resolve(repoRoot, "artifacts/customer-picker-fixture");
+  const outputDir = resolve(repoRoot, "artifacts/customer-picker");
+  const fontPath = resolve(
+    repoRoot,
+    "apps/web/assets/fonts/InterVariable.woff2",
+  );
+  await rm(join(outputDir, "evidence.json"), { force: true });
+  await rm(join(bundleDir, "build-provenance.json"), { force: true });
+  const source = readGitSourceIdentity(repoRoot);
+  assert.equal(
+    source.dirtyWorktree,
+    false,
+    "CustomerPicker canonical run requires clean source",
+  );
+  const fixtureEntry = "apps/web/test/fixtures/customer-picker-entry.tsx";
+  const args = ["scripts/build-retail-fixture.mjs", bundleDir, fixtureEntry];
+  execFileSync(process.execPath, args, { cwd: repoRoot, stdio: "inherit" });
+  assert.deepEqual(readGitSourceIdentity(repoRoot), source);
+  const buildProvenance = {
+    source,
+    fixtureEntry,
+    buildCommand: ["node", ...args],
+    digests: await pickerDigests(bundleDir, fontPath),
+    checkoutSha: source.sourceCommit,
+    prHead: process.env.NEXORA_PR_HEAD ?? null,
+    workflowRunId: process.env.GITHUB_RUN_ID ?? null,
+    verificationMode: "clean-source-build-and-run",
+  };
+  await runCustomerPickerBrowserChecks({
+    bundleDir,
+    outputDir,
+    fontPath,
+    buildProvenance,
+  });
+  await writeFile(
+    join(bundleDir, "build-provenance.json"),
+    JSON.stringify(buildProvenance, null, 2),
+  );
 }

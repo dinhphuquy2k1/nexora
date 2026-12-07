@@ -133,6 +133,23 @@ export function validateFoundation(
     seq["continue-on-error"] === undefined ||
       seq["continue-on-error"] === false,
   );
+  for (const [id, script] of [
+    ["assignment-modal", "run-customer-assignment-modal-checks"],
+    ["customer-picker", "customer-picker-browser-checks"],
+    ["assignment-controller", "shipment-customer-assignment-browser-checks"],
+  ]) {
+    const run = `node scripts/ci-run.mjs ${id} node scripts/${script}.mjs`;
+    for (const lane of [workflow.jobs["release-operations"], seq]) {
+      const index = command(lane, run);
+      assert.equal(lane.steps[index].id, id);
+      assert.equal(lane.steps.filter((step) => step.run === run).length, 1);
+    }
+    assert.ok(
+      !workflow.jobs["development-quality"].steps.some((step) =>
+        step.run?.includes(script),
+      ),
+    );
+  }
   const ordered = [
     "sh scripts/quality-docker.sh",
     "node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance",

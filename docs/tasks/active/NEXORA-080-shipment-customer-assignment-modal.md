@@ -14,10 +14,10 @@ Task 02 delivers production `CustomerPicker`. Task 03 delivers the isolated Reta
 
 Task ID: NEXORA-080
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-07-shipment-customer-assignment-modal-v11-f08
-Reviewed baseline: 0ef1e32ab4fac215e0a77ae84cbbf35d37912b7c
-Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-07-shipment-customer-assignment-modal-v11-f08.md
-Design SHA-256: df6a1a87e1354f0caf11748436a22e9bf07bcbb9bc2fa33c5c1d3edf4df4497b
+Plan revision: rev-2026-12-07-shipment-customer-assignment-modal-v12
+Reviewed baseline: 696d17cbf8c5dae49ad399a3f0a3ee35058d19df
+Design Snapshot: docs/tasks/design-reviews/NEXORA-080-rev-2026-12-07-shipment-customer-assignment-modal-v12.md
+Design SHA-256: 7e4e2e4641f8d0dd619af47d0c5c276f9175ea4a4569a34bdd59e4d5e70d48bc
 
 | Component                  | Existing implementations                                                                                                                                                 | Domain owner                              | Reuse alternatives                                              | Selected approach                                                                                                                                                                                                                                                                                                                                                             | Rationale                                                                                                                             | Risks                                                        | Verification                                                                                                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -155,3 +155,16 @@ Task 03 v9 is **OWNER ACCEPTED**. Task 04 v11 is implemented and remains at the 
 [Design delta F08](../design-reviews/NEXORA-080-rev-2026-12-07-shipment-customer-assignment-modal-v11-f08.md) preserves the prior v11 snapshot and scopes the change to two Retail overlay selectors. Shared defaults, Retail open layout and the compact variant now have specificity `0,1,0`, `0,2,0` and `0,3,0` respectively.
 
 Chromium baseline with the real Shared rule after Retail produced 24 px outer padding, an inset header, and `auto` overflow. Compact stayed 520 px while its border fell back to the shared token. Detail fell from 860 px to 520 px. Shared-first baseline kept the intended geometry. The Task 01 runner now exercises both orders and restores the stylesheet after sampling. The authenticated Retail browser check uses real sidebar navigation, same-document identity and read-only shipment projections. Exact final source outcomes are recorded on PR #80.
+
+### Task 05 v12 — Real Docker/API acceptance
+
+Task 05 covers the real UI and persisted Backend contract, plus mandatory browser regression integration. Task 04 manual acceptance still awaits the owner.
+
+| Evidence   | Verification boundary                                                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| E2E01–02   | Actual Retail actions and same-origin Backend responses, independent PostgreSQL snapshots, reconciliation, list refresh and reload.                                            |
+| E2E03–05   | A competing real assignment makes an editor stale, an isolated target is deactivated as a fixture precondition, and a second actor's foreign fixtures are excluded.            |
+| E2E06      | A genuine successful response must be intercepted after an independent committed-state check, followed by explicit acknowledgement and fresh reads.                            |
+| Foundation | Release owns Tasks 01–03 and the real assignment smoke. Sequential runs the same browser suites and runtime smoke. The evidence artifact binds source and checkout separately. |
+
+Exact execution status and limitations are recorded on PR #80. Manual physical-device and screen-reader acceptance remain pending.

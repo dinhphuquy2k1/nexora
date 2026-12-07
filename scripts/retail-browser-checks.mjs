@@ -23,6 +23,7 @@ import {
 // Extends the existing Chromium session; fixture origin exists only during this test.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { URLSearchParams } from "node:url";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +39,26 @@ const viewports = [
   [390, 844],
   [375, 812],
 ];
+async function clickVisibleAssignmentTrigger(send, evaluate, selector) {
+  const target = await evaluate(`(() => {
+    const trigger=document.querySelector(${JSON.stringify(selector)});
+    if (!trigger?.isConnected) return {present:false};
+    trigger.scrollIntoView({block:'center',inline:'center',behavior:'instant'});
+    const {x,y,width,height}=trigger.getBoundingClientRect();
+    const cx=x+width/2, cy=y+height/2;
+    return {
+      present:true, enabled:!trigger.disabled, visible:width>0 && height>0 && cx>=0 && cy>=0 && cx<innerWidth && cy<innerHeight,
+      hit:trigger.contains(document.elementFromPoint(cx,cy)),
+    };
+  })()`);
+  assert.deepEqual(
+    target,
+    { present: true, enabled: true, visible: true, hit: true },
+    "Assignment pointer admission and hit test",
+  );
+  await pickerPointer(send, evaluate, selector);
+}
+
 export async function verifyRetailBrowser({
   send,
   evaluate,
@@ -471,7 +492,12 @@ export async function verifyRetailBrowser({
                 rect.right - header.right - parseFloat(style.borderRightWidth),
                 header.top - rect.top - parseFloat(style.borderTopWidth),
               ],
-              footerInShell: (dialog.querySelector('footer')?.getBoundingClientRect().bottom ?? rect.bottom) <= rect.bottom + 1,
+              footerInShell: (() => {
+                const footer=dialog.querySelector('footer');
+                if (!footer) return !dialog.querySelector('[data-assignment-mode]');
+                const bounds=footer.getBoundingClientRect();
+                return bounds.height > 0 && bounds.top >= rect.top && bounds.bottom <= rect.bottom + 1;
+              })(),
               bodyOverflowY: getComputedStyle(dialog.querySelector('[class*="modalBody"], [class*="body"]')).overflowY,
             };
           })()`);
@@ -485,17 +511,10 @@ export async function verifyRetailBrowser({
           return shell;
         }
         async function openAssignment(selector, mode) {
-          const target = `document.querySelector(${JSON.stringify(selector)})`;
-          await until(`${target}?.disabled === false`);
-          assert.equal(
-            await evaluate(`(() => {
-              const trigger = ${target};
-              trigger.focus();
-              return document.activeElement === trigger;
-            })()`),
-            true,
+          await until(
+            `document.querySelector(${JSON.stringify(selector)})?.disabled === false`,
           );
-          await key("Enter");
+          await clickVisibleAssignmentTrigger(send, evaluate, selector);
           await until(
             `!!document.querySelector('dialog[open] [data-assignment-mode="${mode}"]')`,
           );
@@ -3192,5 +3211,532 @@ export async function verifyRetailBrowser({
       [],
       "no unavailable Shipment API or fixture writes",
     );
+  }
+}
+
+// This phase is called only after disposable Docker ownership is validated.
+export async function verifyRetailAssignmentE2E({
+  send,
+  evaluate,
+  socket,
+  baseUrl,
+  checks,
+  customers,
+  shipments,
+  actorId,
+  readShipment,
+  readCustomer,
+  deactivateTarget,
+}) {
+  const [a, b, c, foreign] = customers;
+  const [s1, s2, s3, s4] = shipments;
+  const endpoint = "/api/shipments/customer-assignment";
+  const input = "dialog[open] input[role=combobox]";
+  const submit = "dialog[open] button[type=submit]";
+  const close = "dialog[open] header button";
+  const pending = new Set();
+  const paused = new Set();
+  const responses = [];
+  const reads = [];
+  const runtimeErrors = [];
+  let expected, admitted, failure;
+  let attempts = 0;
+  const command = (shipment, customer, original) => ({
+    customerId: customer.id,
+    shipments: [{ id: shipment.id, expectedCustomerId: original }],
+    confirmReassignment: original !== null,
+  });
+  const phase = (name) => checks.step("RETAIL_ASSIGNMENT_" + name);
+  const assertState = (shipment, customerId) => {
+    const state = readShipment(shipment.id);
+    assert.equal(state.owner_user_id, shipment.owner);
+    assert.equal(state.customer_id, customerId);
+    assert.equal(state.shipment_kind, "RETAIL_PARCEL");
+    assert.equal(state.sync_hidden_at, null);
+    return state;
+  };
+  const assertWrite = (shipment, customer, before) => {
+    const state = assertState(shipment, customer.id);
+    assert.equal(state.updated_by_user_id, actorId);
+    assert.ok(Date.parse(state.updated_at) > Date.parse(before.updated_at));
+    assert.deepEqual(
+      {
+        ...state,
+        customer_id: before.customer_id,
+        updated_by_user_id: before.updated_by_user_id,
+        updated_at: before.updated_at,
+      },
+      before,
+    );
+    return state;
+  };
+
+  const listener = ({ data }) => {
+    const message = JSON.parse(data);
+    if (
+      message.method === "Runtime.exceptionThrown" ||
+      (message.method === "Runtime.consoleAPICalled" &&
+        message.params.type === "error")
+    )
+      runtimeErrors.push(message.method);
+    if (message.method === "Network.responseReceived") {
+      const url = new URL(message.params.response.url);
+      if (url.origin === baseUrl && message.params.response.status === 200)
+        reads.push(url);
+    }
+    if (message.method !== "Fetch.requestPaused") return;
+    const p = message.params;
+    const { requestId, request } = p;
+    paused.add(requestId);
+    const job = (async () => {
+      const url = new URL(request.url);
+      if (
+        p.responseStatusCode !== undefined ||
+        p.responseErrorReason !== undefined
+      ) {
+        assert.ok(
+          admitted && admitted.networkId && admitted.networkId === p.networkId,
+        );
+        assert.equal(p.responseStatusCode, admitted.status);
+        const raw = await send("Fetch.getResponseBody", { requestId });
+        const body = JSON.parse(
+          raw.base64Encoded
+            ? Buffer.from(raw.body, "base64").toString("utf8")
+            : raw.body,
+        );
+        if (admitted.action)
+          assert.deepEqual(body.results, [
+            {
+              shipmentId: admitted.body.shipments[0].id,
+              action: admitted.action,
+            },
+          ]);
+        if (admitted.code) assert.equal(body.code, admitted.code);
+        if (admitted.drop) {
+          admitted.drop();
+          await send("Fetch.failRequest", { requestId, errorReason: "Failed" });
+        } else {
+          await send("Fetch.continueResponse", { requestId });
+        }
+        responses.push({
+          scenario: admitted.scenario,
+          status: p.responseStatusCode,
+          action: admitted.action,
+          code: admitted.code,
+          responseInterrupted: !!admitted.drop,
+        });
+        admitted = undefined;
+      } else if (["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+        await send("Fetch.continueRequest", { requestId });
+      } else {
+        attempts++;
+        assert.equal(url.origin, baseUrl);
+        assert.equal(url.pathname + url.search, endpoint);
+        assert.equal(request.method, "POST");
+        assert.ok(expected && !admitted, "Unplanned or duplicate write");
+        const postData =
+          request.postData ??
+          (await send("Network.getRequestPostData", { requestId: p.networkId }))
+            .postData;
+        assert.deepEqual(JSON.parse(postData), expected.body);
+        admitted = { ...expected, networkId: p.networkId };
+        expected = undefined;
+        await send("Fetch.continueRequest", {
+          requestId,
+          interceptResponse: true,
+        });
+      }
+    })()
+      .catch(async (error) => {
+        failure ??= error;
+        await send("Fetch.failRequest", {
+          requestId,
+          errorReason: "Aborted",
+        }).catch(() => {});
+      })
+      .finally(() => {
+        paused.delete(requestId);
+        pending.delete(job);
+      });
+    pending.add(job);
+  };
+  async function until(predicate, description = predicate) {
+    for (let i = 0; i < 150; i++) {
+      if (failure) throw failure;
+      if (
+        typeof predicate === "function"
+          ? await predicate()
+          : await evaluate(predicate)
+      )
+        return;
+      await delay(100);
+    }
+    throw Error("Assignment E2E condition timed out: " + description);
+  }
+  const exists = (selector) =>
+    `!!document.querySelector(${JSON.stringify(selector)})`;
+  const textHas = (selector, value) =>
+    `document.querySelector(${JSON.stringify(selector)})?.textContent.includes(${JSON.stringify(value)})`;
+  const ready =
+    "document.querySelector('[data-read-state]')?.dataset.readState==='ready'";
+  const row = (shipment, mobile = false) =>
+    mobile
+      ? `[data-mobile-shipment]:has(button[aria-label="Xem chi tiết kiện hàng ${shipment.tracking}"])`
+      : `tbody tr[data-package-id="${shipment.id}"]`;
+  async function load(tracking) {
+    const query = new URLSearchParams({
+      search: tracking,
+      pageSize: "10",
+      status: "all",
+    });
+    await send("Page.navigate", {
+      url: baseUrl + "/shipments/retail?" + query,
+    });
+    await until(
+      `location.search===${JSON.stringify("?" + query)} || new URLSearchParams(location.search).get('search')===${JSON.stringify(tracking)}`,
+    );
+    await until(ready);
+  }
+  async function type(selector, value) {
+    await evaluate(`(() => {
+      const input = document.querySelector(${JSON.stringify(selector)});
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      return true;
+    })()`);
+  }
+  async function pointer(selector) {
+    await until(exists(selector));
+    await clickVisibleAssignmentTrigger(send, evaluate, selector);
+  }
+  async function open(shipment, reassign = false, mobile = false) {
+    await until(exists(row(shipment, mobile)));
+    await pointer(
+      row(shipment, mobile) +
+        (reassign
+          ? ' button[aria-label^="Thay đổi khách hàng liên kết"]'
+          : ` ${mobile ? "[data-mobile-customer]" : "[data-column=customer]"} button:not([aria-label])`),
+    );
+    await until(exists(input));
+  }
+  async function searchPicker(customer, present = true) {
+    await pointer(input);
+    const previous = reads.length;
+    await type(input, customer.name);
+    await until(
+      () =>
+        reads
+          .slice(previous)
+          .some(
+            (u) =>
+              u.pathname === "/api/customers" &&
+              u.searchParams.get("q") === customer.name,
+          ),
+      "actual CustomerPicker GET",
+    );
+    const option = `[data-customer-id="${customer.id}"]`;
+    if (present) await pointer(option);
+    else {
+      await until(
+        `document.querySelector('dialog[open] [role=combobox]')?.getAttribute('aria-expanded')==='true' && !document.querySelector('dialog[open] [aria-busy=true]')`,
+      );
+      assert.equal(await evaluate(exists(option)), false);
+    }
+  }
+  async function mutate(spec, action) {
+    const previous = responses.length;
+    assert.ok(!expected && !admitted);
+    expected = spec;
+    await action();
+    await until(
+      () => responses.length === previous + 1,
+      spec.scenario + " API response",
+    );
+  }
+  async function browserPost(body) {
+    return evaluate(
+      `fetch(${JSON.stringify(endpoint)}, {method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}}).then(r=>r.status)`,
+    );
+  }
+  async function shown(shipment, customer) {
+    const selector = row(shipment) + " [data-column=customer]";
+    await until(
+      `${textHas(selector, customer.name)} && ${textHas(selector, readCustomer(customer.id).code)}`,
+    );
+  }
+  async function closeEditor() {
+    await pointer(close);
+    await until("!document.querySelector('dialog[open]')");
+  }
+  function confirmCustomer() {
+    return pointer("dialog[open] input[type=checkbox]");
+  }
+  const countRead = (path) => reads.filter((u) => u.pathname === path).length;
+  const clickAck = () => pointer("dialog[open] button[data-e2e-ack]");
+  const detailPath = (shipment) => "/api/shipments/" + shipment.id;
+  const successToasts = () =>
+    evaluate(
+      "document.querySelectorAll('[data-toast-id^=shipment-assignment-]').length",
+    );
+  await send("Network.enable");
+  socket.addEventListener("message", listener);
+  try {
+    await send("Fetch.enable", {
+      patterns: [{ urlPattern: "*/api/*", requestStage: "Request" }],
+    });
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    for (const customer of customers) {
+      const record = readCustomer(customer.id);
+      assert.equal(record.owner, customer.owner);
+      assert.equal(record.status, "ACTIVE");
+    }
+    phase("E2E01");
+    const initial = assertState(s1, null);
+    await load(s1.tracking);
+    const query = await evaluate("location.search");
+    await open(s1);
+    await searchPicker(a);
+    const detailBefore = countRead(detailPath(s1));
+    const listBefore = countRead("/api/shipments");
+    await mutate(
+      {
+        scenario: "E2E01",
+        body: command(s1, a, null),
+        status: 200,
+        action: "ASSIGNED",
+      },
+      () => pointer(submit),
+    );
+    await until("!document.querySelector('dialog[open]')");
+    await shown(s1, a);
+    assert.equal(
+      await evaluate("document.activeElement?.id"),
+      "retail-packages-heading",
+    );
+    assert.ok(countRead(detailPath(s1)) > detailBefore);
+    assert.ok(countRead("/api/shipments") > listBefore);
+    const assigned = assertWrite(s1, a, initial);
+    await load(s1.tracking);
+    await shown(s1, a);
+
+    phase("E2E02");
+    await open(s1, true);
+    await until(textHas("dialog[open]", a.name));
+    await searchPicker(b);
+    await until(textHas("dialog[open]", b.name));
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(submit)}).disabled`,
+      ),
+      true,
+    );
+    await confirmCustomer();
+    await mutate(
+      {
+        scenario: "E2E02",
+        body: command(s1, b, a.id),
+        status: 200,
+        action: "REASSIGNED",
+      },
+      () => pointer(submit),
+    );
+    await until("!document.querySelector('dialog[open]')");
+    await shown(s1, b);
+    assert.equal(await evaluate("location.search"), query);
+    assertWrite(s1, b, assigned);
+    await load(s1.tracking);
+    await shown(s1, b);
+
+    phase("E2E03");
+    const s2Initial = assertState(s2, a.id);
+    await load(s2.tracking);
+    await open(s2, true);
+    await searchPicker(c);
+    await confirmCustomer();
+    const competing = command(s2, b, a.id);
+    await mutate(
+      {
+        scenario: "E2E03-competing",
+        body: competing,
+        status: 200,
+        action: "REASSIGNED",
+      },
+      () => browserPost(competing),
+    );
+    const competed = assertWrite(s2, b, s2Initial);
+    await mutate(
+      {
+        scenario: "E2E03-stale",
+        body: command(s2, c, a.id),
+        status: 409,
+        code: "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT",
+      },
+      () => pointer(submit),
+    );
+    await until(textHas("dialog[open]", b.name));
+    await until(
+      "document.querySelector('dialog[open] input[type=checkbox]')?.checked===false",
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(submit)}).disabled`,
+      ),
+      true,
+    );
+    assert.deepEqual(assertState(s2, b.id), competed);
+    await shown(s2, b);
+    await closeEditor();
+
+    phase("E2E04");
+    assert.equal(readCustomer(c.id).status, "ACTIVE");
+    await open(s2, true);
+    await searchPicker(c);
+    await confirmCustomer();
+    deactivateTarget();
+    assert.equal(readCustomer(c.id).status, "INACTIVE");
+    await mutate(
+      {
+        scenario: "E2E04",
+        body: command(s2, c, b.id),
+        status: 409,
+        code: "CUSTOMER_INACTIVE",
+      },
+      () => pointer(submit),
+    );
+    await until(exists("dialog[open] [role=alert]"));
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(submit)}).disabled`,
+      ),
+      true,
+    );
+    assert.deepEqual(assertState(s2, b.id), competed);
+    await searchPicker(a);
+    await closeEditor();
+
+    phase("E2E05");
+    const ownBefore = assertState(s3, null);
+    const foreignBefore = assertState(s4, foreign.id);
+    await load(s3.tracking);
+    await open(s3);
+    await searchPicker(foreign, false);
+    await closeEditor();
+    await load(s4.tracking);
+    assert.equal(await evaluate(exists(row(s4))), false);
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('tbody tr[data-package-id]').length",
+      ),
+      0,
+    );
+    const foreignProbe = command(s3, foreign, null);
+    await mutate(
+      { scenario: "E2E05", body: foreignProbe, status: 404, code: "NOT_FOUND" },
+      () => browserPost(foreignProbe),
+    );
+    assert.deepEqual(assertState(s3, null), ownBefore);
+    assert.deepEqual(assertState(s4, foreign.id), foreignBefore);
+
+    phase("E2E06");
+    await load(s3.tracking);
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await open(s3, false, true);
+    await searchPicker(a);
+    const footer = await evaluate(`(() => {
+      const d=document.querySelector('dialog[open]');
+      const f=d.querySelector('footer');
+      const body=d.querySelector('[class*="body"]');
+      return !!f && !!body && !body.contains(f) && getComputedStyle(body).overflowY==='auto' &&
+        f.getBoundingClientRect().height > 0 && f.getBoundingClientRect().bottom <= d.getBoundingClientRect().bottom;
+    })()`);
+    assert.equal(footer, true);
+    const beforeLossReads = countRead(detailPath(s3));
+    const beforeToast = await successToasts();
+    let committed;
+    await mutate(
+      {
+        scenario: "E2E06",
+        body: command(s3, a, null),
+        status: 200,
+        action: "ASSIGNED",
+        drop: () => {
+          committed = assertWrite(s3, a, ownBefore);
+        },
+      },
+      () => pointer(submit),
+    );
+    assert.ok(committed);
+    await until(
+      () => countRead(detailPath(s3)) > beforeLossReads,
+      "initial reconciliation GET",
+    );
+    await until(
+      `[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Đã kiểm tra')`,
+    );
+    const beforeAck = countRead(detailPath(s3));
+    const beforeAckList = countRead("/api/shipments");
+    await evaluate(
+      `[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Đã kiểm tra').setAttribute('data-e2e-ack','');true`,
+    );
+    await clickAck();
+    await until(
+      () =>
+        countRead(detailPath(s3)) === beforeAck + 1 &&
+        countRead("/api/shipments") === beforeAckList + 1,
+      "acknowledgement fresh GET and list refresh",
+    );
+    assert.equal(await successToasts(), beforeToast);
+    assert.deepEqual(assertState(s3, a.id), committed);
+    await closeEditor();
+    await send("Emulation.clearDeviceMetricsOverride");
+    await shown(s3, a);
+    if (failure) throw failure;
+    assert.deepEqual(runtimeErrors, []);
+    assert.equal(attempts, 7);
+    const evidence = {
+      checkout: process.env.GITHUB_SHA ?? null,
+      prHead: process.env.NEXORA_PR_HEAD ?? null,
+      runId: process.env.GITHUB_RUN_ID ?? null,
+      actors: { operator: actorId, foreign: foreign.owner },
+      fixtures: { customers, shipments },
+      attempts,
+      responses,
+      runtimeErrors,
+      committedResponseInterrupted: true,
+    };
+    if (process.env.M3_EVIDENCE_DIR) {
+      await mkdir(process.env.M3_EVIDENCE_DIR, { recursive: true });
+      await writeFile(
+        resolve(process.env.M3_EVIDENCE_DIR, "retail-assignment-e2e.json"),
+        JSON.stringify(evidence, null, 2) + "\n",
+      );
+    }
+    console.log(
+      "RETAIL_ASSIGNMENT_REAL_E2E_PASS",
+      JSON.stringify({ attempts, responses }),
+    );
+  } finally {
+    await Promise.race([Promise.allSettled([...pending]), delay(1000)]);
+    try {
+      await Promise.allSettled(
+        [...paused].map((requestId) =>
+          send("Fetch.failRequest", { requestId, errorReason: "Aborted" }),
+        ),
+      );
+      await send("Fetch.disable");
+    } finally {
+      socket.removeEventListener("message", listener);
+      await send("Emulation.clearDeviceMetricsOverride");
+    }
   }
 }
