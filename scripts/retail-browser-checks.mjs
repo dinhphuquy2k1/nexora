@@ -485,7 +485,17 @@ export async function verifyRetailBrowser({
           return shell;
         }
         async function openAssignment(selector, mode) {
-          await pickerPointer(send, evaluate, selector);
+          const target = `document.querySelector(${JSON.stringify(selector)})`;
+          await until(`${target}?.disabled === false`);
+          assert.equal(
+            await evaluate(`(() => {
+              const trigger = ${target};
+              trigger.focus();
+              return document.activeElement === trigger;
+            })()`),
+            true,
+          );
+          await key("Enter");
           await until(
             `!!document.querySelector('dialog[open] [data-assignment-mode="${mode}"]')`,
           );
@@ -500,27 +510,33 @@ export async function verifyRetailBrowser({
           deviceScaleFactor: 1,
           mobile: false,
         });
+        checks.step("RETAIL_OVERLAY_DIRECT");
         await openAssignment(assign, "assign");
         const direct = await inspectShell(520);
         await closeOverlay();
+        checks.step("RETAIL_OVERLAY_CUSTOMER_TO_RETAIL");
         await customerRoundTrip();
         await openAssignment(assign, "assign");
         const afterCustomer = await inspectShell(520);
         await closeOverlay();
+        checks.step("RETAIL_OVERLAY_REASSIGN");
         await openAssignment(reassign, "reassign");
         const reassignment = await inspectShell(520);
         await until("!!document.querySelector('dialog[open] [role=note]')");
         await closeOverlay();
+        checks.step("RETAIL_OVERLAY_REPEATED");
         await customerRoundTrip();
         await openAssignment(assign, "assign");
         const repeated = await inspectShell(520);
         await closeOverlay();
+        checks.step("RETAIL_OVERLAY_DETAIL");
         await click("Xem chi tiết kiện hàng FIXTURE0000");
         await until(
           "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
         );
         const detail = await inspectShell(860);
         await closeOverlay();
+        checks.step("RETAIL_OVERLAY_RESPONSIVE");
         const mobile = [];
         for (const width of [390, 375]) {
           await send("Emulation.setDeviceMetricsOverride", {
