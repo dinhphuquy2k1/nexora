@@ -475,7 +475,7 @@ export async function verifyRetailBrowser({
             await evaluate(
               "document.querySelector('dialog[open]').getBoundingClientRect().width",
             ),
-            540,
+            580,
           );
           await click("Đóng biểu mẫu");
           await until("!document.querySelector('dialog[open]')");

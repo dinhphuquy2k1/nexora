@@ -130,3 +130,15 @@ return text required for default native form activation. Adding the same
 CDP Enter text used elsewhere in the repository restored one implicit submit
 event and one POST. The revised probe extends the prior positive browser
 run with native CDP activation. Production files and the v3 plan are unchanged.
+
+Foundation [47816164982](https://github.com/dinhphuquy2k1/nexora/actions/runs/47816164982)
+used source `66c7a769d3c165606a88c35cda32977681cd94d3` and merge checkout
+`4e9c2775beb696e3867d432f385448d5454fbdd7`. The authenticated admin
+Customer suite passed real API/UI CRUD, address default/delete, keyboard
+and viewport checks. The
+[Customer UI evidence](https://github.com/dinhphuquy2k1/nexora/actions/runs/47816164982/artifacts/16059480626)
+contains the computed Create geometry. The 1440×900 and 390×844 captures
+were opened and reviewed. Release smoke then failed the same-document
+Retail → Customers → Retail regression because its Create assertion still
+expected 540px and measured 580px. The expected Create width was updated
+in that consumer test. Retail modal dimensions and assertions remain unchanged.
