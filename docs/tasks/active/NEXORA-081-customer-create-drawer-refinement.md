@@ -118,3 +118,15 @@ and this check does not establish WCAG AA text contrast for that action.
 The dark close control measured 9.50:1 at rest and 8.83:1 on hover.
 Reference-image comparison, independent review and final hosted gates are
 tracked separately from these automated and self-reviewed results.
+
+## Hosted browser harness correction
+
+Foundation run [47814605153](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814605153)
+on source `e872a84a1546c9afffc3e09129790727cf571d31` failed its release
+runtime/browser smoke. Its archived Customer captures reached the Create and
+initial-address panels. Chromium reproduced a test-driver issue locally:
+the generic CDP key helper dispatched Enter keydown/up without the carriage
+return text required for default native form activation. Adding the same
+CDP Enter text used elsewhere in the repository restored one implicit submit
+event and one POST. The revised probe extends the prior positive browser
+run with native CDP activation. Production files and the v3 plan are unchanged.

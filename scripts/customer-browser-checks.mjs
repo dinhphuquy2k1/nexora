@@ -767,7 +767,14 @@ export async function verifyCustomerBrowser({
       form.elements.name.focus();
       return true;
     })()`);
-    await listKey(send, "Enter", 13);
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    await send("Input.dispatchKeyEvent", {
+      ...enter,
+      type: "keyDown",
+      text: "\r",
+      unmodifiedText: "\r",
+    });
+    await send("Input.dispatchKeyEvent", { ...enter, type: "keyUp" });
     await until("window.nexoraCreateSubmissions.length > 0");
     assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
       "Tạo khách hàng",
