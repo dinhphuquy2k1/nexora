@@ -1,8 +1,8 @@
 # NEXORA-080 — Shipment Customer Assignment Modal Shell & Visual Implementation
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED (Tasks 00–05)
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Scope
 
@@ -90,6 +90,8 @@ Execute `pnpm docs:check`, `pnpm preflight:check`, `pnpm --filter @nexora/ui tes
 | Task 03 v9 Chromium deferred + HTTP composition suite (`V8-F02`–`F06`, `V8-F08`)               | `node scripts/shipment-customer-assignment-browser-checks.mjs` (`SHIPMENT_CUSTOMER_ASSIGNMENT_BROWSER_PASS`, `30` scenarios = `23` deferred `[POST=27, GET=34]` + `7` loopback HTTP `[POST=7, GET=5]`, exact source & bundle digest provenance, `0` runtime/console errors, covering terminal 401/403, receipt close-before/after-commit persistence & exact consumption, epoch render isolation, and real Workspace 401 + stale 401 fencing)                                                                                                                                                             | 2026-12-06 | PASS   |
 | Task 04 v10 design snapshot & frozen-boundary audit (`v10`)                                    | Immutable snapshot `rev-2026-12-06-shipment-customer-assignment-modal-v10` above `554b3e873a722445a495b6f0ca369bf44189e48e`, SHA-256 `2ede4129efae45fe5c16e53f3bc5173c28fa56038949cbe9e5ab998cb14c6b74`; independent read-only code review reported `0` P1 / `0` P2 findings and confirmed zero frozen-file, new-production-file, or new-runner additions                                                                                                                                                                                                                                                 | 2026-12-06 | PASS   |
 | Task 04 v10 Retail integration Playwright/CDP & Node checks (`INT01`–`INT12`)                  | `pnpm format:check`, `pnpm lint`, `pnpm test:lint`, `pnpm docs:check`, `pnpm preflight:check`, `pnpm contracts:check`, `pnpm --filter @nexora/ui typecheck` & `test`, `pnpm --filter @nexora/web typecheck`, 14 Web/runner unit & SSR suites (`158/158`), plus `verifyRetailBrowser({ fixtureOnly: true })` covering `RETAIL_ASSIGNMENT_INTEGRATION` (`INT01`–`INT12` with `<StrictMode>` + real loopback `GET /api/customers` + `RETAIL_ASSIGNMENT_INTEGRATION_PASS`); clean-HEAD re-run recorded on PR #80                                                                                              | 2026-12-06 | PASS   |
+| Rule A merge                                                                                   | [PR #80](https://github.com/dinhphuquy2k1/nexora/pull/80) merged at 08:01:19 UTC into main as `6b27d65811139f5229f1410f0e8c544fea340ceb`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | 2026-12-07 | PASS   |
+| Post-merge automated verification                                                              | Foundation [47776617574](https://github.com/dinhphuquy2k1/nexora/actions/runs/47776617574) ran on checkout `6b27d65811139f5229f1410f0e8c544fea340ceb`. [Release job 146485295202](https://github.com/dinhphuquy2k1/nexora/actions/runs/47776617574/job/146485295202) passed Assignment modal, CustomerPicker, Shipment assignment controller, release runtime/browser smoke, public HTTPS and DB/storage persistence. Development job `146485295518` passed migrated integration. Preflight run `47776617081`, job `146485293862`, passed governance and tests.                                           | 2026-12-07 | PASS   |
 
 ### Historical Task 04 Revision v10 Acceptance Mapping (`INT01`–`INT12`)
 
@@ -120,7 +122,7 @@ Execute `pnpm docs:check`, `pnpm preflight:check`, `pnpm --filter @nexora/ui tes
 
 ## Remaining Checks
 
-Physical mobile virtual keyboards, NVDA, VoiceOver and TalkBack are NOT RUN. Task 04 v11 manual owner acceptance is pending. The current Task 05 section records the automated verification checkpoint.
+Task 04 manual owner acceptance, physical mobile virtual keyboards, NVDA, VoiceOver and TalkBack carry forward to [NEXORA-047](../active/NEXORA-047-frontend-reference-acceptance.md#nexora-080-closure-follow-up) as PLANNED / NOT VERIFIED. The Task 05 section records historical automated verification checkpoints.
 
 Historical note: `Tasks 03–05 NOT STARTED` / `Tasks 04–05 planned` in prior Task 02–03 rows reflects the repository state at those respective checkpoints.
 

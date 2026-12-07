@@ -45,3 +45,14 @@ Retain manual visual acceptance and approved ZIP (3) source comparison (`e5c253f
 ## NEXORA-079 closure follow-up
 
 Retain physical mobile virtual keyboard testing and manual screen-reader (`NVDA`/`VoiceOver`/`TalkBack`) verification for Shared `SearchableCombobox` as `PLANNED` / `NOT VERIFIED`. Automated SSR, real `hydrateRoot()`, `<StrictMode>`, native form/`Overlay`, `PortalTarget`, Chromium AX tree, Docker fixture build, and hosted `main` CI checks passed through merge commit `39b7a893c1a5051386f5daf4396f8c9a45edd730`. See [NEXORA-079](../completed/NEXORA-079-shared-searchable-combobox.md) closure evidence.
+
+## NEXORA-080 closure follow-up
+
+Task 04 manual owner acceptance for the Retail Shipment Customer Assignment
+modal remains PLANNED / NOT VERIFIED. Use the
+[Task 04 manual checklist](../completed/NEXORA-080-shipment-customer-assignment-modal.md#task-04-manual-owner-acceptance)
+to review direct and same-document navigation, assignment and reassignment,
+overlay exclusivity, keyboard focus, and recovery in the mounted page. Physical
+mobile virtual keyboard and manual NVDA, VoiceOver and TalkBack checks also
+remain PLANNED / NOT VERIFIED. The automated post-merge Foundation run covers
+the merged source and does not record owner acceptance.
