@@ -1119,13 +1119,13 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   box-shadow: none;
 }
 
-.packageOverlay {
+.packageOverlay[open] {
   width: min(860px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
   padding: 0;
   overflow: hidden;
 }
-.packageOverlayCompact {
+.packageOverlay.packageOverlayCompact[open] {
   width: min(520px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
   border-color: var(--color-border-subtle);

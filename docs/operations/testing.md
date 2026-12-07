@@ -2123,3 +2123,7 @@ passive effects, to cover the first denied-to-loading projection and a retained
 row action during refresh. Chromium exercises the real composition with synthetic
 shipment adapter calls and real loopback CustomerPicker GETs. Real Backend E2E
 remains Task 05.
+
+### Retail overlay cascade regression (NEXORA-080 V10-F08)
+
+The [Task 01 modal runner](../../scripts/run-customer-assignment-modal-checks.mjs) checks the outer shell for compact assign/reassign and detail, using both orders of the compiled Shared Overlay and Retail rules. The [authenticated Retail smoke](../../scripts/retail-browser-checks.mjs) checks the actual Customers → Retail sidebar sequence in the same Next.js document, including drawer and dialog geometry. Shipment GET fixtures supply rows without submitting a customer or shipment mutation. Record the fixture and authenticated route results separately.

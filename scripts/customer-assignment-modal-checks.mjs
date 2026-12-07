@@ -609,6 +609,69 @@ export async function runCustomerAssignmentModalChecks({
       "assign-default dialog",
     );
 
+    const readDialogShell = `(dlg, hdr) => {
+      const style = getComputedStyle(dlg);
+      const dialog = dlg.getBoundingClientRect();
+      const header = hdr.getBoundingClientRect();
+      return {
+        width: dialog.width,
+        borderColor: style.borderTopColor,
+        dialogPadding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+        headerLeftGap: header.left - dialog.left - parseFloat(style.borderLeftWidth),
+        headerRightGap: dialog.right - header.right - parseFloat(style.borderRightWidth),
+        headerTopGap: header.top - dialog.top - parseFloat(style.borderTopWidth),
+        overflowX: style.overflowX,
+        overflowY: style.overflowY,
+      };
+    }`;
+    function assertDialogShell(geo) {
+      assert.deepEqual(geo.dialogPadding, ["0px", "0px", "0px", "0px"]);
+      assert.ok(Math.abs(geo.headerLeftGap) <= 1);
+      assert.ok(Math.abs(geo.headerRightGap) <= 1);
+      assert.ok(Math.abs(geo.headerTopGap) <= 1);
+      assert.equal(geo.overflowX, "hidden");
+      assert.equal(geo.overflowY, "hidden");
+    }
+    async function readCascadeOrder(mode) {
+      const styles = await evaluate(`(() => {
+        const dlg = document.querySelector('dialog[open]');
+        const hdr = dlg.querySelector('header, [class*="modalHeader"]');
+        for (const sheet of document.styleSheets) {
+          const index = [...sheet.cssRules].findIndex(rule =>
+            rule.selectorText &&
+            rule.style?.padding === 'var(--space-6)' &&
+            rule.style?.maxHeight === 'calc(100dvh - 32px)' &&
+            dlg.matches(rule.selectorText)
+          );
+          if (index < 0) continue;
+          const rule = sheet.cssRules[index].cssText;
+          const reordered = document.createElement('style');
+          reordered.textContent = rule;
+          sheet.deleteRule(index);
+          try {
+            document.head.prepend(reordered);
+            const sharedFirst = (${readDialogShell})(dlg, hdr);
+            document.head.append(reordered);
+            const retailFirst = (${readDialogShell})(dlg, hdr);
+            return { sharedFirst, retailFirst };
+          } finally {
+            reordered.remove();
+            sheet.insertRule(rule, index);
+          }
+        }
+        throw new Error('Shared Overlay rule missing from production fixture');
+      })()`);
+      console.log("RETAIL_OVERLAY_CSS_ORDER", mode, JSON.stringify(styles));
+      return styles;
+    }
+    function assertCascadeOrder(styles, width, borderColor) {
+      for (const geo of Object.values(styles)) {
+        assertDialogShell(geo);
+        assert.equal(geo.width, width);
+        if (borderColor) assert.equal(geo.borderColor, borderColor);
+      }
+    }
+
     const assignDefaultGeo = await evaluate(`(() => {
     const dlg = document.querySelector('dialog');
     const hdr = dlg.querySelector('header');
@@ -641,6 +704,7 @@ export async function runCustomerAssignmentModalChecks({
     const cbs = getComputedStyle(cancelBtn);
     const sbs = getComputedStyle(submitBtn);
     return {
+      ...(${readDialogShell})(dlg, hdr),
       activeElementId: document.activeElement?.id || null,
       dialogWidth: Math.round(dr.width * 100) / 100,
       dialogBorderColor: getComputedStyle(dlg).borderTopColor,
@@ -701,6 +765,8 @@ export async function runCustomerAssignmentModalChecks({
 
     assert.equal(assignDefaultGeo.activeElementId, "assignment-customer-input");
     assert.equal(assignDefaultGeo.dialogWidth, 520);
+    assertDialogShell(assignDefaultGeo);
+    evidence.computed.compactCascadeOrder = await readCascadeOrder("assign");
     assert.equal(assignDefaultGeo.dialogBorderColor, "rgb(203, 213, 225)");
     assert.equal(assignDefaultGeo.dialogBorderRadius, "12px");
     assert.equal(assignDefaultGeo.headerBg, "rgb(23, 43, 77)");
@@ -1913,6 +1979,12 @@ export async function runCustomerAssignmentModalChecks({
       `!!document.querySelector('[role="note"]')`,
       "reassign-default",
     );
+    const reassignShell = await evaluate(
+      `(${readDialogShell})(document.querySelector('dialog[open]'), document.querySelector('dialog[open] header'))`,
+    );
+    assertDialogShell(reassignShell);
+    assert.equal(reassignShell.width, 520);
+    evidence.computed.reassignShell = reassignShell;
     await snap("reassignment-default");
 
     await navigateScenario("reassign-unconfirmed");
@@ -2317,6 +2389,11 @@ export async function runCustomerAssignmentModalChecks({
     })()`);
       assert.equal(m.overflowX, false);
       assert.ok(m.dialogWidth <= vw - 30);
+      assertDialogShell(
+        await evaluate(
+          `(${readDialogShell})(document.querySelector('dialog[open]'), document.querySelector('dialog[open] header'))`,
+        ),
+      );
       assert.ok(m.dialogHeight <= vh);
       await snap(snapName);
       evidence.viewports[`${vw}x${vh}`] = m;
@@ -2506,6 +2583,13 @@ export async function runCustomerAssignmentModalChecks({
     };
   })()`);
     assert.equal(detailGeo.width, 860, "MOD04 detail modal stays 860px");
+    evidence.computed.detailCascadeOrder = await readCascadeOrder("detail");
+    assertCascadeOrder(
+      evidence.computed.compactCascadeOrder,
+      520,
+      "rgb(203, 213, 225)",
+    );
+    assertCascadeOrder(evidence.computed.detailCascadeOrder, 860);
     assert.ok(detailGeo.headingText.includes("SF294810293"));
     assert.equal(detailGeo.summaryPresent, true);
     assert.equal(detailGeo.bodyOverflowY, "auto");

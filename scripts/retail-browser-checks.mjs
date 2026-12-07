@@ -7,7 +7,10 @@ import {
   verifyRetailSticky,
   verifyRetailNumeric,
 } from "./retail-table-checks.mjs";
-import { createRetailFixtureApi } from "../apps/web/test/fixtures/retail-packages.ts";
+import {
+  createRetailFixtureApi,
+  FIXTURE_DETAILS,
+} from "../apps/web/test/fixtures/retail-packages.ts";
 import { browserContrastExpression } from "./browser-contrast.mjs";
 import { verifySearchInputGeometry } from "./search-input-checks.mjs";
 import { verifyRetailRefresh } from "./retail-refresh-checks.mjs";
@@ -49,6 +52,7 @@ export async function verifyRetailBrowser({
   const records = [];
   let fixtureOrigin = "",
     server;
+  let verifyingOverlayRoute = false;
   const badRequests = [],
     errors = [];
   const listener = (event) => {
@@ -63,6 +67,10 @@ export async function verifyRetailBrowser({
             !/^\/api\/shipments(?:\/[^/]+(?:\/history)?)?$/.test(u.pathname) ||
             u.searchParams.has("claim") ||
             u.searchParams.has("filters"))) ||
+        (verifyingOverlayRoute &&
+          u.origin === baseUrl &&
+          u.pathname.startsWith("/api/customers") &&
+          r.method !== "GET") ||
         (fixtureOrigin &&
           u.origin === fixtureOrigin &&
           !["GET", "HEAD"].includes(r.method))
@@ -329,7 +337,23 @@ export async function verifyRetailBrowser({
       checks.step("RETAIL_PRODUCTION_SYNTHETIC_PRESENTATION");
       // Keep genuine auth/empty-read proof above. Intercept only shipment GETs for
       // actual compiled production geometry; no product route or stored row is changed.
-      const fixtureApi = createRetailFixtureApi();
+      const linkedCustomer = {
+        id: "00000000-0000-4000-8000-000000000125",
+        code: "KH000125",
+        name: "Khách hàng kiểm thử",
+        status: "ACTIVE",
+      };
+      const fixtureApi = createRetailFixtureApi(
+        FIXTURE_DETAILS.map((shipment) =>
+          shipment.trackingCode === "FIXTURE0001"
+            ? {
+                ...shipment,
+                customerId: linkedCustomer.id,
+                customer: linkedCustomer,
+              }
+            : shipment,
+        ),
+      );
       const pending = new Set();
       const interceptionErrors = [];
       const intercept = (event) => {
@@ -392,6 +416,142 @@ export async function verifyRetailBrowser({
           origin: baseUrl,
         });
         await verifyRetailNumeric({ send, evaluate, until, key, click });
+        checks.step("RETAIL_PRODUCTION_OVERLAY_ROUTE");
+        verifyingOverlayRoute = true;
+        const beforeOverlayRequests = badRequests.length;
+        const assign = "tbody [data-column=customer] button:not([aria-label])";
+        const reassign =
+          'tbody button[aria-label^="Thay đổi khách hàng liên kết"]';
+        const mobileAssign = "[data-mobile-customer] button:not([aria-label])";
+        const sameDocument = await evaluate("performance.timeOrigin");
+        async function sidebar(path, ready) {
+          await evaluate(
+            `document.querySelector('aside a[href="${path}"]').click();true`,
+          );
+          await until(
+            `location.pathname===${JSON.stringify(path)} && (${ready})`,
+          );
+          assert.equal(await evaluate("performance.timeOrigin"), sameDocument);
+        }
+        async function customerRoundTrip() {
+          await sidebar(
+            "/customers",
+            "!!document.querySelector('#customer-search')",
+          );
+          await click("Thêm khách hàng");
+          await until(
+            "!!document.querySelector('dialog[open] input[name=name]')",
+          );
+          assert.equal(
+            await evaluate(
+              "document.querySelector('dialog[open]').getBoundingClientRect().width",
+            ),
+            540,
+          );
+          await click("Đóng biểu mẫu");
+          await until("!document.querySelector('dialog[open]')");
+          await sidebar(
+            "/shipments/retail",
+            "!!document.querySelector('tbody tr[data-package-id]') && document.querySelector('[data-read-state]')?.dataset.readState==='ready'",
+          );
+        }
+        async function inspectShell(width) {
+          const shell = await evaluate(`(() => {
+            const dialog = document.querySelector('dialog[open]');
+            const style = getComputedStyle(dialog);
+            const rect = dialog.getBoundingClientRect();
+            const header = dialog.querySelector('header, [class*="modalHeader"]').getBoundingClientRect();
+            return {
+              width: rect.width,
+              inViewport: rect.left >= 0 && rect.right <= innerWidth,
+              padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+              overflow: [style.overflowX, style.overflowY],
+              edges: [
+                header.left - rect.left - parseFloat(style.borderLeftWidth),
+                rect.right - header.right - parseFloat(style.borderRightWidth),
+                header.top - rect.top - parseFloat(style.borderTopWidth),
+              ],
+              footerInShell: (dialog.querySelector('footer')?.getBoundingClientRect().bottom ?? rect.bottom) <= rect.bottom + 1,
+              bodyOverflowY: getComputedStyle(dialog.querySelector('[class*="modalBody"], [class*="body"]')).overflowY,
+            };
+          })()`);
+          assert.equal(shell.width, width);
+          assert.equal(shell.inViewport, true);
+          assert.deepEqual(shell.padding, ["0px", "0px", "0px", "0px"]);
+          assert.deepEqual(shell.overflow, ["hidden", "hidden"]);
+          assert.ok(shell.edges.every((edge) => Math.abs(edge) <= 1));
+          assert.equal(shell.footerInShell, true);
+          assert.equal(shell.bodyOverflowY, "auto");
+          return shell;
+        }
+        async function openAssignment(selector, mode) {
+          await pickerPointer(send, evaluate, selector);
+          await until(
+            `!!document.querySelector('dialog[open] [data-assignment-mode="${mode}"]')`,
+          );
+        }
+        async function closeOverlay() {
+          await key("Escape");
+          await until("!document.querySelector('dialog[open]')");
+        }
+        await send("Emulation.setDeviceMetricsOverride", {
+          width: 1440,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        await openAssignment(assign, "assign");
+        const direct = await inspectShell(520);
+        await closeOverlay();
+        await customerRoundTrip();
+        await openAssignment(assign, "assign");
+        const afterCustomer = await inspectShell(520);
+        await closeOverlay();
+        await openAssignment(reassign, "reassign");
+        const reassignment = await inspectShell(520);
+        await until("!!document.querySelector('dialog[open] [role=note]')");
+        await closeOverlay();
+        await customerRoundTrip();
+        await openAssignment(assign, "assign");
+        const repeated = await inspectShell(520);
+        await closeOverlay();
+        await click("Xem chi tiết kiện hàng FIXTURE0000");
+        await until(
+          "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
+        );
+        const detail = await inspectShell(860);
+        await closeOverlay();
+        const mobile = [];
+        for (const width of [390, 375]) {
+          await send("Emulation.setDeviceMetricsOverride", {
+            width,
+            height: 812,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          await openAssignment(mobileAssign, "assign");
+          mobile.push(await inspectShell(width - 32));
+          await until(
+            "!!document.querySelector('dialog[open] input[role=combobox]:not(:disabled)')",
+          );
+          await closeOverlay();
+        }
+        await send("Emulation.clearDeviceMetricsOverride");
+        await customerRoundTrip();
+        assert.equal(badRequests.length, beforeOverlayRequests);
+        verifyingOverlayRoute = false;
+        console.log(
+          "RETAIL_OVERLAY_ROUTE_PASS",
+          JSON.stringify({
+            sameDocument: true,
+            direct,
+            afterCustomer,
+            reassignment,
+            repeated,
+            detail,
+            mobile,
+          }),
+        );
         assert.deepEqual(interceptionErrors, []);
       } finally {
         await Promise.allSettled([...pending]);
