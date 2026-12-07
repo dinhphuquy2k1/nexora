@@ -47,7 +47,7 @@ import { shipmentApi, type ShipmentApi } from "./api.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
 import { retailListState } from "./list-state.ts";
-import { tabToStage } from "./presentation.ts";
+import { shipmentListQuery, tabToStage } from "./presentation.ts";
 import { parseRetailQuery, tryRetailQueryString } from "./query.ts";
 import { useRetailQuery } from "./useRetailQuery.ts";
 import { RetailColumnPicker } from "./RetailColumnPicker.tsx";
@@ -135,6 +135,11 @@ export function RetailPackageListPage({
     epoch: number;
   } | null>(null);
   const lastEpochRef = useRef(0);
+  const listAccessRef = useRef<{
+    workspaceEpoch: number;
+    api: ShipmentApi;
+    denied: boolean;
+  } | null>(null);
 
   const [searchDraft, setSearchDraft] = useState(query.search);
   const refresh = read.refresh;
@@ -310,21 +315,52 @@ export function RetailPackageListPage({
       data?.shipments.map((shipment) => toRetailRow(shipment, "integer")) ?? [],
     [data],
   );
-  const listAccessDenied = Boolean(read.denied || read.error?.denied);
+  const rawListAccessDenied = Boolean(read.denied || read.error?.denied);
   const canonicalQuery = useMemo(() => tryRetailQueryString(query), [query]);
-  const canAcceptNewAssignment =
+  const hasAuthorizedReadyRead =
     !invalid &&
-    !navigationError &&
     canonicalQuery !== null &&
     read.status === "ready" &&
+    read.api === api &&
+    read.key === JSON.stringify([currentEpoch, shipmentListQuery(query)]) &&
     !read.error &&
-    !listAccessDenied &&
+    !rawListAccessDenied &&
     data !== undefined &&
-    searchDraft === query.search &&
     data.pagination.page === query.page &&
     data.pagination.pageSize === query.pageSize &&
-    !needsCorrection &&
-    read.revision >= requiredReadRevision.current &&
+    query.page <= Math.max(1, data.pagination.totalPages) &&
+    read.revision >= requiredReadRevision.current;
+  const priorAccess = listAccessRef.current;
+  const listAccessDenied =
+    rawListAccessDenied ||
+    (priorAccess?.workspaceEpoch === currentEpoch &&
+      priorAccess.api === api &&
+      priorAccess.denied &&
+      !hasAuthorizedReadyRead);
+
+  useLayoutEffect(() => {
+    listAccessRef.current = {
+      workspaceEpoch: currentEpoch,
+      api,
+      denied: listAccessDenied,
+    };
+  }, [currentEpoch, api, listAccessDenied]);
+
+  const canRequestAssignment = useCallback(() => {
+    const access = listAccessRef.current;
+    return (
+      getCurrentSessionEpoch() === currentEpoch &&
+      access?.workspaceEpoch === currentEpoch &&
+      access.api === api &&
+      !access.denied
+    );
+  }, [currentEpoch, api]);
+
+  const canAcceptNewAssignment =
+    !navigationError &&
+    hasAuthorizedReadyRead &&
+    !listAccessDenied &&
+    searchDraft === query.search &&
     visibility.customer !== false &&
     !assignment.isOpen &&
     detail === null &&
@@ -480,7 +516,7 @@ export function RetailPackageListPage({
     (trigger: HTMLButtonElement) => {
       if (
         detail !== null ||
-        listAccessDenied ||
+        !canRequestAssignment() ||
         assignment.accessBlock === "authentication-required" ||
         overlayReservationRef.current !== null
       ) {
@@ -503,7 +539,7 @@ export function RetailPackageListPage({
     },
     [
       detail,
-      listAccessDenied,
+      canRequestAssignment,
       assignment.accessBlock,
       resumeRecovery,
       closeCustomerMenu,
@@ -566,12 +602,16 @@ export function RetailPackageListPage({
     if (assignment.canRetryReconciliation) {
       assignmentRecoveryAction = {
         label: "Tải lại dữ liệu",
-        onClick: assignment.retryReconciliation,
+        onClick: () => {
+          if (canRequestAssignment()) assignment.retryReconciliation();
+        },
       };
     } else if (assignment.canAcknowledgeReconciliation) {
       assignmentRecoveryAction = {
         label: "Đã kiểm tra",
-        onClick: assignment.acknowledgeReconciliation,
+        onClick: () => {
+          if (canRequestAssignment()) assignment.acknowledgeReconciliation();
+        },
       };
     }
   }
@@ -580,8 +620,7 @@ export function RetailPackageListPage({
     ? null
     : assignment.selectedCustomer;
   const modalErrorMessage = listAccessDenied
-    ? (read.error?.message ??
-      "Phiên đăng nhập đã hết hạn hoặc bạn không có quyền truy cập.")
+    ? "Chưa thể xác minh quyền truy cập. Vui lòng kiểm tra quyền hoặc xác thực lại."
     : assignment.errorMessage;
   const menuCustomer =
     menu && rows.find((row) => row.id === menu.shipmentId)?.customer;
@@ -868,8 +907,7 @@ export function RetailPackageListPage({
               role="status"
               data-assignment-notice="auth"
             >
-              Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại trước khi thay
-              đổi khách hàng.
+              Cần xác thực lại trước khi tiếp tục thay đổi khách hàng.
             </p>
           )}
         {!assignment.isOpen &&
@@ -935,7 +973,7 @@ export function RetailPackageListPage({
         <CustomerAssignmentModal
           shipment={modalShipment}
           selectedCustomer={modalSelectedCustomer}
-          confirmation={assignment.confirmation}
+          confirmation={listAccessDenied ? null : assignment.confirmation}
           onConfirmationChange={assignment.setConfirmation}
           busy={assignment.busy}
           blocked={assignment.blocked || listAccessDenied}
@@ -963,7 +1001,10 @@ export function RetailPackageListPage({
             ) : null
           }
           onClose={handleCloseAssignment}
-          onSubmit={assignment.submit}
+          onSubmit={() => {
+            if (canRequestAssignment()) return assignment.submit();
+            return false;
+          }}
         />
       )}
       {detail && (

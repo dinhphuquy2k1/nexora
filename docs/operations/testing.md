@@ -2114,3 +2114,12 @@ required entries PASS). The Task 03 runner separately reports `23` deferred
 transport scenarios (`27` deferred POST and `34` deferred GET calls) and `7`
 production SDK loopback HTTP scenarios (`7` actual HTTP POST and `5` actual
 HTTP GET requests), including Workspace 401 notification and stale-response fencing.
+
+Task 04 v11 extends the existing Retail integration check with held list denial
+recovery, same-instance Workspace replacement, late synthetic shipment POST,
+exact payloads and receipt-to-refresh counts. The pagination Node test executes
+the actual page against controlled snapshots through layout effects, before
+passive effects, to cover the first denied-to-loading projection and a retained
+row action during refresh. Chromium exercises the real composition with synthetic
+shipment adapter calls and real loopback CustomerPicker GETs. Real Backend E2E
+remains Task 05.

@@ -67,12 +67,16 @@ let corruptRows = false;
 let bumpEpochRender: (() => void) | null = null;
 const events: { method: string; query?: unknown; aborted?: boolean }[] = [];
 const assignmentCalls: unknown[] = [];
+let assignmentSettlements = 0;
 let held = mode === "held";
 const releases = new Set<() => void>();
 Object.assign(window, {
   __retailFixture: {
     events,
     assignmentCalls,
+    get assignmentSettlements() {
+      return assignmentSettlements;
+    },
     mode,
     replaceCount: (count: number) => {
       population.splice(0, population.length, ...reviewDetails.slice(0, count));
@@ -256,7 +260,7 @@ const api = {
         : previousId === target.id
           ? "UNCHANGED"
           : "REASSIGNED";
-    return readShipmentCustomerAssignment(
+    const result = readShipmentCustomerAssignment(
       {
         customer: target,
         requestedCount: 1,
@@ -268,6 +272,8 @@ const api = {
       },
       body,
     );
+    assignmentSettlements += 1;
+    return result;
   },
 };
 
@@ -275,8 +281,12 @@ function FixtureHost() {
   const [epochTick, setEpochTick] = useState(0);
   bumpEpochRender = () => setEpochTick((n) => n + 1);
   return (
-    <ToastProvider key={mode === "assignment" ? epochTick : "fixture"}>
-      <div data-retail-fixture data-fixture-mode={mode}>
+    <ToastProvider>
+      <div
+        data-retail-fixture
+        data-fixture-mode={mode}
+        data-fixture-epoch-tick={epochTick}
+      >
         <p>Môi trường kiểm thử cô lập — dữ liệu tổng hợp, không lưu.</p>
         <RetailPackageListPage api={api} initialSearch={"?" + search} />
       </div>
