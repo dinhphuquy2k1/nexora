@@ -197,7 +197,7 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
     );
     assert.equal(state.disabled.cursor, "not-allowed");
   }
-  for (const variant of ["emphasis", "secondary", "ghost"]) {
+  for (const variant of ["emphasis", "secondary", "ghost-on-dark"]) {
     checks.step(`CUSTOMER_ACTION_CONTRAST_${variant.toUpperCase()}`);
     const selector = `dialog[open] button[data-variant=${variant}]:not(:disabled)`;
     const location = await evaluate(
@@ -234,7 +234,7 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
   }
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
   console.log(
-    "Customer actual emphasis/secondary/ghost default and hover color tokens PASS",
+    "Customer actual emphasis/secondary/ghost-on-dark default and hover color tokens PASS",
   );
 }
 

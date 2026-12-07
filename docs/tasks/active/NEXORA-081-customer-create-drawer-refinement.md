@@ -2,7 +2,7 @@
 
 Status: VERIFICATION PENDING
 Capability: IMPLEMENTED
-Verification: NOT VERIFIED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
@@ -70,6 +70,13 @@ at runDepsStatusCheck (file:///opt/codex/runtimes/codex-primary-runtime/dependen
 | --------------------------- | -------------------------------------------------------------------------------------------------------- | ---------- | ------ |
 | Plan and baseline inspected | Reconciled current Customer source, Design System and recorded target decisions before production edits. | 2026-12-07 | PASS   |
 
+| Native Create and Edit markup | The baseline Create assertion failed on the missing create presentation. Both SSR tests passed after implementation. | 2026-12-07 | PASS |
+| Production build and typecheck | Node 24.22.3, pnpm 10.34.6. Repository build and typecheck ran against the feature with a loopback API origin. The built Web source is `6be1acfe06e34e49b578edf2db81853112a3674a`. | 2026-12-07 | PASS |
+| Chromium responsive and form evidence | Chromium 156 on the built Web source and a disposable HTTP fixture. Eight viewport measurements, real DOM submit events, POST counts, editable ISO and independent recipient payload checks, native invalid form and textarea Enter, keyboard focus return, pending dismissal guard and ambiguous POST reconciliation. Edit 540px, Add/Edit Address 520px and Delete confirmation 448px opened. | 2026-12-07 | PASS |
+| Computed control states | The existing Customer control harness ran with the scoped dark close variant. It verified focus, invalid and disabled states and computed emphasis, secondary and dark-close hover colors. | 2026-12-07 | PASS |
+| Visual self-review | Opened 1440×900 and 390×420 Chromium captures. The initial title inherited a global dark color, which the Create rule corrected. Re-opened both final captures and computed white title over navy. | 2026-12-07 | PASS |
+| Hosted initial checks | PR #81 source `6be1acfe06e34e49b578edf2db81853112a3674a`. [Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814137032/job/146611849829) and [fast-static](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814136841/job/146611849913) passed. This row covers those jobs only. | 2026-12-07 | PASS |
+
 ## Reference comparison before implementation
 
 The subsequently attached ZIP has SHA-256
@@ -87,3 +94,27 @@ independent recipient fallbacks. The governing target and scope are unchanged.
 All 20 embedded PNG previews were examined. They show Customer list and
 shipment interfaces. A separate Create Customer reference screenshot was not
 available. The immutable v3 records what was available at the initial checkpoint.
+
+## Local acceptance measurements
+
+| Viewport                    | Panel width | Header height | Header inline padding |
+| --------------------------- | ----------- | ------------- | --------------------- |
+| 1440×900 / 1366×768         | 580px       | 78px          | 20px                  |
+| 580×650 / 581×650 / 600×650 | 580px       | 70px          | 12px                  |
+| 601×650                     | 580px       | 78px          | 20px                  |
+| 375×360                     | 375px       | 91px          | 12px                  |
+| 390×420                     | 390px       | 70px          | 12px                  |
+
+The header rendered `rgb(23, 43, 77)` and its title rendered
+`rgb(255, 255, 255)` at 14px/600. The name label rendered at 14px. The
+default input and all three footer buttons were 36px with the shared 8px input
+radius. On both low-height mobile sizes, the body could scroll and the
+header/footer positions stayed fixed. Local captures were taken and opened at
+1440×900 and 390×420. Screenshot bytes are not committed.
+
+The shared emphasis token's white-on-orange text measured 2.46:1 in its
+default state and 3.08:1 on hover. The Create drawer uses the existing token
+and this check does not establish WCAG AA text contrast for that action.
+The dark close control measured 9.50:1 at rest and 8.83:1 on hover.
+Reference-image comparison, independent review and final hosted gates are
+tracked separately from these automated and self-reviewed results.
