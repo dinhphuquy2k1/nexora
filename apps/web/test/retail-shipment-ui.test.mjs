@@ -24,10 +24,24 @@ function loaded(name, state) {
       },
     ],
   ]);
-  return loadComponent(
+  const mod = loadComponent(
     new URL("../features/retail-packages/" + name + ".tsx", import.meta.url),
     cache,
   );
+  if (name !== "RetailPackageListPage") return mod;
+  const { ToastProvider } = loadComponent(
+    new URL("../../../packages/ui/src/index.tsx", import.meta.url),
+    cache,
+  );
+  return {
+    ...mod,
+    RetailPackageListPage: (props) =>
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(mod.RetailPackageListPage, props),
+      ),
+  };
 }
 const data = {
   shipments: FIXTURE_DETAILS.slice(0, 2).map((d, i) => ({
@@ -221,6 +235,8 @@ test("Retail skeleton follows arbitrary visible-column order; retained rows rema
     onDetail() {},
     unavailable: true,
     loading: true,
+    assignmentDisabled: true,
+    onAssignCustomer() {},
   };
   const html = render(
     React.createElement(RetailPackageTable, { ...props, paginated: [] }),

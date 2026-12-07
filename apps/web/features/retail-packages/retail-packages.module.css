@@ -1119,11 +1119,16 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   box-shadow: none;
 }
 
-.packageOverlay {
+.packageOverlay[open] {
   width: min(860px, calc(100vw - 32px));
   max-width: calc(100vw - 32px);
   padding: 0;
   overflow: hidden;
+}
+.packageOverlay.packageOverlayCompact[open] {
+  width: min(520px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  border-color: var(--color-border-subtle);
 }
 .formGroup > :is(input, select) {
   width: 100%;

@@ -644,3 +644,98 @@ test("Task 06 SSR readiness: Closed, Closed+selected, Initially open, Nested dia
   );
   assert.doesNotMatch(requiredDisabledHtml, /role="listbox"/);
 });
+
+test("V2-F01: SearchableCombobox binds native <label htmlFor={inputId}> without Combobox.Label misuse", () => {
+  const { SearchableCombobox } = ui();
+  const source = readFileSync(
+    resolve(uiRoot, "src/SearchableCombobox.tsx"),
+    "utf8",
+  );
+  assert.doesNotMatch(
+    source,
+    /Combobox\.Label/,
+    "must use native <label> rather than <Combobox.Label> for Combobox.Input",
+  );
+  assert.match(source, /<label\s+htmlFor=\{inputId\}/);
+
+  const items = [{ id: "1", name: "Nguyễn Thị Lan" }];
+  const baseProps = {
+    label: "Khách hàng cần liên kết",
+    items,
+    value: null,
+    onChange: () => {},
+    searchValue: "",
+    onSearchChange: () => {},
+    getItemKey: (item) => item.id,
+    getItemLabel: (item) => item.name,
+    status: { kind: "ready" },
+    pagination: { kind: "complete", total: 1 },
+    datasetKey: "v2-f01",
+  };
+
+  // Explicit id -> matching <label for> and <input id>
+  const explicitHtml = render(
+    React.createElement(SearchableCombobox, {
+      ...baseProps,
+      id: "explicit-customer-combo",
+      required: true,
+      invalid: true,
+      "aria-describedby": "combo-help-id",
+    }),
+  );
+  const labelMatches = [...explicitHtml.matchAll(/<label\b[^>]*>/g)];
+  assert.equal(labelMatches.length, 1, "renders exactly one native <label>");
+  assert.match(labelMatches[0][0], /for="explicit-customer-combo"/);
+  assert.match(
+    explicitHtml,
+    /<label\b[^>]*><span>Khách hàng cần liên kết<\/span><span[^>]*aria-hidden="true"[^>]*>\*<\/span><\/label>/,
+  );
+  const explicitInputTag =
+    explicitHtml.match(/<input\b[^>]*class="input"[^>]*>/)?.[0] ?? "";
+  assert.ok(explicitInputTag, "renders combobox input");
+  assert.match(explicitInputTag, /\bid="explicit-customer-combo"/);
+  assert.match(explicitInputTag, /\brole="combobox"/);
+  assert.match(explicitInputTag, /\baria-invalid="true"/);
+  assert.match(explicitInputTag, /\baria-describedby="combo-help-id"/);
+  assert.match(explicitInputTag, /\baria-required="true"/);
+  assert.match(
+    explicitHtml,
+    /<button[^>]*aria-label="Mở Khách hàng cần liên kết"/i,
+  );
+
+  // Auto-generated useId -> <label for> matches <input id>
+  const autoIdHtml = render(
+    React.createElement(SearchableCombobox, {
+      ...baseProps,
+      disabled: true,
+      open: true,
+    }),
+  );
+  const forMatch = autoIdHtml.match(/<label\b[^>]*for="([^"]+)"/);
+  const autoInputTag =
+    autoIdHtml.match(/<input\b[^>]*class="input"[^>]*>/)?.[0] ?? "";
+  const idMatch = autoInputTag.match(/\bid="([^"]+)"/);
+  assert.ok(forMatch?.[1], "auto-generated <label for> must be non-empty");
+  assert.equal(
+    forMatch[1],
+    idMatch?.[1],
+    "auto-generated id matches label for",
+  );
+  assert.match(autoInputTag, /\brole="combobox"/);
+  assert.match(autoInputTag, /\bdisabled=""/);
+
+  // Optional field (required omitted) -> native <label> renders without required asterisk
+  const optionalHtml = render(
+    React.createElement(SearchableCombobox, {
+      ...baseProps,
+      id: "optional-combo",
+      label: "Khách hàng",
+    }),
+  );
+  assert.match(optionalHtml, /<label\b[^>]*for="optional-combo"/);
+  assert.doesNotMatch(optionalHtml, /requiredMark/);
+  const optionalInputTag =
+    optionalHtml.match(/<input\b[^>]*class="input"[^>]*>/)?.[0] ?? "";
+  assert.match(optionalInputTag, /\brole="combobox"/);
+  assert.doesNotMatch(optionalInputTag, /\baria-required=/);
+});

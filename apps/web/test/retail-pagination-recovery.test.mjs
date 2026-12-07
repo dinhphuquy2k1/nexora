@@ -29,9 +29,26 @@ function recover({
   responsePage = page,
   responseSize = 20,
   data = true,
+  sequence,
 } = {}) {
   const calls = [],
-    effects = [];
+    effects = [],
+    layout = [],
+    refs = [];
+  const api = {};
+  let refIndex = 0;
+  let currentRead;
+  const shipment = {
+    id: "aaaaaaaa-1111-4111-8111-111111111111",
+    customerId: null,
+    customer: null,
+    trackingCode: "Fixture shipment",
+    carrierLabel: "Fixture",
+    productName: "Fixture",
+  };
+  let requests = 0;
+  const receiptCalls = [];
+  let queuedReceipt;
   let state = 0;
   const query = {
     page,
@@ -49,14 +66,76 @@ function recover({
       if (name === "react")
         return {
           useState: (initial) => [state++ === 3 ? draft : initial, () => {}],
-          useLayoutEffect: () => {},
+          useLayoutEffect: (fn) => {
+            if (sequence) layout.push(fn);
+          },
           useId: () => "fixture-customer-menu",
           useCallback: (fn) => fn,
           useMemo: (fn) => fn(),
-          useRef: (value) => ({ current: value }),
+          useRef: (value) => (refs[refIndex++] ??= { current: value }),
           useEffect: (fn, deps) => {
-            if (deps.length) effects.push(fn);
+            if (deps?.length) effects.push(fn);
+            if (
+              currentRead?.completion &&
+              deps?.includes(currentRead.completion)
+            )
+              queuedReceipt = fn;
           },
+        };
+      if (name === "./useShipmentCustomerAssignment.ts")
+        return {
+          useShipmentCustomerAssignment: () => ({
+            isOpen: Boolean(currentRead?.editor),
+            modalSessionId: currentRead?.completion?.presentationSessionId ?? 0,
+            shipment: currentRead?.editor ? shipment : null,
+            selectedCustomer: null,
+            confirmation: null,
+            phase: "idle",
+            writeOutcome: null,
+            reconciliation: "idle",
+            observation: null,
+            busy: false,
+            blocked: false,
+            canSubmit: Boolean(currentRead?.editor),
+            canClose: false,
+            canRetryReconciliation: false,
+            canAcknowledgeReconciliation: false,
+            errorMessage: null,
+            unresolvedOperation: null,
+            completion: currentRead?.completion ?? null,
+            accessBlock: null,
+            openSession() {
+              requests += 1;
+              return false;
+            },
+            closeSession() {
+              receiptCalls.push("close");
+              return false;
+            },
+            selectCustomer() {
+              return false;
+            },
+            setConfirmation() {
+              return false;
+            },
+            submit() {
+              requests += 1;
+              return true;
+            },
+            retryReconciliation() {
+              return false;
+            },
+            acknowledgeReconciliation() {
+              return false;
+            },
+            resumeRecovery() {
+              return false;
+            },
+            acknowledgeCompletion() {
+              receiptCalls.push("acknowledge");
+              return currentRead?.acceptReceipt ?? true;
+            },
+          }),
         };
       if (name === "./useRetailQuery.ts")
         return {
@@ -70,11 +149,22 @@ function recover({
         return {
           useShipmentList: () => ({
             status,
+            api,
+            key: JSON.stringify([
+              currentRead?.epoch ?? 1,
+              loadComponent(
+                new URL("./presentation.ts", root),
+              ).shipmentListQuery(query),
+            ]),
             loading: status === "loading",
-            refresh() {},
+            revision: 0,
+            refresh: () => {
+              receiptCalls.push("refresh");
+              return 1;
+            },
             data: data
               ? {
-                  shipments: [],
+                  shipments: currentRead?.editor === false ? [shipment] : [],
                   pagination: {
                     page: responsePage,
                     pageSize: responseSize,
@@ -84,15 +174,56 @@ function recover({
                   stats: { total: 100 },
                 }
               : undefined,
+            ...currentRead,
           }),
         };
+      if (name === "../../lib/api/workspace-auth.ts")
+        return { getCurrentSessionEpoch: () => currentRead?.epoch ?? 1 };
+      if (name === "./row.ts" && sequence)
+        return { toRetailRow: (value) => value };
       if (name.endsWith(".css")) return {};
       if (name.startsWith(".")) return loadComponent(new URL(name, root));
       if (name === "@nexora/ui") return {};
       return require(name);
     },
   });
-  module.exports.RetailPackageListPage({ api: {} });
+  if (sequence) {
+    const find = (node, predicate) => {
+      if (Array.isArray(node)) {
+        for (const child of node) {
+          const match = find(child, predicate);
+          if (match) return match;
+        }
+        return undefined;
+      }
+      if (!node?.props) return undefined;
+      if (predicate(node.props)) return node.props;
+      for (const child of Object.values(node.props)) {
+        const match = find(child, predicate);
+        if (match) return match;
+      }
+    };
+    return sequence((snapshot) => {
+      currentRead = snapshot;
+      state = 0;
+      refIndex = 0;
+      layout.length = 0;
+      queuedReceipt = undefined;
+      const tree = module.exports.RetailPackageListPage({ api });
+      for (const effect of layout) effect();
+      // Deliberately omit passive read effects so a raw flag gap remains observable.
+      return {
+        modal: find(tree, (props) => "submitAllowed" in props),
+        table: find(tree, (props) => "onAssignCustomer" in props),
+        refresh: find(tree, (props) => props.ariaLabel === "Làm mới dữ liệu")
+          ?.onClick,
+        requests: () => requests,
+        flushReceipt: queuedReceipt,
+        receiptCalls,
+      };
+    }, shipment);
+  }
+  module.exports.RetailPackageListPage({ api });
   for (const effect of effects) effect();
   return calls;
 }
@@ -121,3 +252,111 @@ for (const [name, options] of [
 ])
   test(`Pagination does not navigate from ${name}`, () =>
     assert.equal(recover(options).length, 0));
+
+test("V11-02: committed list denial gates the first loading render before passive effects", () => {
+  recover({
+    page: 1,
+    draft: "REFRESH",
+    sequence(render) {
+      const ready = render({ editor: true });
+      assert.ok(ready.modal.shipment);
+      render({
+        editor: true,
+        status: "error",
+        denied: true,
+        error: { denied: true },
+      });
+      const retainedAfterDenial = ready.modal.onSubmit();
+      const loading = render({
+        editor: true,
+        status: "loading",
+        revision: 1,
+        denied: undefined,
+      });
+      assert.equal(loading.modal.shipment, null);
+      assert.equal(loading.modal.picker, null);
+      assert.equal(loading.modal.submitAllowed, false);
+      assert.equal(retainedAfterDenial, false);
+      assert.equal(loading.modal.onSubmit(), false);
+      assert.equal(loading.requests(), 0);
+      const error = render({
+        editor: true,
+        status: "error",
+        revision: 1,
+        error: { denied: false },
+      });
+      assert.equal(error.modal.shipment, null);
+      const staleReady = render({ editor: true, revision: 1, key: "stale" });
+      assert.equal(staleReady.modal.shipment, null);
+      const recovered = render({ editor: true, revision: 1 });
+      assert.ok(recovered.modal.shipment);
+      assert.equal(recovered.modal.submitAllowed, true);
+    },
+  });
+});
+
+test("V11-09: retained row action fails before refresh commit and after replacement ready", () => {
+  recover({
+    page: 1,
+    draft: "REFRESH",
+    sequence(render, shipment) {
+      const before = render({ editor: false });
+      assert.equal(before.table.assignmentDisabled, false);
+      const retained = before.table.onAssignCustomer;
+      const trigger = {
+        isConnected: true,
+        disabled: false,
+        getClientRects: () => [{}],
+        closest: () => null,
+      };
+      before.refresh();
+      retained(shipment, trigger);
+      assert.equal(before.requests(), 0);
+      const after = render({ editor: false, revision: 1 });
+      retained(shipment, trigger);
+      assert.equal(after.requests(), 0);
+      after.table.onAssignCustomer(shipment, trigger);
+      assert.equal(after.requests(), 1);
+    },
+  });
+});
+
+test("Task 05 page receipt effect ignores a pending prior epoch after workspace replacement", () => {
+  const completion = {
+    workspaceEpoch: 1,
+    operationId: 8,
+    presentationSessionId: 3,
+    writeOutcome: "confirmed",
+  };
+  recover({
+    sequence(render) {
+      const old = render({ epoch: 1, editor: true, completion });
+      render({ epoch: 2, editor: true });
+      old.flushReceipt();
+      assert.deepEqual(old.receiptCalls, []);
+    },
+  });
+  recover({
+    sequence(render) {
+      const current = render({ epoch: 1, editor: true, completion });
+      current.flushReceipt();
+      assert.deepEqual(current.receiptCalls, [
+        "acknowledge",
+        "refresh",
+        "close",
+      ]);
+    },
+  });
+  recover({
+    sequence(render) {
+      const current = render({
+        epoch: 1,
+        editor: true,
+        completion,
+        acceptReceipt: false,
+      });
+      current.flushReceipt();
+      assert.deepEqual(current.receiptCalls, ["acknowledge"]);
+    },
+  });
+});

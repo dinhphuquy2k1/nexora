@@ -41,3 +41,93 @@ export function shipmentError(error: unknown) {
     notFound: false,
   };
 }
+
+const assignmentMessages = {
+  validation: "Dữ liệu gắn khách hàng không hợp lệ. Vui lòng kiểm tra lại.",
+  unauthenticated: "Phiên đăng nhập đã hết hạn.",
+  forbidden: "Yêu cầu bị từ chối. Vui lòng kiểm tra quyền truy cập.",
+  "not-found": "Không tìm thấy kiện hàng hoặc khách hàng được chọn.",
+  "customer-inactive":
+    "Khách hàng đã ngừng hoạt động. Vui lòng chọn khách hàng khác.",
+  "confirmation-required":
+    "Vui lòng xác nhận lại việc thay đổi khách hàng liên kết.",
+  conflict:
+    "Liên kết khách hàng của kiện hàng đã thay đổi. Vui lòng kiểm tra dữ liệu mới nhất trước khi tiếp tục.",
+  rejected:
+    "Không thể cập nhật liên kết khách hàng. Vui lòng kiểm tra lại dữ liệu.",
+  unknown:
+    "Chưa thể xác định kết quả cập nhật. Hệ thống cần đối chiếu dữ liệu kiện hàng trước khi tiếp tục.",
+} as const;
+
+export type AssignmentFailureReason = keyof typeof assignmentMessages;
+export interface AssignmentFailure {
+  readonly outcome: "rejected" | "unknown";
+  readonly reason: AssignmentFailureReason;
+  readonly message: string;
+  readonly requestId?: string;
+}
+
+export function assignmentFailure(error: unknown): AssignmentFailure {
+  let reason: AssignmentFailureReason = "unknown";
+  if (
+    error instanceof ShipmentApiError &&
+    error.status >= 400 &&
+    error.status < 500
+  ) {
+    reason = "rejected";
+    switch (error.status) {
+      case 400:
+        if (error.code === "VALIDATION_ERROR") reason = "validation";
+        break;
+      case 401:
+        reason = "unauthenticated";
+        break;
+      case 403:
+        reason = "forbidden";
+        break;
+      case 404:
+        reason = "not-found";
+        break;
+      case 409:
+        if (error.code === "CUSTOMER_INACTIVE") reason = "customer-inactive";
+        if (error.code === "CUSTOMER_REASSIGNMENT_CONFIRMATION_REQUIRED")
+          reason = "confirmation-required";
+        if (error.code === "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT")
+          reason = "conflict";
+        break;
+    }
+  }
+  return {
+    outcome: reason === "unknown" ? "unknown" : "rejected",
+    reason,
+    message:
+      reason === "unauthenticated" &&
+      error instanceof ShipmentApiError &&
+      error.code !== "UNAUTHORIZED"
+        ? "Cần xác thực lại để tiếp tục."
+        : assignmentMessages[reason],
+    requestId: error instanceof ShipmentApiError ? error.requestId : undefined,
+  };
+}
+
+export function formatAssignmentReconciliationError(
+  outcome: AssignmentFailure["outcome"] | "confirmed",
+  error: unknown,
+): string {
+  const write = {
+    confirmed: "Đã xác nhận thao tác cập nhật.",
+    rejected: "Yêu cầu cập nhật đã bị từ chối.",
+    unknown: "Chưa xác định được kết quả cập nhật.",
+  }[outcome];
+  const status = error instanceof ShipmentApiError ? error.status : 0;
+  switch (status) {
+    case 401:
+      return `${write} Cần xác thực lại để tiếp tục đối chiếu.`;
+    case 403:
+      return `${write} Không thể đối chiếu dữ liệu do quyền truy cập.`;
+    case 404:
+      return `${write} Kiện hàng hiện không khả dụng để đối chiếu.`;
+    default:
+      return `${write} Chưa thể tải dữ liệu đối chiếu.`;
+  }
+}

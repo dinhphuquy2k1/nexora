@@ -14,6 +14,8 @@ const base = {
   paginated: [toRetailRow(asSummary(FIXTURE_DETAILS[0]), "integer")],
   onDetail: () => {},
   unavailable: false,
+  assignmentDisabled: true,
+  onAssignCustomer: () => {},
 };
 const index = RETAIL_PACKAGE_COLUMNS.find((c) => c.id === "index"),
   tracking = RETAIL_PACKAGE_COLUMNS.find((c) => c.id === "trackingCode");

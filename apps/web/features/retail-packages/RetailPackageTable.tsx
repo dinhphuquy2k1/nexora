@@ -130,6 +130,9 @@ export function RetailPackageTable({
   customerMenuId,
   customerMenuAnchor,
   onOpenCustomerMenu,
+  assignmentDisabled,
+  assignmentDisabledReason,
+  onAssignCustomer,
   unavailable,
   emptyMessage: message,
   emptyState,
@@ -144,6 +147,9 @@ export function RetailPackageTable({
   customerMenuId: string;
   customerMenuAnchor: CustomerMenuAnchor | null;
   onOpenCustomerMenu: (anchor: CustomerMenuAnchor) => void;
+  assignmentDisabled: boolean;
+  assignmentDisabledReason?: string;
+  onAssignCustomer: (row: RetailRow, trigger: HTMLButtonElement) => void;
   unavailable: boolean;
   emptyMessage?: string;
   emptyState?: ReactNode;
@@ -159,6 +165,8 @@ export function RetailPackageTable({
       mobile={mobile}
       menuId={customerMenuId}
       assignmentDescriptionId={customerAssignmentDescriptionId}
+      assignmentDisabled={assignmentDisabled}
+      assignmentDisabledReason={assignmentDisabledReason}
       expanded={
         customerMenuAnchor?.shipmentId === row.id &&
         Boolean(
@@ -166,6 +174,7 @@ export function RetailPackageTable({
         ) === mobile
       }
       onOpen={onOpenCustomerMenu}
+      onAssignCustomer={onAssignCustomer}
     />
   );
   const showCustomer = visibleColumns.some(({ id }) => id === "customer");
@@ -192,11 +201,15 @@ export function RetailPackageTable({
           Đang tải danh sách kiện lẻ…
         </span>
       )}
-      {showCustomer && paginated.length > 0 && !skeleton && (
-        <span id={customerAssignmentDescriptionId} className={styles.srOnly}>
-          Chức năng gắn và thay đổi khách hàng chưa được triển khai.
-        </span>
-      )}
+      {showCustomer &&
+        paginated.length > 0 &&
+        !skeleton &&
+        assignmentDisabled &&
+        assignmentDisabledReason && (
+          <span id={customerAssignmentDescriptionId} className={styles.srOnly}>
+            {assignmentDisabledReason}
+          </span>
+        )}
       {/* Desktop table */}
       <div className={styles.tableScroll}>
         <table

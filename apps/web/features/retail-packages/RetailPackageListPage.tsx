@@ -37,7 +37,7 @@ import {
   type TabBarItem,
   type CssTokenReference,
 } from "@nexora/ui";
-import type { ColumnVisibility, RetailTabKey } from "./types.ts";
+import type { ColumnVisibility, RetailRow, RetailTabKey } from "./types.ts";
 import {
   STATUS_TABS,
   DEFAULT_COLUMN_VISIBILITY,
@@ -47,7 +47,8 @@ import { shipmentApi, type ShipmentApi } from "./api.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
 import { retailListState } from "./list-state.ts";
-import { tabToStage } from "./presentation.ts";
+import { shipmentListQuery, tabToStage } from "./presentation.ts";
+import { parseRetailQuery, tryRetailQueryString } from "./query.ts";
 import { useRetailQuery } from "./useRetailQuery.ts";
 import { RetailColumnPicker } from "./RetailColumnPicker.tsx";
 import type { CustomerMenuAnchor } from "./CustomerCell.tsx";
@@ -55,6 +56,13 @@ import { CustomerActionsMenu } from "./CustomerActionsMenu.tsx";
 import { RetailPackageTable } from "./RetailPackageTable.tsx";
 import { RetailPagination } from "./RetailPagination.tsx";
 import { PackageDetailDrawer } from "./PackageDetailDrawer.tsx";
+import { CustomerAssignmentModal } from "./CustomerAssignmentModal.tsx";
+import { useShipmentCustomerAssignment } from "./useShipmentCustomerAssignment.ts";
+import {
+  hasValidAssignmentProjection,
+  sameAssignmentUuid,
+} from "./shipment-assignment-policy.ts";
+import { CustomerPicker } from "../customers/CustomerPicker.tsx";
 import styles from "./retail-packages.module.css";
 export interface RetailPackageListPageProps {
   api?: ShipmentApi;
@@ -109,14 +117,42 @@ export function RetailPackageListPage({
     [detail, setDetail] = useState<string | null>(null),
     [detailRevision, setDetailRevision] = useState(0);
 
+  const assignment = useShipmentCustomerAssignment({ api });
+  const requiredReadRevision = useRef(0);
+  const overlayReservationRef = useRef<"assignment" | "detail" | null>(null);
+  const committedAdmissionRef = useRef<{
+    workspaceEpoch: number;
+    queryCanonical: string | null;
+    readKey: string;
+    revision: number;
+    api: ShipmentApi;
+    rows: readonly RetailRow[];
+    allowed: boolean;
+  } | null>(null);
+  const returnFocusRef = useRef<{
+    mode: "trigger" | "heading";
+    element: HTMLButtonElement | null;
+    epoch: number;
+  } | null>(null);
+  const lastEpochRef = useRef(0);
+  const listAccessRef = useRef<{
+    workspaceEpoch: number;
+    api: ShipmentApi;
+    denied: boolean;
+  } | null>(null);
+
   const [searchDraft, setSearchDraft] = useState(query.search);
   const refresh = read.refresh;
   const handleRefresh = useCallback(() => {
-    refresh();
-    setDetailRevision((revision) => revision + 1);
+    committedAdmissionRef.current = null;
+    const revision = refresh();
+    requiredReadRevision.current = revision;
+    setDetailRevision((c) => c + 1);
+    return revision;
   }, [refresh]);
 
-  const identity = JSON.stringify([getCurrentSessionEpoch(), query]);
+  const currentEpoch = getCurrentSessionEpoch();
+  const identity = JSON.stringify([currentEpoch, query]);
   const customerMenuId = useId();
   const [menu, setMenu] = useState<
     (CustomerMenuAnchor & { identity: string }) | null
@@ -151,10 +187,9 @@ export function RetailPackageListPage({
     if (manualLock.current || invalid || read.loading || read.status === "idle")
       return;
     manualLock.current = true;
-    const revision = refresh();
+    const revision = handleRefresh();
     setManualIntent({ identity, api, revision });
-    setDetailRevision((n) => n + 1);
-  }, [invalid, read.loading, read.status, refresh, identity, api]);
+  }, [invalid, read.loading, read.status, handleRefresh, identity, api]);
   useEffect(() => {
     if (!manualIntent) return;
     if (
@@ -236,6 +271,7 @@ export function RetailPackageListPage({
   );
 
   const handleSearchChange = (value: string) => {
+    committedAdmissionRef.current = null;
     const val = value.slice(0, 200);
     setSearchDraft(val);
     if (debounceTimerRef.current) {
@@ -279,6 +315,313 @@ export function RetailPackageListPage({
       data?.shipments.map((shipment) => toRetailRow(shipment, "integer")) ?? [],
     [data],
   );
+  const rawListAccessDenied = Boolean(read.denied || read.error?.denied);
+  const canonicalQuery = useMemo(() => tryRetailQueryString(query), [query]);
+  const hasAuthorizedReadyRead =
+    !invalid &&
+    canonicalQuery !== null &&
+    read.status === "ready" &&
+    read.api === api &&
+    read.key === JSON.stringify([currentEpoch, shipmentListQuery(query)]) &&
+    !read.error &&
+    !rawListAccessDenied &&
+    data !== undefined &&
+    data.pagination.page === query.page &&
+    data.pagination.pageSize === query.pageSize &&
+    query.page <= Math.max(1, data.pagination.totalPages) &&
+    read.revision >= requiredReadRevision.current;
+  const priorAccess = listAccessRef.current;
+  const listAccessDenied =
+    rawListAccessDenied ||
+    (priorAccess?.workspaceEpoch === currentEpoch &&
+      priorAccess.api === api &&
+      priorAccess.denied &&
+      !hasAuthorizedReadyRead);
+
+  useLayoutEffect(() => {
+    listAccessRef.current = {
+      workspaceEpoch: currentEpoch,
+      api,
+      denied: listAccessDenied,
+    };
+  }, [currentEpoch, api, listAccessDenied]);
+
+  const canRequestAssignment = useCallback(() => {
+    const access = listAccessRef.current;
+    return (
+      getCurrentSessionEpoch() === currentEpoch &&
+      access?.workspaceEpoch === currentEpoch &&
+      access.api === api &&
+      !access.denied
+    );
+  }, [currentEpoch, api]);
+
+  const canAcceptNewAssignment =
+    !navigationError &&
+    hasAuthorizedReadyRead &&
+    !listAccessDenied &&
+    searchDraft === query.search &&
+    visibility.customer !== false &&
+    !assignment.isOpen &&
+    detail === null &&
+    !assignment.blocked &&
+    assignment.unresolvedOperation === null &&
+    assignment.completion === null;
+
+  const renderAdmission = useMemo(
+    () => ({
+      workspaceEpoch: currentEpoch,
+      queryCanonical: canonicalQuery,
+      readKey: read.key,
+      revision: read.revision,
+      api,
+      rows,
+      allowed: canAcceptNewAssignment,
+    }),
+    [
+      currentEpoch,
+      canonicalQuery,
+      read.key,
+      read.revision,
+      api,
+      rows,
+      canAcceptNewAssignment,
+    ],
+  );
+
+  useLayoutEffect(() => {
+    const liveEpoch = getCurrentSessionEpoch();
+    if (lastEpochRef.current !== liveEpoch) {
+      lastEpochRef.current = liveEpoch;
+      overlayReservationRef.current = null;
+      returnFocusRef.current = null;
+    } else if (assignment.isOpen || detail !== null) {
+      overlayReservationRef.current = null;
+    }
+    committedAdmissionRef.current = renderAdmission.allowed
+      ? renderAdmission
+      : null;
+  }, [renderAdmission, assignment.isOpen, detail]);
+
+  let assignmentDisabledReason: string | undefined;
+  if (!canAcceptNewAssignment) {
+    if (
+      assignment.accessBlock === "authentication-required" ||
+      listAccessDenied
+    ) {
+      assignmentDisabledReason =
+        "Cần xác thực lại hoặc kiểm tra quyền truy cập trước khi thay đổi khách hàng.";
+    } else if (assignment.accessBlock === "write-forbidden") {
+      assignmentDisabledReason = "Không có quyền thay đổi khách hàng liên kết.";
+    } else if (assignment.unresolvedOperation !== null) {
+      assignmentDisabledReason =
+        "Đang có thao tác liên kết khách hàng chờ đối chiếu hoàn tất.";
+    } else if (
+      assignment.completion !== null ||
+      read.loading ||
+      manualRefreshing ||
+      searchDraft !== query.search
+    ) {
+      assignmentDisabledReason = "Đang đồng bộ dữ liệu danh sách kiện hàng.";
+    } else if (detail !== null || assignment.isOpen) {
+      assignmentDisabledReason =
+        "Vui lòng đóng cửa sổ đang mở trước khi thay đổi khách hàng.";
+    } else {
+      assignmentDisabledReason =
+        "Chưa thể thực hiện gắn hoặc thay đổi khách hàng ở trạng thái hiện tại.";
+    }
+  }
+
+  const openSession = assignment.openSession;
+  const handleAssignCustomer = useCallback(
+    (clickedRow: RetailRow, trigger: HTMLButtonElement) => {
+      if (!renderAdmission.allowed) return;
+      if (getCurrentSessionEpoch() !== renderAdmission.workspaceEpoch) return;
+      if (committedAdmissionRef.current !== renderAdmission) return;
+      if (typeof window !== "undefined") {
+        try {
+          const parsedLive = parseRetailQuery(
+            new URLSearchParams(window.location.search),
+          );
+          if (
+            tryRetailQueryString(parsedLive) !== renderAdmission.queryCanonical
+          )
+            return;
+        } catch {
+          return;
+        }
+      }
+      if (renderAdmission.revision < requiredReadRevision.current) return;
+      if (overlayReservationRef.current !== null || assignment.isOpen || detail)
+        return;
+      if (
+        !trigger.isConnected ||
+        trigger.disabled ||
+        !trigger.getClientRects().length ||
+        trigger.closest("[inert], [aria-hidden='true']") ||
+        (typeof document !== "undefined" &&
+          Boolean(document.querySelector("dialog[open]")))
+      ) {
+        return;
+      }
+      const currentRow = renderAdmission.rows.find((candidate) =>
+        sameAssignmentUuid(candidate.id, clickedRow.id),
+      );
+      if (!currentRow || !hasValidAssignmentProjection(currentRow)) return;
+      const sameLinkage =
+        (clickedRow.customerId === null && currentRow.customerId === null) ||
+        sameAssignmentUuid(clickedRow.customerId, currentRow.customerId);
+      if (!sameLinkage) return;
+      committedAdmissionRef.current = null;
+      overlayReservationRef.current = "assignment";
+      const opened = openSession(currentRow);
+      if (!opened) {
+        overlayReservationRef.current = null;
+        return;
+      }
+      returnFocusRef.current = {
+        mode: "trigger",
+        element: trigger,
+        epoch: renderAdmission.workspaceEpoch,
+      };
+      closeCustomerMenu();
+    },
+    [
+      renderAdmission,
+      assignment.isOpen,
+      detail,
+      openSession,
+      closeCustomerMenu,
+    ],
+  );
+
+  const handleOpenDetail = useCallback(
+    (row: RetailRow) => {
+      if (
+        assignment.isOpen ||
+        overlayReservationRef.current === "assignment" ||
+        overlayReservationRef.current === "detail"
+      ) {
+        return;
+      }
+      committedAdmissionRef.current = null;
+      overlayReservationRef.current = "detail";
+      setDetail(row.id);
+    },
+    [assignment.isOpen],
+  );
+
+  const resumeRecovery = assignment.resumeRecovery;
+  const handleResumeRecovery = useCallback(
+    (trigger: HTMLButtonElement) => {
+      if (
+        detail !== null ||
+        !canRequestAssignment() ||
+        assignment.accessBlock === "authentication-required" ||
+        overlayReservationRef.current !== null
+      ) {
+        return;
+      }
+      const liveEpoch = getCurrentSessionEpoch();
+      committedAdmissionRef.current = null;
+      overlayReservationRef.current = "assignment";
+      const resumed = resumeRecovery();
+      if (!resumed) {
+        overlayReservationRef.current = null;
+        return;
+      }
+      returnFocusRef.current = {
+        mode: "trigger",
+        element: trigger,
+        epoch: liveEpoch,
+      };
+      closeCustomerMenu();
+    },
+    [
+      detail,
+      canRequestAssignment,
+      assignment.accessBlock,
+      resumeRecovery,
+      closeCustomerMenu,
+    ],
+  );
+
+  const closeAssignment = assignment.closeSession;
+  const handleCloseAssignment = useCallback(() => {
+    closeAssignment();
+  }, [closeAssignment]);
+
+  const resolveAssignmentReturnFocus = useCallback(() => {
+    const target = returnFocusRef.current;
+    const liveEpoch = getCurrentSessionEpoch();
+    if (!target || target.epoch !== liveEpoch) return null;
+    if (target.mode === "heading") return undefined;
+    return target.element ?? undefined;
+  }, []);
+
+  const receipt = assignment.completion;
+  const acknowledgeCompletion = assignment.acknowledgeCompletion;
+  const isAssignmentOpen = assignment.isOpen;
+  const activeAssignmentModalSessionId = assignment.modalSessionId;
+  useEffect(() => {
+    if (!receipt) return;
+    if (receipt.workspaceEpoch !== getCurrentSessionEpoch()) return;
+    committedAdmissionRef.current = null;
+    const accepted = acknowledgeCompletion({
+      workspaceEpoch: receipt.workspaceEpoch,
+      operationId: receipt.operationId,
+    });
+    if (!accepted) return;
+    handleRefresh();
+    if (
+      receipt.writeOutcome === "confirmed" &&
+      isAssignmentOpen &&
+      activeAssignmentModalSessionId === receipt.presentationSessionId &&
+      receipt.workspaceEpoch === getCurrentSessionEpoch()
+    ) {
+      returnFocusRef.current = {
+        mode: "heading",
+        element: null,
+        epoch: receipt.workspaceEpoch,
+      };
+      closeAssignment();
+    }
+  }, [
+    receipt,
+    acknowledgeCompletion,
+    closeAssignment,
+    handleRefresh,
+    isAssignmentOpen,
+    activeAssignmentModalSessionId,
+  ]);
+
+  let assignmentRecoveryAction:
+    | { readonly label: string; readonly onClick: () => void }
+    | undefined;
+  if (!listAccessDenied) {
+    if (assignment.canRetryReconciliation) {
+      assignmentRecoveryAction = {
+        label: "Tải lại dữ liệu",
+        onClick: () => {
+          if (canRequestAssignment()) assignment.retryReconciliation();
+        },
+      };
+    } else if (assignment.canAcknowledgeReconciliation) {
+      assignmentRecoveryAction = {
+        label: "Đã kiểm tra",
+        onClick: () => {
+          if (canRequestAssignment()) assignment.acknowledgeReconciliation();
+        },
+      };
+    }
+  }
+  const modalShipment = listAccessDenied ? null : assignment.shipment;
+  const modalSelectedCustomer = listAccessDenied
+    ? null
+    : assignment.selectedCustomer;
+  const modalErrorMessage = listAccessDenied
+    ? "Chưa thể xác minh quyền truy cập. Vui lòng kiểm tra quyền hoặc xác thực lại."
+    : assignment.errorMessage;
   const menuCustomer =
     menu && rows.find((row) => row.id === menu.shipmentId)?.customer;
   const skeleton = shouldShowListSkeleton({
@@ -531,6 +874,54 @@ export function RetailPackageListPage({
             </Button>
           </p>
         )}
+        {!assignment.isOpen &&
+          assignment.unresolvedOperation !== null &&
+          assignment.phase === "blocked" && (
+            <p
+              className={styles.availabilityNotice}
+              role="status"
+              data-assignment-notice="unresolved"
+            >
+              {assignment.errorMessage ??
+                "Có một thao tác liên kết khách hàng chưa được đối chiếu hoàn tất."}{" "}
+              {!listAccessDenied &&
+                assignment.accessBlock !== "authentication-required" && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={detail !== null}
+                    onClick={(event) =>
+                      handleResumeRecovery(event.currentTarget)
+                    }
+                  >
+                    Kiểm tra lại kết quả
+                  </Button>
+                )}
+            </p>
+          )}
+        {!assignment.isOpen &&
+          assignment.unresolvedOperation === null &&
+          assignment.accessBlock === "authentication-required" && (
+            <p
+              className={styles.availabilityNotice}
+              role="status"
+              data-assignment-notice="auth"
+            >
+              Cần xác thực lại trước khi tiếp tục thay đổi khách hàng.
+            </p>
+          )}
+        {!assignment.isOpen &&
+          assignment.unresolvedOperation === null &&
+          assignment.accessBlock === "write-forbidden" && (
+            <p
+              className={styles.availabilityNotice}
+              role="status"
+              data-assignment-notice="forbidden"
+            >
+              {assignment.errorMessage ??
+                "Bạn không có quyền thay đổi khách hàng liên kết."}
+            </p>
+          )}
         {query.status === "disputed" && (
           <span className={styles.srOnly} role="status">
             Khiếu nại: Chưa hỗ trợ.
@@ -539,10 +930,13 @@ export function RetailPackageListPage({
         <RetailPackageTable
           paginated={rows}
           visibleColumns={visibleColumns(visibility)}
-          onDetail={(row) => setDetail(row.id)}
+          onDetail={handleOpenDetail}
           customerMenuId={customerMenuId}
           customerMenuAnchor={activeMenu}
           onOpenCustomerMenu={openCustomerMenu}
+          assignmentDisabled={!canAcceptNewAssignment}
+          assignmentDisabledReason={assignmentDisabledReason}
+          onAssignCustomer={handleAssignCustomer}
           unavailable={unavailable}
           notice={
             !!stats?.byStage.UNKNOWN && (
@@ -573,6 +967,44 @@ export function RetailPackageListPage({
           anchor={activeMenu}
           id={customerMenuId}
           onClose={closeCustomerMenu}
+        />
+      )}
+      {assignment.isOpen && (
+        <CustomerAssignmentModal
+          shipment={modalShipment}
+          selectedCustomer={modalSelectedCustomer}
+          confirmation={listAccessDenied ? null : assignment.confirmation}
+          onConfirmationChange={assignment.setConfirmation}
+          busy={assignment.busy}
+          blocked={assignment.blocked || listAccessDenied}
+          submitAllowed={assignment.canSubmit && !listAccessDenied}
+          errorMessage={modalErrorMessage}
+          recoveryAction={assignmentRecoveryAction}
+          returnFocusTarget={resolveAssignmentReturnFocus}
+          picker={
+            modalShipment !== null ? (
+              <CustomerPicker
+                value={modalSelectedCustomer}
+                onChange={assignment.selectCustomer}
+                sessionEpoch={assignment.modalSessionId}
+                label={
+                  modalShipment.customerId === null
+                    ? "Khách hàng cần liên kết"
+                    : "Khách hàng mới"
+                }
+                disabled={
+                  assignment.busy || assignment.blocked || listAccessDenied
+                }
+                required
+                autoFocus
+              />
+            ) : null
+          }
+          onClose={handleCloseAssignment}
+          onSubmit={() => {
+            if (canRequestAssignment()) return assignment.submit();
+            return false;
+          }}
         />
       )}
       {detail && (

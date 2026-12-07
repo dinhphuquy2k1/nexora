@@ -207,11 +207,21 @@ test("Same-query reload failure retains rendered rows and notice; denied reload 
         },
       ],
     ]);
+    const { ToastProvider } = loadComponent(
+      new URL("../../../packages/ui/src/index.tsx", import.meta.url),
+      cache,
+    );
     const { RetailPackageListPage } = loadComponent(
       new URL("RetailPackageListPage.tsx", root),
       cache,
     );
-    return render(React.createElement(RetailPackageListPage, { api }));
+    return render(
+      React.createElement(
+        ToastProvider,
+        null,
+        React.createElement(RetailPackageListPage, { api }),
+      ),
+    );
   }
   h.render(q);
   requests[0].resolve(data);

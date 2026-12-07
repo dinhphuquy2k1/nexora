@@ -1,4 +1,4 @@
-import { isCustomerStatus } from "@nexora/shared";
+import { CustomerStatus, isCustomerStatus } from "@nexora/shared";
 import { isDecimalString as decimal } from "@nexora/shared/numeric";
 import {
   ShipmentWeightUnit,
@@ -14,6 +14,9 @@ import type {
   ShipmentDetail,
   ShipmentPage,
   ShipmentHistoryPage,
+  ShipmentCustomerAssignment,
+  ShipmentCustomerAssignmentResult,
+  ShipmentAssignmentAction,
 } from "./types.ts";
 const record = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
@@ -301,4 +304,78 @@ export function readShipmentHistory(x: unknown): ShipmentHistoryPage {
   )
     throw Error("MALFORMED_RESPONSE");
   return x as ShipmentHistoryPage;
+}
+
+export function readShipmentCustomerAssignment(
+  value: unknown,
+  command: ShipmentCustomerAssignment,
+): ShipmentCustomerAssignmentResult {
+  if (
+    !record(value) ||
+    !record(value.customer) ||
+    !isUuid(value.customer.id) ||
+    !isUuid(command.customerId) ||
+    value.customer.id.toLowerCase() !== command.customerId.toLowerCase() ||
+    !validCustomerPair(value.customer.id, value.customer) ||
+    value.customer.status !== CustomerStatus.ACTIVE ||
+    !fields(
+      value,
+      [
+        "requestedCount",
+        "assignedCount",
+        "reassignedCount",
+        "unchangedCount",
+        "updatedCount",
+      ],
+      integer,
+    ) ||
+    value.requestedCount !== command.shipments.length ||
+    !Array.isArray(value.results) ||
+    value.results.length !== command.shipments.length
+  )
+    throw Error("MALFORMED_RESPONSE");
+
+  const counts: Record<ShipmentAssignmentAction, number> = {
+    ASSIGNED: 0,
+    REASSIGNED: 0,
+    UNCHANGED: 0,
+  };
+  const seenIds = new Set<string>();
+  for (const [index, outcome] of value.results.entries()) {
+    const item = command.shipments[index];
+    if (
+      !record(outcome) ||
+      !isUuid(outcome.shipmentId) ||
+      !item ||
+      !isUuid(item.id)
+    )
+      throw Error("MALFORMED_RESPONSE");
+    const id = outcome.shipmentId.toLowerCase();
+    if (id !== item.id.toLowerCase() || seenIds.has(id))
+      throw Error("MALFORMED_RESPONSE");
+    seenIds.add(id);
+    let action: ShipmentAssignmentAction = "ASSIGNED";
+    if (item.expectedCustomerId !== null) {
+      if (!isUuid(item.expectedCustomerId)) throw Error("MALFORMED_RESPONSE");
+      action =
+        item.expectedCustomerId.toLowerCase() ===
+        command.customerId.toLowerCase()
+          ? "UNCHANGED"
+          : "REASSIGNED";
+    }
+    if (
+      outcome.action !== action ||
+      (action === "REASSIGNED" && !command.confirmReassignment)
+    )
+      throw Error("MALFORMED_RESPONSE");
+    counts[action] += 1;
+  }
+  if (
+    value.assignedCount !== counts.ASSIGNED ||
+    value.reassignedCount !== counts.REASSIGNED ||
+    value.unchangedCount !== counts.UNCHANGED ||
+    value.updatedCount !== counts.ASSIGNED + counts.REASSIGNED
+  )
+    throw Error("MALFORMED_RESPONSE");
+  return value as ShipmentCustomerAssignmentResult;
 }

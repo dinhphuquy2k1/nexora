@@ -41,3 +41,7 @@ Retain manual visual acceptance for `NEXORA-064` `v3` design-system refinement (
 ## NEXORA-077 closure follow-up
 
 Retain manual visual acceptance and approved ZIP (3) source comparison (`e5c253fecd9ee0d9a97b6572d80cd9e704b226182f0466e8acaba3cb78369fe`, deferred F01 and owner visual sign-off) for `NEXORA-077` as `PLANNED` / `NOT VERIFIED`. Automated Chromium and CI checks passed through post-merge `main` Foundation `47310077697`. See [NEXORA-077](../completed/NEXORA-077-retail-customer-column.md) closure evidence.
+
+## NEXORA-079 closure follow-up
+
+Retain physical mobile virtual keyboard testing and manual screen-reader (`NVDA`/`VoiceOver`/`TalkBack`) verification for Shared `SearchableCombobox` as `PLANNED` / `NOT VERIFIED`. Automated SSR, real `hydrateRoot()`, `<StrictMode>`, native form/`Overlay`, `PortalTarget`, Chromium AX tree, Docker fixture build, and hosted `main` CI checks passed through merge commit `39b7a893c1a5051386f5daf4396f8c9a45edd730`. See [NEXORA-079](../completed/NEXORA-079-shared-searchable-combobox.md) closure evidence.

@@ -746,14 +746,24 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
       /(?:^|\/)apps\/web\/test\/fixtures\/searchable-combobox-reference\.module\.css$/.test(
         normPath,
       );
+    const ownsCustomerPicker =
+      /(?:^|\/)apps\/web\/features\/customers\/CustomerPicker\.module\.css$/.test(
+        normPath,
+      );
     const ownedFixtureAliases = ownsReferenceFixture
       ? new Map([
           ["--_reference-option-avatar-bg", "#eef2f6"],
           ["--_reference-option-gap", "10px"],
           ["--_reference-metadata-gap", "6px"],
         ])
-      : new Map();
-    // The reference-only color is authorized for this exact fixture role in NEXORA-079 v9.
+      : ownsCustomerPicker
+        ? new Map([
+            ["--_assignment-option-avatar-bg", "#eef2f6"],
+            ["--_assignment-option-gap", "10px"],
+            ["--_assignment-metadata-gap", "6px"],
+          ])
+        : new Map();
+    // The reference-only color is transferred from Task 01 fixture to production CustomerPicker (NEXORA-080 v5 §19).
     for (const [selector, aliases] of [
       [".option", ownedVisualAliases],
       [".optionIdentity", ownedFixtureAliases],
@@ -898,7 +908,7 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
               });
             }
             const referenceMetadataDot =
-              ownsReferenceFixture &&
+              (ownsReferenceFixture || ownsCustomerPicker) &&
               selector.trim() === ".metadataSeparator" &&
               prop === "color" &&
               val.trim() === "var(--color-border-subtle)";
@@ -1430,15 +1440,49 @@ test("Token Contract: negative validation proves policy violations are detected 
   assert.equal(r4b.semanticMisuse.length, 1);
   assert.match(r4b.semanticMisuse[0].issue, /Border token/);
 
+  const pickerDeclaredTokens = new Set([
+    ...declaredTokens,
+    "--color-border-subtle",
+  ]);
   const referenceFixtureCss = {
     filePath: "apps/web/test/fixtures/searchable-combobox-reference.module.css",
     content: ".metadataSeparator { color: var(--color-border-subtle); }",
   };
+  const customerPickerCss = {
+    filePath: "apps/web/features/customers/CustomerPicker.module.css",
+    content:
+      ".optionIdentity { --_assignment-option-avatar-bg: #eef2f6; --_assignment-option-gap: 10px; --_assignment-metadata-gap: 6px; } .optionAvatar { background: var(--_assignment-option-avatar-bg); } .metadataSeparator { color: var(--color-border-subtle); }",
+  };
   assert.deepEqual(
-    analyzeCssPolicy([referenceFixtureCss], declaredTokens, allowlist)
+    analyzeCssPolicy([referenceFixtureCss], pickerDeclaredTokens, allowlist)
       .semanticMisuse,
     [],
   );
+  const pickerPolicy = analyzeCssPolicy(
+    [customerPickerCss],
+    pickerDeclaredTokens,
+    allowlist,
+  );
+  assert.deepEqual(pickerPolicy.invalidTokens, []);
+  assert.deepEqual(pickerPolicy.semanticMisuse, []);
+  assert.deepEqual(pickerPolicy.rawColors, []);
+  const copiedFixtureException = analyzeCssPolicy(
+    [
+      {
+        ...customerPickerCss,
+        filePath: "apps/web/features/orders/OrderPicker.module.css",
+      },
+      {
+        filePath: "apps/web/features/orders/OrderPicker.module.css",
+        content: ".optionAvatar { background: #eef2f6; }",
+      },
+    ],
+    pickerDeclaredTokens,
+    allowlist,
+  );
+  assert.ok(copiedFixtureException.invalidTokens.length > 0);
+  assert.ok(copiedFixtureException.rawColors.length > 0);
+  assert.ok(copiedFixtureException.semanticMisuse.length > 0);
   assert.equal(
     analyzeCssPolicy(
       [
@@ -1448,7 +1492,7 @@ test("Token Contract: negative validation proves policy violations are detected 
           content: ".optionName { color: var(--color-border-subtle); }",
         },
       ],
-      declaredTokens,
+      pickerDeclaredTokens,
       allowlist,
     ).semanticMisuse.length,
     2,

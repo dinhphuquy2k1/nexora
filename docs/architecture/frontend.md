@@ -617,10 +617,7 @@ unlinked state. The name links to the existing Customer detail route by UUID.
 List and Detail both reject missing or inconsistent Customer projections as
 malformed responses.
 
-One page-owned disclosure presents the linked Customer's actions. An open
-disclosure reads Customer Detail for the phone using the existing workspace
-client. Switching or closing aborts the previous read. Assignment, exact
-Customer filtering and sharing remain visible as unavailable actions.
+Disclosure reads Customer Detail for the phone using the existing workspace client. Switching or closing aborts the previous read. Exact Customer filtering and sharing remain visible as unavailable actions; Customer assignment activates via the Task 04 modal flow below.
 
 Retail composes shared inline and compact Buttons for its desktop tracking
 and index actions, Customer assignment, Edit, and More. Feature styles own
@@ -634,3 +631,35 @@ trigger's position in the page. A skeleton transition closes the disclosure
 before an outdated anchor can be used. Phone lookup distinguishes loading, a successful result and a read error.
 Customer Detail requires a nonblank phone, so blank or mismatched data is a
 read error.
+
+### Retail Shipment customer assignment mutation — NEXORA-080 Task 03
+
+The Retail feature owns the page-scoped `useShipmentCustomerAssignment` controller.
+A submitted assignment captures one internal Shipment UUID, the expected nullable
+Customer UUID and the explicit confirmation tuple for reassignment. Admission
+acquires a synchronous write guard. Workspace epoch, editor session, operation
+and reconciliation attempt ownership fence retained callbacks and late settlements.
+
+The controller tracks confirmed, rejected and unknown POST outcomes separately
+from the owner-scoped Shipment detail GET. An uncertain outcome holds the write
+guard through modal dismissal and may be resumed while its controller is mounted.
+The guard and recovery live within the mounted page controller. Reload, unmount
+and another tab have separate lifetimes. Acknowledgement repeats the detail GET
+and releases the guard only when the linkage still matches the observation the
+user reviewed. Recovery never retries the assignment POST. Synchronous
+ownership guards gate commands immediately. Render state supplies the editor
+projection and hides stale workspace state before layout cleanup.
+
+A completion receipt carries the authoritative detail and presentation session.
+The page must consume the exact receipt before it refreshes the list or closes
+the confirmed same-presentation editor. A confirmed write with a different
+current linkage produces informational feedback. If the subsequent list read
+fails, the previous rows remain visible with an error notice and a read retry.
+The earlier write outcome stays confirmed.
+
+Retail list integration is implemented in Task 04 (`v10`): `RetailPackageListPage` mounts one `useShipmentCustomerAssignment({ api })` controller, enables valid UUID unlinked (`Gắn khách hàng`) and linked (`Thay đổi khách hàng`) triggers across both desktop cells and `[data-mobile-customer]` mobile cards while rendering inconsistent projections as `"Chưa xác minh được khách hàng"` without customer links, menus, or triggers. Opening an editor enforces synchronous workspace epoch, layout-committed admission, canonical live URL (`parseRetailQuery`/`tryRetailQueryString`), current `read.revision`, overlay exclusivity (`assignment` vs `detail`), current-row projection equality, and `openSession(...)` success before closing `CustomerActionsMenu`. Pending `searchDraft` edits invalidate committed admission synchronously. List authorization denial hides the active editor projection and blocks protected assignment actions through loading and ordinary errors for the current Workspace epoch and API. An accepted ready read for the current key and revision releases the page gate. Ordinary list failures without a prior denial preserve the authoritative editor. Controller access restrictions continue to apply after list recovery. `RetailPackageDialog` (`returnFocusTarget`) restores usable triggers on cancel/Escape, falls back to `#retail-packages-heading` when confirmed or unavailable, and returns `null` after workspace epoch replacement; `CustomerAssignmentModal` supports nullable recovery mode and preserves focus across body transitions. Exact-identity completion receipts consume `{ workspaceEpoch, operationId }` once, call background `handleRefresh()` preserving query parameters, and dismiss only confirmed same-presentation editors.
+
+A settled access block is separate from an unresolved operation. A verified POST
+401 stops requests in that workspace context. A rejected POST 403 settles after
+an authoritative read while write access stays blocked. Reconciliation failures
+retain the POST outcome.
