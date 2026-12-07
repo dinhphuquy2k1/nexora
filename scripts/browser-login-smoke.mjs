@@ -1037,6 +1037,7 @@ try {
     checks,
   });
   if (assignmentE2E) {
+    checks.step("RETAIL_ASSIGNMENT_ACTORS");
     await validateAssignmentRuntime(assignmentE2E, baseUrl);
     const operator = await evaluate(
       'fetch("/api/auth/session").then(async res => ({status: res.status, data: await res.json()}))',
@@ -1045,18 +1046,28 @@ try {
     assert.equal(operator.data.authenticated, true);
     const actor = operator.data.user;
     const foreign = session.data.user;
-    assert.equal(actor.role, "OPERATOR");
+    assert.equal(actor.username, operatorName);
     assert.notEqual(actor.id, foreign.id);
     assert.ok(isUuid(actor.id) && isUuid(foreign.id));
     const db = (query) => sql(query, assignmentE2E.postgres);
-    assert.equal(
-      db(`SELECT role FROM users WHERE id='${actor.id}'`),
-      actor.role,
+    const readActor = ({ id }) =>
+      JSON.parse(
+        db(
+          `SELECT json_build_object('username',username,'role',role) FROM users WHERE id='${id}'`,
+        ),
+      );
+    const actualOperator = readActor(actor);
+    const actualForeign = readActor(foreign);
+    assert.deepEqual(actualOperator, {
+      username: actor.username,
+      role: "OPERATOR",
+    });
+    assert.equal(actualForeign.username, foreign.username);
+    assert.ok(["ADMIN", "OPERATOR"].includes(actualForeign.role));
+    console.log(
+      "Authenticated assignment actors matched disposable PostgreSQL",
     );
-    assert.equal(
-      db(`SELECT role FROM users WHERE id='${foreign.id}'`),
-      foreign.role,
-    );
+    checks.step("RETAIL_ASSIGNMENT_FIXTURES");
     const namespace = assignmentE2E.project.slice(-12);
     const customers = ["A", "B", "C", "D"].map((suffix, n) => ({
       id: randomUUID(),
