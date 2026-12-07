@@ -472,10 +472,15 @@ export async function verifyRetailBrowser({
             "!!document.querySelector('dialog[open] input[name=name]')",
           );
           assert.equal(
-            await evaluate(
-              "document.querySelector('dialog[open]').getBoundingClientRect().width",
-            ),
-            580,
+            await evaluate(`(()=>{
+              const form=document.querySelector('dialog[open] form');
+              const name=form?.elements.namedItem('name');
+              if(!name || name.matches(':disabled'))return false;
+              name.focus();
+              return document.activeElement===name && !!form.querySelector('button[type=submit]:enabled:not([hidden])');
+            })()`),
+            true,
+            "the same-document Create form is usable",
           );
           await click("Đóng biểu mẫu");
           await until("!document.querySelector('dialog[open]')");

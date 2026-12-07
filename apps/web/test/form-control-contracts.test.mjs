@@ -2518,53 +2518,6 @@ test("Component Consistency: UI Component reuse in LoginForm and SetupForm", () 
 // GROUP 3: RUNTIME TOKEN OVERRIDE CONTRACT
 // ============================================================================
 
-test("Runtime Token Override: Controls cascade directly from root CSS custom properties", () => {
-  const controlsCss = fs.readFileSync(
-    path.join(uiPackageRoot, "src/Controls.module.css"),
-    "utf8",
-  );
-
-  // Ensure controls do NOT hardcode literal pixel heights or radii in class selectors
-  const buttonBlock = controlsCss.match(/\.button\s*\{([^}]+)\}/)?.[1] || "";
-  const inputBlock = controlsCss.match(/\.input\s*\{([^}]+)\}/)?.[1] || "";
-
-  // The height property must consume var(--_control-height)
-  assert.match(
-    buttonBlock,
-    /height:\s*var\(--_control-height\)/,
-    "Button height must be dynamically bound to var(--_control-height)",
-  );
-  assert.match(
-    inputBlock,
-    /height:\s*var\(--_control-height\)/,
-    "Input height must be dynamically bound to var(--_control-height)",
-  );
-
-  // The border-radius property must consume var(--control-radius)
-  assert.match(
-    buttonBlock,
-    /border-radius:\s*var\(--control-radius\)/,
-    "Button border-radius must be dynamically bound to var(--control-radius)",
-  );
-  assert.match(
-    inputBlock,
-    /border-radius:\s*var\(--control-radius\)/,
-    "Input border-radius must be dynamically bound to var(--control-radius)",
-  );
-
-  // The font-size property must consume var(--_control-font-size)
-  assert.match(
-    buttonBlock,
-    /font-size:\s*var\(--_control-font-size\)/,
-    "Button font-size must be dynamically bound to var(--_control-font-size)",
-  );
-  assert.match(
-    inputBlock,
-    /font-size:\s*var\(--_control-font-size\)/,
-    "Input font-size must be dynamically bound to var(--_control-font-size)",
-  );
-});
-
 test("Size policy rejects feature-level public token shadows and retired height aliases", () => {
   const declared = getDeclaredTokens(path.join(webRoot, "styles/tokens.css"));
   for (const content of [

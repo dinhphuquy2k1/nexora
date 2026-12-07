@@ -35,6 +35,104 @@ export function customerPredicate(expression) {
 export function customerFieldSelector(name, inDialog) {
   return `${inDialog ? "dialog[open] " : ""}[name=${JSON.stringify(name)}]`;
 }
+export async function verifyCustomerCreateLayout({ send, evaluate }) {
+  const measurements = [];
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+    [580, 600],
+    [581, 600],
+    [600, 600],
+    [601, 600],
+    [375, 360],
+    [390, 420],
+  ]) {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await listFrames(evaluate);
+    const measure = await evaluate(`(() => {
+      const dialog=document.querySelector('dialog[open]');
+      const header=dialog.querySelector('header'), footer=dialog.querySelector('footer');
+      const body=dialog.querySelector('[data-customer-form-body]');
+      const bounds=element=>element.getBoundingClientRect();
+      const inside=element=>{
+        const {top,left,bottom,right,width,height}=bounds(element);
+        return width>0&&height>0&&left>=-0.5&&top>=-0.5&&right<=innerWidth+0.5&&bottom<=innerHeight+0.5;
+      };
+      const buttons=[...footer.querySelectorAll('button:not([hidden])')];
+      const initial=[bounds(header).top,bounds(footer).bottom], scrollTop=body.scrollTop;
+      body.scrollTop=0;
+      body.scrollTop=body.scrollHeight;
+      const bodyScroll=body.scrollTop;
+      const stationary=initial[0]===bounds(header).top&&initial[1]===bounds(footer).bottom;
+      body.scrollTop=scrollTop;
+      return {
+        panelWidth:bounds(dialog).width, right:bounds(dialog).right, headerHeight:bounds(header).height,
+        headerPadding:getComputedStyle(header).paddingLeft,
+        inside:inside(header)&&inside(footer)&&buttons.every(button=>inside(button)&&!button.disabled),
+        visibleActions:buttons.map(button=>button.textContent.trim()),
+        bodyScroll, stationary,
+      };
+    })()`);
+    assert.equal(measure.panelWidth, Math.min(580, width));
+    assert.equal(measure.right, width);
+    assert.equal(measure.headerPadding, width <= 600 ? "12px" : "20px");
+    assert.ok(
+      measure.inside && measure.stationary,
+      "header and actions stay visible while body scrolls",
+    );
+    assert.deepEqual(measure.visibleActions, [
+      "Hủy",
+      "Tạo và xem hồ sơ",
+      "Tạo khách hàng",
+    ]);
+    if (height <= 420) assert.ok(measure.bodyScroll > 0);
+    measurements.push({
+      viewportWidth: width,
+      viewportHeight: height,
+      ...measure,
+    });
+  }
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  const header = await evaluate(`(() => {
+    const header = document.querySelector('dialog[open] header');
+    const title = header.querySelector('h2');
+    const brandSample = document.createElement('span');
+    brandSample.style.color = 'var(--color-primary)';
+    header.append(brandSample);
+    try {
+      return {
+        background: getComputedStyle(header).backgroundColor,
+        primary: getComputedStyle(brandSample).color,
+        title: getComputedStyle(title).color,
+        headerText: getComputedStyle(header).color,
+      };
+    } finally {
+      brandSample.remove();
+    }
+  })()`);
+  assert.equal(
+    header.background,
+    header.primary,
+    "Create header uses the primary theme color",
+  );
+  assert.equal(
+    header.title,
+    header.headerText,
+    "Create title uses the header foreground color",
+  );
+  return measurements;
+}
+
 export async function verifyCustomerBrowser({
   send,
   evaluate,
@@ -50,7 +148,19 @@ export async function verifyCustomerBrowser({
   const directory = process.env.M2_EVIDENCE_DIR;
   await mkdir(directory, { recursive: true });
   const records = [];
-  const createGeometry = [];
+  const captureScreenshots = process.env.M2_SCREENSHOTS !== "0";
+  let createPosts = 0;
+  const createUrl = new URL("/api/customers", baseUrl).href;
+  const observeCreate = ({ data }) => {
+    const event = JSON.parse(data);
+    if (
+      event.method === "Network.requestWillBeSent" &&
+      event.params.request.method === "POST" &&
+      event.params.request.url === createUrl
+    )
+      createPosts++;
+  };
+  socket.addEventListener("message", observeCreate);
   async function until(expression) {
     for (let n = 0; n < 100; n++) {
       try {
@@ -385,6 +495,30 @@ export async function verifyCustomerBrowser({
       `location.pathname.startsWith('/customers') && !!document.querySelector('h1#customer-heading') && !Array.from(document.querySelectorAll('[role=status]')).some(e=>e.textContent.startsWith('Đang tải')) && Boolean(document.querySelector('[data-customer-error], [role=alert]:not([data-toast-message])')) === ${expectedAlert} ${expectedAlert ? "&& Boolean(document.querySelector('[data-toast-viewport] [role=alert]'))" : ""}`,
     );
   }
+  async function observeCreateSubmit() {
+    await evaluate(`(()=>{
+      const form=document.querySelector('dialog[open] form');
+      window.nexoraCreateSubmissions=[];
+      window.nexoraInvalidCreateFields=0;
+      form.addEventListener('invalid',()=>window.nexoraInvalidCreateFields++,true);
+      form.addEventListener('submit',event=>window.nexoraCreateSubmissions.push({
+        label:event.submitter?.textContent.trim(),
+        open:event.submitter?.value==='open',
+        owned:event.submitter?.form===form,
+      }));
+      return true;
+    })()`);
+  }
+  async function pressCreateEnter() {
+    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
+    await send("Input.dispatchKeyEvent", {
+      ...enter,
+      type: "keyDown",
+      text: "\r",
+      unmodifiedText: "\r",
+    });
+    await send("Input.dispatchKeyEvent", { ...enter, type: "keyUp" });
+  }
   async function navigate(path) {
     await send("Page.navigate", { url: baseUrl + path });
     await until(`location.pathname === ${JSON.stringify(path)}`);
@@ -446,17 +580,24 @@ export async function verifyCustomerBrowser({
       ))
         ? await verifyCustomerDetailGeometry({ evaluate })
         : null;
-      const shot = await send("Page.captureScreenshot", {
-        format: "png",
-        captureBeyondViewport: false,
-      });
-      const bytes = Buffer.from(shot.data, "base64");
-      const file = `${prefix}-${phase}-${viewport.width}x${viewport.height}.png`;
-      await writeFile(join(directory, file), bytes);
+      let capture;
+      if (captureScreenshots) {
+        const shot = await send("Page.captureScreenshot", {
+          format: "png",
+          captureBeyondViewport: false,
+        });
+        const bytes = Buffer.from(shot.data, "base64");
+        const file = `${prefix}-${phase}-${viewport.width}x${viewport.height}.png`;
+        await writeFile(join(directory, file), bytes);
+        capture = {
+          file,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+        };
+      }
       records.push({
-        file,
+        ...capture,
         ...viewport,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
+        phase,
         fonts,
         geometry,
         tableGeometry,
@@ -514,273 +655,59 @@ export async function verifyCustomerBrowser({
       '!document.querySelector("dialog[open] fieldset[disabled]") && !document.querySelector("dialog[open] [role=status]")',
     );
     step("CREATE_RESPONSIVE_GEOMETRY");
-    for (const [width, height] of [
-      [1440, 900],
-      [1366, 768],
-      [580, 600],
-      [581, 600],
-      [600, 600],
-      [601, 600],
-      [375, 360],
-      [390, 420],
-    ]) {
-      await send("Emulation.setDeviceMetricsOverride", {
-        width,
-        height,
-        deviceScaleFactor: 1,
-        mobile: false,
-      });
-      await listFrames(evaluate);
-      const measure = await evaluate(`(()=>{
-        const dialog=document.querySelector('dialog[open]'), root=getComputedStyle(document.documentElement);
-        const header=dialog.querySelector('header'), title=header.querySelector('h2'), footer=dialog.querySelector('footer');
-        const field=dialog.querySelector('[name=name]'), body=dialog.querySelector('[data-customer-form-body]');
-        const box=dialog.getBoundingClientRect(), buttons=[...footer.querySelectorAll('button:not([hidden])')];
-        const color=document.createElement('span'); color.style.color='var(--color-primary)'; document.body.append(color);
-        const result={
-          width:box.width, right:box.right, headerHeight:header.getBoundingClientRect().height,
-          navy:getComputedStyle(header).backgroundColor===getComputedStyle(color).color,
-          titleColor:getComputedStyle(title).color, headerColor:getComputedStyle(header).color,
-          headerPadding:getComputedStyle(header).paddingLeft,
-          inputHeight:field.getBoundingClientRect().height, controlSize:parseFloat(root.getPropertyValue('--control-size-default')),
-          radius:getComputedStyle(field).borderTopLeftRadius,
-          buttonHeights:buttons.map(b=>b.getBoundingClientRect().height),
-          footerFits:footer.getBoundingClientRect().bottom<=innerHeight,
-          bodyScroll:body.scrollHeight>body.clientHeight,
-          visibleLabels:buttons.filter(b=>b.getBoundingClientRect().width>0).map(b=>b.textContent.trim())
-        };
-        color.remove(); return result;
-      })()`);
-      assert.equal(measure.width, Math.min(580, width));
-      assert.equal(measure.right, width);
-      assert.ok(measure.navy && measure.footerFits);
-      assert.equal(measure.titleColor, measure.headerColor);
-      assert.equal(measure.headerPadding, width <= 600 ? "12px" : "20px");
-      assert.equal(measure.inputHeight, measure.controlSize);
-      assert.equal(measure.radius, "8px");
-      assert.deepEqual(
-        measure.buttonHeights,
-        Array(3).fill(measure.controlSize),
-      );
-      assert.deepEqual(measure.visibleLabels, [
-        "Hủy",
-        "Tạo và xem hồ sơ",
-        "Tạo khách hàng",
-      ]);
-      if (height <= 420) assert.ok(measure.bodyScroll);
-      createGeometry.push({
-        viewportWidth: width,
-        viewportHeight: height,
-        ...measure,
-      });
-    }
-    await send("Emulation.setDeviceMetricsOverride", {
-      width: 1440,
-      height: 900,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
+    const createGeometry = await verifyCustomerCreateLayout({ send, evaluate });
+
+    const beforeCreatePosts = createPosts;
+    await observeCreateSubmit();
+    step("CREATE_NATIVE_VALIDATION");
+    await click("Tạo khách hàng");
+    await until("window.nexoraInvalidCreateFields > 0");
+    assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), []);
+    assert.equal(
+      createPosts,
+      beforeCreatePosts,
+      "invalid Create sends no POST",
+    );
     step("CREATE_FILL_FORM");
     await fill("name", `Khách kiểm thử ${prefix}`);
     await fill("phone", phone);
     await fill("addressText", "Địa chỉ tổng hợp dùng một lần");
-    await snapshot("create");
-    await snapshot("create-address");
-    step("TOKEN_OVERRIDE_VERIFY");
-    const tokenResult = await evaluate(`(()=>{
-      const root = document.documentElement;
-      const dialog = document.querySelector('dialog[open]');
-      const input = dialog?.querySelector('input[name="name"]') ?? document.querySelector('input[name="q"]') ?? document.querySelector('input');
-      const button = dialog?.querySelector('button[data-variant="emphasis"]') ?? dialog?.querySelector('button[type="submit"]') ?? document.querySelector('button[data-variant="emphasis"]') ?? document.querySelector('main button');
-      const select = dialog?.querySelector('select[name="countryCode"]') ?? document.querySelector('select[name="filter-status"], select[aria-label="Số dòng mỗi trang"], select');
-      if (!input || !button || !select) {
-        return {
-          success: false,
-          reason: 'CONTROLS_NOT_FOUND',
-          hasInput: !!input,
-          hasButton: !!button,
-          hasSelect: !!select
-        };
-      }
-      const readStyles = (el) => {
-        const cs = getComputedStyle(el);
-        return { height: cs.height, radius: cs.borderRadius, fontSize: cs.fontSize };
-      };
-      const baseline = {
-        input: readStyles(input),
-        button: readStyles(button),
-        select: readStyles(select),
-      };
-      const tokens = [
-        { prop: '--control-size-default', styleKey: 'height', override: (parseFloat(baseline.input.height)+8)+'px' },
-        { prop: '--control-radius', styleKey: 'radius', override: (parseFloat(baseline.input.radius)+2)+'px' },
-        { prop: '--control-font-size', styleKey: 'fontSize', override: (parseFloat(baseline.input.fontSize)+2)+'px' }
-      ];
-      const saved = tokens.map(t => ({
-        value: root.style.getPropertyValue(t.prop),
-        priority: root.style.getPropertyPriority(t.prop)
-      }));
-      try {
-        for (const t of tokens) {
-          root.style.setProperty(t.prop, t.override);
-        }
-        const overridden = {
-          input: readStyles(input),
-          button: readStyles(button),
-          select: readStyles(select),
-        };
-        for (const [name, cs] of Object.entries(overridden)) {
-          for (const t of tokens) {
-            if (cs[t.styleKey] !== t.override || cs[t.styleKey] === baseline[name][t.styleKey]) {
-              return {
-                success: false,
-                reason: name + '_' + t.styleKey + '_not_overridden',
-                actual: cs[t.styleKey],
-                expected: t.override
-              };
-            }
-          }
-        }
-        return { success: true, baseline, saved, tokens };
-      } finally {
-        tokens.forEach((t, i) => {
-          if (saved[i].value) {
-            root.style.setProperty(t.prop, saved[i].value, saved[i].priority);
-          } else {
-            root.style.removeProperty(t.prop);
-          }
-        });
-      }
-    })()`);
-    if (!tokenResult.success) {
-      console.error(
-        "Token override diagnostic",
-        JSON.stringify({
-          reason: tokenResult.reason,
-          actual: tokenResult.actual,
-          expected: tokenResult.expected,
-        }),
-      );
-    }
-    assert.equal(
-      tokenResult.success,
-      true,
-      `Token override failed: ${tokenResult.reason}`,
+    await evaluate(
+      "document.querySelector('dialog[open] textarea[name=note]').focus();true",
     );
-
-    // Verify computed styles returned to baseline after restoring inline values
-    const restoredResult = await evaluate(`(()=>{
-      const root = document.documentElement;
-      const dialog = document.querySelector('dialog[open]');
-      const input = dialog?.querySelector('input[name="name"]') ?? document.querySelector('input[name="q"]') ?? document.querySelector('input');
-      const button = dialog?.querySelector('button[data-variant="emphasis"]') ?? dialog?.querySelector('button[type="submit"]') ?? document.querySelector('button[data-variant="emphasis"]') ?? document.querySelector('main button');
-      const select = dialog?.querySelector('select[name="countryCode"]') ?? document.querySelector('select[name="filter-status"], select[aria-label="Số dòng mỗi trang"], select');
-      const readStyles = (el) => {
-        const cs = getComputedStyle(el);
-        return { height: cs.height, radius: cs.borderRadius, fontSize: cs.fontSize };
-      };
-      const current = {
-        input: readStyles(input),
-        button: readStyles(button),
-        select: readStyles(select),
-      };
-      const base = ${JSON.stringify(tokenResult.baseline)};
-      const tokens=${JSON.stringify(tokenResult.tokens)};const saved=${JSON.stringify(tokenResult.saved)};
-      for(let i=0;i<tokens.length;i++){if(document.documentElement.style.getPropertyValue(tokens[i].prop)!==saved[i].value||document.documentElement.style.getPropertyPriority(tokens[i].prop)!==saved[i].priority)return{success:false,reason:'ROOT_TOKEN_NOT_RESTORED'};}
-      for (const name of ['input', 'button', 'select']) {
-        if (current[name].height !== base[name].height ||
-            current[name].radius !== base[name].radius ||
-            current[name].fontSize !== base[name].fontSize) {
-          return { success: false, reason: name + '_not_restored_to_baseline' };
-        }
-      }
-      return { success: true };
-    })()`);
-    if (!restoredResult.success) {
-      console.error(
-        "Token restore diagnostic",
-        JSON.stringify({ reason: restoredResult.reason }),
-      );
-    }
-    assert.equal(
-      restoredResult.success,
-      true,
-      `Token restore failed: ${restoredResult.reason}`,
-    );
-
-    // Negative regression: verify check fails closed if a consumer is detached from token
-    const negativeResult = await evaluate(`(()=>{
-      const root = document.documentElement;
-      const dialog = document.querySelector('dialog[open]');
-      const select = (dialog && (dialog.querySelector('select[name="countryCode"]') || dialog.querySelector('select')))
-        || document.querySelector('select[name="filter-status"]')
-        || document.querySelector('select[aria-label="Số dòng mỗi trang"]')
-        || document.querySelector('select');
-      if (!select) return { success: false, reason: 'SELECT_NOT_FOUND' };
-      const oldRootHeight = root.style.getPropertyValue('--control-size-default');
-      const oldRootPriority = root.style.getPropertyPriority('--control-size-default');
-      const oldInlineHeight = select.style.height;
-      const oldInlinePriority = select.style.getPropertyPriority('height');
-      const oldInlineMinHeight = select.style.minHeight;
-      const oldInlineMinPriority = select.style.getPropertyPriority('min-height');
-      try {
-        select.style.setProperty('height', '70px', 'important');
-        select.style.setProperty('min-height', '70px', 'important');
-        root.style.setProperty('--control-size-default', '52px');
-        const computedHeight = getComputedStyle(select).height;
-        return {
-          savedRoot:oldRootHeight,savedRootPriority:oldRootPriority,savedInline:oldInlineHeight,savedInlinePriority:oldInlinePriority,savedInlineMin:oldInlineMinHeight,savedInlineMinPriority:oldInlineMinPriority,
-          detectedFailure: computedHeight !== '52px',
-          actualHeight: computedHeight
-        };
-      } finally {
-        if (oldInlineHeight) select.style.setProperty('height', oldInlineHeight, oldInlinePriority);
-        else select.style.removeProperty('height');
-        if (oldInlineMinHeight) select.style.setProperty('min-height', oldInlineMinHeight, oldInlineMinPriority);
-        else select.style.removeProperty('min-height');
-        if(oldRootHeight)root.style.setProperty('--control-size-default',oldRootHeight,oldRootPriority);else root.style.removeProperty('--control-size-default');
-      }
-    })()`);
-    if (!negativeResult.detectedFailure) {
-      console.error(
-        "Negative override check diagnostic",
-        JSON.stringify(negativeResult),
-      );
-    }
-    assert.equal(
-      negativeResult.detectedFailure,
-      true,
-      "Negative test must detect detached consumer",
-    );
-    await verifyCustomerControls({ send, evaluate, checks });
+    await pressCreateEnter();
     assert.equal(
       await evaluate(
-        `(()=>{const root=document.documentElement;const select=document.querySelector('select[aria-label="Số dòng mỗi trang"]');const saved=${JSON.stringify(negativeResult)};return root.style.getPropertyValue('--control-size-default')===saved.savedRoot&&root.style.getPropertyPriority('--control-size-default')===saved.savedRootPriority&&select.style.height===saved.savedInline&&select.style.getPropertyPriority('height')===saved.savedInlinePriority&&select.style.minHeight===saved.savedInlineMin&&select.style.getPropertyPriority('min-height')===saved.savedInlineMinPriority;})()`,
+        "document.querySelector('dialog[open] textarea[name=note]').value",
       ),
-      true,
+      "\n",
     );
+    assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), []);
+    assert.equal(
+      createPosts,
+      beforeCreatePosts,
+      "Textarea Enter sends no POST",
+    );
+    await fill("note", "");
+    await snapshot("create");
+    await snapshot("create-address");
+    await verifyCustomerControls({ send, evaluate, checks });
     step("CREATE_SUBMIT");
-    await evaluate(`(()=>{
-      const form=document.querySelector('dialog[open] form');
-      window.nexoraCreateSubmissions=[];
-      form.addEventListener('submit',event=>window.nexoraCreateSubmissions.push(event.submitter?.textContent.trim()));
-      form.elements.name.focus();
-      return true;
-    })()`);
-    const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
-    await send("Input.dispatchKeyEvent", {
-      ...enter,
-      type: "keyDown",
-      text: "\r",
-      unmodifiedText: "\r",
-    });
-    await send("Input.dispatchKeyEvent", { ...enter, type: "keyUp" });
+    await evaluate(
+      "document.querySelector('dialog[open] input[name=name]').focus();true",
+    );
+    await pressCreateEnter();
     await until("window.nexoraCreateSubmissions.length > 0");
     assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
-      "Tạo khách hàng",
+      { label: "Tạo khách hàng", open: false, owned: true },
     ]);
     await until('!document.querySelector("dialog[open]")');
     await ready();
+    assert.equal(
+      createPosts - beforeCreatePosts,
+      1,
+      "primary Create sends one POST",
+    );
     const list = await evaluate(
       'fetch("/api/customers").then(async r=>({status:r.status,data:await r.json()}))',
     );
@@ -1499,9 +1426,19 @@ export async function verifyCustomerBrowser({
     await fill("name", longName);
     await fill("phone", "0912345679");
     await fill("addressText", longAddress);
+    const beforeOpenPosts = createPosts;
+    await observeCreateSubmit();
     await click("Tạo và xem hồ sơ");
     await until('location.pathname.startsWith("/customers/")');
     await ready();
+    assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
+      { label: "", open: true, owned: true },
+    ]);
+    assert.equal(
+      createPosts - beforeOpenPosts,
+      1,
+      "open-profile Create sends one POST",
+    );
     const stressId = await evaluate('location.pathname.split("/").at(-1)');
     const stress = await evaluate(
       `fetch('/api/customers/'+${JSON.stringify(stressId)}).then(r=>r.json())`,
@@ -1682,6 +1619,7 @@ export async function verifyCustomerBrowser({
     );
     return customer.id;
   } finally {
+    socket.removeEventListener("message", observeCreate);
     await send("Emulation.clearDeviceMetricsOverride").catch(() => {});
   }
 }

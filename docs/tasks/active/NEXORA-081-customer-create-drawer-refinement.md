@@ -1,8 +1,8 @@
 # NEXORA-081 · Create Customer drawer refinement
 
-Status: IN PROGRESS
+Status: VERIFICATION PENDING
 Capability: IMPLEMENTED
-Verification: NOT VERIFIED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
@@ -61,6 +61,43 @@ Documentation Impact: REQUIRED
 | Computed control states               | The existing Customer control harness ran with the scoped dark close variant. It verified focus, invalid and disabled states and computed emphasis, secondary and dark-close hover colors.                                                                                                                                                                                                      | 2026-12-07 | PASS   |
 | Visual self-review                    | Opened 1440×900 and 390×420 Chromium captures. The initial title inherited a global dark color, which the Create rule corrected. Re-opened both final captures and computed white title over navy.                                                                                                                                                                                              | 2026-12-07 | PASS   |
 | Hosted initial checks                 | PR #81 source `6be1acfe06e34e49b578edf2db81853112a3674a`. [Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814137032/job/146611849829) and [fast-static](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814136841/job/146611849913) passed. This row covers those jobs only.                                                                                          | 2026-12-07 | PASS   |
+
+| V4 focused tests | Node 24.22.3 and pinned pnpm 10.34.6. The same ten Node test files as the baseline passed 113 tests in a single 5.33-second wall-time sample. | 2026-12-07 | PASS |
+| V4 focused Chromium probes | Chromium 156, built Web with a loopback HTTP fixture, and the current v4 Customer layout, controls and table geometry probes. Native validation, textarea Enter, both submitters, one POST per valid activation, focus/Tab, pending and read-only response-loss recovery, related drawers, and the Retail same-document round-trip plus copy action passed. | 2026-12-07 | PASS |
+| V4 screenshot self-review | Opened locally captured 1440×900 and 390×420 PNGs showing the navy header, fixed footer actions, and long input content. Test evidence from the loopback fixture and historical reference acceptance are tracked separately. | 2026-12-07 | PASS |
+
+## V4 decisions and measurement
+
+| Issue                                     | Disposition        | Evidence or canonical owner                                                                                                                                                                                                                                    |
+| ----------------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Retail CSS and presentation attributes | CHANGED            | SSR tracks accessible actions and customer identity. The existing Retail browser asserts actual density, clipping, clipboard and assignment.                                                                                                                   |
+| 2. Customer table CSS/DOM formatting      | CHANGED            | SSR keeps loading/Retry, region, detail links and complete text. Browser keeps column alignment, content/skeleton containment and keyboard operation.                                                                                                          |
+| 3. Shared UI owners and token overrides   | CHANGED            | Shared UI semantics, Web CSS/token policy and 36/40/48px contracts stay at their existing owners. Actual rendered Input, Button, and Select verify the override, a detached Select, and restoration. Two duplicate runtime-token test cases were consolidated. |
+| 4. Create fields and native submission    | CHANGED            | Scoped SSR checks nine fields and native intent. Chromium and authenticated CDP observe the real submit events and POSTs. Existing mutation suites keep guards and recovery.                                                                                   |
+| 5. Responsive evidence and browser phases | CHANGED            | Customer owns the width and narrow layout boundaries. Tests inspect three visible enabled actions, anchored header/footer and scrolling at eight viewports. CI capture stays on by default.                                                                    |
+| 6. Retail cross-feature width             | CHANGED            | Retail covers same-document Customer access, operable Create, dismiss and return to the original workflow.                                                                                                                                                     |
+| 7. Canonical testing governance           | CHANGED            | Project Rules, Frontend Architecture, Design System and Testing own the test-selection and visual-evidence rules.                                                                                                                                              |
+| 8. Context and pinned toolchain           | CHANGED            | Document Router points to feature sections. Node and pnpm versions are checked before execution.                                                                                                                                                               |
+| 9. Historical evidence hygiene            | CHANGED            | The earlier pnpm install failure retains its original source and failed result. Screenshots, assertions and reference review use separate provenance.                                                                                                          |
+| 10. CI efficiency and mandatory gates     | KEPT WITH EVIDENCE | CI workflow, jobs, planner, cache, concurrency, timing and fail-closed source gate are unchanged. The before/after focused run uses an identical file selection.                                                                                               |
+
+Across the nine changed test and harness files, TypeScript AST counts for
+`assert(...)` and `assert.*(...)` calls measured 894 before and 837 after.
+792 normalized calls matched, 102 old calls were removed or replaced, and
+45 calls were new or rewritten. These are code sites, independent of loop
+iterations and execution counts. One focused sample went from 119 to 113
+tests and 5.88 to 5.33 seconds. Agent tokens and billing are UNAVAILABLE.
+
+At 580/581/600/601px, measured widths were 580px and header inline padding
+was 12/12/12/20px. At 375×360 and 390×420, the panel measured 375/390px and
+the body scrolled 1064/939px in the long-content fixture, with stationary
+header and footer. Header background was rgb(23,43,77), title 14px/600
+with white text, and default controls measured 36px with 8px radius.
+
+Exact-source canonical and hosted runs are recorded in the PR #81
+verification checkpoint. Dedicated Create reference-image acceptance and
+independent review remain VERIFICATION PENDING. Self-review has a separate
+evidence entry.
 
 ## Reference comparison before implementation
 

@@ -239,6 +239,11 @@ Regenerate contracts deliberately, inspect only statusLabel additions in Summary
 
 ### Immutable design integrity and file provenance
 
+The owner-attestation behavior described in this historical section is
+superseded by [ADR-009](../decisions/mandatory-pre-code-design-review.md).
+Current Preflight binds PR metadata, the active task, and the immutable
+snapshot digest under the plan-first workflow.
+
 pnpm test:preflight runs pure parser/authenticated API fixture tests and owned temporary task/snapshot roots: raw-byte SHA-256, altered snapshot at unchanged revision, evidence-only task changes, wrong/missing/uppercase digests, old/wrong-revision decisions, strict five-line grammar, symlinked files/intermediate directories, regular-file/physical containment, edited revocations, timestamp ties and bounded pagination fail-closed. No real task is changed/deleted for symlink tests; API fixtures are not actual owner approvals.
 
 pnpm preflight:check validates local structure and recomputes any declared snapshot digest; pending tasks may omit a snapshot/digest pair. It never verifies GitHub provenance. PR implementation CI requires matching PR/task/snapshot/computed digest and independently authenticated authorized review/comment decision. Old comments without digest cannot approve migrated plans. GitHub review state must actually be APPROVED for a positive review, while owner comments need no review state. Only matching formal design decisions supersede; edited comments use updated_at. Missing API evidence is not a PASS or proof of billing restrictions.

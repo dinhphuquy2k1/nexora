@@ -32,26 +32,54 @@ function renderDrawer(customer) {
 test("Create renders nine named fields and orders visible actions separately from native submitters", () => {
   const markup = renderDrawer();
   const fields = [
-    ...markup.matchAll(/<(?:input|textarea)\b[^>]*\bname="([^"]+)"/g),
-  ].map((m) => m[1]);
-  assert.deepEqual(fields, [
-    "name",
-    "phone",
-    "email",
-    "note",
-    "label",
-    "recipientName",
-    "recipientPhone",
-    "countryCode",
-    "addressText",
-  ]);
-  assert.match(markup, /<dialog[^>]*createOverlay/);
-  assert.match(
-    markup,
-    /<footer[^>]*>[\s\S]*?type="button"[^>]*>Hủy<\/button>[\s\S]*?type="button"[^>]*>Tạo và xem hồ sơ<\/button>[\s\S]*?type="submit"[^>]*>Tạo khách hàng<\/button>[\s\S]*?<button(?=[^>]*type="submit")(?=[^>]*value="open")(?=[^>]*hidden)[^>]*><\/button>/,
+    ...markup.matchAll(/<(?:input|textarea)\b[^>]*\bname="([^"]+)"[^>]*>/g),
+  ];
+  assert.deepEqual(
+    fields.map(([, name]) => name),
+    [
+      "name",
+      "phone",
+      "email",
+      "note",
+      "label",
+      "recipientName",
+      "recipientPhone",
+      "countryCode",
+      "addressText",
+    ],
   );
+  assert.deepEqual(
+    fields
+      .filter(([tag]) => /\srequired(?:=""|\s|>)/.test(tag))
+      .map(([, name]) => name),
+    ["name", "phone", "countryCode", "addressText"],
+  );
+  const country = fields.find(([, name]) => name === "countryCode")[0];
+  assert.match(country, /\bvalue="VN"/);
+  assert.match(country, /\bmaxLength="2"/i);
+  assert.doesNotMatch(country, /\s(?:readonly|disabled)(?:=|\s|>)/i);
+
+  const footer = markup.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/)?.[1] ?? "";
+  const actions = [...footer.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
+  const visible = actions.filter(
+    ([, attrs]) => !/\shidden(?:=""|\s|$)/.test(attrs),
+  );
+  assert.deepEqual(
+    visible.map(([, , label]) => label),
+    ["Hủy", "Tạo và xem hồ sơ", "Tạo khách hàng"],
+  );
+  assert.deepEqual(
+    actions
+      .filter(([, attrs]) => /\btype="submit"/.test(attrs))
+      .map(([, attrs, label]) => [label, /\bvalue="open"/.test(attrs)]),
+    [
+      ["Tạo khách hàng", false],
+      ["", true],
+    ],
+  );
+  assert.match(actions.at(-1)?.[1] ?? "", /\shidden(?:=""|\s|$)/);
 });
-test("Edit retains its own native submit and presentation", () => {
+test("Edit retains its own native submit and field scope", () => {
   const markup = renderDrawer({
     id: "id",
     code: "KH1",
@@ -59,9 +87,6 @@ test("Edit retains its own native submit and presentation", () => {
     phone: "0912345678",
     status: "ACTIVE",
   });
-  assert.doesNotMatch(
-    markup,
-    /createOverlay|Tạo và xem hồ sơ|name="recipientName"/,
-  );
+  assert.doesNotMatch(markup, /Tạo và xem hồ sơ|name="recipientName"/);
   assert.match(markup, /type="submit"[^>]*>Lưu khách hàng<\/button>/);
 });
