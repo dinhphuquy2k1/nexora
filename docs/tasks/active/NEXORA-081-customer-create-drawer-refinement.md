@@ -1,8 +1,8 @@
 # NEXORA-081 · Create Customer drawer refinement
 
-Status: VERIFICATION PENDING
+Status: PLANNED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: NOT VERIFIED
 
 ## Scope
 
@@ -11,18 +11,22 @@ Refine only the Create Customer drawer presentation and its native submit contro
 ## Design Review & Reuse Decision
 
 Task ID: NEXORA-081
-Classification: BOUNDED
-Plan revision: rev-2026-12-07-customer-create-drawer-v3
-Reviewed baseline: 6b27d65811139f5229f1410f0e8c544fea340ceb
-Design Snapshot: docs/tasks/design-reviews/NEXORA-081-rev-2026-12-07-customer-create-drawer-v3.md
-Design SHA-256: 3320a1e079e4392e6fb868b796dde0e560d005bd4348c889b15fb8afc272bd61
+Classification: SIGNIFICANT
+Plan revision: rev-2026-12-07-ui-test-efficiency-v4
+Reviewed baseline: e1635ec3084a140962c56746dac914cea121573a
+Design Snapshot: docs/tasks/design-reviews/NEXORA-081-rev-2026-12-07-ui-test-efficiency-v4.md
+Design SHA-256: 91a0c3f96e5be73043aabd512856892cb26c7ba5d96bad9f335bd6f4975dc5b8
 
-Reuse shared Overlay and Controls and the existing Customer fields, submit handler, API, mutation and recovery. Keep both other drawer variants and the Delete confirmation at their current presentation. The v3 plan uses current source, prior repository reference records and the user's recorded decisions. Original v1/v2 bytes, ZIP and screenshots were unavailable for direct comparison.
+Owner-directed v4 expands PR #81 to test ownership, verification efficiency and governance. The completed v3 implementation and its prior evidence remain historical. The v4 snapshot records pre-code alternatives, coverage, and risks.
 
-| Component           | Existing implementations                                                 | Domain owner | Reuse alternatives                               | Selected approach                                   | Rationale                                    | Risks                              | Verification                                 |
-| ------------------- | ------------------------------------------------------------------------ | ------------ | ------------------------------------------------ | --------------------------------------------------- | -------------------------------------------- | ---------------------------------- | -------------------------------------------- |
-| Create form         | CustomerDrawers, CustomerProfileFields, AddressForm, useCustomerMutation | Customer Web | Separate controller or create-scoped composition | Keep existing controller and fields                 | Preserve submit, payload and recovery        | Regression in other drawers        | Form and browser assertions                  |
-| Drawer and controls | Shared Overlay and Controls                                              | Shared UI    | Custom primitives or native reuse                | Use existing dialog and controls with Create styles | Preserve token, focus and dismissal behavior | Cascade and responsive interaction | Computed geometry and native keyboard checks |
+| Component                         | Existing implementations                                                       | Domain owner                                     | Reuse alternatives                              | Selected approach                                                              | Rationale                                       | Risks                                            | Verification                                    |
+| --------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------ | ----------------------------------------------- |
+| UI and browser verification       | Customer and Retail SSR, existing CDP geometry, snapshots and controls harness | Customer and Retail Web, Shared UI and Web theme | New framework or existing probes                | Preserve actual behavior and consolidate duplicated source/presentation checks | Reduce brittle coupled assertions               | Lost accessibility, transport or visual evidence | Acceptance matrix and exact-head CI             |
+| Governance and developer workflow | Project Rules, Document Router, Testing, CI verifier and receipts              | Repository governance                            | New tooling or existing gates and documentation | Refine policy and retain mandatory full verification                           | Preserve fail-closed source and security checks | Drift between task, snapshot and PR              | Docs, preflight and existing CI contract suites |
+
+## Domain Invariants and Tactical DDD Boundaries
+
+Customer and Shipment retain current domain ownership, owner-scoped reads, strict commands, atomic initial address, and existing reconciliation and transaction rules. v4 changes tests and governance, with no application, domain, infrastructure, API or database change.
 
 ## Documentation Impact
 
@@ -30,52 +34,33 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-- Create Customer presentation and native submit behavior.
+- Feature-first UI verification, shared ownership, focused local commands, and capture/evidence practices.
 
 ### Canonical owners
 
+- docs/ai/PROJECT_RULES.md
+- docs/ai/DOCUMENT_ROUTER.md
 - docs/architecture/frontend.md
+- docs/architecture/design-system.md
+- docs/operations/testing.md
 
 ### Documentation verification
 
-- [ERR_PNPM_UNSUPPORTED_ENGINE] Unsupported environment (bad pnpm and/or Node.js version)
-
-Your pnpm version is incompatible with "/workspace/nexora-create-drawer".
-
-Expected version: 10.34.6
-Got: 11.25.0
-
-This is happening because the package's manifest has an engines.pnpm field specified.
-To fix this issue, install the required pnpm version globally.
-
-To install the latest version of pnpm, run "pnpm i -g pnpm".
-To check your pnpm version, run "pnpm -v".
-[ERROR] Command failed with exit code 1: /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node /opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/bin/pnpm.mjs install
-
-pnpm: Command failed with exit code 1: /opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node /opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/bin/pnpm.mjs install
-at getFinalError (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:89986:14)
-at makeError (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:92293:21)
-at getSyncResult (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:94137:10)
-at spawnSubprocessSync (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:94097:14)
-at execaCoreSync (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:94027:23)
-at callBoundExeca (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:96555:23)
-at boundExeca (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:96532:49)
-at sync2 (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:96691:10)
-at runPnpmCli (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:276904:5)
-at runDepsStatusCheck (file:///opt/codex/runtimes/codex-primary-runtime/dependencies/node/node_modules/pnpm/dist/pnpm.mjs:278122:7)
+- `pnpm docs:check` and `pnpm preflight:check` validate links, task structure, policy and immutable snapshot digest. Hosted Preflight also binds PR metadata.
 
 ## Evidence
 
-| Claim                       | Evidence                                                                                                 | Date       | Result |
-| --------------------------- | -------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Plan and baseline inspected | Reconciled current Customer source, Design System and recorded target decisions before production edits. | 2026-12-07 | PASS   |
-
-| Native Create and Edit markup | The baseline Create assertion failed on the missing create presentation. Both SSR tests passed after implementation. | 2026-12-07 | PASS |
-| Production build and typecheck | Node 24.22.3, pnpm 10.34.6. Repository build and typecheck ran against the feature with a loopback API origin. The built Web source is `6be1acfe06e34e49b578edf2db81853112a3674a`. | 2026-12-07 | PASS |
-| Chromium responsive and form evidence | Chromium 156 on the built Web source and a disposable HTTP fixture. Eight viewport measurements, real DOM submit events, POST counts, editable ISO and independent recipient payload checks, native invalid form and textarea Enter, keyboard focus return, pending dismissal guard and ambiguous POST reconciliation. Edit 540px, Add/Edit Address 520px and Delete confirmation 448px opened. | 2026-12-07 | PASS |
-| Computed control states | The existing Customer control harness ran with the scoped dark close variant. It verified focus, invalid and disabled states and computed emphasis, secondary and dark-close hover colors. | 2026-12-07 | PASS |
-| Visual self-review | Opened 1440×900 and 390×420 Chromium captures. The initial title inherited a global dark color, which the Create rule corrected. Re-opened both final captures and computed white title over navy. | 2026-12-07 | PASS |
-| Hosted initial checks | PR #81 source `6be1acfe06e34e49b578edf2db81853112a3674a`. [Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814137032/job/146611849829) and [fast-static](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814136841/job/146611849913) passed. This row covers those jobs only. | 2026-12-07 | PASS |
+| Claim                                 | Evidence                                                                                                                                                                                                                                                                                                                                                                                        | Date       | Result |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Plan and baseline inspected           | Reconciled current Customer source, Design System and recorded target decisions before production edits.                                                                                                                                                                                                                                                                                        | 2026-12-07 | PASS   |
+| Historical host install rejected      | An initial runtime's `pnpm install` used pnpm 11.25.0, while the project requires 10.34.6. Exit 1 with `ERR_PNPM_UNSUPPORTED_ENGINE`. Original diagnostic is preserved at source `e1635ec3084a140962c56746dac914cea121573a` in this task's Documentation verification section.                                                                                                                  | 2026-12-07 | FAIL   |
+| V4 focused baseline                   | On `e1635ec3084a140962c56746dac914cea121573a`, Node 24.22.3 ran the focused Customer, Retail, shared controls and CI test selection. 119 passed, zero failed, 5.88 seconds shell wall time.                                                                                                                                                                                                     | 2026-12-07 | PASS   |
+| Native Create and Edit markup         | The baseline Create assertion failed on the missing create presentation. Both SSR tests passed after implementation.                                                                                                                                                                                                                                                                            | 2026-12-07 | PASS   |
+| Production build and typecheck        | Node 24.22.3, pnpm 10.34.6. Repository build and typecheck ran against the feature with a loopback API origin. The built Web source is `6be1acfe06e34e49b578edf2db81853112a3674a`.                                                                                                                                                                                                              | 2026-12-07 | PASS   |
+| Chromium responsive and form evidence | Chromium 156 on the built Web source and a disposable HTTP fixture. Eight viewport measurements, real DOM submit events, POST counts, editable ISO and independent recipient payload checks, native invalid form and textarea Enter, keyboard focus return, pending dismissal guard and ambiguous POST reconciliation. Edit 540px, Add/Edit Address 520px and Delete confirmation 448px opened. | 2026-12-07 | PASS   |
+| Computed control states               | The existing Customer control harness ran with the scoped dark close variant. It verified focus, invalid and disabled states and computed emphasis, secondary and dark-close hover colors.                                                                                                                                                                                                      | 2026-12-07 | PASS   |
+| Visual self-review                    | Opened 1440×900 and 390×420 Chromium captures. The initial title inherited a global dark color, which the Create rule corrected. Re-opened both final captures and computed white title over navy.                                                                                                                                                                                              | 2026-12-07 | PASS   |
+| Hosted initial checks                 | PR #81 source `6be1acfe06e34e49b578edf2db81853112a3674a`. [Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814137032/job/146611849829) and [fast-static](https://github.com/dinhphuquy2k1/nexora/actions/runs/47814136841/job/146611849913) passed. This row covers those jobs only.                                                                                          | 2026-12-07 | PASS   |
 
 ## Reference comparison before implementation
 
