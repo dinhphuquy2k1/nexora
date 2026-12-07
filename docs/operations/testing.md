@@ -2105,8 +2105,9 @@ with isolated `fixtureMode=assignment` (wrapped in `<StrictMode>` and key-bumped
 `<ToastProvider>`) plus `RETAIL_ASSIGNMENT_INTEGRATION` (`INT01`–`INT12`) inside
 `scripts/retail-browser-checks.mjs` and `scripts/retail-table-checks.mjs`, exercising
 production `GET /api/customers` over loopback HTTP alongside synthetic assignment
-outcomes without modifying the production Shipment read/write APIs. Real Docker/API
-end-to-end verification and Task 02/03 browser CI integration remain planned for Task 05.
+outcomes without modifying the production Shipment read/write APIs. The
+[Task 05 runtime](#nexora-080-real-shipment-assignment-acceptance) verifies the
+actual shipment writes and runs the existing browser suites in Foundation.
 
 For v9, the existing Task 01 runner verifies autofocus and committed selection
 before using keyboard focus to reveal the unfocused selected presentation (`22/22`
@@ -2121,8 +2122,8 @@ exact payloads and receipt-to-refresh counts. The pagination Node test executes
 the actual page against controlled snapshots through layout effects, before
 passive effects, to cover the first denied-to-loading projection and a retained
 row action during refresh. Chromium exercises the real composition with synthetic
-shipment adapter calls and real loopback CustomerPicker GETs. Real Backend E2E
-remains Task 05.
+shipment adapter calls and real loopback CustomerPicker GETs. Task 05 covers
+the real Backend and PostgreSQL.
 
 ### Retail overlay cascade regression (NEXORA-080 V10-F08)
 
