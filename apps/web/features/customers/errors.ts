@@ -1,12 +1,62 @@
+import {
+  readCustomerValidationIssues,
+  type CustomerValidationIssue,
+} from "@nexora/shared/validation";
+
+const createFields = {
+  name: { name: "name", label: "họ và tên" },
+  phone: { name: "phone", label: "số điện thoại" },
+  email: { name: "email", label: "email" },
+  note: { name: "note", label: "ghi chú" },
+  "address.label": { name: "label", label: "nhãn địa chỉ" },
+  "address.recipientName": { name: "recipientName", label: "tên người nhận" },
+  "address.recipientPhone": {
+    name: "recipientPhone",
+    label: "số điện thoại người nhận",
+  },
+  "address.countryCode": { name: "countryCode", label: "mã quốc gia" },
+  "address.addressText": { name: "addressText", label: "địa chỉ nhận hàng" },
+} as const satisfies Record<
+  CustomerValidationIssue["field"],
+  { name: string; label: string }
+>;
+
+export type CreateFieldName =
+  (typeof createFields)[keyof typeof createFields]["name"];
+export type CreateFieldErrors = Partial<Record<CreateFieldName, string>>;
+
+function issueMessage({ field, code }: CustomerValidationIssue): string {
+  const { label } = createFields[field];
+  switch (code) {
+    case "REQUIRED":
+      return `Vui lòng nhập ${label}.`;
+    case "TOO_LONG":
+      return `Nội dung của trường ${label} vượt quá độ dài cho phép.`;
+    case "INVALID_EMAIL":
+      return "Email chưa đúng định dạng.";
+    case "INVALID_PHONE":
+      return field === "address.recipientPhone"
+        ? "Số điện thoại người nhận không hợp lệ. Bạn có thể để trống để sử dụng số điện thoại khách hàng."
+        : "Số điện thoại không hợp lệ. Vui lòng nhập số Việt Nam hợp lệ hoặc số quốc tế có mã quốc gia.";
+    case "INVALID_COUNTRY_CODE":
+      return "Mã quốc gia phải là mã ISO hai ký tự hợp lệ.";
+    case "INVALID_VALUE":
+      return `Vui lòng kiểm tra giá trị của trường ${label}.`;
+  }
+}
+
 export class CustomerApiError extends Error {
   status: number;
   code: string;
   requestId?: string;
-  constructor(status: number, body: unknown) {
+  readonly issues?: CustomerValidationIssue[];
+  constructor(status: number, body: unknown, creatingCustomer = false) {
     super("Không thể hoàn tất yêu cầu.");
     this.status = status;
     const b = body as Record<string, unknown> | null;
     this.code = typeof b?.code === "string" ? b.code : "";
+    if (creatingCustomer && status === 400 && this.code === "VALIDATION_ERROR")
+      this.issues = readCustomerValidationIssues(b?.issues);
     if (
       typeof b?.requestId === "string" &&
       /^[A-Za-z0-9-]{1,100}$/.test(b.requestId)
@@ -30,6 +80,7 @@ export function customerPowerFailure(error: unknown) {
 export function customerError(error: unknown): {
   message: string;
   field?: string;
+  fieldErrors?: CreateFieldErrors;
   unauthenticated?: boolean;
   notFound?: boolean;
   requestId?: string;
@@ -76,6 +127,16 @@ export function customerError(error: unknown): {
       default:
         return { ...base, message: "Dữ liệu đã thay đổi. Vui lòng tải lại." };
     }
+  }
+  if (error.issues) {
+    const fieldErrors: CreateFieldErrors = {};
+    for (const issue of error.issues)
+      fieldErrors[createFields[issue.field].name] = issueMessage(issue);
+    return {
+      ...base,
+      message: "Thông tin khách hàng chưa hợp lệ.",
+      fieldErrors,
+    };
   }
   if (error.status === 400)
     return {

@@ -1,4 +1,8 @@
 import { loadDeploymentPolicy } from "@nexora/shared";
+import {
+  readCustomerValidationIssues,
+  type CustomerValidationIssue,
+} from "@nexora/shared/validation";
 import { trustedProxies } from "./proxy-policy";
 import { Catch, HttpException, HttpStatus } from "@nestjs/common";
 import type {
@@ -14,6 +18,23 @@ export class ApiErrorDto {
   @ApiProperty() message!: string;
   @ApiProperty() requestId!: string;
 }
+export class CustomerCreateValidationHttpException extends HttpException {
+  readonly issues: readonly CustomerValidationIssue[] | undefined;
+
+  constructor(issues: readonly CustomerValidationIssue[]) {
+    const safeIssues = readCustomerValidationIssues(issues);
+    super(
+      {
+        code: "VALIDATION_ERROR",
+        message: "Thông tin khách hàng chưa hợp lệ.",
+        issues: safeIssues,
+      },
+      HttpStatus.BAD_REQUEST,
+    );
+    this.issues = safeIssues;
+  }
+}
+
 interface HttpErrorDefinition {
   readonly code: string;
   readonly message: string;
@@ -74,10 +95,18 @@ class ErrorFilter implements ExceptionFilter {
         ? responseObj.message
         : defaults.message;
 
+    const issues =
+      error instanceof CustomerCreateValidationHttpException &&
+      status === HttpStatus.BAD_REQUEST &&
+      code === "VALIDATION_ERROR"
+        ? readCustomerValidationIssues(error.issues)
+        : undefined;
+
     res.status(status).json({
       code,
       message,
       requestId: res.locals.requestId,
+      ...(issues && { issues }),
     });
   }
 }

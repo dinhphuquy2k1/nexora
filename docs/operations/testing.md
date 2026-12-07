@@ -159,6 +159,19 @@ Foundation pull_request runs use the pinned checkout action's default refs/pull/
 
 Public HTTPS browser login waits for an observable client interaction before entering credentials: the existing password-visibility button must change the native input type and restore password masking. SSR input presence alone is insufficient before client hydration. The same helper gates the two existing ADMIN/OPERATOR login steps, retains the original per-condition deadlines and never retries password/MFA submission or a failed auth assertion. A real Chromium delayed-handler fixture reproduces the old readiness race; the full HTTPS/PG Foundation path remains required after the harness repair.
 
+## Create Customer validation feedback — NEXORA-081 v5
+
+The Customer API unit and genuine Nest/PostgreSQL integration suites
+exercise the original two invalid phones, nonempty allowlisted issues,
+request ID, stable envelope on other responses and zero Customer/address
+writes on rejection. The existing authenticated CDP Customer probe uses
+the same cases at 390×420, reads the field associations and summary,
+verifies focus, retained draft and field-only clearing, then corrects the
+numbers and checks one POST for the valid retry. Customer browser and
+mutation tests retain both native submit intents, confirmed-rejection and
+read-only unknown-write checks. Generate the dedicated response through
+`pnpm contracts:generate` and validate it with `pnpm contracts:check`.
+
 ## Customer Backend V1 verification — NEXORA-027
 
 Canonical API unit command includes customer.test.cjs; real integration includes customer-integration.test.cjs. `pnpm test` discovers Customer units after the canonical Turbo build prerequisites. The former feature-specific test:customer alias is removed; tsconfig.customer-tests.json remains because the compile-time exhaustiveness regression uses it, not as a separate test gate. It checks trusted phone metadata (VN/international/invalid/extensions), trimmed/null/strict fields, ISO country, status, owner resolver, pagination and safe service mapping/fallback. Test-first missing-module/migration REDs and actual outcomes belong to the active task.

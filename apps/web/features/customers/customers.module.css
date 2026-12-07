@@ -907,3 +907,9 @@ tr[data-skeleton] .stickyCode {
   margin-inline-start: auto;
   justify-content: flex-end;
 }
+
+.fieldError {
+  margin-block-start: var(--space-1);
+  color: var(--color-status-error-text);
+  font-size: var(--font-size-base);
+}

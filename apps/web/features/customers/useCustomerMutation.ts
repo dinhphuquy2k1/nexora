@@ -141,7 +141,7 @@ export function useCustomerMutation(
       } catch (e) {
         if (!mounted.current) return;
         const local = e instanceof DraftError;
-        const safe = local
+        const safe: ReturnType<typeof customerError> = local
           ? {
               message:
                 e.field === "unchanged"
@@ -150,7 +150,7 @@ export function useCustomerMutation(
               field: e.field,
             }
           : customerError(e);
-        const announce = !local && !safe.unauthenticated;
+        const announce = !local && !safe.unauthenticated && !safe.fieldErrors;
         setError({ ...safe, announced: announce });
         if (announce)
           toast.enqueue({

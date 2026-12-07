@@ -125,7 +125,7 @@ Owner-approved Nginx adds safe no-store ingress429 for sensitive auth/admin muta
 
 ## Customer Backend V1 — NEXORA-027
 
-Exactly eight owner-scoped endpoints; both roles require existing valid ACTIVE session, no ADMIN cross-owner bypass. Every mutation requires existing exact OriginGuard. Global no-store/requestId/error envelope is unchanged. Malformed UUID/strict input/query400 VALIDATION_ERROR; missing/expired/revoked/disabled session401 UNAUTHORIZED; mutation bad/missing Origin403 FORBIDDEN; nonexistent and foreign customer/address have the same404 NOT_FOUND; owner-phone conflict409 CUSTOMER_PHONE_EXISTS; DELETE Address409 LAST_CUSTOMER_ADDRESS before DEFAULT_ADDRESS_REASSIGN_REQUIRED; unexpected database fault safe500 INTERNAL_ERROR. Errors remain exactly `{code,message,requestId}`, never a conflicting customer's ID/PII. Client can follow409 with its own exact normalized phone lookup.
+Exactly eight owner-scoped endpoints; both roles require existing valid ACTIVE session, no ADMIN cross-owner bypass. Every mutation requires existing exact OriginGuard. Global no-store/requestId/error envelope is unchanged. Malformed UUID/strict input/query400 VALIDATION_ERROR; missing/expired/revoked/disabled session401 UNAUTHORIZED; mutation bad/missing Origin403 FORBIDDEN; nonexistent and foreign customer/address have the same404 NOT_FOUND; owner-phone conflict409 CUSTOMER_PHONE_EXISTS; DELETE Address409 LAST_CUSTOMER_ADDRESS before DEFAULT_ADDRESS_REASSIGN_REQUIRED; unexpected database fault safe500 INTERNAL_ERROR. Errors use `{code,message,requestId}` with the additive Create validation exception below. Conflicts disclose no customer identity or PII. Client can follow409 with its own exact normalized phone lookup.
 
 | Method/path                                    | Request                                                                | Response                                                                                                      |
 | ---------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -155,6 +155,26 @@ Returns201 with server-generated id/code and phone+84912345678; initial recipien
 Customer controller/DTOs are included in the documentation-only OpenAPI module with a service placeholder; contract generation never connects to a database. Nullable text schemas explicitly use string/null, and generated SDK is produced by contracts:generate. Customer frontend and Shipment CRUD/export/sync are not implemented by the existence of these SDK contracts.
 
 PR23 revised contract: CreateCustomerDto.address is required in OpenAPI/SDK; recipientName/recipientPhone remain optional for fallback. DELETE Address documents409 via the existing ApiErrorDto, with no global error-filter change. addressCount remains deferred; NEXORA-030 adds the owner-scoped stats projection described below. Customer Frontend remains PLANNED. No export or endpoint is added.
+
+### Additive Create Customer validation feedback — NEXORA-081 v5
+
+Only `POST /api/customers` 400 can return the optional `issues` array in
+`CustomerCreateValidationErrorDto`, which retains `code`, `message` and
+server-generated `requestId`. For recognized public fields, each issue is a
+`{field,code}` pair, ordered by the form and unique by field. Maximum nine.
+The fields are `name`, `phone`, `email`, `note`, `address.label`,
+`address.recipientName`, `address.recipientPhone`, `address.countryCode`,
+and `address.addressText`. Stable codes are `REQUIRED`, `TOO_LONG`,
+`INVALID_VALUE`, `INVALID_EMAIL`, `INVALID_PHONE`, and `INVALID_COUNTRY_CODE`.
+
+Create aggregates independent scalar failures after the strict shape check and
+before any data write. Malformed containers and unknown or mass-assignment
+fields retain the generic 400 envelope. Other operations and statuses use
+`ApiErrorDto`. The filter projects only typed, allowlisted issues and omits raw
+input, exception metadata and persistence details. Older readers can continue
+to use the three established fields. New Web clients fall back safely when
+issues are absent or malformed. OpenAPI and SDK generation own the typed
+response.
 
 ### Owner-approved statusLabel addition — 2026-10-21
 

@@ -238,6 +238,19 @@ Mutations serialize in each active parent surface, retain forms on failure and g
 
 M1 neutral controls/tokens/Overlay remain authoritative. Native Select consumes the same control class; Overlay's optional className is a neutral layout slot, with right-side Customer forms and centered confirmation. No duplicate focus trap/framework. All actual runtime/browser/reference/CI acceptance remains pending in task031/PR28; M3–M5 not implemented.
 
+### Create Customer validation feedback
+
+The Create SDK caller accepts allowlisted issues only from a
+`400 VALIDATION_ERROR`. The drawer maps them to Vietnamese text under the
+shared controls, using stable `aria-describedby` IDs and `aria-invalid`.
+A short summary accompanies multiple errors. Focus moves to the first
+invalid field in native form order, and any required scrolling is limited
+to the drawer body. Editing clears only that field's error and preserves
+both the draft and focus. Structured Create errors have no duplicate
+toast. Legacy or malformed issue responses use existing safe feedback.
+The 400 is a confirmed rejection. Unknown write outcomes still use the
+existing GET reconciliation and explicit recovery.
+
 ### M2 reference presentation & 100% DOM parity reconciliation
 
 Customer list follows the approved reference ZIP (`CustomerListView.tsx` and `src/App.tsx`) with strict DOM structure parity:

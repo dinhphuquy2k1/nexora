@@ -1,3 +1,4 @@
+import type { CustomerValidationIssue } from "@nexora/shared/validation";
 import type { CustomerStatusCode } from "@nexora/shared/customer-status";
 export { CustomerStatus } from "@nexora/shared/customer-status";
 export type { CustomerStatusCode } from "@nexora/shared/customer-status";
@@ -12,6 +13,11 @@ export class CustomerError extends Error {
       | "DEFAULT_ADDRESS_REASSIGN_REQUIRED",
   ) {
     super(code);
+  }
+}
+export class CustomerCreateValidationError extends CustomerError {
+  constructor(readonly issues: readonly CustomerValidationIssue[]) {
+    super("VALIDATION_ERROR");
   }
 }
 export function invalid(): never {

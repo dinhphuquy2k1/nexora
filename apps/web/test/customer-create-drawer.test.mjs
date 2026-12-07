@@ -90,3 +90,55 @@ test("Edit retains its own native submit and field scope", () => {
   assert.doesNotMatch(markup, /Tạo và xem hồ sơ|name="recipientName"/);
   assert.match(markup, /type="submit"[^>]*>Lưu khách hàng<\/button>/);
 });
+
+test("Create field help describes each invalid input independently", () => {
+  const { CustomerProfileFields } = loadComponent(
+    new URL("../features/customers/CustomerProfileFields.tsx", import.meta.url),
+    cache,
+  );
+  const { AddressForm } = loadComponent(
+    new URL("../features/customers/AddressForm.tsx", import.meta.url),
+    cache,
+  );
+  const feedback = {
+    idPrefix: "create-test",
+    errors: {
+      phone: "Kiểm tra số khách hàng.",
+      recipientPhone: "Kiểm tra số người nhận.",
+    },
+  };
+  const markup = render(
+    React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(CustomerProfileFields, {
+        value: { name: "12312", phone: "3123123", email: "", note: "" },
+        feedback,
+      }),
+      React.createElement(AddressForm, {
+        value: {
+          label: "",
+          recipientName: "",
+          recipientPhone: "12321",
+          countryCode: "VN",
+          addressText: "",
+        },
+        createCustomer: true,
+        feedback,
+      }),
+    ),
+  );
+  for (const [name, value, message] of [
+    ["phone", "3123123", "Kiểm tra số khách hàng."],
+    ["recipientPhone", "12321", "Kiểm tra số người nhận."],
+  ]) {
+    const input = [...markup.matchAll(/<input\b[^>]*>/g)].find(([tag]) =>
+      tag.includes(`name="${name}"`),
+    )?.[0];
+    assert.ok(input?.includes(`value="${value}"`));
+    assert.ok(input.includes('aria-invalid="true"'));
+    assert.ok(input.includes(`aria-describedby="create-test-${name}"`));
+    assert.ok(markup.includes(`id="create-test-${name}"`));
+    assert.ok(markup.includes(message));
+  }
+});

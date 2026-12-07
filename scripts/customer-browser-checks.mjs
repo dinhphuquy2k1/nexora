@@ -383,6 +383,8 @@ export async function verifyCustomerBrowser({
       note: "FILL_NOTE",
       q: "FILL_QUERY",
       label: "FILL_LABEL",
+      recipientName: "FILL_RECIPIENT_NAME",
+      recipientPhone: "FILL_RECIPIENT_PHONE",
     };
     if (!fieldSteps[name]) throw Error("FILL_UNKNOWN_FIELD");
     step(fieldSteps[name]);
@@ -524,6 +526,16 @@ export async function verifyCustomerBrowser({
     await until(`location.pathname === ${JSON.stringify(path)}`);
     await ready();
   }
+  async function capturePng(file) {
+    if (!captureScreenshots) return undefined;
+    const shot = await send("Page.captureScreenshot", {
+      format: "png",
+      captureBeyondViewport: false,
+    });
+    const bytes = Buffer.from(shot.data, "base64");
+    await writeFile(join(directory, file), bytes);
+    return { file, sha256: createHash("sha256").update(bytes).digest("hex") };
+  }
   async function snapshot(phase) {
     step("CAPTURE_" + phase);
     await evaluate(
@@ -580,20 +592,9 @@ export async function verifyCustomerBrowser({
       ))
         ? await verifyCustomerDetailGeometry({ evaluate })
         : null;
-      let capture;
-      if (captureScreenshots) {
-        const shot = await send("Page.captureScreenshot", {
-          format: "png",
-          captureBeyondViewport: false,
-        });
-        const bytes = Buffer.from(shot.data, "base64");
-        const file = `${prefix}-${phase}-${viewport.width}x${viewport.height}.png`;
-        await writeFile(join(directory, file), bytes);
-        capture = {
-          file,
-          sha256: createHash("sha256").update(bytes).digest("hex"),
-        };
-      }
+      const capture = await capturePng(
+        `${prefix}-${phase}-${viewport.width}x${viewport.height}.png`,
+      );
       records.push({
         ...capture,
         ...viewport,
@@ -669,9 +670,130 @@ export async function verifyCustomerBrowser({
       "invalid Create sends no POST",
     );
     step("CREATE_FILL_FORM");
-    await fill("name", `Khách kiểm thử ${prefix}`);
+    await fill("name", "12312");
+    await fill("phone", "3123123");
+    await fill("addressText", "12312321321213");
+    await fill("label", "12312312");
+    await fill("recipientName", "12312");
+    await fill("recipientPhone", "12321");
+    await fill("note", "12312312");
+    step("CREATE_SERVER_FIELD_ERRORS");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 420,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await listFrames(evaluate);
+    await click("Tạo khách hàng");
+    await until(
+      "document.activeElement?.name === 'phone' && document.activeElement.getAttribute('aria-invalid') === 'true'",
+    );
+    const inline = await evaluate(`(() => {
+      const form = document.querySelector('dialog[open] form');
+      const phone = form.elements.namedItem('phone');
+      const recipient = form.elements.namedItem('recipientPhone');
+      const describe = field => document.getElementById(field.getAttribute('aria-describedby'));
+      const frame = form.querySelector('[data-customer-form-body]').getBoundingClientRect();
+      return {
+        values: ['name','phone','label','recipientName','recipientPhone','countryCode','addressText','note'].map(name=>form.elements.namedItem(name).value),
+        phone: describe(phone)?.textContent,
+        recipient: describe(recipient)?.textContent,
+        recipientInvalid: recipient.getAttribute('aria-invalid'),
+        summary: form.querySelector('[role=status]')?.textContent,
+        focusedRegion: phone.closest('label').getBoundingClientRect().top >= frame.top &&
+          describe(phone)?.getBoundingClientRect().bottom <= frame.bottom,
+        genericFeedback: !!form.querySelector('[data-customer-error]'),
+        pageScroll: window.scrollY,
+        toast: !!document.querySelector('[data-toast-message]'),
+      };
+    })()`);
+    assert.deepEqual(inline.values, [
+      "12312",
+      "3123123",
+      "12312312",
+      "12312",
+      "12321",
+      "VN",
+      "12312321321213",
+      "12312312",
+    ]);
+    assert.match(inline.phone, /số quốc tế có mã quốc gia/);
+    assert.match(
+      inline.recipient,
+      /để trống để sử dụng số điện thoại khách hàng/,
+    );
+    assert.equal(inline.recipientInvalid, "true");
+    assert.match(inline.summary, /Có 2 trường cần kiểm tra/);
+    assert.equal(inline.focusedRegion, true);
+    assert.equal(inline.pageScroll, 0);
+    assert.equal(inline.genericFeedback || inline.toast, false);
+    assert.equal(
+      createPosts - beforeCreatePosts,
+      1,
+      "the rejected activation sends one POST",
+    );
+    assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
+      { label: "Tạo khách hàng", open: false, owned: true },
+    ]);
+
+    const { root: validationDocument } = await send("DOM.getDocument");
+    for (const [name, label, description] of [
+      ["phone", /^Số điện thoại/, inline.phone],
+      ["recipientPhone", /^Điện thoại người nhận/, inline.recipient],
+    ]) {
+      const { nodeId } = await send("DOM.querySelector", {
+        nodeId: validationDocument.nodeId,
+        selector: customerFieldSelector(name, true),
+      });
+      const { nodes } = await send("Accessibility.getPartialAXTree", {
+        nodeId,
+        fetchRelatives: false,
+      });
+      assert.equal(nodes[0].role.value, "textbox");
+      assert.match(nodes[0].name.value, label);
+      assert.equal(nodes[0].description.value, description);
+    }
+
+    const createValidationCapture = await capturePng(
+      `${prefix}-create-validation-390x420.png`,
+    );
+
     await fill("phone", phone);
+    assert.equal(
+      await evaluate(`(() => {
+      const active = document.activeElement;
+      const recipient = active.form?.elements.namedItem('recipientPhone');
+      return active.name === 'phone' && !active.hasAttribute('aria-describedby') &&
+        active.getAttribute('aria-invalid') === 'false' &&
+        recipient?.getAttribute('aria-invalid') === 'true' && recipient.value === '12321';
+    })()`),
+      true,
+    );
+    await fill("recipientPhone", "+442079460018");
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('dialog[open] [aria-invalid=true]').length",
+      ),
+      0,
+    );
+    assert.equal(
+      createPosts - beforeCreatePosts,
+      1,
+      "editing does not send another POST",
+    );
+
+    await evaluate("window.nexoraCreateSubmissions=[];true");
+    const beforeRetryPosts = createPosts;
+    await fill("name", `Khách kiểm thử ${prefix}`);
     await fill("addressText", "Địa chỉ tổng hợp dùng một lần");
+    await fill("note", "");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     await evaluate(
       "document.querySelector('dialog[open] textarea[name=note]').focus();true",
     );
@@ -683,11 +805,7 @@ export async function verifyCustomerBrowser({
       "\n",
     );
     assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), []);
-    assert.equal(
-      createPosts,
-      beforeCreatePosts,
-      "Textarea Enter sends no POST",
-    );
+    assert.equal(createPosts, beforeRetryPosts, "Textarea Enter sends no POST");
     await fill("note", "");
     await snapshot("create");
     await snapshot("create-address");
@@ -704,9 +822,9 @@ export async function verifyCustomerBrowser({
     await until('!document.querySelector("dialog[open]")');
     await ready();
     assert.equal(
-      createPosts - beforeCreatePosts,
+      createPosts - beforeRetryPosts,
       1,
-      "primary Create sends one POST",
+      "the valid retry sends one POST",
     );
     const list = await evaluate(
       'fetch("/api/customers").then(async r=>({status:r.status,data:await r.json()}))',
@@ -1609,6 +1727,7 @@ export async function verifyCustomerBrowser({
           sourceCommit: process.env.GITHUB_SHA ?? null,
           records,
           createGeometry,
+          createValidationCapture,
         },
         null,
         2,

@@ -23,6 +23,7 @@ import {
   AddressPatchDto,
   AddressResponseDto,
   CreateCustomerDto,
+  CustomerCreateValidationErrorDto,
   CustomerListQueryDto,
   CustomerResponseDto,
   CustomersResponseDto,
@@ -43,6 +44,7 @@ export class CustomerController {
     return presentCustomerPage(await this.service.list(req.user, query));
   }
   @Post()
+  @ApiResponse({ status: 400, type: CustomerCreateValidationErrorDto })
   @ApiResponse({
     status: 409,
     type: ApiErrorDto,

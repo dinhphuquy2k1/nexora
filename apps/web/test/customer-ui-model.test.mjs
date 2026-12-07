@@ -15,6 +15,64 @@ import { customerStats } from "../features/customers/response.ts";
 import { CustomerReadLane } from "../features/customers/request.ts";
 import { deleteCustomerAddress } from "../features/customers/address-actions.ts";
 
+import {
+  CustomerApiError,
+  customerError,
+} from "../features/customers/errors.ts";
+
+test("Create maps only trusted validation issues to safe localized input feedback", () => {
+  const issues = [
+    { field: "phone", code: "INVALID_PHONE" },
+    { field: "address.recipientPhone", code: "INVALID_PHONE" },
+  ];
+  const body = {
+    code: "VALIDATION_ERROR",
+    message: "internal payload",
+    issues,
+  };
+  const mapped = customerError(new CustomerApiError(400, body, true));
+  assert.match(mapped.fieldErrors.phone, /số quốc tế có mã quốc gia/);
+  assert.match(mapped.fieldErrors.recipientPhone, /để trống/);
+  assert.doesNotMatch(JSON.stringify(mapped), /internal payload/);
+  for (const [status, error, create] of [
+    [400, body, false],
+    [400, { code: body.code }, true],
+    [
+      400,
+      {
+        ...body,
+        issues: [...issues, { field: "ownerUserId", code: "REQUIRED" }],
+      },
+      true,
+    ],
+    [
+      400,
+      { ...body, issues: [...issues, { field: "email", code: "RAW_MESSAGE" }] },
+      true,
+    ],
+    [400, { ...body, issues: [issues[0], issues[0]] }, true],
+    [400, { ...body, issues: [{ ...issues[0], value: "private" }] }, true],
+    [403, body, true],
+    [409, { ...body, code: "CUSTOMER_PHONE_EXISTS" }, true],
+    [500, body, true],
+  ]) {
+    assert.equal(
+      customerError(new CustomerApiError(status, error, create)).fieldErrors,
+      undefined,
+    );
+  }
+  assert.match(
+    customerError(new CustomerApiError(400, { code: body.code }, true)).message,
+    /giới hạn độ dài/,
+  );
+  assert.equal(
+    customerError(
+      new CustomerApiError(409, { code: "CUSTOMER_PHONE_EXISTS" }, true),
+    ).field,
+    "phone",
+  );
+});
+
 test("URL parsing is bounded, omits blank search and never broadens invalid queries", () => {
   assert.deepEqual(parseCustomerQuery(new URLSearchParams("q=  &x=secret")), {
     page: 1,
