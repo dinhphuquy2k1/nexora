@@ -74,6 +74,24 @@ actions. Web tokens own the table target, glyph, gap and tone values. The
 feature owns cell layout, spacing between controls and tracking text
 truncation.
 
+## Verification ownership
+
+The UI package unit suites own primitive semantics and lifecycle. Web
+`control-sizes.test.mjs` owns public control sizes, the typed size API and
+theme typography contracts. Web `form-control-contracts.test.mjs` owns token
+resolution, CSS scanning and negative policy cases. The representative
+authenticated Web control probe in `scripts/customer-control-checks.mjs`
+exercises actual Input, Button and Select overrides, restoration,
+invalidation and interactive states. M1 owns distinct rendered Login,
+navigation and Checkbox contracts. Feature tests own their viewport and
+interaction results, including cases where shared controls are composed in
+forms, menus or scroll regions.
+
+Exact sizing and palette assertions belong to their accepted public contracts,
+demonstrated regressions or accessibility thresholds. Reference review and
+computed acceptance have distinct evidence. Historical approved decisions
+retain their recorded provenance.
+
 ## Runtime override and migration
 
 Authoritative public sizing/typography points are `--control-size-default/medium/large`, `--control-radius` (`8px`), `--control-font-size(-default/-medium/-large)`, `--control-line-height(-default/-medium/-large)`, and `--icon-control-default/medium/large`. State colors/focus tokens remain semantic public theme controls. Change a root size or typography token to update that variant across actual compatible consumers; other variants retain their own size. Private `--_control-*` mappings resolve at the control rather than inheriting a feature's shadowed defaults.

@@ -17,6 +17,34 @@ push. Ordinary runs use independent `fast-static`, `development-quality` and
 A created workflow is NOT VERIFIED until a hosted run exists. See the task ledger
 and exact-source PR receipts for actual commands, counts and limitations.
 
+## Feature UI verification
+
+Check `node --version` and `pnpm --version` before installing or running
+checks. The pinned workspace uses Node >=24.19.0 <25 and pnpm 10.34.6.
+CI uses `.github/actions/ci-host-setup` with frozen installation. Use the
+pinned host tools or the canonical Docker path when tooling differs.
+
+- For a feature change, run the affected SSR and behavior suite with
+  `node --test apps/web/test/<suite>.test.mjs` after its package build prerequisites.
+  For Create Customer, use the Create drawer, Customer payload/model and
+  mutation-reconciliation suites together as needed.
+- For shared contracts, run the relevant `packages/ui` tests and Web
+  `control-sizes.test.mjs` / `form-control-contracts.test.mjs`. Run the
+  rendered Customer control probe for Web theme overrides and interactive
+  states. For responsive issues, use the named Customer Create geometry probe
+  or the owning Retail/Customer browser phase with the existing session.
+- The authenticated runner retains its full behavior, accessibility,
+  geometry and visual capture defaults in CI. Local runs may set
+  `M2_SCREENSHOTS=0` with `M2_EVIDENCE_DIR` to skip Customer PNG writes
+  while retaining executed layout assertions and geometry in the manifest.
+  Missing captures provide no manual visual acceptance evidence.
+- Read the first failing phase and its artifact rather than copying whole
+  logs. Record SHA, command, outcome and short diagnostics, and keep generated
+  screenshots/logs in existing artifacts. Compare timings via
+  `artifacts/ci/timing.jsonl` and hosted source receipts with like-for-like
+  commands. The changed-file plan stays advisory with `mandatoryFull: true`;
+  final HEAD runs full Foundation and Preflight.
+
 Cloud-only overrides may be supplied as `NEXORA_COMPOSE_OVERRIDE=/absolute/path/platform.yml`. Set `NEXORA_QUALITY_NO_BUILD=1` only when matching dev/migration images were already built and verified; the default builds images. Neither option skips quality or integration checks.
 
 The authentication runtime smoke now provisions fresh operators through `dist/cli/user-create.js --password-stdin` via the runtime entrypoint, verifies duplicate rejection, and runs `scripts/provisioning-tty-smoke.py` against the same compiled non-root image. The pseudo-TTY harness uses Python standard-library PTY facilities, checks hidden password/confirmation, Enter, Backspace, Ctrl+C/Ctrl+D and both container/host terminal restoration without printing captured output.

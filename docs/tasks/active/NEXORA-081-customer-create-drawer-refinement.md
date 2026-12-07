@@ -1,6 +1,6 @@
 # NEXORA-081 · Create Customer drawer refinement
 
-Status: PLANNED
+Status: IN PROGRESS
 Capability: IMPLEMENTED
 Verification: NOT VERIFIED
 

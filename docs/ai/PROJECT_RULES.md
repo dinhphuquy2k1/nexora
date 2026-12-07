@@ -207,6 +207,14 @@ Prefer Node built-ins for test orchestration; preserve exact ownership, timeout/
 - **Documented exceptions**: Any intentional visual exception must document its reason, scope, and compatibility impact per [Frontend Architecture](../architecture/frontend.md).
 - **Demonstrated need**: Do not create unused generic components or introduce new UI frameworks without demonstrated need.
 
+### Feature-first UI verification
+
+- Test business behavior, data and transport contracts, mutation/concurrency safeguards, error recovery, native keyboard/accessibility, and practical viewport usability.
+- Assign each invariant a canonical test owner. Shared UI owns component behavior, Web owns theme and CSS policy, and each feature owns its behavior and approved layout. Consumer integration tests protect distinct wiring or regressions.
+- Use exact values for owner-approved invariants, accessibility or usability thresholds, public Design System contracts, or demonstrated regressions. Evaluate computed outcomes for rendered behavior. Visual decoration can be reviewed with representative captures.
+- Preserve pre-code review and behavior-oriented test-first development. Test-only consolidation starts with existing evidence and an owner audit. Full CI, security gates, and historical acceptance records retain their authority.
+- Report automated checks, captured screenshots, retained artifacts, and manual visual or reference acceptance as separate results.
+
 ### Visual Fidelity Rule for Reference Migrations
 
 When implementing a UI from a supplied design/source reference, the agent must preserve the reference's approved visual intent. Shared components and design tokens must serve that intent, not silently replace it. All differences must be traced to source, explained, and verified. Unrequested visible features must not be introduced.

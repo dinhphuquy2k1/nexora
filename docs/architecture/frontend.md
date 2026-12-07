@@ -84,18 +84,22 @@ Creating single-use tokens for purely local coordinates or micro-adjustments is 
 
 ### F. Testing Strategy & Runtime Token Override
 
-Testing enforces contracts, behavioral consistency, and runtime adaptability rather than locking implementation strings or configurable theme defaults (e.g. no brittle assertions on fixed 44px or hardcoded RGB arrays):
+Feature tests cover real data, authorization-aware workflows, native controls,
+error recovery, keyboard and layout safety. Customer owns Create width,
+responsive thresholds and native submit intent. Retail's Customers round trip
+owns same-document navigation and the ability to resume Retail interaction.
+The Customer table browser checks own actual header/body alignment, containment
+and focus; shared styling and placeholder decoration do not require feature
+source-string assertions.
 
-1. **Token Contract Tests**: Assert required tokens are declared in `tokens.css`, references resolve without circular dependencies, consumers use semantic tokens according to ownership rules, and `apps/web` contains no unnecessary fallbacks. Discovery covers all production CSS in `apps/web`, `packages/ui`, and future `features/**`.
-2. **Component Consistency Tests**: Assert shared controls (`TextInput`, `Button`, `Textarea`) bind sizing, typography, and states to canonical contract tokens (`inputHeight === buttonHeight`, `inputRadius === buttonRadius`, `inputFontSize === buttonFontSize`), interactive states are synchronized with proper specificity (hover cannot clobber focus), no feature overrides break shared states, and `@nexora/ui` primitives are reused across pages.
-3. **Dynamic Contrast Tests**: Calculate WCAG AA contrast dynamically from real rendered `getComputedStyle()` foreground/background colors (including normal and real CDP `:hover` states) against the 4.5:1 threshold, with negative tests proving deliberate inaccessible combinations fail.
-4. **Runtime Token Override Tests**: Execute in browser via Chromium/CDP:
-   - Render page containing form controls.
-   - Record initial computed styles of controls via `window.getComputedStyle()`.
-   - Dynamically override root tokens (e.g. `--control-size-default: 52px;`, `--control-radius: 6px;`, `--control-font-size: 16px;`) on `document.documentElement`.
-   - Assert all consumer controls synchronously update their computed styles in lockstep.
-   - Restore root tokens and verify computed styles return cleanly to their initial values.
-5. **Legitimate Invariant Exact-Value Boundaries**: Exact-value assertions are permitted only where an absolute dimension is an explicit, justified acceptance invariant (e.g. zero layout shifts, WCAG AA thresholds, brand visibility, maximum 420px login card width) rather than a configurable theme default.
+The [Design System contract owners](design-system.md#verification-ownership)
+cover shared sizes, typography, tokens and real computed states. A rendered
+check records initial styles, applies root token overrides, checks the changed
+styles and restores both computed and inline values. Keep negative probes and
+alpha-aware contrast checks where the contract requires them. Selected
+canonical palette measurements retain their documented exceptions.
+[Testing](../operations/testing.md#feature-ui-verification) lists the focused
+commands, evidence modes and required full CI path.
 
 ### G. Header First-Paint Responsive Parity & Accessibility at 901–1100px
 
