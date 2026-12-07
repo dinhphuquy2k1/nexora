@@ -119,10 +119,45 @@ for (const [name, mutate] of [
     },
   ],
   [
+    "sequential missing the host Shared build",
+    (f) => {
+      const lane = f.jobs["sequential-foundation"];
+      lane.steps = lane.steps.filter((s) => s.id !== "browser-shared");
+    },
+  ],
+  [
+    "missing sequential CustomerPicker suite",
+    (f) => {
+      const lane = f.jobs["sequential-foundation"];
+      lane.steps = lane.steps.filter((s) => s.id !== "customer-picker");
+    },
+  ],
+  [
+    "masked release assignment suite",
+    (f) => {
+      f.jobs["release-operations"].steps.find(
+        (s) => s.id === "assignment-controller",
+      )["continue-on-error"] = true;
+    },
+  ],
+  [
+    "duplicated assignment modal suite",
+    (f) => {
+      const lane = f.jobs["release-operations"];
+      lane.steps.push({
+        ...lane.steps.find((s) => s.id === "assignment-modal"),
+      });
+    },
+  ],
+  [
     "reordered sequential",
     (f) => {
       const s = f.jobs["sequential-foundation"].steps;
-      const a = s.findIndex((x) => x.run === "sh scripts/runtime-smoke.sh"),
+      const a = s.findIndex(
+          (x) =>
+            x.run ===
+            "node scripts/ci-run.mjs runtime sh scripts/runtime-smoke.sh",
+        ),
         b = s.findIndex((x) => x.run === "sh scripts/data-smoke.sh");
       [s[a], s[b]] = [s[b], s[a]];
     },

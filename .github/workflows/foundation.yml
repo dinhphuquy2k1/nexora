@@ -361,6 +361,9 @@ jobs:
       - id: provenance
         run: echo "checkout=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/ci-host-setup
+      - name: Build Shared for host browser imports
+        id: browser-shared
+        run: node scripts/ci-run.mjs browser-shared pnpm --filter @nexora/shared build
       - name: Docker quality and migrated integration
         run: sh scripts/quality-docker.sh
       - name: Shared Pager and filter browser acceptance
@@ -379,7 +382,7 @@ jobs:
       - name: Stop development before runtime smoke
         run: docker compose -f compose.yml -f compose.dev.yml down
       - name: Local release runtime, provisioning, TTY and browser smoke
-        run: sh scripts/runtime-smoke.sh
+        run: node scripts/ci-run.mjs runtime sh scripts/runtime-smoke.sh
       - name: Disposable public HTTPS, ingress and remote onboarding
         run: sh scripts/public-https-smoke.sh
       - name: DB and storage persistence smoke
@@ -414,6 +417,7 @@ jobs:
             artifacts/customer-picker-fixture/build-provenance.json
             artifacts/shipment-customer-assignment/evidence.json
             artifacts/m3/retail-assignment-e2e.json
+            artifacts/ci/timing.jsonl
           if-no-files-found: warn
           retention-days: 14
       - name: Preserve Retail M3 browser evidence

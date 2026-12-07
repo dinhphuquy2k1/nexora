@@ -1,14 +1,14 @@
 # NEXORA-080 — Shipment Customer Assignment Modal Shell & Visual Implementation
 
 Status: VERIFICATION PENDING
-Capability: IMPLEMENTED (Tasks 00–04; Task 05 planned)
+Capability: IMPLEMENTED (Tasks 00–05)
 Verification: PARTIALLY VERIFIED
 
 ## Scope
 
 Execute **Task 00 (Pre-code Design Review & Component Inventory)** and **Task 01 (Modal Shell & Visual Implementation)** for single-shipment Customer Assignment (`assign` and `reassign` modes) on the Retail Packages workflow, closing merged `NEXORA-079` under Rule A (`TASK_WORKFLOW.md §1.7`).
 
-Task 02 delivers production `CustomerPicker`. Task 03 delivers the isolated Retail assignment mutation controller (`v9` owner-accepted). Task 04 (`v10`) integrates modal, picker, controller, enabled `CustomerCell` triggers, fail-closed guards, focus-return policy, and exact-identity receipt consumption into `RetailPackageListPage`. Task 05 (`Real Docker/API E2E & CI Regression`) remains `NOT STARTED`.
+Task 02 delivers production `CustomerPicker`. Task 03 delivers the isolated Retail assignment mutation controller (`v9` owner-accepted). Task 04 (`v10`) integrates modal, picker, controller, enabled `CustomerCell` triggers, fail-closed guards, focus-return policy, and exact-identity receipt consumption into `RetailPackageListPage`. Task 05 adds real Docker/API E2E and the existing browser suites to Foundation. Its final acceptance is pending.
 
 ## Design Review & Reuse Decision
 
@@ -113,14 +113,14 @@ Execute `pnpm docs:check`, `pnpm preflight:check`, `pnpm --filter @nexora/ui tes
 | Access                    | Deferred POST `401`/`403`, GET `401`/`403`/`404` + HTTP `recognized`/`unrecognized`/`stale 401`                   | Immediate 401 expiry without GET, settled POST 403 after GET, GET 401 blocks retry, Workspace auth boundary notification without stale leak               | PASS   |
 | Modal / Picker regression | `run-customer-assignment-modal-checks.mjs` (`22/22`), `customer-picker-browser-checks.mjs` (`54` cases)           | Autofocus + Tab precondition restores unfocused selected overlay; full v1–v7 modal & picker parity intact                                                 | PASS   |
 
-## Planned Task 05 Verification & CI Regression Strategy (`FIX-10`, PLANNED — NOT IMPLEMENTED)
+## Historical Task 05 Verification & CI Regression Plan (`FIX-10`)
 
 - Reuse existing Chromium build/check tooling (`scripts/build-retail-fixture.mjs`, `scripts/customer-picker-browser-checks.mjs`, `scripts/run-customer-assignment-modal-checks.mjs`) inside existing `scripts/quality-docker.sh` / `.github/workflows/foundation.yml` (`development-quality` / `sequential-foundation` lanes) without adding duplicate CI workflows, duplicate Docker builds, or redundant browser suites.
 - Ensure automatic test discovery (`apps/web/test/*.test.mjs`, `packages/ui/test/*.test.mjs`, `scripts/*.test.mjs`) and exact-HEAD `build-provenance.json` / GitHub CI SHA verification remain intact once Tasks 03–04 wire `CustomerPicker` and `useShipmentCustomerAssignment` into Retail Packages.
 
 ## Remaining Checks
 
-Physical mobile virtual keyboards, manual screen-reader sessions (`NVDA`/`VoiceOver`/`TalkBack`), hosted Task 05 real-API E2E & Task 02/03 browser CI integration (`PLANNED — TASK 05`), and **Task 04 v11 owner checkpoint review** remain pending (`NOT STARTED`).
+Physical mobile virtual keyboards, NVDA, VoiceOver and TalkBack are NOT RUN. Task 04 v11 manual owner acceptance is pending. The current Task 05 section records the automated verification checkpoint.
 
 Historical note: `Tasks 03–05 NOT STARTED` / `Tasks 04–05 planned` in prior Task 02–03 rows reflects the repository state at those respective checkpoints.
 
@@ -136,7 +136,7 @@ Historical note: `Tasks 03–05 NOT STARTED` / `Tasks 04–05 planned` in prior 
 
 [Snapshot v10](../design-reviews/NEXORA-080-rev-2026-12-06-shipment-customer-assignment-modal-v10.md) (`2ede4129efae45fe5c16e53f3bc5173c28fa56038949cbe9e5ab998cb14c6b74`) integrates accepted Task 01–03 units into `RetailPackageListPage`, `RetailPackageTable`, `CustomerCell`, `RetailPackageDialog`, and `CustomerAssignmentModal` above owner-accepted `554b3e873a722445a495b6f0ca369bf44189e48e`. Task 05 (Real Backend E2E & CI Integration) remains `NOT STARTED`.
 
-## Current checkpoint — Task 04 v11
+## Historical checkpoint — Task 04 v11
 
 Task 03 v9 is **OWNER ACCEPTED**. Task 04 v11 is implemented and remains at the owner-review checkpoint. Task 05 is **NOT STARTED**.
 
@@ -158,6 +158,17 @@ Chromium baseline with the real Shared rule after Retail produced 24 px outer pa
 
 ### Task 05 v12 — Real Docker/API acceptance
 
+#### Task 05 pre-code delta — verification repairs on the existing implementation
+
+Reviewed implementation HEAD `d1de80b5dc25d735cc965480025db5f46126407a`. The immutable v12 snapshot binds the original Task 04 baseline and all ten findings. Task 04 manual owner acceptance remains pending.
+
+- Foundation [47738950487](https://github.com/dinhphuquy2k1/nexora/actions/runs/47738950487) passed the three browser suites and verified disposable ownership at startup. The authenticated browser entry then failed ownership validation immediately after the existing API restart and PostgreSQL outage smoke returned. Keep Docker identity and storage checks fail-closed and wait only for readiness on the verified containers. Diagnose rejected checks with fixed labels. Explicitly clear provider inputs so Compose cannot re-read them from an environment file. Verify unsafe overrides reject before starting or tearing down resources.
+- Reuse the authenticated runner's SQL, the existing Retail pointer and CDP helpers, and the four-shipment v12 dataset. Scope SQL to the validated PostgreSQL ID, and record checked mutation commands, read results and persisted linkage. Preserve the original phase failure during teardown. Check the real list and modal against current route and picker state after reloads and negative responses.
+- A local Chromium 156 loopback probe correlated request and response events, read the genuine HTTP 200 body and used response-stage `Fetch.failRequest`. The browser received a transport error after one POST. This probe establishes protocol feasibility. The production UI and committed PostgreSQL assertion remain the E2E06 acceptance gate.
+- Retain the release lane placement. The first hosted run measured 17.849 s, 15.263 s and 6.510 s for Tasks 01–03 with a restored pnpm store. The historical release and development lanes differed by 109 s. Recheck the full critical path on successful runs under comparable cache conditions.
+- The sequential job needs the host Shared build required by the browser runner imports. `compose.dev.yml` mounts Docker-owned Shared dist separately. Build it once on the host and keep the quality-built Retail/Carrier fixtures. Preserve sequential timings with the assignment artifact and exercise mandatory suite removal, failure masking and duplicate placement in the workflow contract.
+- Re-run the existing Docker/API/runtime paths and static contracts against clean source. Keep this delta scoped to verification scripts, the existing Foundation workflow and its contract, and canonical documentation.
+
 Task 05 covers the real UI and persisted Backend contract, plus mandatory browser regression integration. Task 04 manual acceptance still awaits the owner.
 
 | Evidence   | Verification boundary                                                                                                                                                          |
@@ -167,4 +178,10 @@ Task 05 covers the real UI and persisted Backend contract, plus mandatory browse
 | E2E06      | A genuine successful response must be intercepted after an independent committed-state check, followed by explicit acknowledgement and fresh reads.                            |
 | Foundation | Release owns Tasks 01–03 and the real assignment smoke. Sequential runs the same browser suites and runtime smoke. The evidence artifact binds source and checkout separately. |
 
-Exact execution status and limitations are recorded on PR #80. Manual physical-device and screen-reader acceptance remain pending.
+| Claim                                    | Evidence                                                                                                                                                                                                                                              | Date       | Result |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Initial hosted release verification      | Foundation [47738950487](https://github.com/dinhphuquy2k1/nexora/actions/runs/47738950487) on source `d1de80b5` passed Tasks 01–03 and initial disposable ownership. Authenticated browser entry failed after the existing restart and outage checks. | 2026-12-07 | FAIL   |
+| Response interruption feasibility        | Local Chromium 156 loopback verified a correlated HTTP 200 followed by browser transport failure and one actual POST.                                                                                                                                 | 2026-12-07 | PASS   |
+| Unsafe override and invocation rejection | External PostgreSQL volume, upload bind mount and missing assignment context were rejected before startup or browser launch.                                                                                                                          | 2026-12-07 | PASS   |
+
+Task 05 stays at VERIFICATION PENDING while mandatory end-to-end or hosted checks are outstanding. Task 04 manual acceptance and physical-device and screen-reader verification remain pending. Final owner review stays with the owner. The task stays active through merge under Rule A.

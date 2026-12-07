@@ -28,6 +28,7 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { clearTimeout, setTimeout } from "node:timers";
 import { setTimeout as delay } from "node:timers/promises";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -3239,14 +3240,27 @@ export async function verifyRetailAssignmentE2E({
   const responses = [];
   const reads = [];
   const runtimeErrors = [];
-  let expected, admitted, failure;
+  const transportFailures = new Set();
+  const scenarios = {};
+  const started = performance.now();
+  let expected, admitted, failure, interruptedRequest;
   let attempts = 0;
+  let evidence;
   const command = (shipment, customer, original) => ({
     customerId: customer.id,
     shipments: [{ id: shipment.id, expectedCustomerId: original }],
     confirmReassignment: original !== null,
   });
   const phase = (name) => checks.step("RETAIL_ASSIGNMENT_" + name);
+  const record = (name, state, ui) => {
+    scenarios[name] = {
+      shipmentId: state.id,
+      customerId: state.customer_id,
+      updatedByUserId: state.updated_by_user_id,
+      updatedAt: state.updated_at,
+      ui,
+    };
+  };
   const assertState = (shipment, customerId) => {
     const state = readShipment(shipment.id);
     assert.equal(state.owner_user_id, shipment.owner);
@@ -3279,9 +3293,18 @@ export async function verifyRetailAssignmentE2E({
         message.params.type === "error")
     )
       runtimeErrors.push(message.method);
+    if (message.method === "Network.loadingFailed")
+      transportFailures.add(message.params.requestId);
     if (message.method === "Network.responseReceived") {
-      const url = new URL(message.params.response.url);
-      if (url.origin === baseUrl && message.params.response.status === 200)
+      const { response, type } = message.params;
+      const url = new URL(response.url);
+      if (
+        url.origin === baseUrl &&
+        type === "Fetch" &&
+        response.status === 200 &&
+        !response.fromDiskCache &&
+        !response.fromServiceWorker
+      )
         reads.push(url);
     }
     if (message.method !== "Fetch.requestPaused") return;
@@ -3314,12 +3337,14 @@ export async function verifyRetailAssignmentE2E({
         if (admitted.code) assert.equal(body.code, admitted.code);
         if (admitted.drop) {
           admitted.drop();
+          interruptedRequest = p.networkId;
           await send("Fetch.failRequest", { requestId, errorReason: "Failed" });
         } else {
           await send("Fetch.continueResponse", { requestId });
         }
         responses.push({
           scenario: admitted.scenario,
+          command: admitted.body,
           status: p.responseStatusCode,
           action: admitted.action,
           code: admitted.code,
@@ -3396,6 +3421,14 @@ export async function verifyRetailAssignmentE2E({
       `location.search===${JSON.stringify("?" + query)} || new URLSearchParams(location.search).get('search')===${JSON.stringify(tracking)}`,
     );
     await until(ready);
+    await until(textHas("#retail-packages-heading", "QUẢN LÝ KIỆN HÀNG TMĐT"));
+  }
+  async function reload(shipment, customer) {
+    const timeOrigin = await evaluate("performance.timeOrigin");
+    await send("Page.reload", { ignoreCache: true });
+    await until(`performance.timeOrigin !== ${timeOrigin} && ${ready}`);
+    await until(textHas("#retail-packages-heading", "QUẢN LÝ KIỆN HÀNG TMĐT"));
+    await shown(shipment, customer);
   }
   async function type(selector, value) {
     await evaluate(`(() => {
@@ -3406,7 +3439,9 @@ export async function verifyRetailAssignmentE2E({
     })()`);
   }
   async function pointer(selector) {
-    await until(exists(selector));
+    await until(
+      `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return !!el && !el.disabled; })()`,
+    );
     await clickVisibleAssignmentTrigger(send, evaluate, selector);
   }
   async function open(shipment, reassign = false, mobile = false) {
@@ -3445,6 +3480,7 @@ export async function verifyRetailAssignmentE2E({
   }
   async function mutate(spec, action) {
     const previous = responses.length;
+    const attemptsBefore = attempts;
     assert.ok(!expected && !admitted);
     expected = spec;
     await action();
@@ -3452,6 +3488,7 @@ export async function verifyRetailAssignmentE2E({
       () => responses.length === previous + 1,
       spec.scenario + " API response",
     );
+    assert.equal(attempts, attemptsBefore + 1);
   }
   async function browserPost(body) {
     return evaluate(
@@ -3521,8 +3558,14 @@ export async function verifyRetailAssignmentE2E({
     assert.ok(countRead(detailPath(s1)) > detailBefore);
     assert.ok(countRead("/api/shipments") > listBefore);
     const assigned = assertWrite(s1, a, initial);
-    await load(s1.tracking);
-    await shown(s1, a);
+    await reload(s1, a);
+    record("E2E01", assigned, {
+      reconciliation: true,
+      listRefresh: true,
+      modalClosed: true,
+      headingFocused: true,
+      persistedAfterReload: true,
+    });
 
     phase("E2E02");
     await open(s1, true);
@@ -3548,14 +3591,19 @@ export async function verifyRetailAssignmentE2E({
     await until("!document.querySelector('dialog[open]')");
     await shown(s1, b);
     assert.equal(await evaluate("location.search"), query);
-    assertWrite(s1, b, assigned);
-    await load(s1.tracking);
-    await shown(s1, b);
+    const reassigned = assertWrite(s1, b, assigned);
+    await reload(s1, b);
+    record("E2E02", reassigned, {
+      confirmationRequired: true,
+      queryPreserved: true,
+      persistedAfterReload: true,
+    });
 
     phase("E2E03");
     const s2Initial = assertState(s2, a.id);
     await load(s2.tracking);
     await open(s2, true);
+    await until(textHas("dialog[open]", a.name));
     await searchPicker(c);
     await confirmCustomer();
     const competing = command(s2, b, a.id);
@@ -3590,6 +3638,10 @@ export async function verifyRetailAssignmentE2E({
     );
     assert.deepEqual(assertState(s2, b.id), competed);
     await shown(s2, b);
+    record("E2E03", competed, {
+      confirmationReset: true,
+      authoritativeCustomerShown: true,
+    });
     await closeEditor();
 
     phase("E2E04");
@@ -3608,7 +3660,9 @@ export async function verifyRetailAssignmentE2E({
       },
       () => pointer(submit),
     );
-    await until(exists("dialog[open] [role=alert]"));
+    await until(
+      textHas("dialog[open] [role=alert]", "Khách hàng đã ngừng hoạt động"),
+    );
     assert.equal(
       await evaluate(
         `document.querySelector(${JSON.stringify(submit)}).disabled`,
@@ -3617,6 +3671,10 @@ export async function verifyRetailAssignmentE2E({
     );
     assert.deepEqual(assertState(s2, b.id), competed);
     await searchPicker(a);
+    record("E2E04", competed, {
+      inactiveRejected: true,
+      activeTargetSelectable: true,
+    });
     await closeEditor();
 
     phase("E2E05");
@@ -3641,6 +3699,11 @@ export async function verifyRetailAssignmentE2E({
     );
     assert.deepEqual(assertState(s3, null), ownBefore);
     assert.deepEqual(assertState(s4, foreign.id), foreignBefore);
+    record("E2E05", ownBefore, {
+      foreignCustomerAbsentFromSearch: true,
+      foreignShipmentAbsentFromSearch: true,
+      foreignShipmentUnchanged: true,
+    });
 
     phase("E2E06");
     await load(s3.tracking);
@@ -3677,6 +3740,10 @@ export async function verifyRetailAssignmentE2E({
     );
     assert.ok(committed);
     await until(
+      () => transportFailures.has(interruptedRequest),
+      "browser observed interrupted assignment response",
+    );
+    await until(
       () => countRead(detailPath(s3)) > beforeLossReads,
       "initial reconciliation GET",
     );
@@ -3700,31 +3767,41 @@ export async function verifyRetailAssignmentE2E({
     await closeEditor();
     await send("Emulation.clearDeviceMetricsOverride");
     await shown(s3, a);
+    record("E2E06", committed, {
+      committedBeforeInterruption: true,
+      transportFailureObserved: true,
+      unknownAcknowledged: true,
+      freshGetCount: countRead(detailPath(s3)) - beforeAck,
+      listRefreshCount: countRead("/api/shipments") - beforeAckList,
+      successToastCount: 0,
+    });
     if (failure) throw failure;
     assert.deepEqual(runtimeErrors, []);
     assert.equal(attempts, 7);
-    const evidence = {
+    evidence = {
       checkout: process.env.GITHUB_SHA ?? null,
       prHead: process.env.NEXORA_PR_HEAD ?? null,
       runId: process.env.GITHUB_RUN_ID ?? null,
       actors: { operator: actorId, foreign: foreign.owner },
-      fixtures: { customers, shipments },
+      fixtures: {
+        customers: customers.map(({ id, name, owner }) => ({
+          id,
+          name,
+          owner,
+          finalStatus: readCustomer(id).status,
+        })),
+        shipments: shipments.map(({ id, owner, customer }) => ({
+          id,
+          owner,
+          initialCustomerId: customer,
+          finalCustomerId: readShipment(id).customer_id,
+        })),
+      },
       attempts,
       responses,
+      scenarios,
       runtimeErrors,
-      committedResponseInterrupted: true,
     };
-    if (process.env.M3_EVIDENCE_DIR) {
-      await mkdir(process.env.M3_EVIDENCE_DIR, { recursive: true });
-      await writeFile(
-        resolve(process.env.M3_EVIDENCE_DIR, "retail-assignment-e2e.json"),
-        JSON.stringify(evidence, null, 2) + "\n",
-      );
-    }
-    console.log(
-      "RETAIL_ASSIGNMENT_REAL_E2E_PASS",
-      JSON.stringify({ attempts, responses }),
-    );
   } finally {
     await Promise.race([Promise.allSettled([...pending]), delay(1000)]);
     try {
@@ -3739,4 +3816,23 @@ export async function verifyRetailAssignmentE2E({
       await send("Emulation.clearDeviceMetricsOverride");
     }
   }
+  if (failure) throw failure;
+  assert.equal(
+    await evaluate('fetch("/api/auth/session").then(r => r.status)'),
+    200,
+    "Disposable API read must work after interception cleanup",
+  );
+  evidence.interceptionCleanup = true;
+  evidence.elapsedMs = Math.round(performance.now() - started);
+  if (process.env.M3_EVIDENCE_DIR) {
+    await mkdir(process.env.M3_EVIDENCE_DIR, { recursive: true });
+    await writeFile(
+      resolve(process.env.M3_EVIDENCE_DIR, "retail-assignment-e2e.json"),
+      JSON.stringify(evidence, null, 2) + "\n",
+    );
+  }
+  console.log(
+    "RETAIL_REAL_ASSIGNMENT_E2E_PASS",
+    JSON.stringify({ attempts, elapsedMs: evidence.elapsedMs }),
+  );
 }

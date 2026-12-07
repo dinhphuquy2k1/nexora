@@ -4,15 +4,15 @@ umask 077
 cd "$(dirname "$0")/.."
 compose(){
  if [ -n "${NEXORA_COMPOSE_OVERRIDE:-}" ]; then
-  docker compose -f compose.yml -f "$NEXORA_COMPOSE_OVERRIDE" "$@"
+  docker compose -p "$project" -f compose.yml -f "$NEXORA_COMPOSE_OVERRIDE" "$@"
  else
-  docker compose -f compose.yml "$@"
+  docker compose -p "$project" -f compose.yml "$@"
  fi
 }
 # Only this script's disposable project may be removed with volumes.
 project="nexora-smoke-$(node -e 'process.stdout.write(require("node:crypto").randomBytes(12).toString("hex"))')"
 export SYNC_ENABLED=false UNISHIP_LIVE_AUTHORIZED=false
-unset CARRIER_KEYRING_JSON CARRIER_ACTIVE_KEY_VERSION UNISHIP_API_URL UNISHIP_ACTIVATION_POLICY_JSON UNISHIP_RECONCILIATION_POLICY_JSON
+export CARRIER_KEYRING_JSON= CARRIER_ACTIVE_KEY_VERSION= UNISHIP_API_URL= UNISHIP_ACTIVATION_POLICY_JSON= UNISHIP_RECONCILIATION_POLICY_JSON=
 export COMPOSE_PROJECT_NAME="$project"
 # Test-only independent keys for this disposable project, never production defaults.
 IDENTITY_KEYRING_JSON=$(node -e 'console.log(JSON.stringify({1:require("node:crypto").randomBytes(32).toString("base64")}))')
@@ -26,8 +26,11 @@ validate_model() {
  const project = process.env.COMPOSE_PROJECT_NAME;
  const docker = (args) => execFileSync("docker", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
  try {
-   const context = JSON.parse(docker(["context", "inspect"]))[0];
-   assert.match(process.env.DOCKER_HOST || context.Endpoints.docker.Host, /^unix:\/\//);
+   const contextHost = () => JSON.parse(
+     docker(["context", "inspect", docker(["context", "show"]).trim()])
+   )[0].Endpoints.docker.Host;
+   const dockerHost = process.env.DOCKER_CONTEXT ? contextHost() : process.env.DOCKER_HOST || contextHost();
+   assert.match(dockerHost, /^unix:\/\//);
    const base = ["compose", "-p", project, "-f", "compose.yml"];
    const override = process.env.NEXORA_COMPOSE_OVERRIDE;
    const config = [...base, ...(override ? ["-f", override] : [])];
@@ -74,10 +77,15 @@ mfa_work=$(mktemp -d)
 cleanup(){
   status=$?
   trap - EXIT
-  if [ "$status" -ne 0 ]; then compose logs --no-color --tail 60 >&2 || :; fi
-  compose down -v --remove-orphans >/dev/null || {
+  # Only the canonical model owns runtime resources. Overrides can add build secrets.
+  if [ "$status" -ne 0 ]; then
+    docker compose -p "$project" -f compose.yml logs --no-color --tail 60 >&2 || :
+  fi
+  if docker compose -p "$project" -f compose.yml down -v --remove-orphans >/dev/null; then
+    printf 'Disposable Compose cleanup completed (%s)\n' "$project"
+  else
     [ "$status" -ne 0 ] || status=1
-  }
+  fi
   rm -rf "$mfa_work"
   exit "$status"
 }

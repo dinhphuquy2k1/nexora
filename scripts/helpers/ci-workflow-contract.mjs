@@ -133,6 +133,11 @@ export function validateFoundation(
     seq["continue-on-error"] === undefined ||
       seq["continue-on-error"] === false,
   );
+  const shared = command(
+    seq,
+    "node scripts/ci-run.mjs browser-shared pnpm --filter @nexora/shared build",
+  );
+  assert.equal(seq.steps[shared].id, "browser-shared");
   for (const [id, script] of [
     ["assignment-modal", "run-customer-assignment-modal-checks"],
     ["customer-picker", "customer-picker-browser-checks"],
@@ -142,7 +147,7 @@ export function validateFoundation(
     for (const lane of [workflow.jobs["release-operations"], seq]) {
       const index = command(lane, run);
       assert.equal(lane.steps[index].id, id);
-      assert.equal(lane.steps.filter((step) => step.run === run).length, 1);
+      if (lane === seq) assert.ok(shared < index);
     }
     assert.ok(
       !workflow.jobs["development-quality"].steps.some((step) =>
@@ -155,7 +160,7 @@ export function validateFoundation(
     "node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance",
     "node scripts/searchable-combobox-browser-checks.mjs artifacts/searchable-combobox-fixture artifacts/searchable-combobox",
     "docker compose -f compose.yml -f compose.dev.yml down",
-    "sh scripts/runtime-smoke.sh",
+    "node scripts/ci-run.mjs runtime sh scripts/runtime-smoke.sh",
     "sh scripts/public-https-smoke.sh",
     "sh scripts/data-smoke.sh",
     "sh scripts/dev-smoke.sh",

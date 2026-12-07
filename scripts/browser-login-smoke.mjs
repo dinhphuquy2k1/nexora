@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { isUuid } from "../packages/shared/src/validation/uuid.ts";
 
 const checks = createSmokeChecks(console.error, "BROWSER_LOGIN_SMOKE_FAILED");
 let input = "";
@@ -34,14 +35,19 @@ function docker(args) {
 }
 
 async function validateAssignmentRuntime(context, baseUrl) {
+  let validation = "invocation";
   try {
     assert.match(context.project, /^nexora-smoke-[0-9a-f]{24}$/);
     assert.equal(context.project, process.env.COMPOSE_PROJECT_NAME);
     assert.equal(context.baseUrl, baseUrl);
     assert.match(baseUrl, /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}$/);
-    const dockerHost =
-      process.env.DOCKER_HOST ||
-      JSON.parse(docker(["context", "inspect"]))[0].Endpoints.docker.Host;
+    validation = "local Docker endpoint";
+    const contextHost = () =>
+      JSON.parse(docker(["context", "inspect", docker(["context", "show"])]))[0]
+        .Endpoints.docker.Host;
+    const dockerHost = process.env.DOCKER_CONTEXT
+      ? contextHost()
+      : process.env.DOCKER_HOST || contextHost();
     assert.match(dockerHost, /^unix:\/\//);
     const expectedMounts = {
       web: {},
@@ -61,6 +67,7 @@ async function validateAssignmentRuntime(context, baseUrl) {
       postgres: context.postgres,
       "sync-worker": context.worker,
     })) {
+      validation = `${service} identity, network and storage`;
       assert.match(id, /^[a-f0-9]{64}$/);
       const [c] = JSON.parse(docker(["inspect", "--type", "container", id]));
       assert.equal(c.Id, id);
@@ -69,7 +76,7 @@ async function validateAssignmentRuntime(context, baseUrl) {
         context.project,
       );
       assert.equal(c.Config.Labels["com.docker.compose.service"], service);
-      assert.equal(c.State.Health?.Status, "healthy");
+      assert.equal(c.State.Running, true);
       const network = context.project + "_default";
       assert.deepEqual(Object.keys(c.NetworkSettings.Networks), [network]);
       const [ownedNetwork] = JSON.parse(
@@ -97,6 +104,7 @@ async function validateAssignmentRuntime(context, baseUrl) {
         assert.equal(volume.Driver, "local");
         assert.ok(!volume.Options || !Object.keys(volume.Options).length);
       }
+      validation = `${service} endpoint and synchronization settings`;
       if (service === "web") {
         assert.ok(c.Config.Env.includes("API_INTERNAL_URL=http://api:4000"));
         assert.deepEqual(c.NetworkSettings.Ports["3000/tcp"], [
@@ -115,7 +123,9 @@ async function validateAssignmentRuntime(context, baseUrl) {
         assert.ok(c.Config.Env.includes("UNISHIP_LIVE_AUTHORIZED=false"));
         assert.ok(
           !c.Config.Env.some((entry) =>
-            /^(?:CARRIER_KEYRING_JSON|UNISHIP_API_URL)=.+/.test(entry),
+            /^(?:CARRIER_KEYRING_JSON|CARRIER_ACTIVE_KEY_VERSION|UNISHIP_API_URL|UNISHIP_ACTIVATION_POLICY_JSON|UNISHIP_RECONCILIATION_POLICY_JSON)=.+/.test(
+              entry,
+            ),
           ),
         );
         assert.equal(
@@ -130,6 +140,28 @@ async function validateAssignmentRuntime(context, baseUrl) {
         );
       }
     }
+    // The earlier auth smoke deliberately restarts API and PostgreSQL. The
+    // endpoint can respond before Docker promotes each existing container to healthy.
+    validation = "container readiness after restart";
+    const ids = [context.web, context.api, context.postgres, context.worker];
+    const deadline = Date.now() + 30_000;
+    let healthy;
+    do {
+      const states = docker([
+        "inspect",
+        "--type",
+        "container",
+        "--format",
+        "{{.State.Running}} {{.State.Health.Status}}",
+        ...ids,
+      ]).split("\n");
+      assert.equal(states.length, ids.length);
+      assert.ok(states.every((state) => state.startsWith("true ")));
+      healthy = states.every((state) => state === "true healthy");
+      if (!healthy) await delay(500);
+    } while (!healthy && Date.now() < deadline);
+    assert.ok(healthy);
+    validation = "same-origin Web and database readiness";
     const ready = await fetch(baseUrl + "/api/health/ready", {
       redirect: "error",
       signal: AbortSignal.timeout(5000),
@@ -137,10 +169,12 @@ async function validateAssignmentRuntime(context, baseUrl) {
     assert.equal(ready.status, 200);
     assert.equal((await ready.json()).checks.database, true);
     console.log(
-      "Disposable storage, containers, loopback and PostgreSQL validated; synchronization disabled",
+      "Disposable storage, containers, loopback and PostgreSQL validated; SYNC_ENABLED=false UNISHIP_LIVE_AUTHORIZED=false",
     );
   } catch {
-    throw Error("Disposable assignment runtime ownership validation failed");
+    throw Error(
+      `Disposable assignment runtime ownership validation failed (${validation})`,
+    );
   }
 }
 
@@ -157,8 +191,11 @@ const {
   recoveryCodes,
   assignmentE2E,
 } = payload;
-if (process.argv.includes("--require-assignment-runtime"))
-  assert.ok(assignmentE2E);
+assert.equal(
+  Boolean(assignmentE2E),
+  process.argv.includes("--require-assignment-runtime"),
+  "The assignment phase requires explicit disposable runtime opt-in and context",
+);
 if (assignmentE2E) await validateAssignmentRuntime(assignmentE2E, baseUrl);
 checks.step("BROWSER_BINARY");
 const executable =
@@ -208,15 +245,16 @@ const compose = [
     ? ["-f", process.env.NEXORA_COMPOSE_OVERRIDE]
     : []),
 ];
-const sql = (command) => {
+const sql = (command, postgresId) => {
+  const target = postgresId
+    ? ["exec", postgresId]
+    : [...compose, "exec", "-T", "postgres"];
   const result = spawnSync(
     "docker",
     [
-      ...compose,
-      "exec",
-      "-T",
-      "postgres",
+      ...target,
       "psql",
+      "-XAtq",
       "-U",
       "nexora",
       "-d",
@@ -226,9 +264,13 @@ const sql = (command) => {
       "-c",
       command,
     ],
-    { stdio: "pipe", timeout: 15000 },
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15_000 },
   );
-  assert.equal(result.status, 0);
+  if (result.status !== 0)
+    throw Error(
+      `Disposable PostgreSQL command failed (${result.error?.code ?? result.status})`,
+    );
+  return result.stdout.trim();
 };
 try {
   checks.step("BROWSER_LAUNCH");
@@ -997,31 +1039,16 @@ try {
   if (assignmentE2E) {
     await validateAssignmentRuntime(assignmentE2E, baseUrl);
     const operator = await evaluate(
-      'fetch("/api/auth/session").then(r => r.json())',
+      'fetch("/api/auth/session").then(async res => ({status: res.status, data: await res.json()}))',
     );
+    assert.equal(operator.status, 200);
+    assert.equal(operator.data.authenticated, true);
+    const actor = operator.data.user;
     const foreign = session.data.user;
-    const actor = operator.user;
-    assert.equal(operator.authenticated, true);
     assert.equal(actor.role, "OPERATOR");
     assert.notEqual(actor.id, foreign.id);
-    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-    assert.match(actor.id, uuid);
-    assert.match(foreign.id, uuid);
-    const db = (query) =>
-      docker([
-        "exec",
-        assignmentE2E.postgres,
-        "psql",
-        "-XAtq",
-        "-U",
-        "nexora",
-        "-d",
-        "nexora",
-        "-v",
-        "ON_ERROR_STOP=1",
-        "-c",
-        query,
-      ]);
+    assert.ok(isUuid(actor.id) && isUuid(foreign.id));
+    const db = (query) => sql(query, assignmentE2E.postgres);
     assert.equal(
       db(`SELECT role FROM users WHERE id='${actor.id}'`),
       actor.role,
@@ -1035,7 +1062,7 @@ try {
       id: randomUUID(),
       name: `E2E ${namespace} ${suffix}`,
       owner: n === 3 ? foreign.id : actor.id,
-      phone: `090912390${n}`,
+      phone: `+8490912390${n}`,
     }));
     const shipments = [null, customers[0].id, null, customers[3].id].map(
       (customer, n) => ({
@@ -1053,6 +1080,7 @@ try {
       INSERT INTO shipments(id,owner_user_id,tracking_code,shipment_kind,customer_id,updated_at)
       VALUES ${shipments.map((s) => `('${s.id}','${s.owner}','${s.tracking}','RETAIL_PARCEL',${s.customer ? `'${s.customer}'` : "NULL"},now())`).join(",")};
       COMMIT;`);
+    let phaseFailure;
     try {
       await verifyRetailAssignmentE2E({
         send,
@@ -1082,11 +1110,18 @@ try {
             `UPDATE customers SET status='INACTIVE' WHERE id='${customers[2].id}' AND owner_user_id='${actor.id}'`,
           ),
       });
-    } finally {
+    } catch (error) {
+      phaseFailure = error;
+    }
+    try {
       db(
         `BEGIN; DELETE FROM shipments WHERE id IN (${shipmentIds}); DELETE FROM customers WHERE id IN (${customerIds}); COMMIT;`,
       );
+    } catch (error) {
+      if (!phaseFailure) throw error;
+      console.error("Scoped assignment fixture cleanup failed");
     }
+    if (phaseFailure) throw phaseFailure;
   }
   checks.step("OPERATOR_ACCOUNT_MENU_LOGOUT");
   await send("Page.navigate", { url: baseUrl + "/settings" });
