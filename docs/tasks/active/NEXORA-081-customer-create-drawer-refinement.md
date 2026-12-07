@@ -1,7 +1,7 @@
 # NEXORA-081 · Create Customer drawer refinement
 
-Status: PLANNED
-Capability: PLANNED
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
 Verification: NOT VERIFIED
 
 ## Scope
@@ -69,3 +69,21 @@ at runDepsStatusCheck (file:///opt/codex/runtimes/codex-primary-runtime/dependen
 | Claim                       | Evidence                                                                                                 | Date       | Result |
 | --------------------------- | -------------------------------------------------------------------------------------------------------- | ---------- | ------ |
 | Plan and baseline inspected | Reconciled current Customer source, Design System and recorded target decisions before production edits. | 2026-12-07 | PASS   |
+
+## Reference comparison before implementation
+
+The subsequently attached ZIP has SHA-256
+`3bf264fd3234c874a6f3050a4659c7baef3006a4860df47c484f71195e701588`.
+Its `src/components/customers/CreateCustomerDrawer.tsx` has SHA-256
+`9995507a05d9ba332a493bd2ef80d70ab17aeeed613712c2a895f67c55d048c4`.
+It uses 540px/580px breakpoints, a navy intrinsic header, independent body
+scroll, 10–12px small text, 32px inputs, and a footer that hides the secondary
+action at its smallest breakpoint. The secondary button calls its application
+handler with the open intent; it does not use native form submission. The ZIP
+also fills recipient fields from profile values and describes the initial
+default address. v3 retains the target's distinct width rule, shared controls
+and typography, native submit semantics, editable country and optional
+independent recipient fallbacks. The governing target and scope are unchanged.
+All 20 embedded PNG previews were examined. They show Customer list and
+shipment interfaces. A separate Create Customer reference screenshot was not
+available. The immutable v3 records what was available at the initial checkpoint.

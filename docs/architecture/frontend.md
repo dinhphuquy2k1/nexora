@@ -663,3 +663,14 @@ A settled access block is separate from an unresolved operation. A verified POST
 401 stops requests in that workspace context. A rejected POST 403 settles after
 an authoritative read while write access stays blocked. Reconciliation failures
 retain the POST outcome.
+
+### Create Customer drawer (NEXORA-081)
+
+Create Customer uses the native shared Overlay with a right-side
+`min(580px, 100vw)` panel and narrow layout through 600px. Its navy header
+and action footer stay outside the scrolling body. The footer presents Hủy,
+Tạo và xem hồ sơ, and Tạo khách hàng in visual and keyboard order. Native
+implicit Enter creates the customer without changing route. The separate
+open-profile action requests submission with its own same-form submitter and
+navigates only after the existing reconciliation. Both actions use the same
+validated creation command and mutation guard.

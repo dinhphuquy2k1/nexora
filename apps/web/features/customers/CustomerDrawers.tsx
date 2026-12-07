@@ -43,6 +43,7 @@ export function DrawerFrame({
   description,
   icon,
   address = false,
+  create = false,
 }: {
   title: string;
   busy: boolean;
@@ -52,6 +53,7 @@ export function DrawerFrame({
   description?: string;
   icon?: ReactNode;
   address?: boolean;
+  create?: boolean;
 }) {
   const trigger = useRef<HTMLElement | null>(
     typeof document !== "undefined" &&
@@ -78,7 +80,7 @@ export function DrawerFrame({
       open
       side={side}
       label={title}
-      className={layout}
+      className={create ? `${layout} ${styles.createOverlay}` : layout}
       onDismiss={() => {
         if (!busy) onClose();
       }}
@@ -94,7 +96,7 @@ export function DrawerFrame({
           </div>
           <Button
             icon
-            variant="ghost"
+            variant={create ? "ghost-on-dark" : "ghost"}
             disabled={busy}
             onClick={onClose}
             aria-label="Đóng biểu mẫu"
@@ -185,6 +187,11 @@ export function CustomerDrawer({
     onDenied,
     onUnresolved,
   );
+  const openProfileSubmitter = useRef<HTMLButtonElement>(null);
+  const submitDisabled = !mutation.canWrite || reconciling || writeBlocked;
+  const submitCopy = customer
+    ? { idle: "Lưu khách hàng", writing: "Đang lưu…" }
+    : { idle: "Tạo khách hàng", writing: "Đang tạo…" };
   const recoveryLock = useRef(false);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [recoveryError, setRecoveryError] = useState("");
@@ -225,6 +232,7 @@ export function CustomerDrawer({
           : "Tạo hồ sơ và địa chỉ nhận hàng đầu tiên."
       }
       icon={customer ? <Edit3 size={19} /> : <UserPlus size={19} />}
+      create={!customer}
       busy={!mutation.canClose}
       onClose={onClose}
     >
@@ -260,10 +268,7 @@ export function CustomerDrawer({
         }}
       >
         <div className={styles.drawerBody} data-customer-form-body>
-          <fieldset
-            disabled={!mutation.canWrite || reconciling || writeBlocked}
-            className={styles.fieldset}
-          >
+          <fieldset disabled={submitDisabled} className={styles.fieldset}>
             <section className={styles.formSection}>
               <div className={styles.sectionHeading}>
                 <span className={styles.sectionNumber}>1</span>
@@ -289,6 +294,7 @@ export function CustomerDrawer({
                 <AddressForm
                   value={address}
                   onChange={setAddress}
+                  createCustomer
                   errorField={mutation.error?.field}
                 />
                 <p className={styles.notice}>
@@ -356,22 +362,30 @@ export function CustomerDrawer({
             Hủy
           </Button>
           <div className={styles.actions}>
-            <Button
-              variant={customer ? "emphasis" : "secondary"}
-              type="submit"
-              disabled={!mutation.canWrite || reconciling || writeBlocked}
-            >
-              {mutation.isWriting ? "Đang lưu…" : "Lưu khách hàng"}
-            </Button>
             {!customer && (
               <Button
-                variant="emphasis"
+                variant="secondary"
+                disabled={submitDisabled}
+                onClick={(event) => {
+                  const form = event.currentTarget.form;
+                  const submitter = openProfileSubmitter.current;
+                  if (form && submitter) form.requestSubmit(submitter);
+                }}
+              >
+                Tạo và xem hồ sơ
+              </Button>
+            )}
+            <Button variant="emphasis" type="submit" disabled={submitDisabled}>
+              {mutation.isWriting ? submitCopy.writing : submitCopy.idle}
+            </Button>
+            {!customer && (
+              <button
+                ref={openProfileSubmitter}
                 type="submit"
                 value="open"
-                disabled={!mutation.canWrite || reconciling || writeBlocked}
-              >
-                Lưu và mở hồ sơ
-              </Button>
+                hidden
+                disabled={submitDisabled}
+              />
             )}
           </div>
         </footer>

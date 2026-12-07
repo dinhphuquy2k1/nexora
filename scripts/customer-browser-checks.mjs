@@ -1,6 +1,7 @@
 import { verifyCustomerListPresentation } from "./customer-list-presentation-checks.mjs";
 import {
   listKey,
+  listFrames,
   verifyListPresentation,
   verifyEmptyViewport,
 } from "./list-presentation-checks.mjs";
@@ -49,6 +50,7 @@ export async function verifyCustomerBrowser({
   const directory = process.env.M2_EVIDENCE_DIR;
   await mkdir(directory, { recursive: true });
   const records = [];
+  const createGeometry = [];
   async function until(expression) {
     for (let n = 0; n < 100; n++) {
       try {
@@ -511,6 +513,73 @@ export async function verifyCustomerBrowser({
     await until(
       '!document.querySelector("dialog[open] fieldset[disabled]") && !document.querySelector("dialog[open] [role=status]")',
     );
+    step("CREATE_RESPONSIVE_GEOMETRY");
+    for (const [width, height] of [
+      [1440, 900],
+      [1366, 768],
+      [580, 600],
+      [581, 600],
+      [600, 600],
+      [601, 600],
+      [375, 360],
+      [390, 420],
+    ]) {
+      await send("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await listFrames(evaluate);
+      const measure = await evaluate(`(()=>{
+        const dialog=document.querySelector('dialog[open]'), root=getComputedStyle(document.documentElement);
+        const header=dialog.querySelector('header'), title=header.querySelector('h2'), footer=dialog.querySelector('footer');
+        const field=dialog.querySelector('[name=name]'), body=dialog.querySelector('[data-customer-form-body]');
+        const box=dialog.getBoundingClientRect(), buttons=[...footer.querySelectorAll('button:not([hidden])')];
+        const color=document.createElement('span'); color.style.color='var(--color-primary)'; document.body.append(color);
+        const result={
+          width:box.width, right:box.right, headerHeight:header.getBoundingClientRect().height,
+          navy:getComputedStyle(header).backgroundColor===getComputedStyle(color).color,
+          titleColor:getComputedStyle(title).color, headerColor:getComputedStyle(header).color,
+          headerPadding:getComputedStyle(header).paddingLeft,
+          inputHeight:field.getBoundingClientRect().height, controlSize:parseFloat(root.getPropertyValue('--control-size-default')),
+          radius:getComputedStyle(field).borderTopLeftRadius,
+          buttonHeights:buttons.map(b=>b.getBoundingClientRect().height),
+          footerFits:footer.getBoundingClientRect().bottom<=innerHeight,
+          bodyScroll:body.scrollHeight>body.clientHeight,
+          visibleLabels:buttons.filter(b=>b.getBoundingClientRect().width>0).map(b=>b.textContent.trim())
+        };
+        color.remove(); return result;
+      })()`);
+      assert.equal(measure.width, Math.min(580, width));
+      assert.equal(measure.right, width);
+      assert.ok(measure.navy && measure.footerFits);
+      assert.equal(measure.titleColor, measure.headerColor);
+      assert.equal(measure.headerPadding, width <= 600 ? "12px" : "20px");
+      assert.equal(measure.inputHeight, measure.controlSize);
+      assert.equal(measure.radius, "8px");
+      assert.deepEqual(
+        measure.buttonHeights,
+        Array(3).fill(measure.controlSize),
+      );
+      assert.deepEqual(measure.visibleLabels, [
+        "Hủy",
+        "Tạo và xem hồ sơ",
+        "Tạo khách hàng",
+      ]);
+      if (height <= 420) assert.ok(measure.bodyScroll);
+      createGeometry.push({
+        viewportWidth: width,
+        viewportHeight: height,
+        ...measure,
+      });
+    }
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     step("CREATE_FILL_FORM");
     await fill("name", `Khách kiểm thử ${prefix}`);
     await fill("phone", phone);
@@ -691,7 +760,18 @@ export async function verifyCustomerBrowser({
       true,
     );
     step("CREATE_SUBMIT");
-    await click("Lưu khách hàng");
+    await evaluate(`(()=>{
+      const form=document.querySelector('dialog[open] form');
+      window.nexoraCreateSubmissions=[];
+      form.addEventListener('submit',event=>window.nexoraCreateSubmissions.push(event.submitter?.textContent.trim()));
+      form.elements.name.focus();
+      return true;
+    })()`);
+    await listKey(send, "Enter", 13);
+    await until("window.nexoraCreateSubmissions.length > 0");
+    assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
+      "Tạo khách hàng",
+    ]);
     await until('!document.querySelector("dialog[open]")');
     await ready();
     const list = await evaluate(
@@ -746,7 +826,7 @@ export async function verifyCustomerBrowser({
     await fill("phone", phone);
     await fill("addressText", "Địa chỉ tổng hợp");
     step("DUPLICATE_PHONE_SUBMIT");
-    await click("Lưu khách hàng");
+    await click("Tạo khách hàng");
     step("DUPLICATE_PHONE_FIELD_ERROR");
     await until(
       '!!document.querySelector("dialog[open] input[name=phone][aria-invalid=true]")',
@@ -1412,7 +1492,7 @@ export async function verifyCustomerBrowser({
     await fill("name", longName);
     await fill("phone", "0912345679");
     await fill("addressText", longAddress);
-    await click("Lưu và mở hồ sơ");
+    await click("Tạo và xem hồ sơ");
     await until('location.pathname.startsWith("/customers/")');
     await ready();
     const stressId = await evaluate('location.pathname.split("/").at(-1)');
@@ -1581,7 +1661,11 @@ export async function verifyCustomerBrowser({
     await writeFile(
       join(directory, `${prefix}.json`),
       JSON.stringify(
-        { sourceCommit: process.env.GITHUB_SHA ?? null, records },
+        {
+          sourceCommit: process.env.GITHUB_SHA ?? null,
+          records,
+          createGeometry,
+        },
         null,
         2,
       ) + "\n",

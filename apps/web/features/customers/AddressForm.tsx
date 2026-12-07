@@ -38,11 +38,13 @@ export function AddressForm({
   value,
   onChange,
   edit = false,
+  createCustomer = false,
   errorField,
 }: {
   value: AddressDraft;
   onChange: (v: AddressDraft) => void;
   edit?: boolean;
+  createCustomer?: boolean;
   errorField?: string;
 }) {
   const change = (field: keyof AddressDraft, v: string) =>
@@ -89,7 +91,9 @@ export function AddressForm({
       </label>
       {!edit && (
         <p className={styles.muted}>
-          Bỏ trống người nhận để dùng tên và điện thoại khách hàng.
+          {createCustomer
+            ? "Bỏ trống tên hoặc điện thoại người nhận để dùng thông tin tương ứng của khách hàng."
+            : "Bỏ trống người nhận để dùng tên và điện thoại khách hàng."}
         </p>
       )}
       <label>
