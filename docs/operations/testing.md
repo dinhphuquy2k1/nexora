@@ -17,6 +17,34 @@ push. Ordinary runs use independent `fast-static`, `development-quality` and
 A created workflow is NOT VERIFIED until a hosted run exists. See the task ledger
 and exact-source PR receipts for actual commands, counts and limitations.
 
+## Feature UI verification
+
+Check `node --version` and `pnpm --version` before installing or running
+checks. The pinned workspace uses Node >=24.19.0 <25 and pnpm 10.34.6.
+CI uses `.github/actions/ci-host-setup` with frozen installation. Use the
+pinned host tools or the canonical Docker path when tooling differs.
+
+- For a feature change, run the affected SSR and behavior suite with
+  `node --test apps/web/test/<suite>.test.mjs` after its package build prerequisites.
+  For Create Customer, use the Create drawer, Customer payload/model and
+  mutation-reconciliation suites together as needed.
+- For shared contracts, run the relevant `packages/ui` tests and Web
+  `control-sizes.test.mjs` / `form-control-contracts.test.mjs`. Run the
+  rendered Customer control probe for Web theme overrides and interactive
+  states. For responsive issues, use the named Customer Create geometry probe
+  or the owning Retail/Customer browser phase with the existing session.
+- The authenticated runner retains its full behavior, accessibility,
+  geometry and visual capture defaults in CI. Local runs may set
+  `M2_SCREENSHOTS=0` with `M2_EVIDENCE_DIR` to skip Customer PNG writes
+  while retaining executed layout assertions and geometry in the manifest.
+  Missing captures provide no manual visual acceptance evidence.
+- Read the first failing phase and its artifact rather than copying whole
+  logs. Record SHA, command, outcome and short diagnostics, and keep generated
+  screenshots/logs in existing artifacts. Compare timings via
+  `artifacts/ci/timing.jsonl` and hosted source receipts with like-for-like
+  commands. The changed-file plan stays advisory with `mandatoryFull: true`;
+  final HEAD runs full Foundation and Preflight.
+
 Cloud-only overrides may be supplied as `NEXORA_COMPOSE_OVERRIDE=/absolute/path/platform.yml`. Set `NEXORA_QUALITY_NO_BUILD=1` only when matching dev/migration images were already built and verified; the default builds images. Neither option skips quality or integration checks.
 
 The authentication runtime smoke now provisions fresh operators through `dist/cli/user-create.js --password-stdin` via the runtime entrypoint, verifies duplicate rejection, and runs `scripts/provisioning-tty-smoke.py` against the same compiled non-root image. The pseudo-TTY harness uses Python standard-library PTY facilities, checks hidden password/confirmation, Enter, Backspace, Ctrl+C/Ctrl+D and both container/host terminal restoration without printing captured output.
@@ -131,6 +159,19 @@ Foundation pull_request runs use the pinned checkout action's default refs/pull/
 
 Public HTTPS browser login waits for an observable client interaction before entering credentials: the existing password-visibility button must change the native input type and restore password masking. SSR input presence alone is insufficient before client hydration. The same helper gates the two existing ADMIN/OPERATOR login steps, retains the original per-condition deadlines and never retries password/MFA submission or a failed auth assertion. A real Chromium delayed-handler fixture reproduces the old readiness race; the full HTTPS/PG Foundation path remains required after the harness repair.
 
+## Create Customer validation feedback — NEXORA-081 v5
+
+The Customer API unit and genuine Nest/PostgreSQL integration suites
+exercise the original two invalid phones, nonempty allowlisted issues,
+request ID, stable envelope on other responses and zero Customer/address
+writes on rejection. The existing authenticated CDP Customer probe uses
+the same cases at 390×420, reads the field associations and summary,
+verifies focus, retained draft and field-only clearing, then corrects the
+numbers and checks one POST for the valid retry. Customer browser and
+mutation tests retain both native submit intents, confirmed-rejection and
+read-only unknown-write checks. Generate the dedicated response through
+`pnpm contracts:generate` and validate it with `pnpm contracts:check`.
+
 ## Customer Backend V1 verification — NEXORA-027
 
 Canonical API unit command includes customer.test.cjs; real integration includes customer-integration.test.cjs. `pnpm test` discovers Customer units after the canonical Turbo build prerequisites. The former feature-specific test:customer alias is removed; tsconfig.customer-tests.json remains because the compile-time exhaustiveness regression uses it, not as a separate test gate. It checks trusted phone metadata (VN/international/invalid/extensions), trimmed/null/strict fields, ISO country, status, owner resolver, pagination and safe service mapping/fallback. Test-first missing-module/migration REDs and actual outcomes belong to the active task.
@@ -210,6 +251,11 @@ Regenerate contracts deliberately, inspect only statusLabel additions in Summary
   `pnpm test:preflight` executes comprehensive unit test fixtures covering: unauthorized logins, role names as usernames, bot rejection, non-APPROVED review states (`COMMENTED`, `CHANGES_REQUESTED`, `DISMISSED`, `PENDING`), mandatory decision block header, duplicate/conflicting fields, code block and standalone quote/fence rejection, PR body ellipses handling, path traversal in task references, chronological supersession, and fail-closed CI error handling.
 
 ### Immutable design integrity and file provenance
+
+The owner-attestation behavior described in this historical section is
+superseded by [ADR-009](../decisions/mandatory-pre-code-design-review.md).
+Current Preflight binds PR metadata, the active task, and the immutable
+snapshot digest under the plan-first workflow.
 
 pnpm test:preflight runs pure parser/authenticated API fixture tests and owned temporary task/snapshot roots: raw-byte SHA-256, altered snapshot at unchanged revision, evidence-only task changes, wrong/missing/uppercase digests, old/wrong-revision decisions, strict five-line grammar, symlinked files/intermediate directories, regular-file/physical containment, edited revocations, timestamp ties and bounded pagination fail-closed. No real task is changed/deleted for symlink tests; API fixtures are not actual owner approvals.
 

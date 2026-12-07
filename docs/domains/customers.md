@@ -14,6 +14,12 @@ Phone parsing uses pinned libphonenumber-js1.13.15/max, VN for national inputs, 
 
 Trimmed lengths: name/recipientName1..200, label1..100, addressText1..2000, email1..254, note1..5000; raw phone input1..64 before parsing, persisted E.164 at most16. Email uses the existing Zod email validator. Nullable email/note and address label accept null (including PATCH clearing); null/blank required fields, extensions, invalid status/UUID and unknown/mass-assignment fields reject400. Empty PATCH rejects400. CustomerStatus ACTIVE/INACTIVE codes are owned by @nexora/shared with a database CHECK; Customer Domain owns CustomerStatusVO; no enums.
 
+Create checks command shape and known keys before collecting independent
+scalar failures from the existing normalizers. Profile and recipient phone
+rules use the same canonical PhoneNumber policy. Validation failure rejects
+the whole command before invoking persistence. Safe field/reason codes can
+be projected by the [API contract](../architecture/api-contract.md#additive-create-customer-validation-feedback--nexora-081-v5).
+
 ## Recipient addresses
 
 Every valid Customer created through Customer API V1 must have at least one recipient address and exactly one default address. Creation requires a non-null, nonempty address with addressText; missing/null/array/blank addresses reject400 before persistence. Omitted recipient values use normalized customer values, country defaults VN and the initial address is always default. Customer and address commit atomically. Later customer edits do not rewrite independent recipient values. There is no address-count limit.

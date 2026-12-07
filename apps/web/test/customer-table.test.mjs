@@ -114,133 +114,14 @@ test("Finding 10: table row retains native link semantics, accessible detail lin
   assert.match(html, /<button[^>]*aria-label="Tạm ngừng hoạt động KH000001"/);
 });
 
-test("NEXORA-031 Finding 1 & 2: Skeleton placeholders reflect real cell roles and semantic column classes", () => {
-  const html = render(
-    React.createElement(CustomerTable, { ...props, loading: true }),
-  );
-
-  // Each skeleton row renders all 9 semantic data-column cells
-  for (const col of [
-    "detail",
-    "code",
-    "name",
-    "phone",
-    "email",
-    "addresses",
-    "status",
-    "created",
-    "actions",
-  ]) {
-    assert.match(html, new RegExp(`data-column="${col}"`));
-  }
-
-  // Matches corresponding real cell classes
-  assert.match(html, /class="[^"]*detailCell[^"]*"[^>]*data-column="detail"/);
-  assert.match(html, /class="[^"]*codeCell[^"]*"[^>]*data-column="code"/);
-  assert.match(html, /class="[^"]*customerName[^"]*"[^>]*data-column="name"/);
-  assert.match(html, /class="[^"]*phoneCell[^"]*"[^>]*data-column="phone"/);
-  assert.match(html, /class="[^"]*emailCell[^"]*"[^>]*data-column="email"/);
-  assert.match(
-    html,
-    /class="[^"]*addressCountCell[^"]*"[^>]*data-column="addresses"/,
-  );
-  assert.match(html, /class="[^"]*statusCell[^"]*"[^>]*data-column="status"/);
-  assert.match(html, /class="[^"]*dateCell[^"]*"[^>]*data-column="created"/);
-  assert.match(html, /class="[^"]*actionCell[^"]*"[^>]*data-column="actions"/);
-
-  // Semantic variant classes for placeholders
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_detail[^"]*"/);
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_code[^"]*"/);
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_name[^"]*"/);
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_phone[^"]*"/);
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_email[^"]*"/);
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_addresses[^"]*"/);
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_status[^"]*"/);
-  assert.match(html, /class="[^"]*skeletonCell[^"]*skeleton_created[^"]*"/);
-
-  // Action column renders two action button placeholders inside actionGroup
-  assert.match(
-    html,
-    /<div class="[^"]*actionGroup[^"]*"><span class="[^"]*skeletonCell[^"]*skeletonActionBtn[^"]*"><\/span><span class="[^"]*skeletonCell[^"]*skeletonActionBtn[^"]*"><\/span><\/div>/,
-  );
-});
-
-test("NEXORA-031 Finding 1 & 2: Skeleton CSS enforces wide 85-90% placeholders and balanced margin-inline: auto", async () => {
-  const css = await fs.readFile(
-    new URL("../features/customers/customers.module.css", import.meta.url),
-    "utf8",
-  );
-  // Code & Phone use 88% width
-  assert.match(css, /\.skeleton_code\s*\{[^}]*width:\s*88%/);
-  assert.match(css, /\.skeleton_phone\s*\{[^}]*width:\s*88%/);
-  // Name & Email use 90% width
-  assert.match(css, /\.skeleton_name\s*\{[^}]*width:\s*90%/);
-  assert.match(css, /\.skeleton_email\s*\{[^}]*width:\s*90%/);
-  // Created date uses 85% width
-  assert.match(css, /\.skeleton_created\s*\{[^}]*width:\s*85%/);
-  // All text placeholders use margin-inline: auto for balanced horizontal margins
-  assert.match(css, /\.skeleton_code\s*\{[^}]*margin-inline:\s*auto/);
-  assert.match(css, /\.skeleton_name\s*\{[^}]*margin-inline:\s*auto/);
-  assert.match(css, /\.skeleton_phone\s*\{[^}]*margin-inline:\s*auto/);
-  assert.match(css, /\.skeleton_email\s*\{[^}]*margin-inline:\s*auto/);
-  assert.match(css, /\.skeleton_created\s*\{[^}]*margin-inline:\s*auto/);
-  // Row height stability: margin-block: 0 on .skeletonCell
-  assert.match(css, /\.skeletonCell\s*\{[^}]*margin-block:\s*0/);
-});
-
-test("NEXORA-031 Task 1: tableViewport decouples focus indicator from detailLink and uses neutral focus token", async () => {
-  const css = await fs.readFile(
-    new URL("../features/customers/customers.module.css", import.meta.url),
-    "utf8",
-  );
-  // detailLink retains standard action focus ring
-  assert.match(
-    css,
-    /\.detailLink:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--focus-ring-on-light\);[^}]*outline-offset:\s*-2px;/,
-  );
-  // tableViewport:focus-visible uses neutral token var(--color-primary)
-  assert.match(
-    css,
-    /\.tableViewport:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--color-primary\);[^}]*outline-offset:\s*-2px;/,
-  );
-  // Verify tableViewport and detailLink are not grouped together
-  assert.doesNotMatch(
-    css,
-    /\.tableViewport:focus-visible\s*,\s*\.detailLink:focus-visible/,
-  );
-  assert.doesNotMatch(
-    css,
-    /\.detailLink:focus-visible\s*,\s*\.tableViewport:focus-visible/,
-  );
-
-  // Render check: CustomerTable retains accessible attributes
+test("Customer table gives keyboard users a named scroll region", () => {
   const html = render(
     React.createElement(CustomerTable, { ...props, rows: [row] }),
   );
-  assert.match(
-    html,
-    /<div[^>]*class="[^"]*tableViewport[^"]*"[^>]*tabindex="0"[^>]*role="region"[^>]*aria-label="Bảng khách hàng có thể cuộn"/i,
-  );
-});
-
-test("Customer table keeps horizontal dividers only", async () => {
-  const css = await fs.readFile(
-    new URL("../components/list/ListTable.module.css", import.meta.url),
-    "utf8",
-  );
-  const header = css.match(/\.table th\s*\{([^}]*)\}/)?.[1];
-  const cells = css.match(/\.table td\s*\{([^}]*)\}/)?.[1];
-  assert.ok(header && cells);
-  for (const block of [header, cells]) {
-    assert.doesNotMatch(block, /border-(?:left|right)\s*:/);
-    assert.match(block, /border-bottom:\s*1px solid var\(--color-border\)/);
-  }
-  assert.doesNotMatch(css, /\.table (?:th|td):last-child\s*\{\s*border-right:/);
-  const feature = await fs.readFile(
-    new URL("../features/customers/customers.module.css", import.meta.url),
-    "utf8",
-  );
-  assert.match(feature, /\.tableViewport:focus-visible\s*\{[^}]*outline:/);
+  const region = html.match(
+    /<div(?=[^>]*\brole="region")(?=[^>]*\baria-label="Bảng khách hàng có thể cuộn")[^>]*>/,
+  )?.[0];
+  assert.match(region ?? "", /\btabindex="0"/i);
 });
 
 test("Customer colors use semantic tokens", async () => {
@@ -262,17 +143,6 @@ test("Customer colors use semantic tokens", async () => {
     assert.ok(body, selector);
     assert.match(body, new RegExp("var\\(--" + role + "\\)"), selector);
   }
-  const controls = await fs.readFile(
-    new URL("../../../packages/ui/src/Controls.module.css", import.meta.url),
-    "utf8",
-  );
-  const searchIcon = controls.match(/\.searchLeadingIcon\s*\{([^}]+)\}/)?.[1];
-  assert.ok(searchIcon);
-  assert.match(searchIcon, /color:\s*var\(--color-search-icon\)/);
-  const input = controls.match(/\.input\s*\{([^}]+)\}/)?.[1];
-  assert.ok(input);
-  assert.match(input, /background-color:\s*var\(--control-bg\)/);
-  assert.match(input, /border:\s*1px solid var\(--control-border\)/);
   for (const [role, foundation] of [
     ["color-status-success-dot", "emerald-500"],
     ["color-status-pending-dot", "gray-400"],

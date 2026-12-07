@@ -111,6 +111,7 @@ test(
         body,
         token = tokens[0],
         requestOrigin = origin,
+        expectedIssues,
       ) {
         const response = await fetch(base + "/api/customers" + path, {
           method,
@@ -125,10 +126,15 @@ test(
         if (response.status >= 400) {
           assert.deepEqual(Object.keys(result).sort(), [
             "code",
+            ...(expectedIssues ? ["issues"] : []),
             "message",
             "requestId",
           ]);
           assert.equal(result.requestId, response.headers.get("x-request-id"));
+          if (expectedIssues) {
+            assert.equal(response.status, 400);
+            assert.deepEqual(result.issues, expectedIssues);
+          }
         }
         if (response.ok) {
           const { CustomerStatusLabelsVi } = require("@nexora/shared");
@@ -168,6 +174,55 @@ test(
         assert.equal(r.body.code, code);
       };
       error(await request("", "GET", undefined, null), 401, "UNAUTHORIZED");
+      const beforeCustomers = await db.customer.count();
+      const beforeAddresses = await db.customerAddress.count();
+      const invalidPhones = {
+        name: "12312",
+        phone: "3123123",
+        address: {
+          countryCode: "VN",
+          addressText: "12312321321213",
+          label: "12312312",
+          recipientName: "12312",
+          recipientPhone: "12321",
+        },
+        note: "12312312",
+      };
+      const invalidResult = await request(
+        "",
+        "POST",
+        invalidPhones,
+        undefined,
+        undefined,
+        [
+          { field: "phone", code: "INVALID_PHONE" },
+          { field: "address.recipientPhone", code: "INVALID_PHONE" },
+        ],
+      );
+      error(invalidResult, 400, "VALIDATION_ERROR");
+      assert.equal(
+        invalidResult.body.message,
+        "Thông tin khách hàng chưa hợp lệ.",
+      );
+      assert.match(invalidResult.body.requestId, /^[a-f\d-]{36}$/);
+      error(
+        await request(
+          "",
+          "POST",
+          invalidPhones,
+          undefined,
+          "https://invalid.example",
+        ),
+        403,
+        "FORBIDDEN",
+      );
+      error(
+        await request("", "POST", invalidPhones, null),
+        401,
+        "UNAUTHORIZED",
+      );
+      assert.equal(await db.customer.count(), beforeCustomers);
+      assert.equal(await db.customerAddress.count(), beforeAddresses);
       const otherRecipient = await request("", "POST", {
         name: "Independent customer",
         phone: "+12025550197",
@@ -190,18 +245,30 @@ test(
         name: "Invalid initial address",
         phone: "0988123456",
       };
-      for (const body of [
-        baseCreate,
-        ...[
-          null,
-          {},
-          [],
-          { addressText: "" },
-          { addressText: "  " },
-          { addressText: "valid", isDefault: true },
-        ].map((address) => ({ ...baseCreate, address })),
+      for (const address of [
+        undefined,
+        null,
+        [],
+        { addressText: "valid", isDefault: true },
       ])
-        error(await request("", "POST", body), 400, "VALIDATION_ERROR");
+        error(
+          await request("", "POST", { ...baseCreate, address }),
+          400,
+          "VALIDATION_ERROR",
+        );
+      for (const address of [{}, { addressText: "" }, { addressText: "  " }])
+        error(
+          await request(
+            "",
+            "POST",
+            { ...baseCreate, address },
+            undefined,
+            undefined,
+            [{ field: "address.addressText", code: "REQUIRED" }],
+          ),
+          400,
+          "VALIDATION_ERROR",
+        );
       assert.equal(
         (await request("?phone=0988123456")).body.pagination.total,
         0,

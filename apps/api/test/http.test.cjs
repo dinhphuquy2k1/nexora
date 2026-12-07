@@ -131,6 +131,29 @@ const cases = [
   ],
 ];
 
+for (const [status, message] of [
+  [400, "Yêu cầu không hợp lệ"],
+  [401, "Chưa đăng nhập hoặc phiên đã hết hạn"],
+  [403, "Không có quyền truy cập"],
+  [404, "Không tìm thấy endpoint"],
+  [409, "Lỗi hệ thống"],
+  [500, "Lỗi hệ thống"],
+]) {
+  cases.push([
+    `rejects arbitrary issues on ${status}`,
+    new HttpException(
+      {
+        code: "VALIDATION_ERROR",
+        issues: [{ field: "phone", code: "INVALID_PHONE", value: "private" }],
+      },
+      status,
+    ),
+    status,
+    "VALIDATION_ERROR",
+    message,
+  ]);
+}
+
 for (const [name, error, status, code, message] of cases) {
   test(`HTTP filter preserves ${name}`, () => {
     for (const requestId of ["request-one", "request-two"]) {

@@ -35,6 +35,18 @@ Before proposing or modifying code for any new task:
 
 For a new business domain or significant domain expansion, read [mandatory DDD ADR](../decisions/tactical-ddd.md), [Backend architecture](../architecture/backend.md), the relevant domain document, [Customer reference model](../domains/customers.md) and [Testing](../operations/testing.md). Inspect Customer domain/application/adapter code for concrete locked-hydration and transition mapping; do not copy Customer business rules into other domains. Project Rules own enforcement; ADR owns rationale; domain docs own business semantics. Canonical document ownership remains defined in docs/README.md.
 
+### Feature UI verification
+
+Use the mandatory entry-point order first. Then read the specific contract for
+the task instead of collecting unrelated historical task records.
+
+| Question                                         | Read                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Behavior, data, keyboard or errors               | [Feature UI verification](../operations/testing.md#feature-ui-verification), [Frontend test ownership](../architecture/frontend.md#f-testing-strategy--runtime-token-override), [Customer](../domains/customers.md) or [Shipment](../domains/shipments.md) rules for the affected action |
+| Shared sizes, theme, CSS policy or overrides     | [Design System verification ownership](../architecture/design-system.md#verification-ownership) and [Reusable Components](../architecture/reusable-components.md) for the specific primitive                                                                                             |
+| Responsive safety or visual/reference acceptance | [Feature-first policy](PROJECT_RULES.md#feature-first-ui-verification), the feature's active snapshot and the [Design System visual fidelity contract](../architecture/design-system.md#visual-fidelity-contract-reference-migration) when applicable                                    |
+| Local execution, evidence and hosted gates       | [Testing commands and evidence](../operations/testing.md#feature-ui-verification), followed by the existing workflow lane for the affected scope                                                                                                                                         |
+
 ## 2. Documentation Impact review routes
 
 Use this table as a review guide after classifying Documentation Impact:

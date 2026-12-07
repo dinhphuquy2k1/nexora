@@ -20,7 +20,7 @@ import {
 import {
   PhoneNumber,
   text,
-  normalizeCustomerFields,
+  normalizeCustomerCreate,
   normalizeProfilePatch,
   normalizeAddressCreate,
   normalizeAddressPatch,
@@ -69,8 +69,10 @@ export function customerInput(
   if (patch) return normalizeProfilePatch(body as CustomerPatch);
   if (!Object.hasOwn(body, "address")) invalid();
   const { address, ...raw } = body;
-  const fields = normalizeCustomerFields(raw as unknown as CustomerFields);
-  return { ...fields, address: addressInput(address, fields) };
+  return normalizeCustomerCreate(
+    raw as unknown as CustomerFields,
+    address as AddressCreate,
+  );
 }
 export function addressInput(
   input: unknown,

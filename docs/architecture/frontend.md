@@ -84,18 +84,22 @@ Creating single-use tokens for purely local coordinates or micro-adjustments is 
 
 ### F. Testing Strategy & Runtime Token Override
 
-Testing enforces contracts, behavioral consistency, and runtime adaptability rather than locking implementation strings or configurable theme defaults (e.g. no brittle assertions on fixed 44px or hardcoded RGB arrays):
+Feature tests cover real data, authorization-aware workflows, native controls,
+error recovery, keyboard and layout safety. Customer owns Create width,
+responsive thresholds and native submit intent. Retail's Customers round trip
+owns same-document navigation and the ability to resume Retail interaction.
+The Customer table browser checks own actual header/body alignment, containment
+and focus; shared styling and placeholder decoration do not require feature
+source-string assertions.
 
-1. **Token Contract Tests**: Assert required tokens are declared in `tokens.css`, references resolve without circular dependencies, consumers use semantic tokens according to ownership rules, and `apps/web` contains no unnecessary fallbacks. Discovery covers all production CSS in `apps/web`, `packages/ui`, and future `features/**`.
-2. **Component Consistency Tests**: Assert shared controls (`TextInput`, `Button`, `Textarea`) bind sizing, typography, and states to canonical contract tokens (`inputHeight === buttonHeight`, `inputRadius === buttonRadius`, `inputFontSize === buttonFontSize`), interactive states are synchronized with proper specificity (hover cannot clobber focus), no feature overrides break shared states, and `@nexora/ui` primitives are reused across pages.
-3. **Dynamic Contrast Tests**: Calculate WCAG AA contrast dynamically from real rendered `getComputedStyle()` foreground/background colors (including normal and real CDP `:hover` states) against the 4.5:1 threshold, with negative tests proving deliberate inaccessible combinations fail.
-4. **Runtime Token Override Tests**: Execute in browser via Chromium/CDP:
-   - Render page containing form controls.
-   - Record initial computed styles of controls via `window.getComputedStyle()`.
-   - Dynamically override root tokens (e.g. `--control-size-default: 52px;`, `--control-radius: 6px;`, `--control-font-size: 16px;`) on `document.documentElement`.
-   - Assert all consumer controls synchronously update their computed styles in lockstep.
-   - Restore root tokens and verify computed styles return cleanly to their initial values.
-5. **Legitimate Invariant Exact-Value Boundaries**: Exact-value assertions are permitted only where an absolute dimension is an explicit, justified acceptance invariant (e.g. zero layout shifts, WCAG AA thresholds, brand visibility, maximum 420px login card width) rather than a configurable theme default.
+The [Design System contract owners](design-system.md#verification-ownership)
+cover shared sizes, typography, tokens and real computed states. A rendered
+check records initial styles, applies root token overrides, checks the changed
+styles and restores both computed and inline values. Keep negative probes and
+alpha-aware contrast checks where the contract requires them. Selected
+canonical palette measurements retain their documented exceptions.
+[Testing](../operations/testing.md#feature-ui-verification) lists the focused
+commands, evidence modes and required full CI path.
 
 ### G. Header First-Paint Responsive Parity & Accessibility at 901–1100px
 
@@ -233,6 +237,19 @@ CustomerDetailPage composes profile and real addresses. Shared AddressForm serve
 Mutations serialize in each active parent surface, retain forms on failure and gate retries while reconciliation is pending/failed. Confirmed commits trigger refetch; refresh failure does not retract the committed save. Default deletion is explicit PUT default then DELETE, never atomic across requests; PUT failure forbids DELETE, partial/ambiguous results reconcile without reverse rollback. Legacy zero/no-default remains honest and owner-directed. HTTP401 alone triggers sanitized Login;403 is not session expiry,400/404/409 and unknown errors retain safe distinct feedback without PII logging.
 
 M1 neutral controls/tokens/Overlay remain authoritative. Native Select consumes the same control class; Overlay's optional className is a neutral layout slot, with right-side Customer forms and centered confirmation. No duplicate focus trap/framework. All actual runtime/browser/reference/CI acceptance remains pending in task031/PR28; M3–M5 not implemented.
+
+### Create Customer validation feedback
+
+The Create SDK caller accepts allowlisted issues only from a
+`400 VALIDATION_ERROR`. The drawer maps them to Vietnamese text under the
+shared controls, using stable `aria-describedby` IDs and `aria-invalid`.
+A short summary accompanies multiple errors. Focus moves to the first
+invalid field in native form order, and any required scrolling is limited
+to the drawer body. Editing clears only that field's error and preserves
+both the draft and focus. Structured Create errors have no duplicate
+toast. Legacy or malformed issue responses use existing safe feedback.
+The 400 is a confirmed rejection. Unknown write outcomes still use the
+existing GET reconciliation and explicit recovery.
 
 ### M2 reference presentation & 100% DOM parity reconciliation
 
@@ -663,3 +680,14 @@ A settled access block is separate from an unresolved operation. A verified POST
 401 stops requests in that workspace context. A rejected POST 403 settles after
 an authoritative read while write access stays blocked. Reconciliation failures
 retain the POST outcome.
+
+### Create Customer drawer (NEXORA-081)
+
+Create Customer uses the native shared Overlay with a right-side
+`min(580px, 100vw)` panel and narrow layout through 600px. Its navy header
+and action footer stay outside the scrolling body. The footer presents Hủy,
+Tạo và xem hồ sơ, and Tạo khách hàng in visual and keyboard order. Native
+implicit Enter creates the customer without changing route. The separate
+open-profile action requests submission with its own same-form submitter and
+navigates only after the existing reconciliation. Both actions use the same
+validated creation command and mutation guard.

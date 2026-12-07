@@ -1032,7 +1032,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiErrorDto"
+                  "$ref": "#/components/schemas/CustomerCreateValidationErrorDto"
                 }
               }
             }
@@ -4477,6 +4477,68 @@
         },
         "required": [
           "customer"
+        ]
+      },
+      "CustomerValidationIssueDto": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "name",
+              "phone",
+              "email",
+              "note",
+              "address.label",
+              "address.recipientName",
+              "address.recipientPhone",
+              "address.countryCode",
+              "address.addressText"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "REQUIRED",
+              "TOO_LONG",
+              "INVALID_VALUE",
+              "INVALID_EMAIL",
+              "INVALID_PHONE",
+              "INVALID_COUNTRY_CODE"
+            ]
+          }
+        },
+        "required": [
+          "field",
+          "code"
+        ]
+      },
+      "CustomerCreateValidationErrorDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "issues": {
+            "minItems": 1,
+            "maxItems": 9,
+            "description": "Allowlisted validation issues for recognized Create Customer fields",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerValidationIssueDto"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "requestId"
         ]
       },
       "PatchCustomerDto": {

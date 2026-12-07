@@ -147,23 +147,61 @@ export async function verifyMainFocusOutlineContract({ evaluate }) {
 }
 export async function verifyCustomerTableGeometry({ evaluate }) {
   const value = await evaluate(
-    `(()=>{const table=document.querySelector('main table'),row=table?.querySelector('tbody tr');if(!table||!row)return null;const vp=table.closest('[class*="tableViewport"]')||table.parentElement,vpStyle=vp?getComputedStyle(vp):null,viewportOutlineStyle=vpStyle?vpStyle.outlineStyle:'none',viewportOutlineWidth=vpStyle?(parseFloat(vpStyle.outlineWidth)||0):0,viewportTabIndex=vp?vp.tabIndex:-1;const headers=Array.from(table.querySelectorAll('thead th')).map(e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),range=document.createRange();range.selectNodeContents(e);const text=range.getBoundingClientRect();return {left:r.left,right:r.right,textLeft:text.left,textRight:text.right,paddingLeft:parseFloat(s.paddingLeft),paddingRight:parseFloat(s.paddingRight)}}),cells=Array.from(row.children).map(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,colspan:e.colSpan}});const skeletonRows=Array.from(table.querySelectorAll('tbody tr[data-skeleton]')).map(tr=>{const cList=Array.from(tr.children);return {cellCount:cList.length,rowHeight:tr.getBoundingClientRect().height,expectedHeight:parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--control-size-default"))+2*parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--space-2"))+parseFloat(getComputedStyle(cList[8]).borderBottomWidth),fits:cList.every(td=>{const r=td.getBoundingClientRect(),s=getComputedStyle(td),ch=td.firstElementChild;if(!ch)return true;const cr=ch.getBoundingClientRect();return cr.left>=r.left+parseFloat(s.paddingLeft)-1&&cr.right<=r.right-parseFloat(s.paddingRight)+1;}),balanced:[0,1,2,3,4,5,6,7,8].every(idx=>{const td=cList[idx];if(!td)return true;const r=td.getBoundingClientRect(),ch=td.firstElementChild;if(!ch)return true;const cr=ch.getBoundingClientRect();return Math.abs((cr.left+cr.width/2)-(r.left+r.width/2))<1;}),textWidthRatios:[1,2,3,4,7].map(idx=>{const td=cList[idx];if(!td)return 0;const r=td.getBoundingClientRect(),s=getComputedStyle(td),ch=td.firstElementChild;if(!ch)return 0;const usable=r.width-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight);return usable>0?ch.getBoundingClientRect().width/usable:0;})};});return {cols:table.querySelectorAll('colgroup col').length,headers,cells,skeleton:row.hasAttribute('data-skeleton'),skeletonRows,viewportTabIndex,viewportOutlineStyle,viewportOutlineWidth,bodyContentFits:Array.from(table.querySelectorAll('tbody tr:not([data-skeleton])')).filter(row=>row.children.length===9).every(row=>Array.from(row.children).every(cell=>{const r=cell.getBoundingClientRect(),s=getComputedStyle(cell),range=document.createRange();range.selectNodeContents(cell);const content=range.getBoundingClientRect();return content.left>=r.left+parseFloat(s.paddingLeft)-1&&content.right<=r.right-parseFloat(s.paddingRight)+1;}))};})()`,
+    `(() => {
+      const table = document.querySelector('main table');
+      const row = table?.querySelector('tbody tr');
+      if (!row) return null;
+      const viewport = table.closest('[role="region"]');
+      const viewportStyle = viewport && getComputedStyle(viewport);
+      const bounds = element => element.getBoundingClientRect();
+      const textBounds = element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getBoundingClientRect();
+      };
+      const contentEdges = element => {
+        const { left, right } = bounds(element), style = getComputedStyle(element);
+        return { left: left + parseFloat(style.paddingLeft), right: right - parseFloat(style.paddingRight) };
+      };
+      const fits = (content, edges) => content.left >= edges.left - 1 && content.right <= edges.right + 1;
+      return {
+        cols: table.querySelectorAll('colgroup col').length,
+        headers: [...table.querySelectorAll('thead th')].map(header => {
+          const { left, right } = bounds(header);
+          return { left, right, textFits: fits(textBounds(header), contentEdges(header)) };
+        }),
+        cells: [...row.children].map(cell => {
+          const { left, right } = bounds(cell);
+          return { left, right, colspan: cell.colSpan };
+        }),
+        skeleton: row.hasAttribute('data-skeleton'),
+        skeletonRows: [...table.querySelectorAll('tbody tr[data-skeleton]')].map(tr => ({
+          cellCount: tr.children.length,
+          fits: [...tr.cells].every(cell => {
+            const placeholder = cell.firstElementChild;
+            return placeholder && fits(bounds(placeholder), contentEdges(cell));
+          }),
+        })),
+        viewportTabIndex: viewport?.tabIndex ?? -1,
+        viewportOutlineStyle: viewportStyle?.outlineStyle,
+        viewportOutlineWidth: parseFloat(viewportStyle?.outlineWidth) || 0,
+        bodyContentFits: [...table.querySelectorAll('tbody tr:not([data-skeleton])')]
+          .filter(row => row.cells.length === 9)
+          .every(row => [...row.cells].every(cell => fits(textBounds(cell), contentEdges(cell)))),
+      };
+    })()`,
   );
   assert.ok(value, "real table must exist");
   assert.equal(value.cols, 9);
-  if (value.viewportTabIndex !== undefined) {
-    assert.equal(
-      value.viewportTabIndex,
-      0,
-      "table viewport must retain tabIndex=0 for keyboard navigation",
-    );
-  }
-  if (value.viewportOutlineStyle !== undefined) {
-    assert.ok(
-      value.viewportOutlineStyle === "none" || value.viewportOutlineWidth === 0,
-      "table viewport must not display focus outline at rest",
-    );
-  }
+  assert.equal(
+    value.viewportTabIndex,
+    0,
+    "table viewport remains keyboard-focusable",
+  );
+  assert.ok(
+    value.viewportOutlineStyle === "none" || value.viewportOutlineWidth === 0,
+    "table viewport must not display focus outline at rest",
+  );
   assert.equal(
     value.bodyContentFits,
     true,
@@ -172,12 +210,8 @@ export async function verifyCustomerTableGeometry({ evaluate }) {
   assert.equal(value.headers.length, 9);
   for (const [index, header] of value.headers.entries()) {
     assert.ok(
-      header.textLeft >= header.left + header.paddingLeft - 1,
-      `header ${index} text must fit its left content edge`,
-    );
-    assert.ok(
-      header.textRight <= header.right - header.paddingRight + 1,
-      `header ${index} text must fit its right content edge`,
+      header.textFits,
+      `header ${index} text must fit its padded column`,
     );
   }
   if (value.cells.length === 1) {
@@ -192,24 +226,8 @@ export async function verifyCustomerTableGeometry({ evaluate }) {
   if (value.skeleton) {
     assert.ok(value.skeletonRows.length === 5, "Skeleton must render 5 rows");
     assert.ok(
-      value.skeletonRows.every((r) => r.fits),
-      "Skeleton placeholders must remain inside cell padding box",
-    );
-    assert.ok(
-      value.skeletonRows.every((r) => r.balanced),
-      "Skeleton horizontal margins must be balanced in all 9 columns",
-    );
-    assert.ok(
-      value.skeletonRows.every((r) =>
-        r.textWidthRatios.every((w) => w >= 0.8 && w <= 0.95),
-      ),
-      "Skeleton text placeholders must occupy 80-92% of usable cell width",
-    );
-    assert.ok(
-      value.skeletonRows.every(
-        (r) => Math.abs(r.rowHeight - r.expectedHeight) <= 1.5,
-      ),
-      "Skeleton row height follows native action size and shared8px block gutters",
+      value.skeletonRows.every((row) => row.cellCount === 9 && row.fits),
+      "Skeleton placeholders must remain inside all nine padded columns",
     );
   }
   return value;

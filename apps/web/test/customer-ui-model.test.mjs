@@ -15,6 +15,64 @@ import { customerStats } from "../features/customers/response.ts";
 import { CustomerReadLane } from "../features/customers/request.ts";
 import { deleteCustomerAddress } from "../features/customers/address-actions.ts";
 
+import {
+  CustomerApiError,
+  customerError,
+} from "../features/customers/errors.ts";
+
+test("Create maps only trusted validation issues to safe localized input feedback", () => {
+  const issues = [
+    { field: "phone", code: "INVALID_PHONE" },
+    { field: "address.recipientPhone", code: "INVALID_PHONE" },
+  ];
+  const body = {
+    code: "VALIDATION_ERROR",
+    message: "internal payload",
+    issues,
+  };
+  const mapped = customerError(new CustomerApiError(400, body, true));
+  assert.match(mapped.fieldErrors.phone, /số quốc tế có mã quốc gia/);
+  assert.match(mapped.fieldErrors.recipientPhone, /để trống/);
+  assert.doesNotMatch(JSON.stringify(mapped), /internal payload/);
+  for (const [status, error, create] of [
+    [400, body, false],
+    [400, { code: body.code }, true],
+    [
+      400,
+      {
+        ...body,
+        issues: [...issues, { field: "ownerUserId", code: "REQUIRED" }],
+      },
+      true,
+    ],
+    [
+      400,
+      { ...body, issues: [...issues, { field: "email", code: "RAW_MESSAGE" }] },
+      true,
+    ],
+    [400, { ...body, issues: [issues[0], issues[0]] }, true],
+    [400, { ...body, issues: [{ ...issues[0], value: "private" }] }, true],
+    [403, body, true],
+    [409, { ...body, code: "CUSTOMER_PHONE_EXISTS" }, true],
+    [500, body, true],
+  ]) {
+    assert.equal(
+      customerError(new CustomerApiError(status, error, create)).fieldErrors,
+      undefined,
+    );
+  }
+  assert.match(
+    customerError(new CustomerApiError(400, { code: body.code }, true)).message,
+    /giới hạn độ dài/,
+  );
+  assert.equal(
+    customerError(
+      new CustomerApiError(409, { code: "CUSTOMER_PHONE_EXISTS" }, true),
+    ).field,
+    "phone",
+  );
+});
+
 test("URL parsing is bounded, omits blank search and never broadens invalid queries", () => {
   assert.deepEqual(parseCustomerQuery(new URLSearchParams("q=  &x=secret")), {
     page: 1,
@@ -409,86 +467,6 @@ test("search debounce reload lifecycle flushes draft, prevents stale commits, an
   assert.equal(ctrlTab.dispatches.length, 1);
   assert.equal(ctrlTab.currentQuery.status, "INACTIVE");
   ctrlTab.dispose();
-});
-
-test("token override validation logic detects detached consumers and unchanged styles", () => {
-  function validateTokenOverrides(consumers, tokens) {
-    const baseline = {};
-    for (const [name, el] of Object.entries(consumers)) {
-      if (!el) return { success: false, reason: `${name}_not_found` };
-      baseline[name] = { ...el.computed };
-    }
-    // Simulate applying overrides
-    for (const el of Object.values(consumers)) {
-      for (const t of tokens) {
-        if (!el.detachedProps?.includes(t.prop)) {
-          el.computed[t.styleKey] = t.override;
-        }
-      }
-    }
-    // Verify each consumer individually computed exact override
-    for (const [name, el] of Object.entries(consumers)) {
-      for (const t of tokens) {
-        if (el.computed[t.styleKey] !== t.override) {
-          return {
-            success: false,
-            reason: `${name}_${t.styleKey}_not_overridden`,
-            actual: el.computed[t.styleKey],
-            expected: t.override,
-          };
-        }
-      }
-    }
-    return { success: true };
-  }
-
-  const tokens = [
-    { prop: "--control-size-default", styleKey: "height", override: "52px" },
-    { prop: "--control-radius", styleKey: "borderRadius", override: "6px" },
-    { prop: "--control-font-size", styleKey: "fontSize", override: "16px" },
-  ];
-
-  // Case 1: Healthy consumers all receive overrides -> PASS
-  const healthy = {
-    input: {
-      computed: { height: "44px", borderRadius: "12px", fontSize: "13px" },
-    },
-    button: {
-      computed: { height: "44px", borderRadius: "12px", fontSize: "13px" },
-    },
-    select: {
-      computed: { height: "44px", borderRadius: "12px", fontSize: "13px" },
-    },
-  };
-  assert.equal(validateTokenOverrides(healthy, tokens).success, true);
-
-  // Case 2: One consumer (select) is detached from --control-size-default -> FAILS CLOSED
-  const detachedSelect = {
-    input: {
-      computed: { height: "44px", borderRadius: "12px", fontSize: "13px" },
-    },
-    button: {
-      computed: { height: "44px", borderRadius: "12px", fontSize: "13px" },
-    },
-    select: {
-      computed: { height: "44px", borderRadius: "12px", fontSize: "13px" },
-      detachedProps: ["--control-size-default"],
-    },
-  };
-  const res2 = validateTokenOverrides(detachedSelect, tokens);
-  assert.equal(res2.success, false);
-  assert.equal(res2.reason, "select_height_not_overridden");
-
-  // Case 3: Missing consumer element -> FAILS CLOSED
-  const missingConsumer = {
-    input: { computed: { height: "44px" } },
-    button: null,
-    select: { computed: { height: "44px" } },
-  };
-  assert.equal(
-    validateTokenOverrides(missingConsumer, tokens).reason,
-    "button_not_found",
-  );
 });
 
 test("modal focus restoration restores live trigger or falls back to live heading when disconnected", () => {

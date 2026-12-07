@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button, Overlay } from "@nexora/ui";
@@ -19,7 +19,12 @@ import {
   addressPayload,
 } from "./payload.ts";
 import { customerApi } from "./api.ts";
-import { customerError } from "./errors.ts";
+import {
+  customerError,
+  type CreateFieldErrors,
+  type CreateFieldName,
+} from "./errors.ts";
+import type { CreateFieldFeedback } from "./CustomerFieldFeedback.tsx";
 import { verifyCustomerRecoveryById } from "./mutation-policy.ts";
 import {
   useCustomerMutation,
@@ -43,6 +48,7 @@ export function DrawerFrame({
   description,
   icon,
   address = false,
+  create = false,
 }: {
   title: string;
   busy: boolean;
@@ -52,6 +58,7 @@ export function DrawerFrame({
   description?: string;
   icon?: ReactNode;
   address?: boolean;
+  create?: boolean;
 }) {
   const trigger = useRef<HTMLElement | null>(
     typeof document !== "undefined" &&
@@ -78,7 +85,7 @@ export function DrawerFrame({
       open
       side={side}
       label={title}
-      className={layout}
+      className={create ? `${layout} ${styles.createOverlay}` : layout}
       onDismiss={() => {
         if (!busy) onClose();
       }}
@@ -94,7 +101,7 @@ export function DrawerFrame({
           </div>
           <Button
             icon
-            variant="ghost"
+            variant={create ? "ghost-on-dark" : "ghost"}
             disabled={busy}
             onClick={onClose}
             aria-label="Đóng biểu mẫu"
@@ -185,6 +192,72 @@ export function CustomerDrawer({
     onDenied,
     onUnresolved,
   );
+  const openProfileSubmitter = useRef<HTMLButtonElement>(null);
+  const submitDisabled = !mutation.canWrite || reconciling || writeBlocked;
+  const formRef = useRef<HTMLFormElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const fieldIdPrefix = useId();
+  const serverErrors = customer ? undefined : mutation.error?.fieldErrors;
+  const [clearedFields, setClearedFields] = useState<
+    readonly CreateFieldName[]
+  >([]);
+  const focusedIssues = useRef<CreateFieldErrors | undefined>(undefined);
+  const visibleErrors = { ...serverErrors };
+  for (const field of clearedFields) delete visibleErrors[field];
+  const errorCount = Object.keys(visibleErrors).length;
+
+  const fieldFeedback: CreateFieldFeedback | undefined = customer
+    ? undefined
+    : {
+        idPrefix: fieldIdPrefix,
+        errors: visibleErrors,
+        onEdit: (field) => {
+          if (visibleErrors[field])
+            setClearedFields((prior) => [...prior, field]);
+        },
+      };
+
+  useEffect(() => {
+    if (
+      !serverErrors ||
+      submitDisabled ||
+      focusedIssues.current === serverErrors
+    )
+      return;
+    const body = bodyRef.current;
+    const field = Array.from(formRef.current?.elements ?? []).find(
+      (element): element is HTMLInputElement | HTMLTextAreaElement =>
+        (element instanceof HTMLInputElement ||
+          element instanceof HTMLTextAreaElement) &&
+        Object.hasOwn(serverErrors, element.name),
+    );
+    if (!body || !field) return;
+
+    focusedIssues.current = serverErrors;
+    field.focus({ preventScroll: true });
+    const viewport = body.getBoundingClientRect();
+    const top =
+      field.closest("label")?.getBoundingClientRect().top ??
+      field.getBoundingClientRect().top;
+    const description = field.ownerDocument.getElementById(
+      field.getAttribute("aria-describedby") ?? "",
+    );
+    const bottom =
+      description?.getBoundingClientRect().bottom ??
+      field.getBoundingClientRect().bottom;
+    const inset = parseFloat(getComputedStyle(body).paddingBlockStart);
+    const visibleTop = viewport.top + inset;
+    const visibleBottom = viewport.bottom - inset;
+    if (bottom + body.scrollTop <= visibleBottom) {
+      body.scrollTop = 0;
+    } else if (top < visibleTop || bottom > visibleBottom) {
+      body.scrollTop += top - visibleTop;
+    }
+  }, [serverErrors, submitDisabled]);
+
+  const submitCopy = customer
+    ? { idle: "Lưu khách hàng", writing: "Đang lưu…" }
+    : { idle: "Tạo khách hàng", writing: "Đang tạo…" };
   const recoveryLock = useRef(false);
   const [recoveryPending, setRecoveryPending] = useState(false);
   const [recoveryError, setRecoveryError] = useState("");
@@ -225,10 +298,12 @@ export function CustomerDrawer({
           : "Tạo hồ sơ và địa chỉ nhận hàng đầu tiên."
       }
       icon={customer ? <Edit3 size={19} /> : <UserPlus size={19} />}
+      create={!customer}
       busy={!mutation.canClose}
       onClose={onClose}
     >
       <form
+        ref={formRef}
         aria-busy={mutation.isWriting || mutation.isReconciling}
         onSubmit={(e) => {
           e.preventDefault();
@@ -238,6 +313,7 @@ export function CustomerDrawer({
             (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
               "open";
           let createdId: string | undefined;
+          setClearedFields([]);
           void mutation.run(
             async () => {
               if (customer)
@@ -259,11 +335,18 @@ export function CustomerDrawer({
           );
         }}
       >
-        <div className={styles.drawerBody} data-customer-form-body>
-          <fieldset
-            disabled={!mutation.canWrite || reconciling || writeBlocked}
-            className={styles.fieldset}
-          >
+        <div
+          ref={bodyRef}
+          className={styles.drawerBody}
+          data-customer-form-body
+        >
+          {errorCount > 1 && (
+            <p role="status" className={styles.notice}>
+              Có {errorCount} trường cần kiểm tra. Vui lòng sửa các thông tin
+              được đánh dấu.
+            </p>
+          )}
+          <fieldset disabled={submitDisabled} className={styles.fieldset}>
             <section className={styles.formSection}>
               <div className={styles.sectionHeading}>
                 <span className={styles.sectionNumber}>1</span>
@@ -274,6 +357,7 @@ export function CustomerDrawer({
                 onChange={setProfile}
                 edit={!!customer}
                 errorField={mutation.error?.field}
+                feedback={fieldFeedback}
               />
             </section>
             {!customer && (
@@ -289,7 +373,9 @@ export function CustomerDrawer({
                 <AddressForm
                   value={address}
                   onChange={setAddress}
+                  createCustomer
                   errorField={mutation.error?.field}
+                  feedback={fieldFeedback}
                 />
                 <p className={styles.notice}>
                   <CheckCircle2 size={16} aria-hidden="true" /> Địa chỉ này sẽ
@@ -344,7 +430,7 @@ export function CustomerDrawer({
           )}
           {recoveryError && <p role="alert">{recoveryError}</p>}
           <div id="customer-field-error">
-            <Feedback error={mutation.error} />
+            {!serverErrors && <Feedback error={mutation.error} />}
           </div>
         </div>
         <footer className={styles.drawerFooter}>
@@ -356,22 +442,30 @@ export function CustomerDrawer({
             Hủy
           </Button>
           <div className={styles.actions}>
-            <Button
-              variant={customer ? "emphasis" : "secondary"}
-              type="submit"
-              disabled={!mutation.canWrite || reconciling || writeBlocked}
-            >
-              {mutation.isWriting ? "Đang lưu…" : "Lưu khách hàng"}
-            </Button>
             {!customer && (
               <Button
-                variant="emphasis"
+                variant="secondary"
+                disabled={submitDisabled}
+                onClick={(event) => {
+                  const form = event.currentTarget.form;
+                  const submitter = openProfileSubmitter.current;
+                  if (form && submitter) form.requestSubmit(submitter);
+                }}
+              >
+                Tạo và xem hồ sơ
+              </Button>
+            )}
+            <Button variant="emphasis" type="submit" disabled={submitDisabled}>
+              {mutation.isWriting ? submitCopy.writing : submitCopy.idle}
+            </Button>
+            {!customer && (
+              <button
+                ref={openProfileSubmitter}
                 type="submit"
                 value="open"
-                disabled={!mutation.canWrite || reconciling || writeBlocked}
-              >
-                Lưu và mở hồ sơ
-              </Button>
+                hidden
+                disabled={submitDisabled}
+              />
             )}
           </div>
         </footer>

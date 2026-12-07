@@ -1,6 +1,10 @@
 import { GENERIC_ERROR_MESSAGE } from "../../common/http/error-messages";
 import { HttpException, HttpStatus } from "@nestjs/common";
-import { CustomerError } from "../domain/customer";
+import { CustomerCreateValidationHttpException } from "../../http";
+import {
+  CustomerCreateValidationError,
+  CustomerError,
+} from "../domain/customer";
 
 interface CustomerErrorMapping {
   readonly status: HttpStatus;
@@ -35,6 +39,8 @@ export const CUSTOMER_ERROR_MAP = {
 } as const satisfies Record<CustomerError["code"], CustomerErrorMapping>;
 
 export function mapCustomerError(error: CustomerError): HttpException {
+  if (error instanceof CustomerCreateValidationError)
+    return new CustomerCreateValidationHttpException(error.issues);
   const mapping = CUSTOMER_ERROR_MAP[error.code];
   return new HttpException(
     { code: error.code, message: mapping.message },

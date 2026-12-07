@@ -9,12 +9,12 @@ import type {
 import { CustomerApiError } from "./errors.ts";
 import { readCustomerPage, readCustomer, isAddress } from "./response.ts";
 export function createCustomerApi(client = createWorkspaceApiClient()) {
-  const result = (r: {
-    response: Response;
-    data?: unknown;
-    error?: unknown;
-  }) => {
-    if (!r.response.ok) throw new CustomerApiError(r.response.status, r.error);
+  const result = (
+    r: { response: Response; data?: unknown; error?: unknown },
+    creatingCustomer = false,
+  ) => {
+    if (!r.response.ok)
+      throw new CustomerApiError(r.response.status, r.error, creatingCustomer);
     return r.data;
   };
   const address = (r: {
@@ -43,7 +43,7 @@ export function createCustomerApi(client = createWorkspaceApiClient()) {
         ),
       ),
     create: async (body: Create) =>
-      readCustomer(result(await client.POST("/api/customers", { body }))),
+      readCustomer(result(await client.POST("/api/customers", { body }), true)),
     update: async (id: string, body: Patch) =>
       readCustomer(
         result(

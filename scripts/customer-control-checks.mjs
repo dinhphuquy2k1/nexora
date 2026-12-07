@@ -18,7 +18,41 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
     const elements=[input,button,select], attrs=elements.map(e=>e.getAttribute('data-size'));
     const tokens=['--control-size-default','--control-size-medium','--control-size-large'];
     const saved=tokens.map(t=>[root.style.getPropertyValue(t),root.style.getPropertyPriority(t)]);
+    const readDefaults=()=>elements.map(e=>{
+      const s=getComputedStyle(e);
+      return {height:s.height, radius:s.borderRadius, font:s.fontSize};
+    });
+    const sizesBefore=readDefaults();
+    const overrides=[
+      [root, tokens[0], '44px'],
+      [root, '--control-radius', '10px'],
+      [root, '--control-font-size', '16px'],
+      [select, 'height', '70px'],
+      [select, 'min-height', '70px'],
+    ];
+    const savedOverrides=overrides.map(([el, prop])=>[
+      el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop),
+    ]);
+    const applyOverrides=entries=>entries.forEach(([el, prop, value])=>
+      el.style.setProperty(prop, value, 'important'));
+    let defaults, detachedHeight;
     const rows=[];let restored=false;
+    try{
+      applyOverrides(overrides.slice(0,3));
+      defaults=readDefaults();
+      applyOverrides(overrides.slice(3));
+      detachedHeight=readDefaults()[2].height;
+    }finally{
+      overrides.forEach(([el, prop], i)=>{
+        const [value,priority]=savedOverrides[i];
+        if(value)el.style.setProperty(prop,value,priority);
+        else el.style.removeProperty(prop);
+      });
+    }
+    const overridesRestored=overrides.every(([el, prop], i)=>
+      el.style.getPropertyValue(prop)===savedOverrides[i][0]&&
+      el.style.getPropertyPriority(prop)===savedOverrides[i][1]);
+    const sizesAfter=readDefaults();
     try{
       for(const [index,size] of ['default','medium','large'].entries()){
         elements.forEach(e=>e.setAttribute('data-size',size));
@@ -62,7 +96,7 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
         fontTokens.forEach((t,i)=>fontSaved[i][0]?root.style.setProperty(t,...fontSaved[i]):root.style.removeProperty(t));
       }
       const taBaseHeight=textarea.getBoundingClientRect().height;
-      return {present:true,rows,typoRows,textarea:textarea.rows>=3&&getComputedStyle(textarea).resize==='vertical'&&taBaseHeight>=78};
+      return {present:true,sizesBefore,defaults,detachedHeight,overridesRestored,sizesAfter,rows,typoRows,textarea:textarea.rows>=3&&getComputedStyle(textarea).resize==='vertical'&&taBaseHeight>=78};
     }finally{
       elements.forEach((e,i)=>attrs[i]===null?e.removeAttribute('data-size'):e.setAttribute('data-size',attrs[i]));
       tokens.forEach((t,i)=>saved[i][0]?root.style.setProperty(t,...saved[i]):root.style.removeProperty(t));
@@ -71,6 +105,29 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
     }
   })()`);
   assert.equal(sizing.present, true);
+  assert.deepEqual(
+    sizing.sizesBefore,
+    Array(3).fill({ height: "36px", radius: "8px", font: "14px" }),
+  );
+  assert.deepEqual(
+    sizing.defaults,
+    Array(3).fill({ height: "44px", radius: "10px", font: "16px" }),
+  );
+  assert.equal(
+    sizing.detachedHeight,
+    "70px",
+    "inline dimensions detach the real Select",
+  );
+  assert.equal(
+    sizing.overridesRestored,
+    true,
+    "restore overridden values and priorities",
+  );
+  assert.deepEqual(
+    sizing.sizesAfter,
+    sizing.sizesBefore,
+    "restore computed control dimensions",
+  );
   for (const row of sizing.rows)
     for (const height of row.heights)
       assert.equal(
@@ -197,7 +254,7 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
     );
     assert.equal(state.disabled.cursor, "not-allowed");
   }
-  for (const variant of ["emphasis", "secondary", "ghost"]) {
+  for (const variant of ["emphasis", "secondary", "ghost-on-dark"]) {
     checks.step(`CUSTOMER_ACTION_CONTRAST_${variant.toUpperCase()}`);
     const selector = `dialog[open] button[data-variant=${variant}]:not(:disabled)`;
     const location = await evaluate(
@@ -234,7 +291,7 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
   }
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
   console.log(
-    "Customer actual emphasis/secondary/ghost default and hover color tokens PASS",
+    "Customer actual emphasis/secondary/ghost-on-dark default and hover color tokens PASS",
   );
 }
 

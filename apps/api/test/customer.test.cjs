@@ -28,6 +28,79 @@ test("VN/international phones normalize and invalid numbering is rejected", () =
   ])
     assert.throws(() => normalizePhone(v));
 });
+test("Create collects both invalid phones through the canonical validators before any write", async () => {
+  const {
+    CustomerService,
+  } = require("../dist/customer/application/customer.service");
+  const body = {
+    name: "12312",
+    phone: "3123123",
+    address: {
+      countryCode: "VN",
+      addressText: "12312321321213",
+      label: "12312312",
+      recipientName: "12312",
+      recipientPhone: "12321",
+    },
+    note: "12312312",
+  };
+  let calls = 0;
+  const service = new CustomerService({
+    create: async () => {
+      calls++;
+    },
+  });
+  await assert.rejects(service.create({ id: "actor" }, body), (error) => {
+    assert.equal(error.getStatus(), 400);
+    assert.deepEqual(error.getResponse().issues, [
+      { field: "phone", code: "INVALID_PHONE" },
+      { field: "address.recipientPhone", code: "INVALID_PHONE" },
+    ]);
+    return true;
+  });
+  assert.equal(calls, 0);
+  const valid = customerInput({
+    ...body,
+    phone: "0912345678",
+    address: {
+      addressText: body.address.addressText,
+      recipientPhone: "+442079460018",
+    },
+  });
+  assert.equal(valid.name, "12312");
+  assert.equal(valid.phone, "+84912345678");
+  assert.equal(valid.address.recipientName, "12312");
+  assert.equal(valid.address.recipientPhone, "+442079460018");
+  assert.throws(
+    () =>
+      customerInput({
+        name: "  ",
+        phone: "0912345678",
+        email: "invalid",
+        note: "n".repeat(5001),
+        address: { countryCode: "ZZ" },
+      }),
+    (error) => {
+      assert.deepEqual(error.issues, [
+        { field: "name", code: "REQUIRED" },
+        { field: "email", code: "INVALID_EMAIL" },
+        { field: "note", code: "TOO_LONG" },
+        { field: "address.countryCode", code: "INVALID_COUNTRY_CODE" },
+        { field: "address.addressText", code: "REQUIRED" },
+      ]);
+      return true;
+    },
+  );
+  assert.throws(
+    () =>
+      customerInput({
+        ...body,
+        address: { ...body.address, isDefault: false },
+      }),
+    (error) => error.code === "VALIDATION_ERROR" && error.issues === undefined,
+  );
+});
+
 test("strict customer validation, nullable PATCH and canonical status", () => {
   assert.deepEqual(
     customerInput({
@@ -357,6 +430,30 @@ test("generated contract requires initial address, leaves PATCH independent and 
   assert.ok(!schemas.AddressInputDto.required.includes("recipientName"));
   assert.ok(!schemas.AddressInputDto.required.includes("recipientPhone"));
   assert.equal(schemas.PatchCustomerDto.properties.address, undefined);
+  const create400 = document.paths["/api/customers"].post.responses["400"];
+  assert.equal(
+    create400.content["application/json"].schema.$ref,
+    "#/components/schemas/CustomerCreateValidationErrorDto",
+  );
+  assert.deepEqual(schemas.CustomerCreateValidationErrorDto.required.sort(), [
+    "code",
+    "message",
+    "requestId",
+  ]);
+  assert.equal(
+    schemas.CustomerCreateValidationErrorDto.properties.issues.maxItems,
+    9,
+  );
+  assert.deepEqual(
+    Object.keys(schemas.CustomerValidationIssueDto.properties).sort(),
+    ["code", "field"],
+  );
+  assert.equal(
+    document.paths["/api/customers/{id}"].patch.responses["400"].content[
+      "application/json"
+    ].schema.$ref,
+    "#/components/schemas/ApiErrorDto",
+  );
   const conflict =
     document.paths["/api/customers/{id}/addresses/{addressId}"].delete
       .responses["409"];

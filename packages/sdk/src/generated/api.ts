@@ -946,6 +946,19 @@ export interface components {
         CustomerResponseDto: {
             customer: components["schemas"]["CustomerDetailDto"];
         };
+        CustomerValidationIssueDto: {
+            /** @enum {string} */
+            field: "name" | "phone" | "email" | "note" | "address.label" | "address.recipientName" | "address.recipientPhone" | "address.countryCode" | "address.addressText";
+            /** @enum {string} */
+            code: "REQUIRED" | "TOO_LONG" | "INVALID_VALUE" | "INVALID_EMAIL" | "INVALID_PHONE" | "INVALID_COUNTRY_CODE";
+        };
+        CustomerCreateValidationErrorDto: {
+            code: string;
+            message: string;
+            requestId: string;
+            /** @description Allowlisted validation issues for recognized Create Customer fields */
+            issues?: components["schemas"]["CustomerValidationIssueDto"][];
+        };
         PatchCustomerDto: {
             name?: string;
             /** @description Valid national VN or international phone; stored E.164 */
@@ -1801,7 +1814,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiErrorDto"];
+                    "application/json": components["schemas"]["CustomerCreateValidationErrorDto"];
                 };
             };
             401: {

@@ -9,6 +9,32 @@ import {
   PaginationLimits,
   type CustomerStatusCode,
 } from "@nexora/shared";
+import {
+  CUSTOMER_VALIDATION_CODES,
+  CUSTOMER_VALIDATION_FIELDS,
+  type CustomerValidationIssue,
+} from "@nexora/shared/validation";
+import { ApiErrorDto } from "../../http";
+
+export class CustomerValidationIssueDto implements CustomerValidationIssue {
+  @ApiProperty({ enum: CUSTOMER_VALIDATION_FIELDS })
+  field!: CustomerValidationIssue["field"];
+
+  @ApiProperty({ enum: CUSTOMER_VALIDATION_CODES })
+  code!: CustomerValidationIssue["code"];
+}
+
+export class CustomerCreateValidationErrorDto extends ApiErrorDto {
+  @ApiPropertyOptional({
+    type: [CustomerValidationIssueDto],
+    minItems: 1,
+    maxItems: CUSTOMER_VALIDATION_FIELDS.length,
+    description:
+      "Allowlisted validation issues for recognized Create Customer fields",
+  })
+  issues?: CustomerValidationIssueDto[];
+}
+
 export class AddressInputDto {
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 100 })
   label?: string | null;
