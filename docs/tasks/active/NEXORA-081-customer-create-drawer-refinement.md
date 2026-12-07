@@ -1,32 +1,30 @@
 # NEXORA-081 · Create Customer drawer refinement
 
-Status: VERIFICATION PENDING
+Status: PLANNED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: NOT VERIFIED
 
 ## Scope
 
-Refine only the Create Customer drawer presentation and its native submit controls.
+Create Customer field-specific validation feedback through API, SDK and Web. Earlier drawer presentation and verification work remain in the historical evidence below.
 
 ## Design Review & Reuse Decision
 
 Task ID: NEXORA-081
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-07-ui-test-efficiency-v4
-Reviewed baseline: e1635ec3084a140962c56746dac914cea121573a
-Design Snapshot: docs/tasks/design-reviews/NEXORA-081-rev-2026-12-07-ui-test-efficiency-v4.md
-Design SHA-256: 91a0c3f96e5be73043aabd512856892cb26c7ba5d96bad9f335bd6f4975dc5b8
+Plan revision: rev-2026-12-07-customer-validation-feedback-v5
+Reviewed baseline: b6c22e150bc3e8380080245bac992cfbe46fde71
+Design Snapshot: docs/tasks/design-reviews/NEXORA-081-rev-2026-12-07-customer-validation-feedback-v5.md
+Design SHA-256: 430da16a0e4fe008a867a5fcaa4d614bf96c0d7f8739674432291369d1d414f6
 
-Owner-directed v4 expands PR #81 to test ownership, verification efficiency and governance. The completed v3 implementation and its prior evidence remain historical. The v4 snapshot records pre-code alternatives, coverage, and risks.
-
-| Component                         | Existing implementations                                                       | Domain owner                                     | Reuse alternatives                              | Selected approach                                                              | Rationale                                       | Risks                                            | Verification                                    |
-| --------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------ | ----------------------------------------------- |
-| UI and browser verification       | Customer and Retail SSR, existing CDP geometry, snapshots and controls harness | Customer and Retail Web, Shared UI and Web theme | New framework or existing probes                | Preserve actual behavior and consolidate duplicated source/presentation checks | Reduce brittle coupled assertions               | Lost accessibility, transport or visual evidence | Acceptance matrix and exact-head CI             |
-| Governance and developer workflow | Project Rules, Document Router, Testing, CI verifier and receipts              | Repository governance                            | New tooling or existing gates and documentation | Refine policy and retain mandatory full verification                           | Preserve fail-closed source and security checks | Drift between task, snapshot and PR              | Docs, preflight and existing CI contract suites |
+| Component                   | Existing implementations                                                     | Domain owner                              | Reuse alternatives                             | Selected approach                                                                       | Rationale                                                      | Risks                                       | Verification                                                       |
+| --------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------ |
+| Validation and public error | Customer command, scalar normalizers, error mapper, filter and generated SDK | Customer Domain/API and the HTTP boundary | New validation engine or reuse normalizers     | Collect safe issues for strict Create commands, then project an additive Create 400 DTO | Report multiple independent failures with canonical validators | Leaked values or port use on rejected input | Unit, Nest/PostgreSQL, contract generation and compatibility tests |
+| Inline fields and mutation  | Shared controls, Customer fields/drawer, settlement hook and Feedback        | Customer Web                              | Generic toast or authoritative inline feedback | Show static Vietnamese messages, focus first field, clear that field on edit            | Keep draft and recover without duplicate writes                | Stale errors and inaccessible feedback      | SSR and authenticated Chromium with real submit/POST counts        |
 
 ## Domain Invariants and Tactical DDD Boundaries
 
-Customer and Shipment retain current domain ownership, owner-scoped reads, strict commands, atomic initial address, and existing reconciliation and transaction rules. v4 changes tests and governance, with no application, domain, infrastructure, API or database change.
+Strict commands, canonical scalar validation, owner scoping, recipient fallback, atomic initial address creation and normalized phone uniqueness remain the Customer boundary. The existing transaction and reconciliation own writes and uncertain outcomes.
 
 ## Documentation Impact
 
@@ -34,19 +32,18 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-- Feature-first UI verification, shared ownership, focused local commands, and capture/evidence practices.
+- Create Customer 400 can carry explicitly allowlisted validation issues and provides inline field feedback.
 
 ### Canonical owners
 
-- docs/ai/PROJECT_RULES.md
-- docs/ai/DOCUMENT_ROUTER.md
+- docs/domains/customers.md
+- docs/architecture/api-contract.md
 - docs/architecture/frontend.md
-- docs/architecture/design-system.md
 - docs/operations/testing.md
 
 ### Documentation verification
 
-- `pnpm docs:check` and `pnpm preflight:check` validate links, task structure, policy and immutable snapshot digest. Hosted Preflight also binds PR metadata.
+- Run `pnpm docs:check`, `pnpm preflight:check`, and `pnpm contracts:check`. Hosted Preflight binds the PR metadata.
 
 ## Evidence
 
