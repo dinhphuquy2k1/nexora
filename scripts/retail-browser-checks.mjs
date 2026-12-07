@@ -75,6 +75,7 @@ export async function verifyRetailBrowser({
   let fixtureOrigin = "",
     server;
   let verifyingOverlayRoute = false;
+  let observingReceiptCases = false;
   const badRequests = [],
     errors = [];
   const listener = (event) => {
@@ -101,6 +102,12 @@ export async function verifyRetailBrowser({
     }
     if (fixtureOrigin && m.method === "Runtime.exceptionThrown")
       errors.push("BROWSER_EXCEPTION");
+    if (
+      observingReceiptCases &&
+      m.method === "Runtime.consoleAPICalled" &&
+      m.params.type === "error"
+    )
+      errors.push("RECEIPT_CONSOLE_ERROR");
   };
   socket.addEventListener("message", listener);
   async function until(expression) {
@@ -3169,16 +3176,291 @@ export async function verifyRetailBrowser({
       ),
       false,
     );
+    // A fresh assignment fixture for each variation gives the same initial A.
+    observingReceiptCases = true;
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 800,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const third = "00000000-0000-4000-8000-000000000127";
+    const tracking = FIXTURE_DETAILS.find(
+      ({ id }) => id === row1Id,
+    ).trackingCode;
+    const receiptQuery = new URLSearchParams({
+      fixtureMode: "assignment",
+      search: tracking,
+      pageSize: "10",
+      status: "all",
+    });
+    const receiptTrace = "window.__retailFixture.receiptTrace";
+    const rowCustomer = `document.querySelector('${row1Prefix} [data-column=customer]')?.textContent`;
+    for (const scenario of ["control", "epoch", "changed-linkage"]) {
+      checks.step(
+        scenario === "changed-linkage" ? "RETAIL_INT14" : "RETAIL_INT13",
+      );
+      previousAssignmentCalls += await evaluate(postCountExpr);
+      await navigate(fixtureOrigin + "/fixture?" + receiptQuery);
+      await until(`${readyExpr} && ${rowCustomer}?.includes('Nguyễn Thị Lan')`);
+      const query = await evaluate("location.search");
+      const initialLists = await evaluate(listCountExpr);
+      await pickerPointer(send, evaluate, pencilRow1Sel);
+      await selectPickerCustomer("Trần Hoàng Long", long);
+      await evaluate(
+        `document.querySelector('dialog[open] input[type=checkbox]').click();
+        window.__receiptHeading = document.querySelector('#retail-packages-heading');
+        window.__receiptEditor = document.querySelector('dialog[open]');
+        window.__retailFixture.armReceiptProbe(${JSON.stringify(scenario)}); true`,
+      );
+      await clickDialogButton("Thay đổi khách hàng");
+      await until(
+        `${receiptTrace}.some(e => e.step === 'reconciled-editor-commit')`,
+      );
+      await until("!document.querySelector('dialog[open]')");
+      assert.deepEqual(
+        await evaluate("window.__retailFixture.assignmentCalls"),
+        [
+          {
+            customerId: long,
+            shipments: [{ id: row1Id, expectedCustomerId: lan }],
+            confirmReassignment: true,
+          },
+        ],
+      );
+      assert.equal(await evaluate(getCountExpr), 1);
+
+      if (scenario === "changed-linkage") {
+        await until(
+          "document.querySelector('[data-read-state]')?.dataset.readState==='error'",
+        );
+        assert.equal(
+          await evaluate(`${rowCustomer}?.includes('Nguyễn Thị Lan')`),
+          true,
+        );
+        assert.equal(
+          await evaluate(
+            `document.querySelector('#retail-packages-results [role=alert]')?.textContent.includes('Đang hiển thị dữ liệu của lần tải trước.')`,
+          ),
+          true,
+        );
+        assert.equal(
+          await evaluate("document.activeElement?.id"),
+          "retail-packages-heading",
+        );
+        assert.equal(
+          await evaluate(
+            "\u0021document.querySelector('[data-assignment-notice]')",
+          ),
+          true,
+        );
+        await evaluate(
+          "document.querySelector('#retail-packages-results [role=alert] button').click(); true",
+        );
+        await until(
+          `${readyExpr} && ${rowCustomer}?.includes('Phạm Minh Anh')`,
+        );
+      } else {
+        await until(
+          `${readyExpr} && ${rowCustomer}?.includes('Trần Hoàng Long')`,
+        );
+        if (scenario === "epoch") {
+          await until(
+            `${receiptTrace}.some(e => e.step === 'workspace-effects')`,
+          );
+          assert.equal(
+            await evaluate(
+              "window.__receiptHeading === document.querySelector('#retail-packages-heading')",
+            ),
+            true,
+            "INT13 preserves the mounted page",
+          );
+          await evaluate(
+            "window.__retailFixture.noteReplacementEditorIntent(); true",
+          );
+          await pickerPointer(send, evaluate, pencilRow1Sel);
+          await selectPickerCustomer("Nguyễn Thị Lan", lan);
+          await until(
+            "document.querySelector('dialog[open] input[role=combobox]')?.value.includes('Nguyễn Thị Lan')",
+          );
+          assert.equal(
+            await evaluate(
+              "document.querySelector('dialog[open]') !== window.__receiptEditor",
+            ),
+            true,
+            "The intentional reopen must use a new editor",
+          );
+        } else {
+          assert.equal(
+            await evaluate("document.activeElement?.id"),
+            "retail-packages-heading",
+          );
+        }
+      }
+
+      const trace = await evaluate(
+        "window.__retailFixture.finishReceiptProbe()",
+      );
+      const lifecycle = trace.filter(
+        ({ step }) => step !== "focus" && step !== "toast",
+      );
+      const [result] = lifecycle;
+      const detail = lifecycle.find((row) => row.step === "detail-result");
+      const committed = lifecycle.filter(
+        (row) => row.step === "reconciled-editor-commit",
+      );
+      const listStarts = lifecycle.filter((row) => row.step === "list-start");
+      const listResults = lifecycle.filter((row) => row.step === "list-result");
+      const responseCustomer = scenario === "changed-linkage" ? third : long;
+      assert.deepEqual(result, {
+        step: "assignment-result",
+        epoch: result.epoch,
+        shipmentId: row1Id,
+        customerId: long,
+        action: "REASSIGNED",
+      });
+      assert.deepEqual(detail, {
+        step: "detail-result",
+        epoch: result.epoch,
+        shipmentId: row1Id,
+        customerId: responseCustomer,
+      });
+      assert.equal(
+        committed.length,
+        1,
+        "One settled-editor commit must reach the probe",
+      );
+      assert.equal(committed[0].epoch, result.epoch);
+      assert.equal(
+        committed[0].toastIds.length,
+        1,
+        "The original toast must precede any epoch switch",
+      );
+      const [originalToast] = committed[0].toastIds;
+      const toasts = trace.filter(({ step }) => step === "toast");
+      assert.ok(toasts.length > 0);
+      assert.deepEqual(
+        [...new Set(toasts.map(({ id }) => id))],
+        [originalToast],
+      );
+      assert.deepEqual(
+        [...new Set(toasts.map(({ tone }) => tone))],
+        [scenario === "changed-linkage" ? "info" : "success"],
+      );
+      assert.equal(listResults.length, 1);
+      assert.equal(listResults[0].customerId, responseCustomer);
+      if (scenario === "epoch") {
+        assert.deepEqual(
+          lifecycle.slice(0, 5).map(({ step }) => step),
+          [
+            "assignment-result",
+            "detail-result",
+            "reconciled-editor-commit",
+            "replace-epoch",
+            "render-replacement",
+          ],
+        );
+        const afterSwitch = lifecycle.slice(5);
+        assert.equal(lifecycle[4].oldEditorOpen, true);
+        assert.deepEqual(afterSwitch.map(({ step }) => step).sort(), [
+          "list-result",
+          "list-start",
+          "open-replacement-editor",
+          "workspace-effects",
+        ]);
+        assert.ok(
+          lifecycle.slice(3).every(({ epoch }) => epoch === result.epoch + 1),
+        );
+        const reopenIntent = trace.findIndex(
+          (row) => row.step === "open-replacement-editor",
+        );
+        assert.ok(reopenIntent > trace.indexOf(lifecycle[4]));
+        const newEditor = trace.findIndex(
+          (row, index) =>
+            index > reopenIntent &&
+            row.step === "focus" &&
+            row.epoch === result.epoch + 1 &&
+            row.inDialog,
+        );
+        assert.ok(newEditor > reopenIntent);
+        assert.ok(
+          !trace
+            .slice(trace.indexOf(lifecycle[3]), reopenIntent)
+            .some(
+              (row) =>
+                row.step === "focus" &&
+                (row.id === "retail-packages-heading" || row.row === row1Id),
+            ),
+          "Old receipt must not transfer focus during workspace replacement",
+        );
+        assert.equal(
+          await evaluate("!!document.querySelector('dialog[open]')"),
+          true,
+        );
+      } else {
+        assert.deepEqual(
+          lifecycle.map(({ step }) => step),
+          scenario === "changed-linkage"
+            ? [
+                "assignment-result",
+                "linkage-changed",
+                "detail-result",
+                "reconciled-editor-commit",
+                "list-start",
+                "list-failure",
+                "list-start",
+                "list-result",
+              ]
+            : [
+                "assignment-result",
+                "detail-result",
+                "reconciled-editor-commit",
+                "list-start",
+                "list-result",
+              ],
+        );
+        assert.ok(lifecycle.every(({ epoch }) => epoch === result.epoch));
+        if (scenario === "changed-linkage") {
+          assert.equal(lifecycle[1].customerId, third);
+          assert.ok(
+            toasts.every(({ message }) =>
+              message.includes(
+                "Liên kết khách hàng hiện tại của kiện hàng đã thay đổi",
+              ),
+            ),
+          );
+        }
+      }
+      assert.ok(
+        listStarts.every(({ query: readQuery }) => readQuery.q === tracking),
+      );
+      assert.equal(await evaluate("location.search"), query);
+      assert.equal(await evaluate(postCountExpr), 1);
+      assert.equal(await evaluate(getCountExpr), 1);
+      assert.equal(
+        await evaluate(listCountExpr),
+        initialLists + listStarts.length,
+      );
+      assert.deepEqual(errors, []);
+      assert.deepEqual(badRequests, []);
+      records.push({ step: "assignment-receipt", scenario, trace });
+      console.log(
+        "RETAIL_ASSIGNMENT_RECEIPT_PASS",
+        scenario,
+        JSON.stringify(trace),
+      );
+    }
     const integrationCounts = await evaluate(`({
       syntheticAssignmentCalls: ${previousAssignmentCalls} + window.__retailFixture.assignmentCalls.length,
       pickerHttpRequests: ${pickerHttpRequests.length},
     })`);
+    assert.equal(errors.length, 0);
+    assert.deepEqual(badRequests, []);
+    observingReceiptCases = false;
     console.log(
       "RETAIL_ASSIGNMENT_INTEGRATION_PASS",
       JSON.stringify(integrationCounts),
     );
-    assert.equal(errors.length, 0);
-    assert.deepEqual(badRequests, []);
   } finally {
     socket.removeEventListener("message", listener);
     try {

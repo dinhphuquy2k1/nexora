@@ -580,7 +580,7 @@ export async function runCustomerAssignmentModalChecks({
           "3bf264fd3234c874a6f3050a4659c7baef3006a4860df47c484f71195e701588",
         browser: `${versionInfo.product} (${versionInfo.revision})`,
         executedAt: new Date().toISOString(),
-        executionScope: "LOCAL_ASSIGNMENT_FIXTURE_CHROMIUM_CDP",
+        executionScope: "ASSIGNMENT_FIXTURE_CHROMIUM_CDP",
         buildProvenance,
       },
       computed: {},
@@ -2629,11 +2629,14 @@ export async function runCustomerAssignmentModalChecks({
       "NOT_TESTED",
       "NVDA/VoiceOver/TalkBack outside headless Chromium CDP",
     );
-    recordAcceptance(
-      "HOSTED-ASSIGNMENT-CI",
-      "NOT TESTED",
-      "NOT_TESTED",
-      "Dedicated CustomerAssignmentModal CI job belongs to Task 05; Foundation CI does not run this script yet",
+    assert.deepEqual(
+      Object.keys(evidence.acceptance).sort(),
+      [
+        ...REQUIRED_BROWSER_EVIDENCE,
+        "MANUAL-MOBILE-VKB",
+        "MANUAL-SCREEN-READER",
+      ].sort(),
+      "The fixture matrix contains browser assertions, provenance and manual disclosures",
     );
 
     evidence.screenshots = [...capturedScreenshots].sort();
@@ -2677,6 +2680,7 @@ export async function runCustomerAssignmentModalChecks({
       `- **Browser**: ${evidence.provenance.browser}`,
       `- **Console Errors**: ${evidence.consoleErrorCount}`,
       `- **Screenshots**: ${evidence.screenshots.length}`,
+      "- **Scope**: Chromium assignment fixture. Hosted workflow and upload results are recorded by GitHub Actions.",
       "",
       "| Acceptance ID | Status | Evidence Type | Detail |",
       "| --- | --- | --- | --- |",

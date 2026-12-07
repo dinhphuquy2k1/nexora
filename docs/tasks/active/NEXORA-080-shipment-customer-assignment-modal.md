@@ -8,7 +8,7 @@ Verification: PARTIALLY VERIFIED
 
 Execute **Task 00 (Pre-code Design Review & Component Inventory)** and **Task 01 (Modal Shell & Visual Implementation)** for single-shipment Customer Assignment (`assign` and `reassign` modes) on the Retail Packages workflow, closing merged `NEXORA-079` under Rule A (`TASK_WORKFLOW.md §1.7`).
 
-Task 02 delivers production `CustomerPicker`. Task 03 delivers the isolated Retail assignment mutation controller (`v9` owner-accepted). Task 04 (`v10`) integrates modal, picker, controller, enabled `CustomerCell` triggers, fail-closed guards, focus-return policy, and exact-identity receipt consumption into `RetailPackageListPage`. Task 05 adds real Docker/API E2E and the existing browser suites to Foundation. Its final acceptance is pending.
+Task 02 delivers production `CustomerPicker`. Task 03 delivers the isolated Retail assignment mutation controller (`v9` owner-accepted). Task 04 (`v10`) integrates modal, picker, controller, enabled `CustomerCell` triggers, fail-closed guards, focus-return policy, and exact-identity receipt consumption into `RetailPackageListPage`. Task 05 adds real Docker/API E2E and the existing browser suites to Foundation. The follow-up below records the current candidate verification and owner checkpoint.
 
 ## Design Review & Reuse Decision
 
@@ -206,3 +206,23 @@ The release host setup used a restored pnpm store on both the historical and Tas
 Hosted execution is tracked in the [ordinary Foundation run](https://github.com/dinhphuquy2k1/nexora/actions/runs/47763885875) and the [existing sequential Foundation caller](https://github.com/dinhphuquy2k1/nexora/actions/runs/47765127244) on source `60c59f3`. The exact final PR checkout and gate results are recorded on [PR #80](https://github.com/dinhphuquy2k1/nexora/pull/80).
 
 Task 05 stays at VERIFICATION PENDING while mandatory end-to-end or hosted checks are outstanding. Task 04 manual acceptance and physical-device and screen-reader verification remain pending. Final owner review stays with the owner. The task stays active through merge under Rule A.
+
+### v12 follow-up before final owner review
+
+Reviewed HEAD `ec4bea05f745b698394b3d4b128b5cf404632851` against base `39b7a893c1a5051386f5daf4396f8c9a45edd730`. PR #80 is open. Its current record and GitHub reviews show Task 04 owner acceptance is pending. This is a bounded verification and evidence follow-up within v12. Documentation Impact is REQUIRED for Frontend Architecture, Testing, this task record and PR evidence.
+
+- Correct the stale workflow claim emitted by the Task 01 evidence generator. Verify the actual generated artifact before and after the correction. A fixture runner reports its own execution and its archive. GitHub owns the workflow result and artifact upload evidence.
+- Reuse the Retail assignment fixture, its real ToastProvider, production page/controller/modal, existing CustomerPicker HTTP fixture, and the existing Chromium runner. In the development React bundle, use a public Profiler commit callback around the page to replace the epoch once after the matched successful result and authoritative detail are visible in the committed editor. Trace the old commit, subsequent passive effects, read epochs, focus and toast identities. Run an unchanged-epoch positive control alongside it. If the callback cannot demonstrate the intended boundary, report the actual trace and keep the missing coverage explicit.
+- In the same fixture, validate A → B, change linkage to C before serving detail, and fail the receipt's first list refresh. Observe informational feedback from insertion through retry, exact counts, prior rows with an error notice, same-presentation close/focus and C after a read-only retry. Record the case as real React with a synthetic shipment adapter. Keep genuine Docker/API/PostgreSQL coverage in the existing release smoke.
+- Reuse the controlled page-effect test for the explicit declined acknowledgement edge. Avoid production hooks, private React internals, timer-driven races, new dependencies and changes to the hosted workflow. Main risks are a profiler callback firing during the wrong commit, mistaking a new epoch's initial GET for a stale refresh, and missing a transient toast. Require a reached one-shot boundary, exact trace order and a positive control.
+- Verify with the targeted Node suites, existing Chromium runners and Retail fixture, format/lint/docs/preflight/contracts/boundary checks, then exact-head ordinary Foundation and Preflight. The existing sequential contract and prior full sequential run cover lane placement. Check candidate artifacts and bring only the recorded Task 04 manual checklist back to the owner.
+
+#### Task 04 manual owner acceptance
+
+Use the disposable release runtime from the candidate and the Retail M3 and assignment browser artifacts linked in [PR #80](https://github.com/dinhphuquy2k1/nexora/pull/80). The artifacts provide captured samples. Owner acceptance is pending.
+
+- Open Retail directly, then navigate via Customers → Add Customer → Close → Retail in the same workspace. Open the assignment and reassignment modals with the mouse. Confirm the compact shell, clear header, contained footer and scrollable body at desktop and mobile viewport widths.
+- With synthetic shipments, assign and reassign a customer. Confirm the current and target customer labels, disabled submission before reassignment confirmation, authoritative list linkage after settlement, preserved search and page context, and heading focus after confirmed close.
+- Dismiss with Escape or Cancel and check focus returns to the usable row trigger. Open the detail drawer and confirm overlay exclusivity. In an unresolved write, dismiss and resume within the mounted page and confirm the recovery action reads only.
+
+Physical mobile keyboards and NVDA, VoiceOver and TalkBack remain tracked manual checks outside this checkpoint.

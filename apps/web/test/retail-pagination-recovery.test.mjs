@@ -133,7 +133,7 @@ function recover({
             },
             acknowledgeCompletion() {
               receiptCalls.push("acknowledge");
-              return true;
+              return currentRead?.acceptReceipt ?? true;
             },
           }),
         };
@@ -345,6 +345,18 @@ test("Task 05 page receipt effect ignores a pending prior epoch after workspace 
         "refresh",
         "close",
       ]);
+    },
+  });
+  recover({
+    sequence(render) {
+      const current = render({
+        epoch: 1,
+        editor: true,
+        completion,
+        acceptReceipt: false,
+      });
+      current.flushReceipt();
+      assert.deepEqual(current.receiptCalls, ["acknowledge"]);
     },
   });
 });

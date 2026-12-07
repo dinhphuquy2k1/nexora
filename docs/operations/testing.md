@@ -2074,7 +2074,7 @@ Docker and signed permissions against the exact candidate source.
 
 - **Shared UI, Provenance & Runner Unit Tests**: `packages/ui/test/controls-ghost-on-dark.test.mjs` verifies `"ghost-on-dark"` at `36/40/48 px` stays inside `Controls.module.css` using `--color-text-on-dark-muted`, `--color-surface-on-dark-hover`, `--color-text-on-dark`, and `--focus-ring-on-dark` without altering `primary`/`secondary`/`ghost`/`emphasis` or `0.65` disabled opacity. `packages/ui/test/searchable-combobox.test.mjs` includes `V2-F01` regression coverage proving native `<label htmlFor={inputId}>` binds explicitly and via `useId()` without `<Combobox.Label>` trigger misuse. `scripts/customer-assignment-modal-checks.test.mjs` verifies canonical runner clean-worktree enforcement and safe suite-bounded cleanup (`V3-F01`), strict `FINAL_DELIVERY` provenance schema/digest/git validation rejecting missing, malformed, dirty, or mismatched `bundle.js`/`index.html`/`InterVariable.woff2` inputs before browser launch (`V3-F02`), and non-overwrite duplicate acceptance recording (`V3-F05`). `apps/web/test/form-control-contracts.test.mjs`, `apps/web/test/control-sizes.test.mjs`, `apps/web/test/shared-ui.test.mjs`, and `apps/web/test/retail-packages.test.mjs` enforce zero raw colors/`!important` (with the approved v9 `#eef2f6` / `--color-border-subtle` metadata-dot presentation alias scoped strictly to `apps/web/test/fixtures/customer-assignment-modal-entry.module.css` alongside `searchable-combobox-reference.module.css`), `.packageOverlayCompact` (`520 px`) vs unchanged `.packageOverlay` (`860 px`), `AssignmentConfirmation` identity (`F01`), three-case inconsistent projection blocking (`F02`), `CustomerStatus.ACTIVE` guard, and busy dismissal safeguards.
 - **Canonical Reproducible Runner & Chromium Browser Suite**: Executed from a clean working tree via `node scripts/run-customer-assignment-modal-checks.mjs` (reusing `scripts/build-retail-fixture.mjs` without manual provenance commands), writing `artifacts/customer-assignment-modal/build-provenance.json` (`schemaVersion: 1`, `verificationMode: "FINAL_DELIVERY"`, `dirtyWorktree: false`, git commit/tree, build timestamps, and SHA-256 digests of `bundle.js`, `index.html`, and `InterVariable.woff2`), running `node scripts/customer-assignment-modal-checks.mjs artifacts/customer-assignment-modal-fixture artifacts/customer-assignment-modal`, re-verifying clean git identity before/during/after build and browser checks, producing `evidence.json` and `acceptance-matrix.md` (`22/22` required browser evidence entries `PASS`, `21` PNGs), and packaging `artifacts/customer-assignment-modal-task01-evidence.zip` (`evidence.json`, `build-provenance.json`, `acceptance-matrix.md`, `screenshots/*.png`). Covers `V2-F01` native label click-to-focus/AX name and zero console errors (`Runtime.consoleAPICalled` fail-closed across both combobox and assignment suites), `ghost-on-dark` `36/40/48 px` + live `--control-size-*` overrides + disabled pointer interaction, `v9` option/selected presentation and 12-case responsive matrix (`1440x900`, `390x844`, `375x812` enforcing full code bounds clear of Clear/Trigger controls, `20×20` avatar, `36 px` input group height, `@container` hiding `<= 340 px`, and paired `assign-selected-long-name` screenshots at `390px` and `375px`), selected-option hover preserving `--color-accent-light`, `--color-accent-text`, and visible `Combobox.ItemIndicator` (`V2-F02`/`V3-F03`), 3 independent `Tab`/`Shift+Tab` dialog traversals plus actual `Space` Checkbox toggle (`V2-F04`), `390x420` fixed footer bounds + `elementFromPoint` hit-testing + Submit/Cancel actions (`V2-F05`), inconsistent projection invalidation and restore reset (`V2-F06`), `navigationSequence` fresh-navigation tracking including consecutive `assign-open` calls (`V2-F07`), `"Đang tải dữ liệu..."` loading / `empty` query recovery / `error` retry, `ArrowDown -> Enter` selection, independent 2-step `Escape`, `860 px` `PackageDetailDrawer` regression, and duplicate-free `REQUIRED_BROWSER_EVIDENCE` validation (`V3-F05`).
-- **Task 02 Maintainability Principle (`V3-F07`)**: Keep `scripts/customer-assignment-modal-checks.mjs` cohesive for Task 01 closure without splitting ad-hoc files; when Task 02 adds `CustomerPicker` / mutation flows, decompose shared CDP helpers and scenario assertions before expanding browser coverage further. Physical mobile virtual keyboards, manual screen-reader sessions, hosted Task 05 E2E CI, and owner visual review remain outside this suite (`NOT TESTED` / `PENDING`).
+- **Task 02 Maintainability Principle (`V3-F07`)**: Keep `scripts/customer-assignment-modal-checks.mjs` cohesive for Task 01 closure without splitting ad-hoc files; when Task 02 adds `CustomerPicker` / mutation flows, decompose shared CDP helpers and scenario assertions before expanding browser coverage further. The runner reports fixture assertions and archive creation. Foundation runs it during Task 05. GitHub Actions records the hosted job result and artifact upload. Physical mobile virtual keyboards, screen-reader sessions and owner visual acceptance are tracked separately.
 
 ## Production CustomerPicker verification — NEXORA-080 (Task 02 v7)
 
@@ -2101,8 +2101,8 @@ as non-exact. Run the existing CustomerPicker (`scripts/customer-picker-browser-
 and modal (`scripts/run-customer-assignment-modal-checks.mjs`) runners for prior coverage.
 
 Task 04 (`v10`) Retail table integration extends `apps/web/test/fixtures/retail-entry.tsx`
-with isolated `fixtureMode=assignment` (wrapped in `<StrictMode>` and key-bumped
-`<ToastProvider>`) plus `RETAIL_ASSIGNMENT_INTEGRATION` (`INT01`–`INT12`) inside
+with isolated `fixtureMode=assignment` (wrapped in `<StrictMode>` with a
+mounted `<ToastProvider>` and a same-instance workspace epoch control) plus `RETAIL_ASSIGNMENT_INTEGRATION` (`INT01`–`INT12`) inside
 `scripts/retail-browser-checks.mjs` and `scripts/retail-table-checks.mjs`, exercising
 production `GET /api/customers` over loopback HTTP alongside synthetic assignment
 outcomes without modifying the production Shipment read/write APIs. The
@@ -2124,6 +2124,23 @@ passive effects, to cover the first denied-to-loading projection and a retained
 row action during refresh. Chromium exercises the real composition with synthetic
 shipment adapter calls and real loopback CustomerPicker GETs. Task 05 covers
 the real Backend and PostgreSQL.
+
+### Retail receipt integration (NEXORA-080 v12 follow-up)
+
+`verifyRetailBrowser` runs INT13 and INT14 within the existing Chromium fixture.
+Both use the real React page, controller, modal and toast provider with synthetic
+shipment calls. A public Profiler callback in the development React fixture
+observes the committed reconciled editor. INT13 uses that callback for a one-shot
+workspace replacement before the page can consume the old receipt. A fixture
+sibling's passive checkpoint gives the old commit's effects a turn before the
+host renders the new epoch. The trace distinguishes the new workspace's initial
+read from any old refresh and separates old focus from the intentional reopen.
+The unchanged-epoch control checks one receipt refresh and confirmed focus return.
+The controlled Node page-effect suite separately covers a declined exact receipt.
+INT14 returns a validated assignment to B, supplies C in the reconciliation
+read, fails the first list refresh, and recovers C through a read retry.
+The Retail M3 JSON records commit, request, focus and toast traces. The Task 05
+runtime below supplies actual Shipment HTTP and PostgreSQL evidence.
 
 ### Retail overlay cascade regression (NEXORA-080 V10-F08)
 

@@ -414,9 +414,7 @@ export async function runCustomerAssignmentModalSuite(root = REPO_ROOT) {
       ),
       archiveBytes: archiveInfo.archiveBytes,
       archiveSha256: archiveInfo.archiveSha256,
-      localEvidence: "PASS",
-      remoteEvidenceDelivery: "BLOCKED",
-      ownerVisualReview: "PENDING",
+      browserEvidence: "PASS",
     }),
   );
 }
