@@ -522,8 +522,11 @@ export async function verifyCustomerBrowser({
     await send("Input.dispatchKeyEvent", { ...enter, type: "keyUp" });
   }
   async function navigate(path) {
-    await send("Page.navigate", { url: baseUrl + path });
-    await until(`location.pathname === ${JSON.stringify(path)}`);
+    const target = new URL(path, baseUrl);
+    await send("Page.navigate", { url: target.href });
+    await until(
+      `location.pathname === ${JSON.stringify(target.pathname)} && location.search === ${JSON.stringify(target.search)}`,
+    );
     await ready();
   }
   async function capturePng(file) {
