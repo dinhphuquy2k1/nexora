@@ -85,3 +85,17 @@ test("content preserves loading disablement, safe retry error and escaped real u
   assert.match(error, /&lt;script&gt;real/);
   assert.equal((error.match(/disabled=""/g) ?? []).length, 1);
 });
+
+test("AccountMenu reads supplied identity and only dispatches the existing logout request", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(
+    new URL("../components/app-shell/AccountMenu.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /const user = initialUser \?\? null/);
+  assert.doesNotMatch(source, /setUser|\/api\/auth\/session/);
+  assert.match(
+    source,
+    /await fetch\("\/api\/auth\/logout", \{ method: "POST" \}\)/,
+  );
+});

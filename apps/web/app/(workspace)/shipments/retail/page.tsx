@@ -1,5 +1,6 @@
-import { cookies } from "next/headers";
-import { getCachedServerSession } from "../../../../lib/api/session.ts";
+import { getWorkspaceSessionOrRedirect } from "../../../../lib/auth/workspace-session.ts";
+import { WorkspaceUnavailable } from "../../WorkspaceUnavailable.tsx";
+import styles from "../../workspace-layout.module.css";
 import { RetailPackageListPage } from "../../../../features/retail-packages/RetailPackageListPage.tsx";
 
 /** Protected read-only Retail presentation; the feature owns browser GET state. */
@@ -13,11 +14,14 @@ export default async function RetailPackagesPage({
     for (const item of Array.isArray(value) ? value : [value])
       if (item !== undefined) params.append(key, item);
   }
-  const session = await getCachedServerSession(
-    (await cookies()).get("nexora_session")?.value,
-  );
-  // Parent layout owns redirect/unavailable rendering.
-  if (session.status !== "authenticated") return null;
+  const session = await getWorkspaceSessionOrRedirect();
+  if (session.status === "unavailable") {
+    return (
+      <div className={styles.unavailableInline}>
+        <WorkspaceUnavailable />
+      </div>
+    );
+  }
 
   return (
     <RetailPackageListPage

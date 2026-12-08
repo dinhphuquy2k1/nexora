@@ -7,6 +7,12 @@
   background-color: var(--color-background);
 }
 
+.unavailableInline {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+}
+
 .unavailableCard {
   max-width: 480px;
   width: 100%;

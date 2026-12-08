@@ -320,11 +320,45 @@ test("RootLayout and LoginLayout are decoupled from AppShell", async () => {
     true,
     "Workspace layout must import AppShell for authenticated users",
   );
-  assert.equal(
-    workspaceLayoutContent.includes("getCachedServerSession") ||
-      workspaceLayoutContent.includes("verifyServerSession"),
-    true,
-    "Workspace layout must enforce server session verification",
+  assert.match(
+    workspaceLayoutContent,
+    /await getWorkspaceSessionOrRedirect\(\)/,
+  );
+  const boundary = await fs.readFile(
+    new URL("../lib/auth/workspace-session.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    boundary,
+    /getCachedServerSession\(\s*cookieStore\.get\("nexora_session"\)\?\.value/,
+  );
+  assert.match(boundary, /session\.status === "unauthenticated"/);
+  assert.match(
+    boundary,
+    /sanitizeReturnUrl\(requestHeaders\.get\("x-pathname"\)/,
+  );
+  assert.match(boundary, /redirect\(/);
+});
+
+test("presentation Pages skip session verification; identity Pages retain verified scope and inline feedback", async () => {
+  const fs = await import("node:fs/promises");
+  const readPage = (path) =>
+    fs.readFile(new URL(`../app/(workspace)/${path}`, import.meta.url), "utf8");
+
+  for (const path of ["page.tsx", "settings/page.tsx", "system/page.tsx"]) {
+    assert.doesNotMatch(await readPage(path), /cookies\(|Session|return null/);
+  }
+  for (const path of ["customers/page.tsx", "shipments/retail/page.tsx"]) {
+    const page = await readPage(path);
+    assert.match(page, /await getWorkspaceSessionOrRedirect\(\)/);
+    assert.match(page, /className=\{styles\.unavailableInline\}/);
+    assert.match(page, /<WorkspaceUnavailable \/>/);
+    assert.match(page, /key=\{session\.user\.id\}/);
+    assert.doesNotMatch(page, /return null|<main/);
+  }
+  assert.match(
+    await readPage("customers/page.tsx"),
+    /ownerId=\{session\.user\.id\}/,
   );
 });
 

@@ -1,5 +1,6 @@
-import { cookies } from "next/headers";
-import { getCachedServerSession } from "../../../lib/api/session.ts";
+import { getWorkspaceSessionOrRedirect } from "../../../lib/auth/workspace-session.ts";
+import { WorkspaceUnavailable } from "../WorkspaceUnavailable.tsx";
+import styles from "../workspace-layout.module.css";
 import { CustomerListPage } from "../../../features/customers/CustomerListPage.tsx";
 export default async function CustomersPage({
   searchParams,
@@ -10,10 +11,15 @@ export default async function CustomersPage({
   for (const [key, value] of Object.entries(await searchParams))
     for (const item of Array.isArray(value) ? value : [value])
       if (item !== undefined) params.append(key, item);
-  const session = await getCachedServerSession(
-    (await cookies()).get("nexora_session")?.value,
-  );
-  if (session.status !== "authenticated") return null; // Parent layout owns redirect/unavailable rendering.
+  const session = await getWorkspaceSessionOrRedirect();
+  if (session.status === "unavailable") {
+    return (
+      <div className={styles.unavailableInline}>
+        <WorkspaceUnavailable />
+      </div>
+    );
+  }
+
   return (
     <CustomerListPage
       key={session.user.id}

@@ -115,7 +115,7 @@ export function AccountMenuContent({
 
 export function AccountMenu({ initialUser }: AccountMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [user, setUser] = useState<SessionUser | null>(initialUser ?? null);
+  const user = initialUser ?? null;
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const logoutInFlight = useRef(false);
@@ -133,21 +133,6 @@ export function AccountMenu({ initialUser }: AccountMenuProps) {
   useEffect(() => {
     setIsOpen(false);
   }, [pathname]);
-  useEffect(() => {
-    let mounted = true;
-    fetch("/api/auth/session")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (mounted && data?.user) setUser(data.user);
-      })
-      .catch(() => {
-        /* Preserve the already verified SSR user on temporary outage. */
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
   const handleLogout = async () => {
     if (logoutInFlight.current) return;
     logoutInFlight.current = true;
