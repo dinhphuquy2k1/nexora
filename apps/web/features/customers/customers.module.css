@@ -175,10 +175,15 @@
   padding-inline: var(--space-1);
 }
 .tableCheckbox {
+  display: flex;
+  width: fit-content;
   min-height: 0;
+  margin-inline: auto;
   gap: 0;
-  vertical-align: middle;
   cursor: default;
+}
+.tableCheckbox > input {
+  margin: 0;
 }
 .cellStack,
 .identityLink {
