@@ -139,9 +139,11 @@
   overflow: hidden;
 }
 .tableViewport {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   container-type: inline-size;
 }
 .tableViewport:focus-visible {
@@ -156,6 +158,9 @@
 }
 .statusBand {
   min-width: 0;
+}
+.table {
+  --_customer-selection-width: 0px;
 }
 .tableEmpty tbody,
 .tableEmpty {

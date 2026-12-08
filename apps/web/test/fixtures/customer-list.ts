@@ -6,9 +6,13 @@ const rows: Summary[] = Array.from({ length: 40 }, (_, index) => {
   return {
     id: `20000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
     code: `KH${String(index + 1).padStart(6, "0")}`,
-    name: `Synthetic customer ${index + 1}`,
+    name:
+      index === 0
+        ? `Synthetic customer 1 ${"Nguyễn Văn Trường ".repeat(7).trim()}`
+        : `Synthetic customer ${index + 1}`,
     phone: "+84900000001",
-    email: null,
+    email:
+      index === 0 ? `${"long-contact-".repeat(4)}customer@example.test` : null,
     note: null,
     status,
     statusLabel: CustomerStatusLabelsVi[status],

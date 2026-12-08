@@ -176,9 +176,12 @@ export async function verifyCustomerTableGeometry({ evaluate }) {
       const measureCell = cell => {
         const { left, right } = bounds(cell);
         const content = cell.firstElementChild;
+        const edges = contentEdges(cell);
+        const children = [...(content?.children ?? [])];
         return {
           key: cell.dataset.column, left, right, colspan: cell.colSpan,
-          fits: fits(content ? bounds(content) : textBounds(cell), contentEdges(cell)),
+          fits: fits(content ? bounds(content) : textBounds(cell), edges),
+          childrenFit: children.every(child => fits(bounds(child), edges)),
         };
       };
       return {
@@ -236,6 +239,15 @@ export async function verifyCustomerTableGeometry({ evaluate }) {
         cell.fits,
         `${row.kind} ${cell.key} must fit its padded column`,
       );
+      if (
+        row.kind === "customer" &&
+        ["customer", "contact", "actions"].includes(cell.key)
+      ) {
+        assert.ok(
+          cell.childrenFit,
+          `${cell.key} contents must fit their padded column`,
+        );
+      }
     }
   }
   return value;

@@ -440,8 +440,27 @@ export async function verifyCustomerListPresentation({
         mobile: false,
       });
       await listFrames(evaluate);
-      await verifyListPresentation(evaluate);
+      await verifyListPresentation(evaluate, { requireRow: true });
       await verifyCustomerTableGeometry({ evaluate });
+      const clippedLines = await evaluate(`(() => {
+        const row = document.querySelector('tbody tr[data-customer-id]');
+        const lines = [row.querySelector('[data-column=customer] a > span'), row.querySelector('[data-column=contact] > div > span:last-child')];
+        return lines.map(line => {
+          const style = getComputedStyle(line);
+          return {
+            text: line.textContent,
+            clipped: line.scrollWidth > line.clientWidth && style.overflowX === 'hidden' && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap',
+          };
+        });
+      })()`);
+      const [firstCustomer] = customerListFixture({
+        page: 1,
+        pageSize: 20,
+      }).customers;
+      assert.deepEqual(clippedLines, [
+        { text: firstCustomer.name, clipped: true },
+        { text: firstCustomer.email, clipped: true },
+      ]);
       await evaluate(
         "document.querySelector('table').parentElement.scrollLeft=0;document.querySelector('table').parentElement.scrollTop=0;true",
       );

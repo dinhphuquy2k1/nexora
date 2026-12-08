@@ -90,20 +90,20 @@ test("Customer sticky header, data and five skeletons share registry-derived ide
     onRetry() {},
   };
   const loading = render(React.createElement(CustomerTable, base));
-  assert.match(loading, /--_customer-code-offset:80px/);
+  assert.match(loading, /--_customer-selection-width:44px/);
   for (const [id, cls] of [
-    ["detail", "stickyDetail"],
-    ["code", "stickyCode"],
+    ["selection", "stickySelection"],
+    ["customer", "stickyCustomer"],
   ]) {
     assert.match(
       loading,
-      new RegExp(`<th[^>]*data-column="${id}"[^>]*class="${cls}"`),
+      new RegExp(`<th[^>]*data-column="${id}"[^>]*class="[^"]*${cls}[^"]*"`),
     );
     assert.equal(
       (
         loading.match(
           new RegExp(
-            `<td[^>]*class="[^"]*${cls}[^"]*"[^>]*data-column="${id}"`,
+            `<td[^>]*data-column="${id}"[^>]*class="[^"]*${cls}[^"]*"`,
             "g",
           ),
         ) || []
@@ -130,9 +130,9 @@ test("Customer sticky header, data and five skeletons share registry-derived ide
       loading: false,
     }),
   );
-  assert.match(ready, /data-column="detail" class="detailCell stickyDetail"/);
-  assert.match(ready, /data-column="code" class="codeCell stickyCode"/);
-  assert.equal((ready.match(/href="\/customers\/synthetic"/g) || []).length, 2);
+  assert.match(ready, /data-column="selection" class="stickySelection /);
+  assert.match(ready, /data-column="customer" class="stickyCustomer"/);
+  assert.equal((ready.match(/href="\/customers\/synthetic"/g) || []).length, 1);
   assert.match(ready, /aria-label="Sửa KH1"/);
   assert.match(ready, /aria-label="Tạm ngừng hoạt động KH1"/);
 });
@@ -151,11 +151,11 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
     const effects = [],
       writes = [],
       observers = [];
-    let width = 80.234375;
+    let width = 44.234375;
     const cell = { getBoundingClientRect: () => ({ width }) };
     const table = {
       querySelector: (selector) => {
-        assert.equal(selector, 'th[data-column="detail"]');
+        assert.equal(selector, 'th[data-column="selection"]');
         return cell;
       },
       style: { setProperty: (name, value) => writes.push([name, value]) },
@@ -190,6 +190,7 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
           return {
             ...React,
             useRef: () => ({ current: table }),
+            useId: () => "fixture-description",
             useLayoutEffect: (effect) => effects.push(effect),
           };
         if (name.endsWith(".css"))
@@ -223,13 +224,16 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
     });
     assert.equal(effects.length, 1);
     const cleanup = effects[0]();
-    assert.deepEqual(writes, [["--_customer-code-offset", "80.234375px"]]);
+    assert.deepEqual(writes, [["--_customer-selection-width", "44.234375px"]]);
     if (available) {
       assert.equal(observers.length, 1);
       assert.equal(observers[0].target, cell);
       width = 110.5;
       observers[0].callback();
-      assert.deepEqual(writes.at(-1), ["--_customer-code-offset", "110.5px"]);
+      assert.deepEqual(writes.at(-1), [
+        "--_customer-selection-width",
+        "110.5px",
+      ]);
       width = 0;
       observers[0].callback();
       assert.equal(
