@@ -117,19 +117,18 @@ export async function verifyCustomerReadRaces({
     await fill("q", latest);
     await delay(350);
     await ready();
-    assert.equal(
-      await evaluate(
-        `!!Array.from(document.querySelectorAll('a')).find(a=>a.textContent===${JSON.stringify(customer.code)})`,
-      ),
-      true,
-    );
-    const loadedHeight = await evaluate(
-      `(()=>{const link=[...document.querySelectorAll('main tbody a')].find(a=>a.textContent===${JSON.stringify(customer.code)});return link?.closest('tr')?.getBoundingClientRect().height??null;})()`,
-    );
-    assert.ok(loadedHeight > 0, "Loaded fixture row must exist");
+    const detail = `/customers/${encodeURIComponent(customer.id)}`;
+    const identitySelector = `main tbody tr[data-customer-id] td[data-column=customer] a[href=${JSON.stringify(detail)}]`;
+    const loaded = await evaluate(`(() => {
+      const link = document.querySelector(${JSON.stringify(identitySelector)});
+      if (!link) return null;
+      return { code: link.lastElementChild?.textContent, height: link.closest('tr').getBoundingClientRect().height };
+    })()`);
+    assert.ok(loaded?.height > 0, "Loaded fixture row must exist");
+    assert.equal(loaded.code, customer.code);
     assert.ok(
-      Math.abs(loadedHeight - skeletonHeight) <= 1.5,
-      `Customer loading/data row parity: ${skeletonHeight} vs ${loadedHeight}`,
+      Math.abs(loaded.height - skeletonHeight) <= 1.5,
+      `Customer loading/data row parity: ${skeletonHeight} vs ${loaded.height}`,
     );
     // A can be aborted by transport; the feature's generation guard remains unit-tested independently.
     await send("Fetch.fulfillRequest", {

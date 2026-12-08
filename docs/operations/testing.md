@@ -430,7 +430,9 @@ vertical and horizontal scroll before asserting sticky positions and opaque
 backgrounds, and checks disabled controls and detail-link semantics. Its scoped
 1400×778 capture supplements the existing viewport matrix. The authenticated
 Customer smoke opens Detail through the native identity link and continues
-through the existing real-write and recovery checks.
+through the existing real-write and recovery checks. Status contrast samples the
+status cell of each loaded Customer row. The late-read probe finds the grouped
+identity link by its Customer ID and checks the code line and row geometry.
 
 ### Customer recovery and Chromium readiness evidence (2026-10-28)
 
