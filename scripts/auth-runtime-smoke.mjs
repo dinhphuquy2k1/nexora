@@ -35,6 +35,8 @@ const run = (args, input) =>
   });
 const request = (path, options = {}) =>
   fetch(baseUrl + path, { ...options, signal: AbortSignal.timeout(10000) });
+const renderedMarkup = (html) =>
+  html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
 const login = (payload, headers = {}) =>
   request("/api/auth/login", {
     method: "POST",
@@ -193,9 +195,14 @@ try {
   const wsRes = await request("/settings", { headers: { cookie } });
   checks.status(wsRes.status, 200);
   const wsText = await wsRes.text();
+  const wsMarkup = renderedMarkup(wsText);
   assert.ok(
-    wsText.includes("Cài đặt"),
-    "Protected workspace content must render for valid session",
+    wsMarkup.includes("Cài đặt") && wsMarkup.includes('id="workspace-content"'),
+    "Verified Workspace must render Settings in the authenticated shell",
+  );
+  assert.ok(
+    wsText.includes(data.user.id) && wsText.includes(data.user.username),
+    "Verified Workspace must receive the fixture identity",
   );
 
   checks.step("WORKSPACE_UNAUTHENTICATED_REDIRECT");
@@ -246,14 +253,24 @@ try {
   const outageRes = await request("/settings", { headers: { cookie } });
   checks.status(outageRes.status, 200);
   const outageText = await outageRes.text();
+  // Next.js can serialize public presentation children in Flight scripts.
+  const outageMarkup = renderedMarkup(outageText);
   assert.ok(
-    outageText.includes("Dịch vụ không khả dụng"),
-    "Workspace must fail closed on upstream outage",
+    outageMarkup.includes('role="alert"') &&
+      outageMarkup.includes("Dịch vụ không khả dụng"),
+    "Workspace must render the unavailable alert on upstream outage",
   );
   assert.equal(
-    outageText.includes("Cài đặt"),
+    outageMarkup.includes("Cài đặt") ||
+      outageMarkup.includes('id="workspace-content"'),
     false,
-    "Outage must never expose protected content",
+    "Outage must suppress Settings and the authenticated shell",
+  );
+  assert.equal(
+    outageText.includes(data.user.id) ||
+      outageText.includes(data.user.username),
+    false,
+    "Outage must never expose authenticated identity in HTML or Flight data",
   );
   checks.step("LOGOUT_DATABASE_OUTAGE");
   const failedLogout = await request("/api/auth/logout", {

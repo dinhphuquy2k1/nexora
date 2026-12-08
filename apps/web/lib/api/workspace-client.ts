@@ -1,8 +1,24 @@
-import { createNexoraClient, type Middleware } from "@nexora/sdk";
+import {
+  createNexoraClient,
+  createRequestSignal,
+  type Middleware,
+} from "@nexora/sdk";
 import {
   getCurrentSessionEpoch,
   notifyWorkspaceSessionExpired,
 } from "./workspace-auth.ts";
+
+const WORKSPACE_READ_TIMEOUT_MS = 30_000;
+
+function workspaceFetch(request: Request): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return globalThis.fetch(request);
+  }
+
+  return globalThis.fetch(request, {
+    signal: createRequestSignal(WORKSPACE_READ_TIMEOUT_MS, request.signal),
+  });
+}
 
 /**
  * Creates an authenticated Workspace API client using the shared @nexora/sdk.
@@ -15,7 +31,7 @@ import {
  * - Triggers single-flight session-expired handling at the Workspace boundary.
  */
 export function createWorkspaceApiClient(baseUrl = "") {
-  const client = createNexoraClient(baseUrl);
+  const client = createNexoraClient(baseUrl, { fetch: workspaceFetch });
   const requestEpochs = new Map<string, number>();
 
   const authMiddleware: Middleware = {

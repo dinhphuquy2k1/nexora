@@ -7,6 +7,12 @@
   background-color: var(--color-background);
 }
 
+.unavailableInline {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6);
+}
+
 .unavailableCard {
   max-width: 480px;
   width: 100%;
@@ -43,4 +49,8 @@
   font-size: var(--font-size-md);
   color: var(--color-text-muted);
   line-height: 1.5;
+}
+
+.retryButton {
+  margin-top: var(--space-4);
 }

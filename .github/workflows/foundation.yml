@@ -217,10 +217,22 @@ jobs:
         env:
           CI_BUILD_CACHE: ${{ runner.temp }}/nexora-build-release-operations
         run: node scripts/ci-run.mjs image-build node scripts/ci-images.mjs build release "$RUNNER_TEMP/images.json"
+      - name: Build Shared for host browser imports
+        id: browser-shared
+        run: node scripts/ci-run.mjs browser-shared pnpm --filter @nexora/shared build
+      - name: Build production Web for Workspace browser verification
+        id: workspace-web-build
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:4012
+        run: node scripts/ci-run.mjs workspace-web-build node scripts/workspace-session-browser-build.mjs
+      - name: Workspace session browser verification
+        id: workspace-session
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:4012
+        run: node scripts/ci-run.mjs workspace-session node scripts/workspace-session-browser-checks.mjs --head-only
       - name: Build independent Retail and Carrier browser fixtures
         id: fixtures
         run: |
-          pnpm --filter @nexora/shared build
           node scripts/ci-run.mjs browser-fixtures sh -c 'node scripts/build-retail-fixture.mjs && node scripts/build-retail-fixture.mjs artifacts/carrier-fixture apps/web/test/fixtures/carrier-entry.tsx'
       - name: Assignment modal browser acceptance
         id: assignment-modal
@@ -245,6 +257,15 @@ jobs:
       - name: DB and storage persistence smoke
         id: persistence
         run: node scripts/ci-run.mjs persistence sh scripts/data-smoke.sh
+      - name: Preserve Workspace session browser evidence
+        id: upload-workspace-session
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: workspace-session-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/workspace-session
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Preserve M1 browser evidence
         id: upload-m1
         if: always()
@@ -364,6 +385,16 @@ jobs:
       - name: Build Shared for host browser imports
         id: browser-shared
         run: node scripts/ci-run.mjs browser-shared pnpm --filter @nexora/shared build
+      - name: Build production Web for Workspace browser verification
+        id: workspace-web-build
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:4012
+        run: node scripts/ci-run.mjs workspace-web-build node scripts/workspace-session-browser-build.mjs
+      - name: Workspace session browser verification
+        id: workspace-session
+        env:
+          API_INTERNAL_URL: http://127.0.0.1:4012
+        run: node scripts/ci-run.mjs workspace-session node scripts/workspace-session-browser-checks.mjs --head-only
       - name: Docker quality and migrated integration
         run: sh scripts/quality-docker.sh
       - name: Shared Pager and filter browser acceptance
@@ -389,6 +420,15 @@ jobs:
         run: sh scripts/data-smoke.sh
       - name: Development HMR and dependency drift smoke
         run: sh scripts/dev-smoke.sh
+      - name: Preserve Workspace session browser evidence
+        id: upload-workspace-session
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: workspace-session-browser-evidence${{ inputs.artifact_suffix }}
+          path: artifacts/workspace-session
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Preserve M1 browser evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

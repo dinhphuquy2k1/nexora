@@ -1,6 +1,5 @@
-import { cookies } from "next/headers";
-import { getCachedServerSession } from "../../../../lib/api/session.ts";
 import { RetailPackageListPage } from "../../../../features/retail-packages/RetailPackageListPage.tsx";
+import { renderWorkspacePage } from "../../renderWorkspacePage.tsx";
 
 /** Protected read-only Retail presentation; the feature owns browser GET state. */
 export default async function RetailPackagesPage({
@@ -13,16 +12,10 @@ export default async function RetailPackagesPage({
     for (const item of Array.isArray(value) ? value : [value])
       if (item !== undefined) params.append(key, item);
   }
-  const session = await getCachedServerSession(
-    (await cookies()).get("nexora_session")?.value,
-  );
-  // Parent layout owns redirect/unavailable rendering.
-  if (session.status !== "authenticated") return null;
-
-  return (
+  return renderWorkspacePage((user) => (
     <RetailPackageListPage
-      key={session.user.id}
+      key={user.id}
       initialSearch={"?" + params.toString()}
     />
-  );
+  ));
 }

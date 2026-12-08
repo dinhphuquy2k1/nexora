@@ -1,20 +1,10 @@
-import { cookies } from "next/headers";
 import Link from "next/link";
 import { FOUNDATION_VERSION } from "@nexora/shared";
 import { Panel, buttonClassName } from "@nexora/ui";
-import { getCachedServerSession } from "../../lib/api/session.ts";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  const cookieStore = await cookies();
-  const sessionToken = cookieStore.get("nexora_session")?.value;
-  const result = await getCachedServerSession(sessionToken);
-
-  if (result.status !== "authenticated") {
-    return null;
-  }
-
+export default function Home() {
   return (
     <>
       <div className="page-header">

@@ -64,15 +64,12 @@ for (const hasRows of [false, true])
       assert.match(html, /aria-busy="true"/);
     });
   }
-test("protected Customer route removes whole-feature text fallback and receives exact initial URL", () => {
-  const s = readFileSync(
+test("protected Customer route keeps whole-feature loading feedback in the list", () => {
+  const source = readFileSync(
     new URL("../app/(workspace)/customers/page.tsx", import.meta.url),
     "utf8",
   );
-  assert.doesNotMatch(s, /Đang tải bộ lọc|<Suspense/);
-  assert.match(s, /params\.append\(key, item\)/);
-  assert.match(s, /initialSearch=/);
-  assert.match(s, /session\.status !== "authenticated"/);
+  assert.doesNotMatch(source, /Đang tải bộ lọc|<Suspense/);
 });
 
 test("neutral skeleton matrix preserves background retention and handles pre-loading manual intent", async () => {

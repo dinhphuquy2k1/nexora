@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { loadComponent, React, render } from "./helpers/render-component.mjs";
 import { sanitizeReturnUrl } from "../lib/auth/sanitize.ts";
 import { isAllowedHost } from "../lib/auth/host.ts";
 
@@ -212,6 +215,47 @@ test("verifyServerSession distinguishes authenticated, unauthenticated, and unav
   }
 });
 
+test("verifyServerSession forwards its cookie with no-store and returns unavailable on a 5s budget", async () => {
+  const { verifyServerSession } = await import("../lib/api/session.ts");
+  const oldUrl = process.env.API_INTERNAL_URL;
+  const oldFetch = globalThis.fetch;
+  const oldTimeout = AbortSignal.timeout;
+  const controller = new globalThis.AbortController();
+  const budgets = [];
+  let request;
+  try {
+    process.env.API_INTERNAL_URL = "http://session.invalid";
+    AbortSignal.timeout = (ms) => {
+      budgets.push(ms);
+      return controller.signal;
+    };
+    globalThis.fetch = async (url, init) => {
+      request = { url, ...init };
+      if (!init.signal) throw new Error("Missing session deadline");
+      controller.abort(
+        new globalThis.DOMException("Session timed out", "TimeoutError"),
+      );
+      init.signal.throwIfAborted();
+    };
+
+    assert.deepEqual(await verifyServerSession("fixture-cookie"), {
+      status: "unavailable",
+      reason: "Session timed out",
+    });
+    assert.deepEqual(budgets, [5_000]);
+    assert.equal(request.url, "http://session.invalid/api/auth/session");
+    assert.deepEqual(request.headers, {
+      cookie: "nexora_session=fixture-cookie",
+    });
+    assert.equal(request.cache, "no-store");
+  } finally {
+    AbortSignal.timeout = oldTimeout;
+    globalThis.fetch = oldFetch;
+    if (oldUrl === undefined) delete process.env.API_INTERNAL_URL;
+    else process.env.API_INTERNAL_URL = oldUrl;
+  }
+});
+
 test("malformed HTTP 200 session payloads never authenticate", async () => {
   const { verifyServerSession } = await import("../lib/api/session.ts");
   const oldFetch = globalThis.fetch;
@@ -279,18 +323,152 @@ test("RootLayout and LoginLayout are decoupled from AppShell", async () => {
     true,
     "Workspace layout must import AppShell for authenticated users",
   );
-  assert.equal(
-    workspaceLayoutContent.includes("getCachedServerSession") ||
-      workspaceLayoutContent.includes("verifyServerSession"),
-    true,
-    "Workspace layout must enforce server session verification",
+  assert.match(
+    workspaceLayoutContent,
+    /await getWorkspaceSessionOrRedirect\(\)/,
   );
+  const boundary = await fs.readFile(
+    new URL("../lib/auth/workspace-session.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(
+    boundary,
+    /getCachedServerSession\(\s*cookieStore\.get\("nexora_session"\)\?\.value/,
+  );
+  assert.match(boundary, /session\.status === "unauthenticated"/);
+  assert.match(
+    boundary,
+    /sanitizeReturnUrl\(requestHeaders\.get\("x-pathname"\)/,
+  );
+  assert.match(boundary, /redirect\(/);
 });
+
+test("presentation Pages skip their own session verification", async () => {
+  const fs = await import("node:fs/promises");
+  for (const path of ["page.tsx", "settings/page.tsx", "system/page.tsx"]) {
+    const source = await fs.readFile(
+      new URL(`../app/(workspace)/${path}`, import.meta.url),
+      "utf8",
+    );
+    assert.doesNotMatch(source, /cookies\(|Session|return null/);
+  }
+});
+
+function loadWorkspaceModule(path, getSession, featureModules = []) {
+  const cache = new Map([
+    [
+      fileURLToPath(
+        new URL("../lib/auth/workspace-session.ts", import.meta.url),
+      ),
+      { exports: { getWorkspaceSessionOrRedirect: getSession } },
+    ],
+    ...featureModules,
+  ]);
+  return loadComponent(
+    new URL(`../app/(workspace)/${path}`, import.meta.url),
+    cache,
+  );
+}
+
+test("Workspace page render admits only verified user content and propagates redirect", async (t) => {
+  const user = { id: "verified-owner", username: "verified-account" };
+  const getSession = t.mock.fn(async () => ({ status: "authenticated", user }));
+  const { renderWorkspacePage } = loadWorkspaceModule(
+    "renderWorkspacePage.tsx",
+    getSession,
+  );
+  const authenticatedContent = React.createElement("p", null, user.username);
+  const renderContent = t.mock.fn(() => authenticatedContent);
+
+  assert.equal(await renderWorkspacePage(renderContent), authenticatedContent);
+  assert.equal(renderContent.mock.calls[0].arguments[0], user);
+  assert.equal(renderContent.mock.callCount(), 1);
+
+  getSession.mock.mockImplementation(async () => ({ status: "unavailable" }));
+  const fallback = await renderWorkspacePage(renderContent);
+  assert.equal(fallback.type, "div");
+  assert.equal(fallback.props.className, "unavailableInline");
+  const require = createRequire(import.meta.url);
+  const {
+    AppRouterContext,
+  } = require("next/dist/shared/lib/app-router-context.shared-runtime");
+  const html = render(
+    React.createElement(
+      AppRouterContext.Provider,
+      { value: { refresh() {} } },
+      fallback,
+    ),
+  );
+  assert.match(html, /role="alert"/);
+  assert.match(html, /Dịch vụ không khả dụng/);
+  assert.match(html, /<button[^>]*type="button"[^>]*>Thử lại<\/button>/);
+  assert.doesNotMatch(html, /<main\b|verified-owner|verified-account/);
+  assert.equal(renderContent.mock.callCount(), 1);
+
+  const redirectSignal = new Error("NEXT_REDIRECT");
+  getSession.mock.mockImplementation(async () => {
+    throw redirectSignal;
+  });
+  await assert.rejects(
+    renderWorkspacePage(renderContent),
+    (error) => error === redirectSignal,
+  );
+  assert.equal(renderContent.mock.callCount(), 1);
+  assert.equal(getSession.mock.callCount(), 3);
+});
+
+for (const [path, feature, component, ownerScoped] of [
+  [
+    "customers/page.tsx",
+    "customers/CustomerListPage.tsx",
+    "CustomerListPage",
+    true,
+  ],
+  [
+    "shipments/retail/page.tsx",
+    "retail-packages/RetailPackageListPage.tsx",
+    "RetailPackageListPage",
+    false,
+  ],
+]) {
+  test(`${component} receives the verified key and preserves repeated search values`, async (t) => {
+    const user = { id: "verified-owner", username: "verified-account" };
+    const getSession = t.mock.fn(async () => ({
+      status: "authenticated",
+      user,
+    }));
+    const Feature = () => null;
+    const { default: Page } = loadWorkspaceModule(path, getSession, [
+      [
+        fileURLToPath(new URL(`../features/${feature}`, import.meta.url)),
+        { exports: { [component]: Feature } },
+      ],
+    ]);
+    const element = await Page({
+      searchParams: Promise.resolve({
+        q: ["a b", "c+d"],
+        page: "2",
+        ignored: undefined,
+        tag: ["", "x"],
+      }),
+    });
+
+    assert.equal(element.type, Feature);
+    assert.equal(element.key, user.id);
+    assert.deepEqual(
+      { ...element.props },
+      {
+        initialSearch: "?q=a+b&q=c%2Bd&page=2&tag=&tag=x",
+        ...(ownerScoped ? { ownerId: user.id } : {}),
+      },
+    );
+    assert.equal(getSession.mock.callCount(), 1);
+  });
+}
 
 test("dev script enforces canonical port 3001 and collision refusal", async () => {
   const net = await import("node:net");
   const { spawn } = await import("node:child_process");
-  const { fileURLToPath } = await import("node:url");
 
   // Create dummy server listening on 3001 to simulate busy port (e.g. Docker container)
   const server = net.createServer();
