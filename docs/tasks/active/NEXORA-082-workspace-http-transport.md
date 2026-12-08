@@ -1,8 +1,8 @@
 # NEXORA-082 · Shared HTTP transport and Workspace identity
 
-Status: IN PROGRESS
-Capability: PLANNED
-Verification: NOT VERIFIED
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
@@ -57,8 +57,38 @@ Workspace read and session verification budgets, authentication admission, reque
 
 ## Evidence
 
-| Claim | Evidence | Date | Result |
-| ----- | -------- | ---- | ------ |
+| Claim                                                                                                                  | Evidence                                                                                                                                                                                                                                                                                                  | Date       | Result |
+| ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Existing SDK and native Workspace transport satisfy AC01–AC07                                                          | `pnpm --filter @nexora/sdk typecheck` and `node --test --test-reporter=tap --test-timeout=8000 apps/web/test/{http-transport,auth-frontend,workspace-auth,customer-mutation-reconciliation,customer-picker,shipment-customer-assignment,carrier-sync-api}.test.mjs`, 76 passed at the transport milestone | 2026-12-08 | PASS   |
+| Session admission and AccountMenu source contracts                                                                     | `node --test --test-reporter=tap apps/web/test/{auth-frontend,account-menu,workspace-auth}.test.mjs`, 36 passed; `pnpm --filter @nexora/web typecheck` passed at the admission milestone                                                                                                                  | 2026-12-08 | PASS   |
+| Browser and upstream counts, fresh identity navigation, Login timeout, shell/card geometry and Customer reconciliation | `API_INTERNAL_URL=http://127.0.0.1:4012 node scripts/workspace-session-browser-checks.mjs /workspace/work/nexora-baseline` against the reviewed baseline and production Web sources from the implementation branch, with a disposable upstream                                                            | 2026-12-08 | PASS   |
+| Retail reconciliation timeouts preserve confirmed, unknown and rejected writes                                         | `node scripts/shipment-customer-assignment-browser-checks.mjs --allow-dirty`, 33 Chromium scenarios including 10 native-HTTP scenarios and one POST per timed-out reconciliation scenario                                                                                                                 | 2026-12-08 | PASS   |
+| Direct request guardrail and precise exceptions                                                                        | `node --test --test-reporter=tap scripts/eslint-rules/web-request-boundary.test.mjs`, both positive and negative fixture suites passed                                                                                                                                                                    | 2026-12-08 | PASS   |
+| Customer initial URL, verified admission and refresh UI contracts                                                      | `node --test --test-reporter=tap apps/web/test/list-refresh.test.mjs`, 11 passed after moving the assertion to the shared admission path                                                                                                                                                                  | 2026-12-08 | PASS   |
+| Local Docker development quality and release browser smoke                                                             | `sh scripts/quality-docker.sh` and `sh scripts/runtime-smoke.sh` with the documented build CA override. Rootless Docker VFS exhausted space during image build or disposable container creation. The serial no-build runtime retry failed at the same storage boundary.                                   | 2026-12-08 | FAIL   |
+
+### Provenance and request counts
+
+The reviewed baseline is `030094f8650f9386d608f3d43f4eade99b8eac23`. Transport targeted verification ran on its pending diff at 11:41 ICT and the admission suite at 11:42 ICT. The focused Chromium comparison completed at 11:50 ICT against the compiled production changes in `8a2fce3`, with the final comparison source recorded in `8b84331a2179c517dc6385809c7c665afc708b37`. The comparison JSON SHA-256 is `ecdf81f798a503d999398d3bb2483677d403172c67a638f9da93a0dfeaa0d9f5`. The Retail comparison completed at 11:49 ICT with the scoped browser changes recorded in `8b84331a2179c517dc6385809c7c665afc708b37`; the test's ignored JSON SHA-256 is `71637fe5cb4ae522279c58eca138a9c4ad6767acdc809e4c35696bdb471e6af4`. These were computed geometry and behavior assertions, without screenshot capture or manual visual review. The JSON and detailed logs are local verification output. The PR checks are the record of hosted checkout identity and outcomes.
+
+| Scenario                      | Origin      | Baseline | Implemented | Delta |
+| ----------------------------- | ----------- | -------: | ----------: | ----: |
+| AccountMenu mount             | Browser     |        1 |           0 |    −1 |
+| Home new soft navigation      | Next server |        1 |           0 |    −1 |
+| Settings new soft navigation  | Next server |        1 |           0 |    −1 |
+| System new soft navigation    | Next server |        1 |           0 |    −1 |
+| Customers new soft navigation | Next server |        1 |           1 |     0 |
+| Retail new soft navigation    | Next server |        1 |           1 |     0 |
+
+Chromium observed one fresh Flight request for each navigation and verified the same document was retained. The fixture measured Workspace bootstrap separately at one server verification. Customers and Retail checked inline alert containment and unchanged Header and Sidebar bounds at 1280 × 850 and 390 × 844. Customer confirmed/unknown recovery produced one PATCH and two GETs in each case. Retail held real detail GETs after confirmed, unknown and rejected writes and observed one POST, one bounded GET and blocked recovery per case.
+
+### Independent review
+
+Independent reviewer found no P1 production issue. P2 requested direct timeout evidence in Customer and Retail reconciliation. P3 requested precise Setup/Logout lint selectors and before/after shell geometry assertions. The targeted browser and lint changes cover these findings. Exact-final-head required hosted checks are tracked on the PR.
+
+### Local verification remaining
+
+The local Docker quality container, genuine Login/MFA/Logout browser flow and full Backend-integrated Customer/Retail workflow did not execute after the VFS storage failures. Their required acceptance remains subject to exact-head hosted Foundation evidence.
 
 ## Known limitations
 

@@ -72,7 +72,9 @@ test("protected Customer route removes whole-feature text fallback and receives 
   assert.doesNotMatch(s, /Đang tải bộ lọc|<Suspense/);
   assert.match(s, /params\.append\(key, item\)/);
   assert.match(s, /initialSearch=/);
-  assert.match(s, /session\.status !== "authenticated"/);
+  assert.match(s, /const session = await getWorkspaceSessionOrRedirect\(\)/);
+  assert.match(s, /session\.status === "unavailable"/);
+  assert.match(s, /ownerId=\{session\.user\.id\}/);
 });
 
 test("neutral skeleton matrix preserves background retention and handles pre-loading manual intent", async () => {
