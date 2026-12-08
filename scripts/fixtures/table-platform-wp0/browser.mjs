@@ -24,7 +24,7 @@ const html = await fetch(origin).then((response) => {
 assert.match(html, /<table[ >]/, "server-rendered native table");
 assert.match(
   html,
-  /<tr[^>]*data-track="WP0-1001"[^>]*>[\s\S]*?<input[^>]*type="checkbox"/,
+  /<tr[^>]*data-track="WP0-1001"[^>]*>(?:(?!<\/tr>)[\s\S])*?<input[^>]*type="checkbox"/,
   "server-rendered fixture row and native checkbox",
 );
 const folder = await mkdtemp(join(tmpdir(), "nexora-wp0-"));
@@ -506,7 +506,15 @@ try {
       await evaluate("document.querySelectorAll('[data-card]').length"),
       10,
     );
-    assert.equal(await evaluate("document.documentElement.scrollWidth"), 390);
+    const mobile = await evaluate(
+      "({width:innerWidth, contentWidth:document.documentElement.clientWidth, scrollWidth:document.documentElement.scrollWidth})",
+    );
+    assert.equal(mobile.width, 390);
+    assert.equal(
+      mobile.scrollWidth,
+      mobile.contentWidth,
+      "mobile content stays within the document viewport",
+    );
     const mobileStarted = performance.now();
     await click("[data-card] input");
     await assertSummary(1, 1);
@@ -538,6 +546,7 @@ try {
       receipts,
       desktop,
       sticky,
+      mobile,
       assets,
       perf,
       screenshots,
