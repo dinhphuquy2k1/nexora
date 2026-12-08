@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { openSync, closeSync } from "node:fs";
+import { performance } from "node:perf_hooks";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,7 +101,9 @@ for (const [index, variant] of variants.entries()) {
     ]);
   }
   execute(`${variant}-typecheck.log`, "pnpm", ["typecheck"]);
+  const started = performance.now();
   execute(`${variant}-build.log`, "pnpm", ["build"]);
+  const buildMs = Math.round(performance.now() - started);
   const buildId = (
     await readFile(join(build, ".next/BUILD_ID"), "utf8")
   ).trim();
@@ -117,6 +120,7 @@ for (const [index, variant] of variants.entries()) {
         tree,
         dirtyWorktree: !!status,
         buildId,
+        buildMs,
         stack: {
           node: process.version,
           next: "16.3.8",
@@ -130,4 +134,38 @@ for (const [index, variant] of variants.entries()) {
     ) + "\n",
   );
   console.log(`WP0 ${variant} typecheck/build/Chromium passed (${buildId})`);
+}
+
+if (new Set(variants).size === 3) {
+  const manifests = await Promise.all(
+    ["native", "v8", "v9"].map(async (engine) =>
+      JSON.parse(await readFile(log(`${engine}.json`), "utf8")),
+    ),
+  );
+  const [baseline] = manifests;
+  for (const item of manifests) {
+    assert.equal(item.revision, baseline.revision);
+    assert.equal(item.tree, baseline.tree);
+    assert.deepEqual(item.desktop, baseline.desktop);
+    assert.deepEqual(item.sticky, baseline.sticky);
+    assert.deepEqual(item.mobile, baseline.mobile);
+  }
+  const summary = manifests.map((item) => ({
+    engine: item.engine,
+    revision: item.revision,
+    buildId: item.buildId,
+    buildMs: item.buildMs,
+    jsDecoded: item.assets.jsFiles.reduce((sum, file) => sum + file.decoded, 0),
+    jsTransfer: item.assets.jsFiles.reduce(
+      (sum, file) => sum + file.transfer,
+      0,
+    ),
+    screenshotHashes: item.screenshots.map(({ sha256 }) => sha256),
+    observations: item.perf,
+  }));
+  await writeFile(
+    log("comparison.json"),
+    JSON.stringify(summary, null, 2) + "\n",
+  );
+  console.log("WP0: identical measured layout across native, v8 and v9");
 }

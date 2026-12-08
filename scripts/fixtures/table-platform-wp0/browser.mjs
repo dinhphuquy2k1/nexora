@@ -6,6 +6,8 @@ import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { performance } from "node:perf_hooks";
+import { clearTimeout, setTimeout } from "node:timers";
 import { waitForBrowserDevTools } from "../../browser-startup-diagnostics.mjs";
 import {
   cleanupBrowserProfile,
@@ -54,7 +56,7 @@ try {
     profileDir: folder,
     child: chrome,
   });
-  socket = new WebSocket(wsUrl);
+  socket = new globalThis.WebSocket(wsUrl);
   await once(socket, "open", { signal: AbortSignal.timeout(10000) });
   socket.addEventListener("message", ({ data }) => {
     const message = JSON.parse(data);
@@ -261,6 +263,12 @@ try {
     assert.ok(assets.jsFiles.length > 0);
     assert.equal(assets.font, true);
     const desktop = await geometry();
+    assert.equal(
+      await evaluate(
+        `${query('tbody tr[data-track="WP0-1001"] td[data-column="weightKg"]')}.textContent`,
+      ),
+      "9007199254740993.015",
+    );
     assert.equal(desktop.header.length, 21);
     assert.deepEqual(
       desktop.header.slice(0, 3).map(([key]) => key),

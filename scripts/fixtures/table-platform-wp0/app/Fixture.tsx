@@ -17,7 +17,6 @@ import {
   MAX_WIDTH,
   MIN_WIDTH,
   PAGES,
-  TOTAL,
   preset,
   type Layout,
   type Selection,
