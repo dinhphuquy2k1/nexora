@@ -420,10 +420,19 @@ export async function verifyCustomerListPresentation({
     for (let i = 0; i < 150 && held.length === 0; i++)
       await new Promise((resolve) => setTimeout(resolve, 100));
     assert.ok(held.length > 0);
+    const loadingColumns = await verifyCustomerTableGeometry({ evaluate });
     mode = "ready";
     for (const p of held.splice(0)) await fulfill(p.requestId, p.request);
     await ready();
+    const loadedColumns = await verifyCustomerTableGeometry({ evaluate });
+    const trackWidths = ({ headers }) =>
+      headers.map(({ left, right }) => right - left);
+    assert.deepEqual(trackWidths(loadedColumns), trackWidths(loadingColumns));
     await verifyListOverrides(evaluate);
+    const [firstCustomer] = customerListFixture({
+      page: 2,
+      pageSize: 20,
+    }).customers;
     const measurements = [];
     for (const [width, height] of [
       [1440, 900],
@@ -453,10 +462,6 @@ export async function verifyCustomerListPresentation({
           };
         });
       })()`);
-      const [firstCustomer] = customerListFixture({
-        page: 1,
-        pageSize: 20,
-      }).customers;
       assert.deepEqual(clippedLines, [
         { text: firstCustomer.name, clipped: true },
         { text: firstCustomer.email, clipped: true },

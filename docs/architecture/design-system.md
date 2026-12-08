@@ -306,8 +306,9 @@ The header pins vertically. Selection and customer cells pin horizontally, with
 the identity offset measured from the rendered selection header. Feature-owned
 vertical dividers mark these pins. Sticky cells use opaque surface colors and
 follow row hover; the sticky header uses the dark header background and sits
-above both pinned columns. A single local viewport contains the scroll, with the
-Pager in a separate footer.
+above both pinned columns. A single local viewport reserves scrollbar space to
+keep the tracks steady when the row count changes. The Pager sits in a separate
+footer.
 
 Header/colgroup stay mounted. Accepted same-query snapshots remain internally; manual
 toolbar refresh renders the existing five skeletons instead of real rows or confirmed
