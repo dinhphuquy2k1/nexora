@@ -511,7 +511,7 @@ export async function verifyCustomerBrowser({
       return true;
     })()`);
   }
-  async function pressCreateEnter() {
+  async function pressEnter() {
     const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
     await send("Input.dispatchKeyEvent", {
       ...enter,
@@ -555,7 +555,11 @@ export async function verifyCustomerBrowser({
           f.isCustomFont && /inter/i.test(f.familyName) && f.glyphCount > 0,
       ),
     );
-    for (const viewport of M1_VIEWPORTS) {
+    const viewports =
+      phase === "shared-list-presentation"
+        ? [{ width: 1400, height: 778 }, ...M1_VIEWPORTS]
+        : M1_VIEWPORTS;
+    for (const viewport of viewports) {
       await send("Emulation.setDeviceMetricsOverride", {
         ...viewport,
         deviceScaleFactor: 1,
@@ -797,7 +801,7 @@ export async function verifyCustomerBrowser({
     await evaluate(
       "document.querySelector('dialog[open] textarea[name=note]').focus();true",
     );
-    await pressCreateEnter();
+    await pressEnter();
     assert.equal(
       await evaluate(
         "document.querySelector('dialog[open] textarea[name=note]').value",
@@ -814,7 +818,7 @@ export async function verifyCustomerBrowser({
     await evaluate(
       "document.querySelector('dialog[open] input[name=name]').focus();true",
     );
-    await pressCreateEnter();
+    await pressEnter();
     await until("window.nexoraCreateSubmissions.length > 0");
     assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
       { label: "Tạo khách hàng", open: false, owned: true },
@@ -1042,8 +1046,22 @@ export async function verifyCustomerBrowser({
     });
     await ready();
     step("DETAIL_RENDER");
-    await navigate("/customers/" + customer.id);
-    await until(`${button("Thêm địa chỉ")}`);
+    await navigate("/customers?q=" + encodeURIComponent(customer.code));
+    const href = "/customers/" + encodeURIComponent(customer.id);
+    const identityLink = `tbody tr[data-customer-id] [data-column=customer] a[href="${href}"]`;
+    await until(
+      `Boolean(document.querySelector(${JSON.stringify(identityLink)}))`,
+    );
+    assert.equal(
+      await evaluate(
+        `(() => {const a=document.querySelector(${JSON.stringify(identityLink)});a.focus();return document.activeElement===a && a.textContent.includes(${JSON.stringify(customer.code)});})()`,
+      ),
+      true,
+    );
+    await pressEnter();
+    await until(
+      `location.pathname === ${JSON.stringify(href)} && ${button("Thêm địa chỉ")}`,
+    );
     step("DETAIL_PROFILE_FIELDS");
     const profileLayout = await evaluate(
       `(()=>{const profile=document.querySelector('main dl');return {labels:Array.from(profile?.children??[]).map(row=>row.querySelector('dt')?.textContent.trim()),fullWidth:!!profile&&Array.from(profile.children).every(row=>Math.abs(row.getBoundingClientRect().width-profile.getBoundingClientRect().width)<1)};})()`,

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadComponent } from "./helpers/render-component.mjs";
+import { loadComponent, render } from "./helpers/render-component.mjs";
 const { CustomerFilters } = loadComponent(
   new URL("../features/customers/CustomerFilters.tsx", import.meta.url)
     .pathname,
@@ -31,6 +31,17 @@ test("CustomerFilters toolbar renders search and refresh without secondary phone
     },
     onClearFilters() {},
   });
+
+  const toolbar = render(tree);
+  assert.match(
+    toolbar,
+    /<button(?=[^>]*disabled)(?=[^>]*aria-describedby="customer-display-description")[^>]*>(?:(?!<\/button>).)*Hiển thị/s,
+  );
+  assert.match(
+    toolbar,
+    /id="customer-display-description"[^>]*>Hiện dùng tab trạng thái dạng đường kẻ/,
+  );
+  assert.doesNotMatch(toolbar, /placeholder="[^"]*email/i);
 
   // Verify secondary phone filter control is NOT present in toolbar
   const phoneInput = find(tree, (n) => n.props?.name === "phone");

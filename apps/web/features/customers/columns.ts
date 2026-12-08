@@ -1,14 +1,15 @@
-/** The one header/body/Skeleton sizing contract. Widths include cell gutters and 32px actions. */
+/** Table tracks shared by the header, loaded rows and skeleton. */
 export const customerColumns = [
-  { key: "detail", label: "CHI TIẾT", width: 80 },
-  { key: "code", label: "MÃ KHÁCH HÀNG", width: 144 },
-  { key: "name", label: "HỌ VÀ TÊN", width: 240 },
-  { key: "phone", label: "SỐ ĐIỆN THOẠI", width: 152 },
-  { key: "email", label: "EMAIL", width: 200 },
-  { key: "addresses", label: "SỐ ĐỊA CHỈ", width: 104 },
-  { key: "status", label: "TRẠNG THÁI", width: 156 },
-  { key: "created", label: "NGÀY TẠO", width: 128 },
-  { key: "actions", label: "THAO TÁC", width: 104 },
+  { key: "selection", label: "CHỌN", width: 44 },
+  { key: "customer", label: "KHÁCH HÀNG", width: 216, flexible: true },
+  { key: "contact", label: "LIÊN HỆ", width: 216, flexible: true },
+  { key: "packages", label: "KIỆN HÀNG", width: 112 },
+  { key: "addresses", label: "ĐỊA CHỈ", width: 96 },
+  { key: "status", label: "TRẠNG THÁI", width: 144 },
+  { key: "actions", label: "THAO TÁC", width: 116 },
 ] as const;
-export const customerTableMinWidth =
-  Math.ceil(customerColumns.reduce((total, c) => total + c.width, 0) / 8) * 8;
+
+export const customerTableMinWidth = customerColumns.reduce(
+  (total, column) => total + column.width,
+  0,
+);

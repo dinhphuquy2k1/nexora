@@ -257,7 +257,7 @@ Customer search icon uses `--color-search-icon` (`#94A3B8`); search input uses s
 
 ## Shared workspace and asynchronous feedback migration
 
-Keyed read/statistics retention, nine-column colgroup/Skeleton and modal-aware Toast are implemented in v3 stages 2–4; browser verification remains pending. Standard/wide frame migration is implemented in stage 5; final browser geometry remains required. Source implementation is not runtime PASS. Do not create LayoutProvider/global state manager, Customer-only Toast or stats hook/request.
+Keyed read/statistics retention, native colgroup and skeleton, and modal-aware Toast follow the v3 Workspace migration. Customer List now uses the seven-column contract below. Standard/wide frame behavior remains owned by the Workspace frame.
 
 The frame contract uses the same Header/content inline gutters 24 desktop / 16 ≤ 900 / 12 ≤ 600, standard max-width 1600 including gutters and wide unrestricted; preserve sidebar 240/72, Header 56 and SSR/mobile behavior. Customer owns column geometry and backend-field truth; shared UI owns generic interaction. Exact backend row/address/status/session rules remain outside this document.
 
@@ -287,7 +287,7 @@ Panel accepts existing title/children/className plus optional `density` and `act
 
 Disabled Input/Textarea presentation takes precedence when readonly and invalid are also present; those enabled-state rules exclude `:disabled`. Genuine state probes wait real CSS transitions, verify focus/invalid-focus distinction and compare the combined disabled presentation, restoring native attributes/focus afterward.
 
-Fixed-column Customer name/email text wraps within the column and retains complete DOM text plus keyboard Detail links; it cannot paint over neighboring columns. The same native colgroup owns row/Skeleton/header widths. Browser Range checks validate both padded header text and actual data-cell content, including long fixtures.
+Customer List uses two stacked lines in each customer and contact cell. Long text can truncate within each line while the full text stays in the DOM. Name and code share a keyboard-accessible detail link. Browser measurements check each rendered line against its own cell, including long fixtures.
 
 Pending/inactive status text uses its semantic pending foreground mapped to gray-600 (`#475569`), with light background `#F1F5F9` and border `#CBD5E1`. Active status uses emerald-50 (`#ECFDF5`), emerald-700 (`#047857`) text, and emerald-200 (`#A7F3D0`) border.
 
@@ -295,14 +295,20 @@ Retained Customer statistics keep fresh/stale/unavailable metadata without addin
 
 ### Customer table skeleton and geometry
 
-customerColumns remains the header/body/skeleton width authority: detail80, code144,
-name240, phone152, email200, addresses104, status156, created128, actions104;
-rounded minimum1312px. NEXORA-074 supersedes historical6px/4px cell gutters and
-44.5px nominal row height with the shared list contract below. Do not force row
-heights: normal36px actions plus8px block gutters and a1px separator yield53px;
-long text can expand. Customer detailLink stays26px. Five decorative skeletons keep
-feature-owned column shapes/widths and match action/real-row geometry. Shared paint,
-pulse and reduced motion belong to ListTable CSS; no global loading framework.
+`customerColumns` owns the native table tracks. The minimum width is 944px,
+with 44px selection, 216px each for customer and contact, 112px packages,
+96px addresses, 144px status and 116px actions. Customer and contact share
+extra space. Shared 36px actions and 8px block gutters produce about 53px for
+normal loaded and skeleton rows, including the separator. Feature CSS shapes
+five decorative skeleton rows. Shared ListTable styles supply paint and
+reduced-motion behavior.
+
+The header pins vertically. Selection and customer cells pin horizontally, with
+the identity offset measured from the rendered selection header. Feature-owned
+vertical dividers mark these pins. Sticky cells use opaque surface colors and
+follow row hover; the sticky header uses the dark header background and sits
+above both pinned columns. A single local viewport contains the scroll, with the
+Pager in a separate footer.
 
 Header/colgroup stay mounted. Accepted same-query snapshots remain internally; manual
 toolbar refresh renders the existing five skeletons instead of real rows or confirmed

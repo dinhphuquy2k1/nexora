@@ -146,11 +146,20 @@ export async function verifyMainFocusOutlineContract({ evaluate }) {
   return result;
 }
 export async function verifyCustomerTableGeometry({ evaluate }) {
+  const expectedColumns = [
+    "selection",
+    "customer",
+    "contact",
+    "packages",
+    "addresses",
+    "status",
+    "actions",
+  ];
   const value = await evaluate(
     `(() => {
       const table = document.querySelector('main table');
-      const row = table?.querySelector('tbody tr');
-      if (!row) return null;
+      const rows = [...(table?.tBodies[0]?.rows ?? [])];
+      if (!rows.length) return null;
       const viewport = table.closest('[role="region"]');
       const viewportStyle = viewport && getComputedStyle(viewport);
       const bounds = element => element.getBoundingClientRect();
@@ -164,35 +173,29 @@ export async function verifyCustomerTableGeometry({ evaluate }) {
         return { left: left + parseFloat(style.paddingLeft), right: right - parseFloat(style.paddingRight) };
       };
       const fits = (content, edges) => content.left >= edges.left - 1 && content.right <= edges.right + 1;
+      const measureCell = cell => {
+        const { left, right } = bounds(cell);
+        const content = cell.firstElementChild;
+        return {
+          key: cell.dataset.column, left, right, colspan: cell.colSpan,
+          fits: fits(content ? bounds(content) : textBounds(cell), contentEdges(cell)),
+        };
+      };
       return {
-        cols: table.querySelectorAll('colgroup col').length,
-        headers: [...table.querySelectorAll('thead th')].map(header => {
-          const { left, right } = bounds(header);
-          return { left, right, textFits: fits(textBounds(header), contentEdges(header)) };
-        }),
-        cells: [...row.children].map(cell => {
-          const { left, right } = bounds(cell);
-          return { left, right, colspan: cell.colSpan };
-        }),
-        skeleton: row.hasAttribute('data-skeleton'),
-        skeletonRows: [...table.querySelectorAll('tbody tr[data-skeleton]')].map(tr => ({
-          cellCount: tr.children.length,
-          fits: [...tr.cells].every(cell => {
-            const placeholder = cell.firstElementChild;
-            return placeholder && fits(bounds(placeholder), contentEdges(cell));
-          }),
+        cols: [...table.querySelectorAll('colgroup col')].map(col => col.dataset.column),
+        headers: [...table.querySelectorAll('thead th')].map(measureCell),
+        rows: rows.map(row => ({
+          kind: row.hasAttribute('data-skeleton') ? 'skeleton' : row.hasAttribute('data-customer-id') ? 'customer' : 'empty',
+          cells: [...row.cells].map(measureCell),
         })),
         viewportTabIndex: viewport?.tabIndex ?? -1,
         viewportOutlineStyle: viewportStyle?.outlineStyle,
         viewportOutlineWidth: parseFloat(viewportStyle?.outlineWidth) || 0,
-        bodyContentFits: [...table.querySelectorAll('tbody tr:not([data-skeleton])')]
-          .filter(row => row.cells.length === 9)
-          .every(row => [...row.cells].every(cell => fits(textBounds(cell), contentEdges(cell)))),
       };
     })()`,
   );
-  assert.ok(value, "real table must exist");
-  assert.equal(value.cols, 9);
+  assert.ok(value?.rows.length, "real table must provide measurable rows");
+  assert.deepEqual(value.cols, expectedColumns);
   assert.equal(
     value.viewportTabIndex,
     0,
@@ -202,33 +205,38 @@ export async function verifyCustomerTableGeometry({ evaluate }) {
     value.viewportOutlineStyle === "none" || value.viewportOutlineWidth === 0,
     "table viewport must not display focus outline at rest",
   );
-  assert.equal(
-    value.bodyContentFits,
-    true,
-    "actual row content must stay inside its padded columns",
+  assert.deepEqual(
+    value.headers.map(({ key }) => key),
+    expectedColumns,
   );
-  assert.equal(value.headers.length, 9);
-  for (const [index, header] of value.headers.entries()) {
-    assert.ok(
-      header.textFits,
-      `header ${index} text must fit its padded column`,
-    );
-  }
-  if (value.cells.length === 1) {
-    assert.equal(value.cells[0].colspan, 9);
+  assert.ok(
+    value.headers.every(({ fits }) => fits),
+    "header contents fit their padded columns",
+  );
+  if (value.rows[0].kind === "empty") {
+    assert.equal(value.rows.length, 1);
+    assert.equal(value.rows[0].cells.length, 1);
+    assert.equal(value.rows[0].cells[0].colspan, expectedColumns.length);
     return value;
   }
-  assert.equal(value.cells.length, 9);
-  for (let i = 0; i < 9; i++) {
-    assert.ok(Math.abs(value.headers[i].left - value.cells[i].left) < 1);
-    assert.ok(Math.abs(value.headers[i].right - value.cells[i].right) < 1);
+  if (value.rows[0].kind === "skeleton") {
+    assert.equal(value.rows.length, 5, "Skeleton must render 5 rows");
   }
-  if (value.skeleton) {
-    assert.ok(value.skeletonRows.length === 5, "Skeleton must render 5 rows");
-    assert.ok(
-      value.skeletonRows.every((row) => row.cellCount === 9 && row.fits),
-      "Skeleton placeholders must remain inside all nine padded columns",
+  for (const row of value.rows) {
+    assert.equal(row.kind, value.rows[0].kind, "table has one row state");
+    assert.deepEqual(
+      row.cells.map(({ key }) => key),
+      expectedColumns,
     );
+    for (const [index, cell] of row.cells.entries()) {
+      const header = value.headers[index];
+      assert.ok(Math.abs(header.left - cell.left) < 1, cell.key);
+      assert.ok(Math.abs(header.right - cell.right) < 1, cell.key);
+      assert.ok(
+        cell.fits,
+        `${row.kind} ${cell.key} must fit its padded column`,
+      );
+    }
   }
   return value;
 }

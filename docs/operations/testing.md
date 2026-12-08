@@ -398,7 +398,7 @@ customer-read-state tests exercise actual generic keyed policies, owner/q/phone 
 The existing CDP session now covers ten widths:1920,1440,1280,1100,1024,901,900,
 768,390,375. Workspace measurements assert both Header/main inner edges, gutter,
 Header height, standard max-width/wide fill and body overflow; Customer captures
-also assert nine colgroup/header/body boundaries. Negative Node tests reject wrong
+assert matching registry, colgroup, header and body boundaries. Negative Node tests reject wrong
 edges/gutters/max-width/overflow. Captures store these measurements with hashes.
 The NEXORA-064 v3 checks additionally require rendered standard segmented buttons, all three compact presets, column picker input typography/accessory isolation, Textarea rows 1/2/3/6 across variants and line-height overrides, independent heading typography, and Customer loading/data row parity at the same desktop viewport.
 
@@ -416,15 +416,21 @@ an active Toast alert. Do not restore obsolete global-alert assumptions.
 
 ### Customer table skeleton and computed layout geometry regression checks
 
-`workspace-geometry-checks.mjs` (`verifyCustomerTableGeometry`) asserts the geometric and loading stability contract of the Customer table across both loading (skeleton) and data states:
+`workspace-geometry-checks.mjs` (`verifyCustomerTableGeometry`) checks the
+seven columns in the native colgroup, header, loaded and skeleton rows. It
+requires the expected rows to exist before checking order, cell boundaries,
+stacked text, and content containment. Five skeleton rows use the same tracks
+and closely match the loaded row height with the shared 36px controls and 8px
+block gutters. The viewport contains horizontal overflow from the 944px minimum.
+The empty state spans the same seven tracks.
 
-- Exactly 9 columns match `customerColumns` order and shared `<colgroup>`.
-- Header boundaries and body cell boundaries agree within `< 1px` across all columns and viewports (375px, 768px, 900px, 1440px, 1920px).
-- Fixed 5-row skeleton contract is asserted (`skeletonRows.length === 5`).
-- All 9 columns have balanced horizontal margins (`abs(leftGap - rightGap) <= 1px` relative to cell usable content area).
-- Text placeholders (`code`, `name`, `phone`, `email`, `created`) occupy 80–92% of usable cell width (measured: 84.18% to 89.58%).
-- NEXORA-074 supersedes historical44.5px/6px gutters: skeleton rows are checked against native action size plus shared8px block gutters and the real separator, with existing1.5px tolerance; long content can expand. No fixed row height is imposed.
-- Table horizontal overflow is contained inside `.tableViewport` (`scrollWidth === 1312px`, `noBodyOverflow: true`), preventing viewport jitter during loading-to-settled transitions across 0, 1, 2, 3, 5, and 10 records.
+The existing GET-only Customer presentation fixture drives the actual
+`/customers` route. It checks loaded, skeleton and empty geometry, verifies real
+vertical and horizontal scroll before asserting sticky positions and opaque
+backgrounds, and checks disabled controls and detail-link semantics. Its scoped
+1400×778 capture supplements the existing viewport matrix. The authenticated
+Customer smoke opens Detail through the native identity link and continues
+through the existing real-write and recovery checks.
 
 ### Customer recovery and Chromium readiness evidence (2026-10-28)
 

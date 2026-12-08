@@ -25,25 +25,48 @@ const props = {
   onClear() {},
   onRetry() {},
 };
-test("nine-column skeleton and real rows share persistent colgroup/header geometry", () => {
-  const html = render(
+const expectedColumns = [
+  "selection",
+  "customer",
+  "contact",
+  "packages",
+  "addresses",
+  "status",
+  "actions",
+];
+const cellKeys = (html, tag) =>
+  Array.from(
+    html.matchAll(new RegExp(`<${tag}\\b[^>]*data-column="([^"]+)"`, "g")),
+    (match) => match[1],
+  );
+const tableBody = (html) => html.match(/<tbody>(.*?)<\/tbody>/s)[1];
+
+test("seven-column loaded, skeleton and empty states share the registry order and colgroup", () => {
+  const loading = render(
     React.createElement(CustomerTable, { ...props, loading: true }),
   );
-  assert.equal((html.match(/<col(?=[\s/>])/g) || []).length, 9);
-  assert.equal((html.match(/<th /g) || []).length, 9);
-  const body = html.match(/<tbody>(.*?)<\/tbody>/s)[1];
-  assert.equal((body.match(/<tr /g) || []).length, 5);
-  assert.equal((body.match(/<td/g) || []).length, 45);
-  assert.doesNotMatch(body, /colSpan|colspan|Không tìm thấy|Chưa có khách/);
-  assert.match(html, /aria-busy="true"/);
-  const real = render(
+  const loaded = render(
     React.createElement(CustomerTable, { ...props, rows: [row] }),
   );
-  assert.equal(
-    html.match(/<colgroup>.*?<\/colgroup>/s)[0],
-    real.match(/<colgroup>.*?<\/colgroup>/s)[0],
+  const empty = render(React.createElement(CustomerTable, props));
+
+  for (const html of [loading, loaded, empty]) {
+    assert.deepEqual(cellKeys(html, "col"), expectedColumns);
+    assert.deepEqual(cellKeys(html, "th"), expectedColumns);
+  }
+  assert.deepEqual(cellKeys(tableBody(loaded), "td"), expectedColumns);
+  const skeletonRows = [...tableBody(loading).matchAll(/<tr\b.*?<\/tr>/gs)].map(
+    ([match]) => match,
   );
-  assert.match(real, /KH000001/);
+  assert.equal(skeletonRows.length, 5);
+  for (const skeleton of skeletonRows)
+    assert.deepEqual(cellKeys(skeleton, "td"), expectedColumns);
+  assert.doesNotMatch(
+    tableBody(loading),
+    /colspan|Không tìm thấy|Chưa có khách/i,
+  );
+  assert.match(loading, /aria-busy="true"/);
+  assert.match(tableBody(empty), /colspan="7"/i);
 });
 test("same-query revalidation retains actual rows; failure exits skeleton with Retry", () => {
   const retained = render(
@@ -75,7 +98,7 @@ test("unapplied filter draft is explicit and never reported as successful empty"
     html,
     /Chưa có khách hàng|Không tìm thấy khách hàng phù hợp/,
   );
-  assert.equal((html.match(/<col(?=[\s/>])/g) || []).length, 9);
+  assert.equal(cellKeys(html, "col").length, 7);
 });
 
 test("long name/email retain their complete accessible DOM contents", () => {
@@ -90,30 +113,40 @@ test("long name/email retain their complete accessible DOM contents", () => {
   );
   assert.ok(html.includes(name));
   assert.ok(html.includes(email));
-  assert.match(html, /aria-label="Xem KH000001"/);
+  assert.match(html, /class="identityLink"/);
 });
 
-test("Finding 10: table row retains native link semantics, accessible detail links and noninteractive click navigation", () => {
+test("identity is a single native link and unavailable controls have named, disabled semantics", () => {
   const html = render(
-    React.createElement(CustomerTable, {
-      ...props,
-      rows: [row],
-    }),
+    React.createElement(CustomerTable, { ...props, rows: [row] }),
   );
-  // Row has tableRow class
   assert.match(html, /class="[^"]*tableRow[^"]*"/);
-  // Native Eye link exists with href pointing to /customers/one
-  assert.match(
-    html,
-    /<a[^>]*aria-label="Xem KH000001"[^>]*href="\/customers\/one"/,
-  );
-  // Native code link exists with href pointing to /customers/one
-  assert.match(html, /<a[^>]*href="\/customers\/one"[^>]*>KH000001<\/a>/);
-  // Action buttons (Edit, Power) are separate buttons inside actionCell
+  const identity = html.match(
+    /<a[^>]*href="\/customers\/one"[^>]*>(.*?)<\/a>/s,
+  )?.[1];
+  assert.match(identity ?? "", /Khách thực của response.*KH000001/s);
+  assert.equal((html.match(/href="\/customers\/one"/g) ?? []).length, 1);
+
+  for (const label of [
+    "Chọn tất cả khách hàng trên trang này",
+    "Chọn khách hàng KH000001",
+    "Chia sẻ theo dõi KH000001",
+  ]) {
+    const control = html.match(
+      new RegExp(`<(?:input|button)(?=[^>]*aria-label="${label}")[^>]*>`),
+    )?.[0];
+    assert.ok(control, label);
+    assert.match(control, /\bdisabled(?:=""|(?=\s|>))/);
+    const description = control.match(/aria-describedby="([^"]+)"/)?.[1];
+    assert.ok(description, label);
+    assert.ok(html.includes(`id="${description}"`), label);
+  }
+  assert.match(html, /Số kiện hàng chưa khả dụng/);
+  assert.match(html, /Số địa chỉ chưa khả dụng/);
+  assert.match(html, /Chưa có email/);
   assert.match(html, /<button[^>]*aria-label="Sửa KH000001"/);
   assert.match(html, /<button[^>]*aria-label="Tạm ngừng hoạt động KH000001"/);
 });
-
 test("Customer table gives keyboard users a named scroll region", () => {
   const html = render(
     React.createElement(CustomerTable, { ...props, rows: [row] }),
@@ -191,7 +224,7 @@ test("retained rows remain visible but Edit is disabled until their read is auth
   assert.doesNotMatch(active, /\bdisabled(?:=""|(?=\s|>))/);
 });
 
-test("row badges render API labels while status alone controls tone and nine columns", () => {
+test("row badges render API labels while status alone controls tone and seven columns", () => {
   for (const [status, label, tone] of [
     ["ACTIVE", "API label: enabled", "Active"],
     ["INACTIVE", "API label: paused", "Inactive"],
@@ -205,7 +238,7 @@ test("row badges render API labels while status alone controls tone and nine col
       }),
     );
     const body = html.match(/<tbody>(.*?)<\/tbody>/s)[1];
-    assert.equal((body.match(/<td[\s>]/g) ?? []).length, 9);
+    assert.equal((body.match(/<td[\s>]/g) ?? []).length, 7);
     assert.ok(body.includes(`<span>${label}</span>`));
     assert.match(
       body,
