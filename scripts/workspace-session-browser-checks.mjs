@@ -390,7 +390,7 @@ async function measure(
         .slice(start)
         .filter((entry) => entry.method === "GET" && entry.path === sessionPath)
         .length;
-    const countServerSession = (start) =>
+    const serverSessionRequests = (start) =>
       upstreamRequests
         .slice(start)
         .filter(
@@ -398,7 +398,8 @@ async function measure(
             entry.method === "GET" &&
             entry.pathname === sessionPath &&
             !entry.browserProxy,
-        ).length;
+        );
+    const countServerSession = (start) => serverSessionRequests(start).length;
 
     async function mount(width = 1280, height = 850) {
       sessionMode = "active";
@@ -939,6 +940,130 @@ async function measure(
     );
     assert.equal(await evaluate("location.search"), "?q=inline-retry");
     retryCases.push("inline recovery with identity and query");
+
+    const inlineOutageStart = upstreamRequests.length;
+    const inlineOutageBrowserStart = browserRequests.length;
+    const previousMode = sessionMode;
+    const previousDelay = sessionDelay;
+    try {
+      await mount();
+      sessionMode = "unavailable";
+      const assertSoft = await softNavigate("/customers");
+      await ready(
+        "/customers",
+        `${hasShell} && ${alertVisible} && ${retryReady}`,
+      );
+      await assertSoft();
+
+      const query = "?q=inline-retry-outage";
+      const documentId = await evaluate("window.workspaceProbeDocument");
+      const sameDocumentAndQuery = `window.workspaceProbeDocument === ${documentId} && location.search === ${JSON.stringify(query)}`;
+      await evaluate(
+        `history.replaceState(null, "", ${JSON.stringify("/customers" + query)})`,
+      );
+      await ready(
+        "/customers",
+        `${sameDocumentAndQuery} && ${hasShell} && ${alertVisible} && ${retryReady}`,
+      );
+
+      sessionDelay = 2500;
+      const networkStart = browserRequests.length;
+      const outageRetryStart = upstreamRequests.length;
+      await retry();
+      await ready(
+        "/customers",
+        `${sameDocumentAndQuery} && ${hasShell} && ${retryBusy}`,
+        "inline outage retry pending",
+      );
+      await until(
+        () =>
+          serverSessionRequests(outageRetryStart).some(
+            ({ status }) => status === 503,
+          ),
+        "new server verification returning 503",
+      );
+      const customerHeadingVisible =
+        'Boolean(document.querySelector("#customer-heading"))';
+      const retryEnabled = `${retryReady} && (${retryAction}).getAttribute("aria-busy") === "false" && (${retryAction}).textContent.trim() === "Thử lại"`;
+      await ready(
+        "/customers",
+        `${sameDocumentAndQuery} && !${hasShell} && !${customerHeadingVisible} && document.querySelectorAll("main").length === 1 && ${alertVisible} && ${retryEnabled}`,
+        "inline outage retry settles on full-screen fallback",
+      );
+      const unavailableVerifications = serverSessionRequests(
+        outageRetryStart,
+      ).map(({ status }) => status);
+      assert.deepEqual(
+        unavailableVerifications,
+        [503],
+        "inline retry shares one 503 verification across Layout and Page",
+      );
+      assert.ok(
+        !upstreamRequests
+          .slice(outageRetryStart)
+          .some(({ pathname }) => pathname === "/api/customers"),
+        "unavailable retry must not load protected Customers",
+      );
+
+      sessionDelay = 0;
+      sessionMode = "active";
+      const recoveryRetryStart = upstreamRequests.length;
+      await retry();
+      await assertIdentity("/customers");
+      await ready(
+        "/customers",
+        `${sameDocumentAndQuery} && ${customerHeadingVisible} && !${alertVisible}`,
+        "full-screen retry restores the same Customers route",
+      );
+      const recoveredVerifications = serverSessionRequests(
+        recoveryRetryStart,
+      ).map(({ status }) => status);
+      assert.deepEqual(
+        recoveredVerifications,
+        [200],
+        "recovery shares one 200 verification across Layout and Page",
+      );
+      assert.ok(
+        !browserRequests
+          .slice(networkStart)
+          .some(({ path, type }) => path === "/login" || type === "Document"),
+        "both retries must stay in the same document without a login redirect",
+      );
+      const isWrite = ({ method }) =>
+        ["POST", "PATCH", "PUT", "DELETE"].includes(method);
+      const writes = upstreamRequests
+        .slice(inlineOutageStart)
+        .filter(isWrite).length;
+      const browserWrites = browserRequests
+        .slice(inlineOutageBrowserStart)
+        .filter(isWrite).length;
+      assert.equal(writes, 0, "admission retries must not write upstream");
+      assert.equal(
+        browserWrites,
+        0,
+        "admission retries must not dispatch browser writes",
+      );
+
+      retryCases.push({
+        name: "inline retry during a continued outage",
+        stages: [
+          "inline",
+          "pending",
+          "full-screen unavailable",
+          "retry enabled",
+          "recovered",
+        ],
+        serverVerifications: [unavailableVerifications, recoveredVerifications],
+        writes,
+        browserWrites,
+        pathname: "/customers",
+        query,
+        sameDocument: true,
+      });
+    } finally {
+      sessionDelay = previousDelay;
+      sessionMode = previousMode;
+    }
 
     sessionMode = "unavailable";
     await navigate("/shipments/retail");
