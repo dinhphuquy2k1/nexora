@@ -317,11 +317,12 @@ async function measure(
         pending.set(id, { method, resolve: resolveCommand, reject });
         socket.send(JSON.stringify({ id, method, params }));
       });
-    const evaluate = async (expression, awaitPromise = false) => {
+    const evaluate = async (expression, awaitPromise = false, contextId) => {
       const reply = await send("Runtime.evaluate", {
         expression,
         returnByValue: true,
         awaitPromise,
+        contextId,
       });
       if (reply.exceptionDetails)
         throw new Error(
@@ -523,11 +524,19 @@ async function measure(
         'Boolean(document.querySelector("main tbody tr"))',
       );
 
-      await evaluate(nativeFixture);
+      const { frameTree } = await send("Page.getFrameTree");
+      // Instrument native globals in a separate JS world so production Link
+      // prefetch and feature traffic cannot overwrite the fixture's signals.
+      const { executionContextId } = await send("Page.createIsolatedWorld", {
+        frameId: frameTree.frame.id,
+        worldName: "nexora-workspace-transport",
+      });
+      await evaluate(nativeFixture, false, executionContextId);
       const nativeStart = upstreamRequests.length;
       evidence.nativeTransport = await evaluate(
         "runWorkspaceTransportProbe()",
         true,
+        executionContextId,
       );
       assert.deepEqual(
         upstreamRequests
@@ -1070,22 +1079,23 @@ async function measure(
     throw error;
   } finally {
     socket?.close();
-    try {
-      const shutdown = await Promise.allSettled([
-        terminateChildProcess(chrome),
-        terminateChildProcess(app),
-      ]);
-      await cleanupBrowserProfile(profileDir);
-      assert.ok(
-        shutdown.every(
-          (result) => result.status === "fulfilled" && result.value.exited,
-        ),
-        "Owned process cleanup failed",
-      );
-    } catch (error) {
-      evidence.cleanupFailure = error.message;
-      if (!scenarioFailed) throw error;
-    }
+    const shutdown = await Promise.allSettled([
+      terminateChildProcess(chrome),
+      terminateChildProcess(app),
+    ]);
+    await cleanupBrowserProfile(profileDir)
+      .then(() => {
+        assert.ok(
+          shutdown.every(
+            (result) => result.status === "fulfilled" && result.value.exited,
+          ),
+          "Owned process cleanup failed",
+        );
+      })
+      .catch((error) => {
+        evidence.cleanupFailure = error.message;
+        if (!scenarioFailed) throw error;
+      });
   }
 }
 

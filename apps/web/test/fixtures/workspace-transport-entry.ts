@@ -9,8 +9,8 @@ const assert = {
   async rejected(action: () => Promise<unknown>) {
     try {
       await action();
-    } catch {
-      return;
+    } catch (error) {
+      return error;
     }
     throw new Error("Workspace transport request unexpectedly succeeded");
   },
@@ -45,11 +45,17 @@ async function runWorkspaceTransportProbe() {
 
   try {
     const caller = new AbortController();
-    await assert.rejected(() => get("headers-timeout", caller.signal));
+    const headersError = await assert.rejected(() =>
+      get("headers-timeout", caller.signal),
+    );
     assert.equal(
       signal?.reason?.name,
       "TimeoutError",
-      "headers timeout reason",
+      "headers timeout reason (fetch rejected with " +
+        (headersError instanceof Error
+          ? headersError.name
+          : typeof headersError) +
+        ")",
     );
     assert.equal(caller.signal.aborted, false, "timeout leaves caller intact");
 
