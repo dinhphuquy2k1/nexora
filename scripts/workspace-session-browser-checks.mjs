@@ -343,7 +343,7 @@ async function measure(directory, port, implemented) {
       };
     }
 
-    const counts = { account: await mount(), server: {} };
+    const counts = { account: await mount(), server: {}, direct: {} };
     for (const [path, heading] of routes) {
       await mount();
       const start = upstreamRequests.length;
@@ -354,6 +354,21 @@ async function measure(directory, port, implemented) {
       );
       await assertSoft();
       counts.server[path] = countServerSession(start);
+    }
+
+    for (const [path, heading] of identityRoutes) {
+      const start = upstreamRequests.length;
+      await navigate(`${path}?probe=${++serial}`);
+      await ready(
+        path,
+        `${hasShell} && document.querySelector("main")?.textContent.includes(${JSON.stringify(heading)})`,
+      );
+      counts.direct[path] = countServerSession(start);
+      assert.equal(
+        counts.direct[path],
+        1,
+        `Layout and ${path} share verification`,
+      );
     }
 
     if (!implemented) return { counts };

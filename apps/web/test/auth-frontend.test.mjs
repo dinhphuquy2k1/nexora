@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { loadComponent, React, render } from "./helpers/render-component.mjs";
 import { sanitizeReturnUrl } from "../lib/auth/sanitize.ts";
 import { isAllowedHost } from "../lib/auth/host.ts";
 
@@ -340,32 +342,121 @@ test("RootLayout and LoginLayout are decoupled from AppShell", async () => {
   assert.match(boundary, /redirect\(/);
 });
 
-test("presentation Pages skip session verification; identity Pages retain verified scope and inline feedback", async () => {
+test("presentation Pages skip their own session verification", async () => {
   const fs = await import("node:fs/promises");
-  const readPage = (path) =>
-    fs.readFile(new URL(`../app/(workspace)/${path}`, import.meta.url), "utf8");
-
   for (const path of ["page.tsx", "settings/page.tsx", "system/page.tsx"]) {
-    assert.doesNotMatch(await readPage(path), /cookies\(|Session|return null/);
+    const source = await fs.readFile(
+      new URL(`../app/(workspace)/${path}`, import.meta.url),
+      "utf8",
+    );
+    assert.doesNotMatch(source, /cookies\(|Session|return null/);
   }
-  for (const path of ["customers/page.tsx", "shipments/retail/page.tsx"]) {
-    const page = await readPage(path);
-    assert.match(page, /await getWorkspaceSessionOrRedirect\(\)/);
-    assert.match(page, /className=\{styles\.unavailableInline\}/);
-    assert.match(page, /<WorkspaceUnavailable \/>/);
-    assert.match(page, /key=\{session\.user\.id\}/);
-    assert.doesNotMatch(page, /return null|<main/);
-  }
-  assert.match(
-    await readPage("customers/page.tsx"),
-    /ownerId=\{session\.user\.id\}/,
-  );
 });
+
+function loadWorkspaceModule(path, getSession, featureModules = []) {
+  const cache = new Map([
+    [
+      fileURLToPath(
+        new URL("../lib/auth/workspace-session.ts", import.meta.url),
+      ),
+      { exports: { getWorkspaceSessionOrRedirect: getSession } },
+    ],
+    ...featureModules,
+  ]);
+  return loadComponent(
+    new URL(`../app/(workspace)/${path}`, import.meta.url),
+    cache,
+  );
+}
+
+test("Workspace page render admits only verified user content and propagates redirect", async (t) => {
+  const user = { id: "verified-owner", username: "verified-account" };
+  const getSession = t.mock.fn(async () => ({ status: "authenticated", user }));
+  const { renderWorkspacePage } = loadWorkspaceModule(
+    "renderWorkspacePage.tsx",
+    getSession,
+  );
+  const authenticatedContent = React.createElement("p", null, user.username);
+  const renderContent = t.mock.fn(() => authenticatedContent);
+
+  assert.equal(await renderWorkspacePage(renderContent), authenticatedContent);
+  assert.equal(renderContent.mock.calls[0].arguments[0], user);
+  assert.equal(renderContent.mock.callCount(), 1);
+
+  getSession.mock.mockImplementation(async () => ({ status: "unavailable" }));
+  const fallback = await renderWorkspacePage(renderContent);
+  assert.equal(fallback.type, "div");
+  assert.equal(fallback.props.className, "unavailableInline");
+  const html = render(fallback);
+  assert.match(html, /role="alert"/);
+  assert.match(html, /Dịch vụ không khả dụng/);
+  assert.doesNotMatch(html, /<main\b|verified-owner|verified-account/);
+  assert.equal(renderContent.mock.callCount(), 1);
+
+  const redirectSignal = new Error("NEXT_REDIRECT");
+  getSession.mock.mockImplementation(async () => {
+    throw redirectSignal;
+  });
+  await assert.rejects(
+    renderWorkspacePage(renderContent),
+    (error) => error === redirectSignal,
+  );
+  assert.equal(renderContent.mock.callCount(), 1);
+  assert.equal(getSession.mock.callCount(), 3);
+});
+
+for (const [path, feature, component, ownerScoped] of [
+  [
+    "customers/page.tsx",
+    "customers/CustomerListPage.tsx",
+    "CustomerListPage",
+    true,
+  ],
+  [
+    "shipments/retail/page.tsx",
+    "retail-packages/RetailPackageListPage.tsx",
+    "RetailPackageListPage",
+    false,
+  ],
+]) {
+  test(`${component} receives the verified key and preserves repeated search values`, async (t) => {
+    const user = { id: "verified-owner", username: "verified-account" };
+    const getSession = t.mock.fn(async () => ({
+      status: "authenticated",
+      user,
+    }));
+    const Feature = () => null;
+    const { default: Page } = loadWorkspaceModule(path, getSession, [
+      [
+        fileURLToPath(new URL(`../features/${feature}`, import.meta.url)),
+        { exports: { [component]: Feature } },
+      ],
+    ]);
+    const element = await Page({
+      searchParams: Promise.resolve({
+        q: ["a b", "c+d"],
+        page: "2",
+        ignored: undefined,
+        tag: ["", "x"],
+      }),
+    });
+
+    assert.equal(element.type, Feature);
+    assert.equal(element.key, user.id);
+    assert.deepEqual(
+      { ...element.props },
+      {
+        initialSearch: "?q=a+b&q=c%2Bd&page=2&tag=&tag=x",
+        ...(ownerScoped ? { ownerId: user.id } : {}),
+      },
+    );
+    assert.equal(getSession.mock.callCount(), 1);
+  });
+}
 
 test("dev script enforces canonical port 3001 and collision refusal", async () => {
   const net = await import("node:net");
   const { spawn } = await import("node:child_process");
-  const { fileURLToPath } = await import("node:url");
 
   // Create dummy server listening on 3001 to simulate busy port (e.g. Docker container)
   const server = net.createServer();

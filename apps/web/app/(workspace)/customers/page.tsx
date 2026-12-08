@@ -1,7 +1,5 @@
-import { getWorkspaceSessionOrRedirect } from "../../../lib/auth/workspace-session.ts";
-import { WorkspaceUnavailable } from "../WorkspaceUnavailable.tsx";
-import styles from "../workspace-layout.module.css";
 import { CustomerListPage } from "../../../features/customers/CustomerListPage.tsx";
+import { renderWorkspacePage } from "../renderWorkspacePage.tsx";
 export default async function CustomersPage({
   searchParams,
 }: {
@@ -11,20 +9,11 @@ export default async function CustomersPage({
   for (const [key, value] of Object.entries(await searchParams))
     for (const item of Array.isArray(value) ? value : [value])
       if (item !== undefined) params.append(key, item);
-  const session = await getWorkspaceSessionOrRedirect();
-  if (session.status === "unavailable") {
-    return (
-      <div className={styles.unavailableInline}>
-        <WorkspaceUnavailable />
-      </div>
-    );
-  }
-
-  return (
+  return renderWorkspacePage((user) => (
     <CustomerListPage
-      key={session.user.id}
-      ownerId={session.user.id}
+      key={user.id}
+      ownerId={user.id}
       initialSearch={"?" + params.toString()}
     />
-  );
+  ));
 }
