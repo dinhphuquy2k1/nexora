@@ -23,6 +23,41 @@ const valid = (f = foundation, e = stress, q = quality) =>
   validateFoundation(f, e, q, pkg);
 test("actual parsed Foundation retains ordinary/sequential execution obligations", () =>
   valid());
+for (const laneName of ["release-operations", "sequential-foundation"]) {
+  for (const id of ["workspace-web-build", "workspace-session"]) {
+    for (const mutation of [
+      "removed",
+      "skipped",
+      "masked",
+      "failure swallowed",
+      "reordered",
+    ]) {
+      test(`Foundation rejects ${laneName} ${id} ${mutation}`, () => {
+        const copy = globalThis.structuredClone(foundation);
+        const steps = copy.jobs[laneName].steps;
+        const index = steps.findIndex((step) => step.id === id);
+        assert.notEqual(index, -1);
+        const step = steps[index];
+        if (mutation === "removed") steps.splice(index, 1);
+        if (mutation === "skipped") step.if = false;
+        if (mutation === "masked") step["continue-on-error"] = true;
+        if (mutation === "failure swallowed") step.run += " || true";
+        if (mutation === "reordered") {
+          const prerequisite = steps.findIndex(
+            (candidate) =>
+              candidate.id ===
+              (id === "workspace-session"
+                ? "workspace-web-build"
+                : "browser-shared"),
+          );
+          steps.splice(index, 1);
+          steps.splice(prerequisite, 0, step);
+        }
+        assert.throws(() => valid(copy));
+      });
+    }
+  }
+}
 for (const path of [
   ".github/actions/ci-host-setup/action.yml",
   "pnpm-lock.yaml",

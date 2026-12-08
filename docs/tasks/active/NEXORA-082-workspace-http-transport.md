@@ -8,14 +8,18 @@ Verification: PARTIALLY VERIFIED
 
 Implement the approved V3 Workspace read policy and remove redundant authentication requests. Preserve Backend authorization and established session, mutation and public authentication behavior.
 
+V5 adds Workspace admission recovery, default navigation and native browser evidence, and a mandatory head-only host probe in both applicable Foundation lanes.
+
 ## Design Review & Reuse Decision
 
 Task ID: NEXORA-082
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-08-workspace-page-admission-v4
-Reviewed baseline: 7cb8f20d651d7f664eae85d3d5380d7a6c4707a6
-Design Snapshot: docs/tasks/design-reviews/NEXORA-082-rev-2026-12-08-workspace-page-admission-v4.md
-Design SHA-256: 7eda338576f52cdc4ab66abe23332a21a8931264b4b2c6271a7a5d934373ebbd
+Plan revision: rev-2026-12-08-workspace-recovery-v5
+Reviewed baseline: eced4de8a23e58b9e7ac13d5fbd6b7fd16ce88a7
+Design Snapshot: docs/tasks/design-reviews/NEXORA-082-rev-2026-12-08-workspace-recovery-v5.md
+Design SHA-256: 07cdc8501c8d922143ae643804c40238d860c5f820a15af844e8c91d34d7089f
+
+The [V5 snapshot](../design-reviews/NEXORA-082-rev-2026-12-08-workspace-recovery-v5.md) records the material delta, read-only inspection, eight-field reuse audit and acceptance checklist. The [V4 snapshot](../design-reviews/NEXORA-082-rev-2026-12-08-workspace-page-admission-v4.md) remains the record of the preceding Page helper change.
 
 The [V3 snapshot](../design-reviews/NEXORA-082-rev-2026-12-08-workspace-http-transport-v3.md) preserves the original review of `030094f8650f9386d608f3d43f4eade99b8eac23` and its transport and authentication invariants. The V4 revision records read-only inspection and reuse for the bounded PR follow-up. It adds one production file to the approved scope. Customers and Retail will share inline admission through a route-local server render helper. Workspace Layout retains the existing full-screen path and both Pages retain their search and identity contracts.
 
@@ -38,13 +42,15 @@ The backend retains authentication, authorization, Customer ownership, Retail as
 - AC08–AC13: AccountMenu consumes supplied identity; presentation pages skip page-level verification; Customers/Retail preserve verified identity and render redirect or unavailable states; Login/MFA/Setup/Logout retain current behavior.
 - AC14–AC18: read timeout preserves known write outcomes; lint rejects direct bypasses; measured browser/upstream counts; frozen boundaries preserved; docs, build, tests and exact-head CI verified.
 
+- V5-A through V5-E: retry recovery, default navigation and fresh identity admission, native browser cancellation, mandatory Foundation verification, and bound documentation/evidence as defined in the V5 snapshot.
+
 ## Documentation Impact
 
 Documentation Impact: REQUIRED
 
 ### Changed facts
 
-Workspace read and session verification budgets, authentication admission, request boundary exceptions, and runtime verification ownership. V4 moves ownership of the two inline admission branches to the shared Workspace route helper. Frontend Architecture owns that placement.
+Workspace read and session verification budgets, authentication admission, request boundary exceptions, and runtime verification ownership. V4 moves ownership of the two inline admission branches to the shared Workspace route helper. Frontend Architecture owns that placement. V5 documents admission retry, fresh and reused navigation, and the native browser requirements. Testing Operations owns the two browser measurement groups, pinned host prerequisites, CI step and evidence policy.
 
 ### Canonical owners
 

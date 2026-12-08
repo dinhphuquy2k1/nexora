@@ -1,19 +1,17 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { clearTimeout, setTimeout } from "node:timers";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  customerDetailFixture,
-  customerListFixture,
-} from "../apps/web/test/fixtures/customer-list.ts";
-import {
-  CustomerStatus,
-  CustomerStatusLabelsVi,
-} from "../packages/shared/dist/index.js";
+  verifyWorkspaceBuild,
+  workspaceSourceIdentity,
+} from "./workspace-session-browser-build.mjs";
 import { waitForBrowserDevTools } from "./browser-startup-diagnostics.mjs";
 import {
   cleanupBrowserProfile,
@@ -27,6 +25,8 @@ const health = {
 };
 const sessionPath = "/api/auth/session";
 const user = { id: "workspace-browser-fixture", username: "workspace-probe" };
+const sessionFixture = "disposable-workspace-fixture";
+const rejectedCustomerName = "Workspace fixture rejected row";
 const routes = [
   ["/", "Tổng quan"],
   ["/settings", "Cài đặt"],
@@ -37,67 +37,158 @@ const routes = [
 const identityRoutes = routes.slice(3);
 const upstreamRequests = [];
 const upstreamOrigin = process.env.API_INTERNAL_URL;
-assert.match(upstreamOrigin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
-const baselineDirectory = process.argv[2];
-assert.ok(
-  baselineDirectory,
-  "Pass the baseline checkout directory as an argument",
-);
-const browser = process.env.CHROME_BIN || "chromium";
+export function parseWorkspaceBrowserArgs(args) {
+  assert.equal(
+    args.length,
+    1,
+    "Usage: workspace-session-browser-checks.mjs --head-only | <baseline-checkout>",
+  );
+  if (args[0] === "--head-only") return { mode: "head-only" };
+  assert.ok(
+    args[0] && !args[0].startsWith("-"),
+    "Expected a baseline checkout path or --head-only",
+  );
+  return { mode: "comparison", baselineDirectory: resolve(args[0]) };
+}
+
+function resolveBrowser() {
+  const candidates = process.env.CHROME_BIN
+    ? [process.env.CHROME_BIN]
+    : ["google-chrome", "chromium", "chromium-browser"];
+  for (const executable of candidates) {
+    const result = spawnSync(executable, ["--version"], {
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    if (result.status === 0 && result.stdout.trim())
+      return { executable, version: result.stdout.trim() };
+  }
+  throw new Error(
+    "A working Chrome/Chromium executable is required. Set CHROME_BIN.",
+  );
+}
 
 let sessionMode = "active";
 let serial = 0;
 let customerReadHeld = false;
+let sessionDelay = 0;
+let protectedMode = "normal";
 let loseCustomerWriteResponse = false;
-const customerQuery = { page: 1, pageSize: 20 };
-const customerRows = customerListFixture(customerQuery);
-const customer = customerRows.customers[0];
-const customerPath = `/api/customers/${customer.id}`;
-const customerDetail = customerDetailFixture(customer.id);
+let customerPath;
 
-const upstream = createServer((request, response) => {
-  const { pathname } = new URL(request.url, upstreamOrigin);
-  const browserProxy = request.headers["x-workspace-browser-probe"] === "1";
-  upstreamRequests.push({ pathname, method: request.method, browserProxy });
+async function createUpstream() {
+  const { customerDetailFixture, customerListFixture } = await import(
+    "../apps/web/test/fixtures/customer-list.ts"
+  );
+  const { CustomerStatus, CustomerStatusLabelsVi } = await import(
+    "../packages/shared/dist/index.js"
+  );
+  const customerQuery = { page: 1, pageSize: 20 };
+  const customerRows = customerListFixture(customerQuery);
+  const customer = customerRows.customers[0];
+  customerPath = `/api/customers/${customer.id}`;
+  const customerDetail = customerDetailFixture(customer.id);
 
-  let status = 200;
-  let body = {};
-  if (pathname === sessionPath) {
-    if (sessionMode === "stalled") return;
-    if (sessionMode === "unavailable") status = 503;
-    else if (sessionMode === "revoked") status = 401;
-    else body = { authenticated: true, user };
-  } else if (pathname.startsWith("/api/health/")) {
-    body = health;
-  } else if (sessionMode === "revoked") {
-    status = 401;
-    body = { code: "UNAUTHORIZED" };
-  } else if (pathname === "/api/customers") {
-    if (customerReadHeld) return;
-    body = customerRows;
-  } else if (pathname === customerPath && request.method === "PATCH") {
-    const next =
-      customer.status === CustomerStatus.ACTIVE
-        ? CustomerStatus.INACTIVE
-        : CustomerStatus.ACTIVE;
-    customer.status = next;
-    customer.statusLabel = CustomerStatusLabelsVi[next];
-    body = { customer: { ...customerDetail.customer, ...customer } };
-    if (loseCustomerWriteResponse) {
-      request.socket.destroy();
-      return;
-    }
-  } else if (pathname === "/api/carrier-connections") {
-    body = { connections: [] };
-  } else if (pathname === "/api/shipments") {
-    body = {
-      items: [],
-      pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+  return createServer((request, response) => {
+    const { pathname, searchParams } = new URL(request.url, upstreamOrigin);
+    const probe = searchParams.get("q");
+    const nativeCase =
+      pathname === "/api/customers" && probe?.startsWith("workspace-native-")
+        ? probe.slice("workspace-native-".length)
+        : undefined;
+    const browserProxy = request.headers["x-workspace-browser-probe"] === "1";
+    const record = {
+      pathname,
+      method: request.method,
+      browserProxy,
+      nativeCase,
+      status: null,
     };
-  }
-  response.writeHead(status, { "content-type": "application/json" });
-  response.end(JSON.stringify(body));
-});
+    upstreamRequests.push(record);
+
+    if (nativeCase) {
+      if (nativeCase === "headers-timeout") return;
+      if (
+        nativeCase === "body-timeout" ||
+        nativeCase === "body-cancel" ||
+        nativeCase === "held-401"
+      ) {
+        record.status = nativeCase === "held-401" ? 401 : 200;
+        response.writeHead(record.status, {
+          "content-type": "application/json",
+        });
+        response.write("{");
+        return;
+      }
+      if (nativeCase === "malformed-401" || nativeCase === "valid-401") {
+        record.status = 401;
+        response.writeHead(401, { "content-type": "application/json" });
+        response.end(
+          nativeCase === "valid-401" ? '{"code":"UNAUTHORIZED"}' : "{",
+        );
+        return;
+      }
+    }
+
+    let status = 200;
+    let body = {};
+    if (pathname === sessionPath) {
+      if (sessionMode === "stalled") return;
+      if (sessionMode === "unavailable") status = 503;
+      else if (sessionMode === "revoked") status = 401;
+      else body = { authenticated: true, user };
+    } else if (pathname.startsWith("/api/health/")) {
+      body = health;
+    } else if (sessionMode === "revoked") {
+      status = 401;
+      body = { code: "UNAUTHORIZED" };
+      if (pathname === "/api/customers") {
+        body = {
+          ...customerRows,
+          code: "UNAUTHORIZED",
+          customers: [{ ...customer, name: rejectedCustomerName }],
+        };
+      }
+    } else if (pathname === "/api/customers") {
+      if (customerReadHeld) return;
+      if (protectedMode === "unavailable") {
+        status = 503;
+      } else {
+        body = customerRows;
+      }
+    } else if (pathname === customerPath && request.method === "PATCH") {
+      const next =
+        customer.status === CustomerStatus.ACTIVE
+          ? CustomerStatus.INACTIVE
+          : CustomerStatus.ACTIVE;
+      customer.status = next;
+      customer.statusLabel = CustomerStatusLabelsVi[next];
+      body = { customer: { ...customerDetail.customer, ...customer } };
+      if (loseCustomerWriteResponse) {
+        request.socket.destroy();
+        return;
+      }
+    } else if (pathname === "/api/carrier-connections") {
+      body = { connections: [] };
+    } else if (pathname === "/api/shipments") {
+      body = {
+        items: [],
+        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      };
+    }
+    const respond = () => {
+      record.status = status;
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(body));
+    };
+    if (pathname === sessionPath && sessionDelay) {
+      const timer = setTimeout(respond, sessionDelay);
+      response.once("close", () => clearTimeout(timer));
+    } else {
+      respond();
+    }
+  });
+}
 
 async function until(check, description) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -108,38 +199,52 @@ async function until(check, description) {
   throw new Error(`Workspace browser probe did not reach ${description}`);
 }
 
-async function measure(directory, port, implemented) {
+async function measure(
+  directory,
+  port,
+  implemented,
+  browser,
+  evidence,
+  nativeFixture = null,
+) {
   const origin = `http://127.0.0.1:${port}`;
-  const app = spawn(
-    process.execPath,
-    [
-      "node_modules/next/dist/bin/next",
-      "start",
-      "-H",
-      "127.0.0.1",
-      "-p",
-      String(port),
-    ],
-    { cwd: resolve(directory, "apps/web"), stdio: "ignore" },
-  );
-  const profileDir = await mkdtemp(join(tmpdir(), "nexora-workspace-session-"));
-  const chrome = spawn(
-    browser,
-    [
-      "--headless=new",
-      "--no-sandbox",
-      "--disable-dev-shm-usage",
-      "--no-first-run",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profileDir}`,
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
-  let socket;
-
+  let profileDir, app, chrome, socket;
+  let scenarioFailed = false;
+  const startupErrors = [];
   try {
+    profileDir = await mkdtemp(join(tmpdir(), "nexora-workspace-session-"));
+    app = spawn(
+      process.execPath,
+      [
+        "node_modules/next/dist/bin/next",
+        "start",
+        "-H",
+        "127.0.0.1",
+        "-p",
+        String(port),
+      ],
+      { cwd: resolve(directory, "apps/web"), stdio: "ignore" },
+    );
+    chrome = spawn(
+      browser,
+      [
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--no-first-run",
+        "--remote-debugging-port=0",
+        `--user-data-dir=${profileDir}`,
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    );
+    for (const child of [app, chrome])
+      child.on("error", (error) =>
+        startupErrors.push(error.code ?? error.name),
+      );
+
     await until(async () => {
+      assert.deepEqual(startupErrors, [], "Child process launch failed");
       assert.equal(isProcessExited(app), false, "Compiled Next server exited");
       try {
         return (
@@ -154,9 +259,10 @@ async function measure(directory, port, implemented) {
       child: chrome,
     });
     socket = new globalThis.WebSocket(wsUrl);
-    await once(socket, "open");
+    await once(socket, "open", { signal: AbortSignal.timeout(10_000) });
     const pending = new Map();
     const browserRequests = [];
+    const networkById = new Map();
     let commandId = 0;
 
     socket.addEventListener("message", ({ data }) => {
@@ -177,7 +283,7 @@ async function measure(directory, port, implemented) {
             value,
           ]),
         );
-        browserRequests.push({
+        const observed = {
           path: url.pathname,
           method: request.method,
           type,
@@ -186,7 +292,13 @@ async function measure(directory, port, implemented) {
             headers["next-router-prefetch"] ||
               headers["next-router-segment-prefetch"],
           ),
-        });
+        };
+        browserRequests.push(observed);
+        networkById.set(message.params.requestId, observed);
+      }
+      if (message.method === "Network.responseReceived") {
+        const observed = networkById.get(message.params.requestId);
+        if (observed) observed.status = message.params.response.status;
       }
     });
 
@@ -205,21 +317,26 @@ async function measure(directory, port, implemented) {
         pending.set(id, { method, resolve: resolveCommand, reject });
         socket.send(JSON.stringify({ id, method, params }));
       });
-    const evaluate = async (expression) => {
+    const evaluate = async (expression, awaitPromise = false) => {
       const reply = await send("Runtime.evaluate", {
         expression,
         returnByValue: true,
+        awaitPromise,
       });
-      assert.equal(Boolean(reply.exceptionDetails), false, expression);
+      if (reply.exceptionDetails)
+        throw new Error(
+          reply.exceptionDetails.exception?.description ??
+            reply.exceptionDetails.text,
+        );
       return reply.result.value;
     };
-    const ready = (path, extra) =>
+    const ready = (path, extra, description = path) =>
       until(
         () =>
           evaluate(
             `window.location.pathname === ${JSON.stringify(path)} && (${extra})`,
           ),
-        path,
+        description,
       );
     const navigate = (path) => send("Page.navigate", { url: origin + path });
     const hasShell = 'Boolean(document.querySelector("#workspace-content"))';
@@ -241,13 +358,18 @@ async function measure(directory, port, implemented) {
     // Keep Next Link clicks intact while suppressing viewport-triggered prefetch.
     await send("Page.addScriptToEvaluateOnNewDocument", {
       source: `
-      const NativeObserver = window.IntersectionObserver;
+      window.workspaceProbeDocument = Math.random();
+      ${
+        nativeFixture
+          ? ""
+          : `const NativeObserver = window.IntersectionObserver;
       window.IntersectionObserver = class extends NativeObserver {
         observe(target) {
           if (!(target instanceof HTMLAnchorElement)) super.observe(target);
         }
       };
-      window.workspaceProbeDocument = Math.random();
+      `
+      }
     `,
     });
 
@@ -258,7 +380,7 @@ async function measure(directory, port, implemented) {
     );
     await send("Network.setCookie", {
       name: "nexora_session",
-      value: "disposable-workspace-fixture",
+      value: sessionFixture,
       url: origin,
       httpOnly: true,
     });
@@ -305,8 +427,233 @@ async function measure(directory, port, implemented) {
             .some((entry) => entry.path === "/api/carrier-connections"),
         "hydrated Carrier request",
       );
-      assert.equal(countServerSession(upstreamStart), 1, "Workspace bootstrap");
+      if (!nativeFixture)
+        assert.equal(
+          countServerSession(upstreamStart),
+          1,
+          "Workspace bootstrap",
+        );
       return countBrowserSession(browserStart);
+    }
+
+    if (nativeFixture) {
+      const navigation = [];
+      evidence.navigation = navigation;
+      const link = (path) =>
+        `document.querySelector(${JSON.stringify(`aside nav a[href="${path}"]`)})`;
+      const record = async (name, path, action) => {
+        const originalDocument = await evaluate(
+          "window.workspaceProbeDocument",
+        );
+        const start = browserRequests.length;
+        const upstreamStart = upstreamRequests.length;
+        await action();
+        const heading = routes.find(([href]) => href === path)[1];
+        await ready(
+          path,
+          `${hasShell} && document.querySelector("main")?.textContent.includes(${JSON.stringify(heading)})`,
+        );
+        assert.equal(
+          await evaluate("window.workspaceProbeDocument"),
+          originalDocument,
+        );
+        const entries = browserRequests.slice(start);
+        const relevant = entries.filter((entry) => entry.path === path);
+        const prefetch = entries
+          .filter((entry) => entry.prefetch)
+          .map((entry) => entry.path);
+        const freshFlight = relevant.filter(
+          (entry) => entry.flight && !entry.prefetch,
+        ).length;
+        const document = relevant.filter(
+          (entry) => entry.type === "Document",
+        ).length;
+        const result = {
+          name,
+          path,
+          prefetch,
+          freshFlight,
+          document,
+          serverSession: countServerSession(upstreamStart),
+          browserApi: entries
+            .filter((entry) => entry.path.startsWith("/api/"))
+            .map(({ path, method, status }) => ({ path, method, status })),
+          reused: freshFlight === 0 && document === 0,
+        };
+        navigation.push(result);
+        return result;
+      };
+
+      const prefetchStart = browserRequests.length;
+      await mount();
+      const { x, y } = await evaluate(`(() => {
+        const element = ${link("/customers")};
+        element.scrollIntoView({ block: "nearest" });
+        const rect = element.getBoundingClientRect();
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+      })()`);
+      await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await delay(650);
+      evidence.viewportPrefetch = browserRequests
+        .slice(prefetchStart)
+        .filter((entry) => entry.prefetch)
+        .map(({ path, status }) => ({ path, status }));
+      const click = (path) => evaluate(`${link(path)}.click()`);
+      await record("visit Customers", "/customers", () => click("/customers"));
+      await ready(
+        "/customers",
+        'Boolean(document.querySelector("main tbody tr"))',
+      );
+      await record("leave for Settings", "/settings", () => click("/settings"));
+      const back = await record("Back to Customers", "/customers", () =>
+        evaluate("history.back()"),
+      );
+      await record("Forward to Settings", "/settings", () =>
+        evaluate("history.forward()"),
+      );
+      assert.ok(
+        back.reused && back.serverSession === 0,
+        "Expected observed Customers history reuse without server verification",
+      );
+      await record("Back to previously visited Customers", "/customers", () =>
+        evaluate("history.back()"),
+      );
+      await ready(
+        "/customers",
+        'Boolean(document.querySelector("main tbody tr"))',
+      );
+
+      await evaluate(nativeFixture);
+      const nativeStart = upstreamRequests.length;
+      evidence.nativeTransport = await evaluate(
+        "runWorkspaceTransportProbe()",
+        true,
+      );
+      assert.deepEqual(
+        upstreamRequests
+          .slice(nativeStart)
+          .map(({ nativeCase }) => nativeCase)
+          .filter(Boolean),
+        [
+          "headers-timeout",
+          "body-timeout",
+          "body-cancel",
+          "independent",
+          "malformed-401",
+          "held-401",
+          "valid-401",
+        ],
+        "A pre-aborted caller must never dispatch HTTP",
+      );
+
+      const refresh = () =>
+        evaluate(
+          `document.querySelector('button[aria-label="Làm mới"]').click()`,
+        );
+      const refreshEnabled = `Boolean(document.querySelector('button[aria-label="Làm mới"]:not(:disabled)'))`;
+      protectedMode = "unavailable";
+      try {
+        await ready("/customers", refreshEnabled);
+        await refresh();
+        await ready(
+          "/customers",
+          `${hasShell} && Boolean(document.querySelector("[data-customer-error]"))`,
+        );
+      } finally {
+        protectedMode = "normal";
+      }
+      await ready("/customers", refreshEnabled);
+      await refresh();
+      await ready(
+        "/customers",
+        'Boolean(document.querySelector("main tbody tr"))',
+      );
+      await ready("/customers", refreshEnabled);
+
+      await evaluate(`(() => {
+        window.workspaceExpiryMasks = 0;
+        window.workspaceRejectedRowVisible = false;
+        const main = document.querySelector("#workspace-content");
+        new MutationObserver(() => {
+          if (main.textContent.includes("Phiên làm việc đã hết hạn.")) window.workspaceExpiryMasks++;
+          if (main.textContent.includes(${JSON.stringify(rejectedCustomerName)})) window.workspaceRejectedRowVisible = true;
+        }).observe(main, { childList: true, subtree: true });
+      })()`);
+      sessionMode = "revoked";
+      const netStart = browserRequests.length;
+      const denialStart = upstreamRequests.length;
+      await refresh();
+      await ready(
+        "/login",
+        'new URLSearchParams(location.search).get("from") === "/customers"',
+      );
+      assert.equal(await evaluate("window.workspaceExpiryMasks"), 1);
+      assert.equal(await evaluate("window.workspaceRejectedRowVisible"), false);
+      assert.equal(
+        await evaluate(
+          'Boolean(document.querySelector("#workspace-content, main tbody tr"))',
+        ),
+        false,
+      );
+      assert.equal(
+        browserRequests
+          .slice(netStart)
+          .filter(({ path, prefetch }) => path === "/login" && !prefetch)
+          .length,
+        1,
+      );
+      const deniedReads = upstreamRequests
+        .slice(denialStart)
+        .filter(({ pathname }) => pathname === "/api/customers");
+      assert.equal(deniedReads.length, 1);
+      assert.equal(deniedReads[0].status, 401);
+
+      const freshStart = upstreamRequests.length;
+      const freshResponse = await fetch(
+        `${origin}/customers?probe=fresh-after-revoke`,
+        {
+          redirect: "manual",
+          headers: { cookie: `nexora_session=${sessionFixture}` },
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      assert.equal(
+        freshResponse.status,
+        307,
+        "identity entry rejects before following Login",
+      );
+      const destination = new URL(
+        freshResponse.headers.get("location"),
+        origin,
+      );
+      assert.equal(destination.pathname, "/login");
+      assert.equal(destination.searchParams.get("from"), "/customers");
+      await freshResponse.body?.cancel();
+      assert.equal(
+        countServerSession(freshStart),
+        1,
+        "identity request verifies before redirect",
+      );
+      const priorDocument = await evaluate("window.workspaceProbeDocument");
+      await navigate("/customers?probe=fresh-after-revoke");
+      await ready(
+        "/login",
+        `window.workspaceProbeDocument !== ${priorDocument} && new URLSearchParams(location.search).get("from") === "/customers"`,
+      );
+      assert.ok(
+        !upstreamRequests
+          .slice(freshStart)
+          .some(({ pathname }) => pathname === "/api/customers"),
+      );
+      evidence.revocation = {
+        protectedStatus: 401,
+        masks: 1,
+        redirects: 1,
+        freshServerAdmission: true,
+        rejectedReadRendered: false,
+        protected503Stayed: true,
+      };
+      return evidence;
     }
 
     async function softNavigate(path) {
@@ -343,7 +690,13 @@ async function measure(directory, port, implemented) {
       };
     }
 
-    const counts = { account: await mount(), server: {}, direct: {} };
+    const counts = {
+      bootstrap: 1,
+      account: await mount(),
+      server: {},
+      direct: {},
+    };
+    evidence.counts = counts;
     for (const [path, heading] of routes) {
       await mount();
       const start = upstreamRequests.length;
@@ -393,6 +746,8 @@ async function measure(directory, port, implemented) {
       return { x, y, width, height };
     })`;
     const geometry = [];
+    evidence.geometry = geometry;
+    evidence.fullScreenGeometry = [];
     for (const [width, height] of [
       [1280, 850],
       [390, 844],
@@ -437,6 +792,7 @@ async function measure(directory, port, implemented) {
         fullHeight: true,
         horizontalOverflow: false,
       });
+      evidence.fullScreenGeometry.push({ width, height, ...full });
     }
 
     for (const record of geometry) {
@@ -446,6 +802,162 @@ async function measure(directory, port, implemented) {
       assert.equal(record.horizontalOverflow, false);
       assert.equal(record.headerHeight, 56);
     }
+
+    const retryAction =
+      'Array.from(document.querySelectorAll("[role=alert] button")).find(el => ["Thử lại", "Đang thử lại…"].includes(el.textContent.trim()))';
+    const retryReady = `Boolean((${retryAction}) && !(${retryAction}).disabled)`;
+    const retryBusy = `Boolean((${retryAction})?.disabled && (${retryAction})?.getAttribute("aria-busy") === "true" && (${retryAction})?.textContent.trim() === "Đang thử lại…")`;
+    const retry = () => evaluate(`(${retryAction}).click()`);
+    const assertIdentity = (path) =>
+      ready(
+        path,
+        `${hasShell} && Boolean(document.querySelector('button[aria-label="Tài khoản người dùng: workspace-probe"]'))`,
+      );
+    const retryStart = upstreamRequests.length;
+    const retryCases = [];
+    evidence.retry = retryCases;
+
+    sessionMode = "unavailable";
+    await navigate("/customers?q=workspace-retry");
+    await ready(
+      "/customers",
+      `document.readyState === "complete" && !${hasShell} && ${alertVisible} && ${retryReady}`,
+      "full-screen retry control",
+    );
+    await evaluate(
+      "new Promise(resolve => requestIdleCallback(resolve, { timeout: 1000 }))",
+      true,
+    );
+    assert.equal(await evaluate(`(${retryAction}).type`), "button");
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    assert.equal(
+      await evaluate(`document.activeElement === (${retryAction})`),
+      true,
+    );
+    await evaluate(`(() => {
+      window.workspaceRetryInputs = [];
+      for (const type of ["keydown", "keyup", "click"]) {
+        (${retryAction}).addEventListener(type, (event) =>
+          window.workspaceRetryInputs.push([event.type, event.key ?? "", event.isTrusted]));
+      }
+    })()`);
+    const failedStart = upstreamRequests.length;
+    sessionDelay = 2500;
+    try {
+      await send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: " ",
+        code: "Space",
+        windowsVirtualKeyCode: 32,
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: " ",
+        code: "Space",
+        windowsVirtualKeyCode: 32,
+      });
+      evidence.keyboardActivation = await evaluate(
+        "window.workspaceRetryInputs",
+      );
+      assert.deepEqual(evidence.keyboardActivation, [
+        ["keydown", " ", true],
+        ["keyup", " ", true],
+        ["click", "", true],
+      ]);
+      await ready("/customers", retryBusy, "keyboard retry pending");
+      await retry();
+      await ready(
+        "/customers",
+        `!${hasShell} && ${alertVisible} && ${retryReady}`,
+      );
+    } finally {
+      sessionDelay = 0;
+    }
+    assert.equal(
+      countServerSession(failedStart),
+      1,
+      "pending activation and 503 must only verify once",
+    );
+    retryCases.push(
+      "keyboard, pending duplicate guard and 503 remains recoverable",
+    );
+
+    sessionMode = "stalled";
+    await retry();
+    await ready("/customers", retryBusy, "stalled retry pending");
+    await ready(
+      "/customers",
+      `!${hasShell} && ${alertVisible} && ${retryReady}`,
+    );
+    retryCases.push("server verification timeout leaves usable fallback");
+    sessionMode = "active";
+    await retry();
+    await assertIdentity("/customers");
+    await ready(
+      "/customers",
+      'document.querySelector("main")?.textContent.includes("QUẢN LÝ KHÁCH HÀNG")',
+    );
+    assert.equal(await evaluate("location.search"), "?q=workspace-retry");
+    retryCases.push("full-screen recovery with identity and query");
+
+    await mount();
+    sessionMode = "unavailable";
+    await softNavigate("/customers");
+    await ready(
+      "/customers",
+      `${hasShell} && ${alertVisible} && ${retryReady}`,
+    );
+    await evaluate(
+      'history.replaceState(null, "", "/customers?q=inline-retry")',
+    );
+    sessionMode = "active";
+    await retry();
+    await assertIdentity("/customers");
+    await ready(
+      "/customers",
+      'document.querySelector("main")?.textContent.includes("QUẢN LÝ KHÁCH HÀNG")',
+    );
+    assert.equal(await evaluate("location.search"), "?q=inline-retry");
+    retryCases.push("inline recovery with identity and query");
+
+    sessionMode = "unavailable";
+    await navigate("/shipments/retail");
+    await ready(
+      "/shipments/retail",
+      `document.readyState === "complete" && !${hasShell} && ${alertVisible} && ${retryReady}`,
+    );
+    await evaluate(
+      "new Promise(resolve => requestIdleCallback(resolve, { timeout: 1000 }))",
+      true,
+    );
+    const revokedRetryStart = upstreamRequests.length;
+    sessionMode = "revoked";
+    await retry();
+    await ready("/login", '!document.querySelector("#workspace-content")');
+    assert.ok(
+      !upstreamRequests
+        .slice(revokedRetryStart)
+        .some(({ pathname }) => pathname === "/api/shipments"),
+    );
+    assert.ok(
+      upstreamRequests
+        .slice(retryStart)
+        .every(({ method }) => method === "GET" || method === "HEAD"),
+    );
+    retryCases.push(
+      "401 retry goes to Login without Retail read or replayed write",
+    );
 
     sessionMode = "stalled";
     await navigate(`/login?probe=${++serial}`);
@@ -474,6 +986,7 @@ async function measure(directory, port, implemented) {
     const confirmedWrite = "Đã cập nhật trạng thái khách hàng.";
     const unknownWrite = "Chưa xác định được kết quả";
     const customerReconciliation = {};
+    evidence.customerReconciliation = customerReconciliation;
     try {
       for (const [outcome, message] of [
         ["confirmed", confirmedWrite],
@@ -552,27 +1065,163 @@ async function measure(directory, port, implemented) {
       protected401: true,
       customerReconciliation,
     };
+  } catch (error) {
+    scenarioFailed = true;
+    throw error;
   } finally {
     socket?.close();
-    const shutdown = await Promise.all([
-      terminateChildProcess(chrome),
-      terminateChildProcess(app),
-    ]);
-    assert.ok(shutdown.every(({ exited }) => exited));
-    await cleanupBrowserProfile(profileDir);
+    try {
+      const shutdown = await Promise.allSettled([
+        terminateChildProcess(chrome),
+        terminateChildProcess(app),
+      ]);
+      await cleanupBrowserProfile(profileDir);
+      assert.ok(
+        shutdown.every(
+          (result) => result.status === "fulfilled" && result.value.exited,
+        ),
+        "Owned process cleanup failed",
+      );
+    } catch (error) {
+      evidence.cleanupFailure = error.message;
+      if (!scenarioFailed) throw error;
+    }
   }
 }
 
-upstream.listen(Number(new URL(upstreamOrigin).port), "127.0.0.1");
-await once(upstream, "listening");
-try {
-  const baseline = await measure(baselineDirectory, 3472, false);
-  const implementation = await measure(".", 3473, true);
-  assert.equal(baseline.counts.account, 1);
-  assert.deepEqual(Object.values(baseline.counts.server), [1, 1, 1, 1, 1]);
-  console.log(JSON.stringify({ baseline, implementation }, null, 2));
-} finally {
-  upstream.close();
-  upstream.closeAllConnections();
-  await once(upstream, "close");
+async function main() {
+  const { mode, baselineDirectory } = parseWorkspaceBrowserArgs(
+    process.argv.slice(2),
+  );
+  const output = resolve("artifacts/workspace-session");
+  await mkdir(output, { recursive: true });
+  const evidence = {
+    mode,
+    timestamp: new Date().toISOString(),
+    result: "FAIL",
+    implementation: {},
+    ...(baselineDirectory ? { baseline: {} } : {}),
+  };
+  let upstream, failure;
+  try {
+    assert.match(upstreamOrigin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/);
+    const browser = resolveBrowser();
+    const identity = await workspaceSourceIdentity();
+    evidence.tools = {
+      browser: browser.version,
+      engine: "Chromium",
+      node: process.version,
+      pnpm: spawnSync("pnpm", ["--version"], {
+        encoding: "utf8",
+        timeout: 5000,
+      }).stdout?.trim(),
+    };
+    evidence.source = identity;
+    evidence.prSourceHead = process.env.NEXORA_PR_HEAD ?? null;
+    evidence.github = process.env.GITHUB_RUN_ID
+      ? {
+          run: process.env.GITHUB_RUN_ID,
+          job: process.env.GITHUB_JOB,
+          attempt: process.env.GITHUB_RUN_ATTEMPT,
+        }
+      : null;
+
+    let baselineIdentity;
+    if (baselineDirectory) {
+      baselineIdentity = await workspaceSourceIdentity(baselineDirectory);
+      assert.equal(
+        baselineIdentity.sourceCommit,
+        "030094f8650f9386d608f3d43f4eade99b8eac23",
+      );
+      evidence.baseline.source = baselineIdentity;
+    }
+    evidence.build = await verifyWorkspaceBuild(
+      process.cwd(),
+      identity,
+      upstreamOrigin,
+    );
+    const fixtureDirectory = resolve("artifacts/workspace-session-fixture");
+    execFileSync(
+      process.execPath,
+      [
+        "scripts/build-retail-fixture.mjs",
+        fixtureDirectory,
+        "apps/web/test/fixtures/workspace-transport-entry.ts",
+      ],
+      { stdio: "inherit", timeout: 60_000 },
+    );
+    const nativeFixture = await readFile(
+      join(fixtureDirectory, "bundle.js"),
+      "utf8",
+    );
+    upstream = await createUpstream();
+    upstream.listen(Number(new URL(upstreamOrigin).port), "127.0.0.1");
+    await once(upstream, "listening", { signal: AbortSignal.timeout(5000) });
+    if (baselineDirectory) {
+      const baseline = await measure(
+        baselineDirectory,
+        3472,
+        false,
+        browser.executable,
+        evidence.baseline,
+      );
+      assert.equal(baseline.counts.account, 1);
+      assert.deepEqual(Object.values(baseline.counts.server), [1, 1, 1, 1, 1]);
+      assert.deepEqual(
+        await workspaceSourceIdentity(baselineDirectory),
+        baselineIdentity,
+      );
+    }
+    Object.assign(
+      evidence.implementation,
+      await measure(
+        ".",
+        3473,
+        true,
+        browser.executable,
+        evidence.implementation,
+      ),
+    );
+    evidence.defaultNavigation = {};
+    sessionMode = "active";
+    await measure(
+      ".",
+      3473,
+      true,
+      browser.executable,
+      evidence.defaultNavigation,
+      nativeFixture,
+    );
+    assert.deepEqual(await workspaceSourceIdentity(), identity);
+    assert.deepEqual(
+      await verifyWorkspaceBuild(process.cwd(), identity, upstreamOrigin),
+      evidence.build,
+    );
+  } catch (error) {
+    failure = error;
+    evidence.failure = error.message;
+  } finally {
+    try {
+      if (upstream?.listening) {
+        const closed = once(upstream, "close", {
+          signal: AbortSignal.timeout(5000),
+        });
+        upstream.close();
+        upstream.closeAllConnections();
+        await closed;
+      }
+    } catch (error) {
+      failure ??= error;
+      evidence.cleanupFailure = error.message;
+    }
+    evidence.result = failure ? "FAIL" : "PASS";
+    evidence.finishedAt = new Date().toISOString();
+    const json = JSON.stringify(evidence, null, 2);
+    await writeFile(join(output, "evidence.json"), json + "\n");
+    console.log(json);
+  }
+  if (failure) throw failure;
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  await main();

@@ -155,6 +155,48 @@ export function validateFoundation(
       ),
     );
   }
+  for (const lane of [workflow.jobs["release-operations"], seq]) {
+    const workspaceShared = command(
+      lane,
+      "node scripts/ci-run.mjs browser-shared pnpm --filter @nexora/shared build",
+    );
+    const workspaceBuild = command(
+      lane,
+      "node scripts/ci-run.mjs workspace-web-build node scripts/workspace-session-browser-build.mjs",
+    );
+    const workspaceProbe = command(
+      lane,
+      "node scripts/ci-run.mjs workspace-session node scripts/workspace-session-browser-checks.mjs --head-only",
+    );
+    const install = lane.steps.findIndex(
+      (step) => step.uses === "./.github/actions/ci-host-setup",
+    );
+    plainMandatory(lane.steps[install]);
+    assert.ok(
+      install < workspaceShared &&
+        workspaceShared < workspaceBuild &&
+        workspaceBuild < workspaceProbe,
+    );
+    for (const [index, id] of [
+      [workspaceShared, "browser-shared"],
+      [workspaceBuild, "workspace-web-build"],
+      [workspaceProbe, "workspace-session"],
+    ]) {
+      assert.equal(lane.steps[index].id, id);
+      if (index !== workspaceShared)
+        assert.equal(
+          lane.steps[index].env?.API_INTERNAL_URL,
+          "http://127.0.0.1:4012",
+        );
+    }
+    const upload = lane.steps.findIndex(
+      (step) => step.id === "upload-workspace-session",
+    );
+    assert.ok(upload > workspaceProbe);
+    assert.equal(lane.steps[upload].if, "always()");
+    assert.equal(lane.steps[upload].with.path, "artifacts/workspace-session");
+    assert.equal(lane.steps[upload].with["retention-days"], 14);
+  }
   const ordered = [
     "sh scripts/quality-docker.sh",
     "node scripts/pager-filter-browser-checks.mjs artifacts artifacts/pager-filter --acceptance",

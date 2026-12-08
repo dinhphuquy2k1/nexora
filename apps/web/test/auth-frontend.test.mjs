@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { loadComponent, React, render } from "./helpers/render-component.mjs";
 import { sanitizeReturnUrl } from "../lib/auth/sanitize.ts";
@@ -387,9 +388,20 @@ test("Workspace page render admits only verified user content and propagates red
   const fallback = await renderWorkspacePage(renderContent);
   assert.equal(fallback.type, "div");
   assert.equal(fallback.props.className, "unavailableInline");
-  const html = render(fallback);
+  const require = createRequire(import.meta.url);
+  const {
+    AppRouterContext,
+  } = require("next/dist/shared/lib/app-router-context.shared-runtime");
+  const html = render(
+    React.createElement(
+      AppRouterContext.Provider,
+      { value: { refresh() {} } },
+      fallback,
+    ),
+  );
   assert.match(html, /role="alert"/);
   assert.match(html, /Dịch vụ không khả dụng/);
+  assert.match(html, /<button[^>]*type="button"[^>]*>Thử lại<\/button>/);
   assert.doesNotMatch(html, /<main\b|verified-owner|verified-account/);
   assert.equal(renderContent.mock.callCount(), 1);
 
