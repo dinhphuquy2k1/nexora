@@ -1,0 +1,23 @@
+{
+  "name": "nexora-table-platform-wp0-fixture",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.34.6",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "next build --webpack"
+  },
+  "dependencies": {
+    "next": "16.3.8",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "table-v8": "npm:@tanstack/react-table@8.21.3",
+    "table-v9": "npm:@tanstack/react-table@9.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.3.0",
+    "@types/react": "19.1.16",
+    "@types/react-dom": "19.1.9",
+    "typescript": "5.9.3"
+  }
+}
