@@ -12,12 +12,12 @@ Implement the approved V3 Workspace read policy and remove redundant authenticat
 
 Task ID: NEXORA-082
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-08-workspace-http-transport-v3
-Reviewed baseline: 030094f8650f9386d608f3d43f4eade99b8eac23
-Design Snapshot: docs/tasks/design-reviews/NEXORA-082-rev-2026-12-08-workspace-http-transport-v3.md
-Design SHA-256: e0bdd9450f9209d2dae3d47d67a8329a5efe547e1a683efff62249496b76de06
+Plan revision: rev-2026-12-08-workspace-page-admission-v4
+Reviewed baseline: 7cb8f20d651d7f664eae85d3d5380d7a6c4707a6
+Design Snapshot: docs/tasks/design-reviews/NEXORA-082-rev-2026-12-08-workspace-page-admission-v4.md
+Design SHA-256: 7eda338576f52cdc4ab66abe23332a21a8931264b4b2c6271a7a5d934373ebbd
 
-The snapshot contains the read-only inspection, contracts and versioned verification plan.
+The [V3 snapshot](../design-reviews/NEXORA-082-rev-2026-12-08-workspace-http-transport-v3.md) preserves the original review of `030094f8650f9386d608f3d43f4eade99b8eac23` and its transport and authentication invariants. The V4 revision records read-only inspection and reuse for the bounded PR follow-up. It adds one production file to the approved scope. Customers and Retail will share inline admission through a route-local server render helper. Workspace Layout retains the existing full-screen path and both Pages retain their search and identity contracts.
 
 | Component             | Existing implementations                                                                                                                     | Domain owner                      | Reuse alternatives                                                      | Selected approach                                                                                                  | Rationale                                        | Risks                                                              | Verification                                                     |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
@@ -44,7 +44,7 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-Workspace read and session verification budgets, authentication admission, request boundary exceptions, and runtime verification ownership.
+Workspace read and session verification budgets, authentication admission, request boundary exceptions, and runtime verification ownership. V4 moves ownership of the two inline admission branches to the shared Workspace route helper. Frontend Architecture owns that placement.
 
 ### Canonical owners
 
