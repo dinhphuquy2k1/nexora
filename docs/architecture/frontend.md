@@ -127,7 +127,7 @@ Nexora adheres strictly to Next.js App Router boundary best practices:
 ## 4. Feature Data-Fetching & UI State Conventions
 
 - **Data Ownership**: Page and feature boundaries own API data fetching; shared UI primitives remain completely transport-agnostic.
-- **Typed SDK Usage**: All client data calls consume the generated OpenAPI SDK (`createNexoraClient()`). Direct database access or direct imports from `apps/api` are strictly disallowed.
+- **Typed Workspace Requests**: Feature APIs use `createWorkspaceApiClient()`, which configures the generated Nexora SDK and keeps the existing Workspace 401 observer. A presentation-only Page can render its feature component directly. Feature code can provide an `AbortSignal` and import generated SDK types.
 - **Truthful UI State Modeling**:
   - Always distinguish empty data from unsupported or planned features.
   - Planned features must render explicit "Chưa triển khai" indicators and must never show mock records or fake success toasts.
@@ -171,7 +171,9 @@ Nexora is a local-first shipment management platform. In foundation v0.1.0, the 
   - **Root Layout (`apps/web/app/layout.tsx`)**: Owns `html`, `body`, global `styles.css`, and application metadata. Does not render `AppShell`.
   - **Standalone Public Login Route (`apps/web/app/login/`)**: One local Nexora form for both roles, brand monogram, accessible errors, password visibility and sanitized return URL. No mode toggle or AppShell. Posts to `/api/auth/login`, then `/api/auth/mfa/verify` for ADMIN; cancel revokes the pending challenge through `/api/auth/mfa/cancel`.
   - **Public Setup Route (`apps/web/app/setup/`)**: One-time fragment secret, password confirmation, no-store/no-referrer, memory-only token and return to login without auto-login.
-  - **Protected Workspace Route Group (`apps/web/app/(workspace)/`)**: Routes (`/`, `/settings`, `/system`) reside in the `(workspace)` route group. Its Server Component layout (`apps/web/app/(workspace)/layout.tsx`) enforces server session verification via `verifyServerSession(cookie)`. Genuinely authenticated users receive `<AppShell user={result.user}>{children}</AppShell>`; unauthenticated requests redirect to `/login?from=...`; upstream backend outages fail closed with a service error banner without redirect loops.
+  - **Protected Workspace Route Group (`apps/web/app/(workspace)/`)**: The dynamic Layout calls `getWorkspaceSessionOrRedirect()` during bootstrap. Verified users enter AppShell. Unauthenticated requests go to Login with the existing sanitized pathname, and failed verification renders a full-screen unavailable alert.
+  - **Page admission**: Home, Settings, System and Carrier Connections render without an independent Page session check. Customers calls the shared server helper for verified `ownerId` and React key; Retail calls it for its React key. When a new server render verifies either identity-dependent Page, unauthenticated requests redirect to Login and upstream failures render an inline alert inside the existing shell.
+  - **Expiration detection**: The Backend authenticates and authorizes protected data access. Static content and public health can remain visible until a request verifies the current session. Layout reuse and the Router Cache can delay that request. Cross-tab identity binding and middleware pathname/query behavior are outside this contract.
 - **Route Guarding (`middleware.ts`)**: Enforces Host allowlist validation at ingress across all matched paths including `/api/*`. Provides fast loopback redirection for unauthenticated workspace requests lacking `nexora_session` cookies, and injects `x-pathname` header for downstream Server Components while avoiding network requests in middleware.
 - **Authenticated Account State (`AccountMenu`)**: Displays authenticated username with neutral “Tài khoản Nexora” subtitle and username-derived avatars. The disclosure has exactly three entries: planned/disabled Profile, native Carrier Connections Link (NEXORA-033 UI-only route), and real server-side logout destroying the session in PostgreSQL and clearing cookies. It contains no environment/runtime status, wallet/VIP or inferred role. Checks response status before redirecting and renders safe accessible error feedback on failure with retry.
 - **Upstream API Proxy (`next.config.ts`) & Server API Configuration (`lib/api/config.ts`)**: Authoritative configuration owner validates `API_INTERNAL_URL` as a required HTTP/HTTPS origin without path, credentials, query, or fragment. No implicit application fallback is permitted; Compose supplies `http://api:4000` for container runtime. Server Component session verification (`lib/api/session.ts`) queries `/api/auth/session` using this configuration, distinguishing authenticated (200), unauthenticated (401), and upstream unavailable (5xx/network) states while performing redirects strictly outside catch blocks.
@@ -184,9 +186,11 @@ Nexora is a local-first shipment management platform. In foundation v0.1.0, the 
 
 ## 9. Authentication transport and session payload validation
 
-LoginForm and AccountMenu make browser-originated, same-origin relative POST calls through the Web `/api/*` rewrite; these are not Server Actions. The reusable server session helper only performs GET, forwarding the session cookie to the explicit internal API URL. No server-originated authentication mutation or internal Origin bypass exists. Web Host validation remains ahead of proxying, including `/api/*`.
+The Workspace client injects native Fetch through the existing SDK factory. Each GET or HEAD gets a fresh 30,000 ms signal combined with the caller's signal. That signal stays active while Fetch reads the response body. Native cancellation and errors propagate to the feature. Browser suspension can pause the native active-time budget. Workspace mutations retain their existing deadlines and write settlement rules. This policy adds no retries.
 
-A server HTTP 200 session response authenticates only when `authenticated === true` and user ID/username are nonempty strings. Invalid JSON or malformed 200 payloads return unavailable service; 401 or missing cookie returns unauthenticated; upstream/network failures remain unavailable. LoginPage redirects only from the authenticated result, preventing malformed payloads from entering Workspace. AccountMenu navigates only after successful logout and retains retry behavior on revocation failure. Login displays a generic retry message for 429, covering both account lockout and the faster global admission budget without incorrectly promising a fixed five-minute wait.
+The Base SDK's default Fetch behavior is unchanged. Login and MFA use the Base SDK. Setup Password and AccountMenu Logout keep their existing same-origin POSTs. These requests do not receive a new deadline. Web forwards them through the existing rewrite and retains Host validation. Web ESLint restricts direct raw Fetch calls, direct Base SDK factory imports, direct `openapi-fetch` imports and inline per-request Fetch overrides. The named exceptions are Workspace transport, server verification, LoginForm, SetupForm and the AccountMenu logout POST.
+
+The server-side verifier makes a no-store GET to the configured internal API URL with the current session cookie and a 5,000 ms deadline. React request memoization is scoped to the server render. HTTP 200 authenticates only when `authenticated === true` and the supplied ID and username are nonempty strings. Missing cookies and 401 mean unauthenticated. Timeout, network failure, malformed payloads and other upstream errors mean unavailable. LoginPage keeps the form and displays its existing unavailable feedback when verification fails. AccountMenu renders the identity from Layout, AppShell, ShellClient and Header. It never refreshes the session on mount.
 
 PR4 owner amendment (2026-10-16) is backend-only: connect/reconnect SDK contracts do not add a Carrier Settings page, credential form or navigation item. Carrier UI remains PLANNED in a separate future task. No UI worker or shipment sync is introduced.
 
@@ -318,11 +322,7 @@ Synthetic SDK DTO adapters and the old reference oracle live only under test fix
 
 ## Account Menu — NEXORA-032
 
-AccountMenu remains an AppShell component; Header/Sidebar/Breadcrumb composition
-and workspace guards are unchanged. SessionUser contains only id/username; neither
-role/displayName nor account codes are inferred. Existing session refresh and SSR
-initial user remain the data sources. Header compatibility props do not make
-deployment state account metadata.
+AccountMenu renders inside the AppShell Header with the verified SessionUser supplied by the shell. SessionUser contains the ID and username. Deployment metadata is independent of identity.
 
 The Account disclosure has a username summary and exactly3 native entries. Profile
 remains a disabled button with its accessible Chưa triển khai description. NEXORA-033

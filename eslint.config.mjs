@@ -26,6 +26,13 @@ const directSdkFactory = {
   allowTypeImports: true,
   message: "Use createWorkspaceApiClient for workspace requests.",
 };
+const internalTransportImports = [
+  {
+    group: ["openapi-fetch/*", "@nexora/sdk/*"],
+    message:
+      "Use the Nexora SDK public types and the approved request boundary.",
+  },
+];
 const rawFetchMessage = "Use the approved HTTP request boundary.";
 const bareFetch =
   "CallExpression[callee.type='Identifier'][callee.name='fetch']";
@@ -51,7 +58,7 @@ function requestSyntax(...rawFetchSelectors) {
 }
 
 function exceptPost(path) {
-  return `${bareFetch}:not([arguments.0.value='${path}']:has(ObjectExpression.arguments > Property[key.name='method'][value.value='POST']))`;
+  return `${bareFetch}:not([arguments.0.value='${path}']:has(ObjectExpression.arguments:nth-child(2) > Property[computed=false][key.name='method'][value.value='POST']))`;
 }
 
 export default ts.config(
@@ -140,7 +147,10 @@ export default ts.config(
     rules: {
       "no-restricted-imports": [
         "error",
-        { paths: [internalSdkImport, directSdkFactory] },
+        {
+          paths: [internalSdkImport, directSdkFactory],
+          patterns: internalTransportImports,
+        },
       ],
       "no-restricted-syntax": requestSyntax(
         bareFetch,
@@ -152,7 +162,10 @@ export default ts.config(
   {
     files: [workspaceTransport, loginForm],
     rules: {
-      "no-restricted-imports": ["error", { paths: [internalSdkImport] }],
+      "no-restricted-imports": [
+        "error",
+        { paths: [internalSdkImport], patterns: internalTransportImports },
+      ],
     },
   },
   {

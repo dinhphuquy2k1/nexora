@@ -83,6 +83,11 @@ test("Web request lint rejects direct raw calls, factory imports and inline fetc
       imports,
     ],
     [
+      feature,
+      'import { createNexoraClient } from "@nexora/sdk/src/index.ts"; export const client = createNexoraClient();',
+      imports,
+    ],
+    [
       transport,
       'import createClient from "openapi-fetch"; export const client = createClient();',
       imports,
@@ -104,6 +109,12 @@ test("Web request lint rejects direct raw calls, factory imports and inline fetc
     ],
     [account, 'fetch("/api/auth/session");', syntax],
     [account, 'fetch("/api/auth/logout");', syntax],
+    [
+      account,
+      'export const logout = (method) => fetch("/api/auth/logout", { [method]: "POST" });',
+      syntax,
+    ],
+    [account, 'fetch("/api/auth/logout", {}, { method: "POST" });', syntax],
     [
       setup,
       'globalThis.fetch("/api/auth/setup-password", { method: "POST" });',

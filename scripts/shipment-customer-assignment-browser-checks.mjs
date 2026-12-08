@@ -66,6 +66,7 @@ const server = createServer(async (request, response) => {
       : null;
     httpRequests.push({ method: request.method, path, body });
     const planned = httpPlan.shift();
+    if (planned?.stall) return;
     if (planned?.hold)
       await new Promise((resolve) => {
         releaseHttp = resolve;
@@ -692,6 +693,68 @@ try {
     );
     assert.deepEqual(httpPlan, []);
     observedHttp[name] = { requests, state };
+  }
+
+  for (const outcome of ["confirmed", "unknown", "rejected"]) {
+    const name = `HTTP reconciliation timeout after ${outcome} write`;
+    await start(name, true);
+    const rejected = outcome === "rejected";
+    await openSelect(rejected ? 0 : null);
+    if (rejected) await run("confirm");
+    const shipmentId = (await evaluate("window.assignmentFixture.state"))
+      .shipmentId;
+    const target = await evaluate("window.assignmentFixture.detail(0, 1)");
+    await evaluate(`(() => {
+      const nativeTimeout = AbortSignal.timeout;
+      window.fixtureDeadlines = [];
+      window.restoreFixtureTimeout = () => { AbortSignal.timeout = nativeTimeout; };
+      AbortSignal.timeout = (ms) => {
+        window.fixtureDeadlines.push(ms);
+        return nativeTimeout(ms === 30000 ? 700 : ms);
+      };
+    })()`);
+    try {
+      httpPlan = [
+        rejected
+          ? {
+              status: 409,
+              body: { code: "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT" },
+            }
+          : {
+              status: 200,
+              body: {
+                customer: target.customer,
+                requestedCount: 1,
+                updatedCount: outcome === "unknown" ? 0 : 1,
+                assignedCount: 1,
+                reassignedCount: 0,
+                unchangedCount: 0,
+                results: [{ shipmentId, action: "ASSIGNED" }],
+              },
+            },
+        { stall: true },
+      ];
+      const startIndex = httpRequests.length;
+      await run("submit");
+      const state = await waitHttp(2);
+      assert.equal(state.writeOutcome, outcome);
+      assert.equal(state.phase, "blocked");
+      assert.equal(state.canAcknowledgeReconciliation, false);
+      assert.equal(state.completion, null);
+      assert.equal(state.notifications, 0);
+      assert.match(state.errorMessage, /Chưa thể tải dữ liệu đối chiếu/);
+      assert.deepEqual(state.toast, []);
+      const requests = httpRequests.slice(startIndex);
+      assert.deepEqual(
+        requests.map(({ method }) => method),
+        ["POST", "GET"],
+      );
+      assert.deepEqual(await evaluate("window.fixtureDeadlines"), [30_000]);
+      assert.deepEqual(httpPlan, []);
+      observedHttp[name] = { requests, state };
+    } finally {
+      await evaluate("window.restoreFixtureTimeout()");
+    }
   }
 
   assert.deepEqual(runtimeErrors, []);

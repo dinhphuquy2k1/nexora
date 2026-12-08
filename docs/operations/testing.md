@@ -67,6 +67,22 @@ Carrier unit coverage is `apps/api/test/carrier-uniship.test.cjs`: independent U
 
 `node --test apps/web/test/launcher.test.mjs` is included in the Web package test command and canonical quality. It exercises the real dev/start entrypoints against a disposable Next CLI fixture, using randomly allocated ports. Coverage includes canonical host/Docker/custom port parsing and boundaries; malformed/empty PORT; command/argument/environment propagation; normal/nonzero/signal child exit codes; sanitized actual spawn failure; occupied-port refusal without fallback or damage to the existing listener; a real EADDRINUSE after preflight; and SIGINT/SIGTERM/SIGHUP forwarding, child exit and released ports. These focused process tests supplement real Next.js HMR/runtime/browser smoke rather than replacing it.
 
+## Workspace HTTP and session boundary verification
+
+The existing Web Node runner owns native transport and behavior checks. `http-transport.test.mjs` uses the production Workspace factory, actual OpenAPI client and disposable HTTP server. It verifies the requested 30,000 ms budgets, response body cancellation, caller cancellation, request metadata, independent signals and no retry or new mutation deadline. `auth-frontend.test.mjs` owns server session and route contracts. `workspace-auth.test.mjs` owns 401 body, epoch and single-flight behavior, including timeouts. The ESLint boundary fixtures run through `pnpm test:lint` with the production configuration.
+
+Build both the reviewed baseline and the implementation with the same disposable internal origin. The focused Chromium probe uses the existing CDP startup and cleanup helpers. Run the comparison from the implementation checkout and pass the baseline checkout path. Run the Shared build and Web build in both checkouts first, using matching pinned tools and frozen installs.
+
+```sh
+pnpm --filter @nexora/shared build
+API_INTERNAL_URL=http://127.0.0.1:4012 pnpm --filter @nexora/web build
+API_INTERNAL_URL=http://127.0.0.1:4012 node scripts/workspace-session-browser-checks.mjs /absolute/path/to/baseline
+```
+
+The probe counts browser session GETs in CDP and server session GETs in the disposable upstream. The upstream distinguishes browser proxy requests using a test-only request marker. One fresh document per scenario bootstraps the layout. The probe suppresses viewport-triggered prefetch, records fresh navigation Flight requests, and checks document identity across the link click. It exercises revoked-session redirects, inline and full-screen unavailable UI at desktop and narrow widths, LoginPage after a real server verification timeout, and protected-response expiry. It also holds Customer reconciliation GETs until the instrumented Workspace deadline, then verifies retained confirmed or unknown write feedback and GET-only recovery. The existing Retail controller browser runner drives the production SDK with held reconciliation GETs and verifies confirmed, unknown and rejected write outcomes with no duplicate POST.
+
+Keep the focused results separate from the canonical Docker runtime smoke. The existing Login, AccountMenu, Customer, and Retail runners own genuine Backend login, MFA, logout, protected data access and workflow evidence. Report the implementation SHA and executed checks. Keep screenshots, manifests and detailed logs in ignored output or existing CI artifacts. A controlled short browser budget proves the actual production invocation and is not a measurement of backend latency.
+
 ## Logical PR 2 identity verification
 
 `apps/api/integration/identity-concurrency.test.cjs` creates a new UUID-named PostgreSQL database, deploys real Prisma migrations and exercises both-role login, delayed-verification hash/status changes, token replay/expiry/non-overwrite, consume/consume, consume/reissue, consume/disable and last-two-admin races using independent connections. A trigger-induced revocation failure proves transaction rollback. HTTP checks cover RBAC, safe summaries, Origin and removed provider route. Only the owned test database is dropped. The migration suite separately preserves legacy user/credential/session/file snapshots, deploys the forward migration, checks token constraints and repeated-deploy drift. No fabricated Prisma history or schema push is used.
