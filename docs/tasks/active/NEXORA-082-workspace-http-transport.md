@@ -1,6 +1,6 @@
 # NEXORA-082 · Shared HTTP transport and Workspace identity
 
-Status: PLANNED
+Status: IN PROGRESS
 Capability: PLANNED
 Verification: NOT VERIFIED
 

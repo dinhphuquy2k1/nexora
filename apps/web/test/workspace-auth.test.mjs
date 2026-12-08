@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import { createNexoraClient } from "@nexora/sdk";
 import {
   registerWorkspaceAuthBoundary,
   notifyWorkspaceSessionExpired,
@@ -881,6 +882,55 @@ test("Case 20 — Early request -> boundary registration -> strict mode remount 
     );
     cleanup2();
   } finally {
+    await close();
+  }
+});
+
+test("Workspace timeout and incomplete 401 body do not expire a session; later valid 401 still does", async () => {
+  let requestCount = 0;
+  const { url, close } = await createTestServer((request, response) => {
+    requestCount++;
+    if (requestCount === 1) return;
+    response.writeHead(401, { "Content-Type": "application/json" });
+    if (requestCount === 2) {
+      response.write('{"code":"UNAUTHORIZED"');
+      return;
+    }
+    response.end(JSON.stringify({ code: "UNAUTHORIZED" }));
+  });
+  const nativeTimeout = AbortSignal.timeout;
+  AbortSignal.timeout = () => nativeTimeout(200);
+  resetWorkspaceAuthState();
+  let expirations = 0;
+  const unregister = registerWorkspaceAuthBoundary(() => expirations++, {
+    userId: "timeout-test",
+  });
+
+  try {
+    const client = createWorkspaceApiClient(url);
+    const signal = nativeTimeout(1_500);
+    await assert.rejects(client.GET("/api/customers", { signal }), {
+      name: "TimeoutError",
+    });
+    assert.equal(signal.aborted, false);
+    assert.equal(expirations, 0);
+    await assert.rejects(client.GET("/api/customers", { signal }), (error) =>
+      ["AbortError", "TimeoutError"].includes(error.name),
+    );
+    assert.equal(signal.aborted, false);
+    assert.equal(expirations, 0);
+
+    const baseResult = await createNexoraClient(url).GET("/api/customers");
+    assert.equal(baseResult.response.status, 401);
+    assert.equal(expirations, 0);
+
+    const result = await client.GET("/api/customers");
+    assert.deepEqual(result.error, { code: "UNAUTHORIZED" });
+    assert.equal(expirations, 1);
+    assert.equal(requestCount, 4);
+  } finally {
+    unregister();
+    AbortSignal.timeout = nativeTimeout;
     await close();
   }
 });

@@ -1,5 +1,8 @@
+import { createRequestSignal } from "@nexora/sdk";
 import { cache } from "react";
 import { getApiInternalUrl } from "./config.ts";
+
+const SESSION_VERIFY_TIMEOUT_MS = 5_000;
 
 export interface SessionUser {
   id: string;
@@ -17,7 +20,7 @@ export type ServerSessionResult =
  * Distinguishes:
  * - authenticated (HTTP 200)
  * - unauthenticated (HTTP 401 or no cookie)
- * - unavailable (HTTP 5xx, network error, or DNS failure)
+ * - unavailable (HTTP 5xx, network error, DNS failure, or timeout)
  *
  * Does not throw network errors. Never catches framework redirect signals.
  */
@@ -44,6 +47,7 @@ export async function verifyServerSession(
         cookie: `nexora_session=${cookieValue}`,
       },
       cache: "no-store",
+      signal: createRequestSignal(SESSION_VERIFY_TIMEOUT_MS),
     });
 
     if (res.status === 200) {

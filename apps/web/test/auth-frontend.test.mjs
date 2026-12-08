@@ -212,6 +212,47 @@ test("verifyServerSession distinguishes authenticated, unauthenticated, and unav
   }
 });
 
+test("verifyServerSession forwards its cookie with no-store and returns unavailable on a 5s budget", async () => {
+  const { verifyServerSession } = await import("../lib/api/session.ts");
+  const oldUrl = process.env.API_INTERNAL_URL;
+  const oldFetch = globalThis.fetch;
+  const oldTimeout = AbortSignal.timeout;
+  const controller = new globalThis.AbortController();
+  const budgets = [];
+  let request;
+  try {
+    process.env.API_INTERNAL_URL = "http://session.invalid";
+    AbortSignal.timeout = (ms) => {
+      budgets.push(ms);
+      return controller.signal;
+    };
+    globalThis.fetch = async (url, init) => {
+      request = { url, ...init };
+      if (!init.signal) throw new Error("Missing session deadline");
+      controller.abort(
+        new globalThis.DOMException("Session timed out", "TimeoutError"),
+      );
+      init.signal.throwIfAborted();
+    };
+
+    assert.deepEqual(await verifyServerSession("fixture-cookie"), {
+      status: "unavailable",
+      reason: "Session timed out",
+    });
+    assert.deepEqual(budgets, [5_000]);
+    assert.equal(request.url, "http://session.invalid/api/auth/session");
+    assert.deepEqual(request.headers, {
+      cookie: "nexora_session=fixture-cookie",
+    });
+    assert.equal(request.cache, "no-store");
+  } finally {
+    AbortSignal.timeout = oldTimeout;
+    globalThis.fetch = oldFetch;
+    if (oldUrl === undefined) delete process.env.API_INTERNAL_URL;
+    else process.env.API_INTERNAL_URL = oldUrl;
+  }
+});
+
 test("malformed HTTP 200 session payloads never authenticate", async () => {
   const { verifyServerSession } = await import("../lib/api/session.ts");
   const oldFetch = globalThis.fetch;
