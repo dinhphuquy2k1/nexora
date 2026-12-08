@@ -65,6 +65,39 @@ Customer column order and grouped cell presentation, availability of list contro
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
 | Focused Customer presentation, retention and mutation checks | Focused Node suite on the implementation worktree with Node 24.19.0: 57 passed. The pre-change run failed on the old list DOM and registry. | 2026-12-08 | PASS   |
 
+| Initial Customer presentation capture and old running assertions | Iteration `29291c4` reproduced a 390px page-level overflow and a 12px track movement between overflowing and short tables. The old shared header oracle and page-one text expectation also failed during the follow-up browser runs. Local changes scoped hidden descriptions, reserved scrollbar space, corrected the loaded-row selector, exercised both fixture pages and centered the native header checkbox. | 2026-12-08 | FAIL |
+| Customer production route, existing GET-only CDP presentation phase | `CUSTOMER_PRESENTATION_SUITE=1 node /workspace/work/capture-customer-list.mjs candidate` reached `PRODUCTION_CUSTOMER_PRESENTATION_PASS` at 22:27 ICT on clean `26d2bb5c8013badfbc2517fd42a0e29c121f5745`, Web build `LKgJoPN10_7SgSAtrutTu`, Chromium 156.0.8078.79. Six responsive widths, a 40-row fixture, 100px actual vertical scroll, up to 601px horizontal scroll, native controls, search and history, error/denial and read-supersession assertions passed. The scratch exporter then missed `BUILD_ID` because a host typecheck rebuilt Web concurrently. Screenshots, CDP output and the recorded build receipt existed before that exporter error. | 2026-12-08 | PASS |
+| Workspace server verification and Customer write reconciliation | `API_INTERNAL_URL=http://127.0.0.1:4012 CI=true node scripts/workspace-session-browser-checks.mjs --head-only` passed at 22:24 ICT on clean `308428f74dfbb2de225ed7172315bc2753135247` using the recorded Web build. Evidence JSON SHA-256 `e7af0cef4cef5ecb400b92f0eb23cf98ab4284224f05801ccb2c376d3d258394`. | 2026-12-08 | PASS |
+| Independent review | Read-only source and visual review covered the seven-column contract, scoped CSS, accessible and disabled controls, existing behavior, and test oracles. The independent reviewer reported 32 passing tests and flagged obsolete selectors, long-line measurement and narrow overflow. Follow-up commits addressed those findings and the new Chromium run exercised the affected paths. | 2026-12-08 | PASS |
+
+### Visual comparison
+
+The baseline application build came from `0376f93` before the administrative
+closure commit. The ZIP preview used the supplied fixture and local Inter. The
+bash capture metadata records the checkout at capture time. The source identity
+of the prototype is the ZIP digest in the immutable snapshot. Matched desktop
+images use Chromium 156.0.8078.79, 1400×778 CSS px, DPR 1, default zoom,
+expanded desktop sidebar, initial scroll, all statuses and 14 synthetic customer
+identities with 10 per page. Baseline, reference and candidate images were opened
+and compared by region. The narrow candidate capture uses 390×844. Additional
+captures cover one row, filtered empty, cold loading, long and missing email,
+and a controlled 503 on the production route.
+
+The measured reference starts the table near (255, 248), with a 36px header and
+53.44px rows. The candidate uses the Workspace gutters at (265, 257), shared
+typography, actions and Pager, a 35px header and 53px rows. The implementation
+retains 8px shared block padding because the shared 36px actions give closer row
+density than the proposed 10px block padding in the snapshot. The table is 1104px
+wide through loaded, empty and loading states in the matched viewport. The
+mobile document scroll width is exactly 390px. Availability, counts and search
+support follow the list API, and the default page size is 20. The original
+baseline, reference and candidate matched-shot SHA-256 values are respectively
+`159e880c685d98a63426591a0b72921fdc99d9b3273281a9c0d275868c1d5cc8`,
+`51a15c60609691ef6f20317d998af3fe55e3678f8169d98baa2560dc7e3f6adf` and
+`e5441b762ce33ab5af60f4ef3918499ba7117d8b43753715752765650876b6c3`.
+
 ## Limitations
 
-The browser comparison, independent review and canonical hosted gates are pending.
+Canonical Docker, authenticated runtime smoke and hosted merge-checkout evidence
+are tracked on the task's PR. The comparison uses disposable fixture records and
+local prototype assets.
