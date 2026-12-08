@@ -68,6 +68,8 @@ Workspace read and session verification budgets, authentication admission, reque
 | Local Docker development quality and release browser smoke                                                             | `sh scripts/quality-docker.sh` and `sh scripts/runtime-smoke.sh` with the documented build CA override. Rootless Docker VFS exhausted space during image build or disposable container creation. The serial no-build runtime retry failed at the same storage boundary.                                   | 2026-12-08 | FAIL   |
 | First full local quality run reached the Customer SDK vocabulary compiler fixture                                      | `NODE_ENV=production API_INTERNAL_URL=http://api:4000 NEXT_TELEMETRY_DISABLED=1 pnpm quality` at `15485b8a7575db3fa59dd59d6ff8e3c644bfbda2`; the fixture's TypeScript host reported TS5097, resolved below                                                                                                | 2026-12-08 | FAIL   |
 | The existing Customer SDK vocabulary fixture compiles and detects both negative mutations                              | `node --test --test-reporter=tap --test-name-pattern='shared labels and SDK agreement' apps/api/test/customer.test.cjs` after enabling the no-emit compiler option                                                                                                                                        | 2026-12-08 | PASS   |
+| Original runtime smoke outage oracle at the preceding head                                                             | [Foundation release step 14](https://github.com/dinhphuquy2k1/nexora/actions/runs/47990463264/job/147221571436#step:14:1) at `70cddb029284f18851c7c05132427df6ec2735d8`, HTTP 200, assertion rejected static text in Flight scripts. Correction is documented below.                                      | 2026-12-08 | FAIL   |
+| Compiled Next response distinguishes static Flight text from rendered and authenticated content                        | Disposable HTTP 503 against the baseline and compiled V3. Both returned the rendered unavailable card without Settings content or AppShell markup. Only the implementation carried the static Settings string in Flight scripts.                                                                          | 2026-12-08 | PASS   |
 
 ### Provenance and request counts
 
@@ -91,6 +93,10 @@ Independent reviewer found no P1 production issue. P2 requested direct timeout e
 ### Resolved PLAN ISSUE
 
 The first full local quality run reached `apps/api/test/customer.test.cjs` at the Customer SDK type-contract fixture. Its independent no-emit compiler reported TS5097 when resolving the SDK barrel's native TypeScript re-export. Added only `allowImportingTsExtensions` to that test compiler. The baseline zero-diagnostics assertion and both negative vocabulary-mutation assertions remain in place. Production API, domain, schema and generated SDK types are untouched.
+
+### Resolved PLAN ISSUE — Workspace outage smoke oracle
+
+Hosted Foundation run 47990463264 failed `WORKSPACE_OUTAGE_FAIL_CLOSED` at HTTP 200 because `scripts/auth-runtime-smoke.mjs` treated the string “Cài đặt” anywhere in the response as protected content. The compiled baseline and implementation both returned the unavailable alert and no AppShell markup during a disposable 503. On the implementation, Next.js also serialized the presentation-only Settings string inside Flight scripts. The compiled HTTP reproduction found zero rendered Settings markup in both revisions. The smoke now checks rendered markup for the alert and shell, and checks the raw response for authenticated identity. This adjustment keeps the approved V3 admission contract and Backend boundaries.
 
 ### Local verification remaining
 
