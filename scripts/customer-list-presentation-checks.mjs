@@ -12,11 +12,12 @@ import {
   verifyListOverrides,
   verifyEmptyViewport,
 } from "./list-presentation-checks.mjs";
+import { verifyCustomerTableGeometry } from "./workspace-geometry-checks.mjs";
 import { dismissCustomerToasts } from "./customer-read-races.mjs";
 
 async function sticky(evaluate) {
   const m = await evaluate(
-    `(()=>{const t=document.querySelector('table'),v=t.parentElement,h=t.tHead.rows[0],r=t.querySelector('tbody tr[data-skeleton]')||[...t.tBodies[0].rows].find(r=>r.cells.length===9),rect=e=>{const x=e.getBoundingClientRect();return{left:x.left,right:x.right,top:x.top,bottom:x.bottom,width:x.width}},a=r.cells[0],b=r.cells[1],s=getComputedStyle;return{scroll:v.scrollLeft,top:v.scrollTop,max:v.scrollWidth-v.clientWidth,maxY:v.scrollHeight-v.clientHeight,v:rect(v),first:rect(a),second:rect(b),ordinary:rect(r.cells[2]),header:[rect(h.cells[0]),rect(h.cells[1])],position:[s(a).position,s(b).position],opaque:[s(a).backgroundColor,s(b).backgroundColor],offset:parseFloat(s(t).getPropertyValue('--_customer-code-offset'))}})()`,
+    `(()=>{const t=document.querySelector('table'),v=t.parentElement,h=t.tHead.rows[0],r=t.querySelector('tbody tr[data-skeleton]')||t.querySelector('tbody tr[data-customer-id]'),rect=e=>{const x=e.getBoundingClientRect();return{left:x.left,right:x.right,top:x.top,bottom:x.bottom,width:x.width}},a=r.cells[0],b=r.cells[1],s=getComputedStyle;return{scroll:v.scrollLeft,top:v.scrollTop,max:v.scrollWidth-v.clientWidth,maxY:v.scrollHeight-v.clientHeight,v:rect(v),first:rect(a),second:rect(b),ordinary:rect(r.cells[2]),header:[rect(h.cells[0]),rect(h.cells[1])],position:[s(a).position,s(b).position],opaque:[s(a).backgroundColor,s(b).backgroundColor],offset:parseFloat(s(t).getPropertyValue('--_customer-selection-width'))}})()`,
   );
   assert.deepEqual(m.position, ["sticky", "sticky"]);
   assert.ok(Math.abs(m.first.left - m.v.left) < 1);
@@ -145,7 +146,7 @@ export async function verifyCustomerListPresentation({
   };
   const ready = () =>
     until(
-      "document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length===20",
+      "document.querySelectorAll('tbody tr[data-customer-id]').length===20",
     );
   socket.addEventListener("message", listener);
   await send("Fetch.enable", {
@@ -170,8 +171,9 @@ export async function verifyCustomerListPresentation({
     });
     const pendingLayout = async (manual) => {
       await until("document.querySelectorAll('tr[data-skeleton]').length===5");
+      await verifyCustomerTableGeometry({ evaluate });
       const m = await evaluate(
-        `(()=>{const b=document.querySelector('button[aria-label="Làm mới"]'),svg=b.querySelector('svg');return {probeInstalled:!!window.customerLoadingProbe,fallback:window.customerLoadingProbe?.fallbackSeen??false,title:!!document.querySelector('#customer-heading'),tabs:!!document.querySelector('[role=tablist]'),toolbar:!!document.querySelector('[data-list-toolbar]'),search:!!document.querySelector('#customer-search'),header:!!document.querySelector('thead'),pager:!!document.querySelector('[data-list-pagination-footer]'),rows:document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length,empty:!!document.querySelector('[data-empty-state]'),busy:b.getAttribute('aria-busy'),disabled:b.disabled,animation:getComputedStyle(svg).animationName,height:b.getBoundingClientRect().height,text:b.textContent}})()`,
+        `(()=>{const b=document.querySelector('button[aria-label="Làm mới"]'),svg=b.querySelector('svg');return {probeInstalled:!!window.customerLoadingProbe,fallback:window.customerLoadingProbe?.fallbackSeen??false,title:!!document.querySelector('#customer-heading'),tabs:!!document.querySelector('[role=tablist]'),toolbar:!!document.querySelector('[data-list-toolbar]'),search:!!document.querySelector('#customer-search'),header:!!document.querySelector('thead'),pager:!!document.querySelector('[data-list-pagination-footer]'),rows:document.querySelectorAll('tbody tr[data-customer-id]').length,empty:!!document.querySelector('[data-empty-state]'),busy:b.getAttribute('aria-busy'),disabled:b.disabled,animation:getComputedStyle(svg).animationName,height:b.getBoundingClientRect().height,text:b.textContent}})()`,
       );
       assert.equal(
         m.probeInstalled,
@@ -306,7 +308,7 @@ export async function verifyCustomerListPresentation({
     );
     assert.equal(
       await evaluate(
-        "document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length",
+        "document.querySelectorAll('tbody tr[data-customer-id]').length",
       ),
       20,
     );
@@ -372,7 +374,7 @@ export async function verifyCustomerListPresentation({
       );
       assert.equal(
         await evaluate(
-          "document.querySelectorAll('tbody tr:not([data-skeleton]) td[data-column=detail]').length",
+          "document.querySelectorAll('tbody tr[data-customer-id]').length",
         ),
         kind === "denied" ? 0 : 20,
       );
@@ -409,15 +411,28 @@ export async function verifyCustomerListPresentation({
       "document.querySelector('table').parentElement.scrollLeft=160;true",
     );
     await listFrames(evaluate);
-    await sticky(evaluate);
+    const scrolledSkeleton = await sticky(evaluate);
+    assert.ok(
+      scrolledSkeleton.scroll > 0,
+      "skeleton must actually scroll horizontally",
+    );
     // A rendered skeleton can precede the CDP requestPaused event.
     for (let i = 0; i < 150 && held.length === 0; i++)
       await new Promise((resolve) => setTimeout(resolve, 100));
     assert.ok(held.length > 0);
+    const loadingColumns = await verifyCustomerTableGeometry({ evaluate });
     mode = "ready";
     for (const p of held.splice(0)) await fulfill(p.requestId, p.request);
     await ready();
+    const loadedColumns = await verifyCustomerTableGeometry({ evaluate });
+    const trackWidths = ({ headers }) =>
+      headers.map(({ left, right }) => right - left);
+    assert.deepEqual(trackWidths(loadedColumns), trackWidths(loadingColumns));
     await verifyListOverrides(evaluate);
+    const [firstCustomer] = customerListFixture({
+      page: 2,
+      pageSize: 20,
+    }).customers;
     const measurements = [];
     for (const [width, height] of [
       [1440, 900],
@@ -434,7 +449,23 @@ export async function verifyCustomerListPresentation({
         mobile: false,
       });
       await listFrames(evaluate);
-      await verifyListPresentation(evaluate);
+      await verifyListPresentation(evaluate, { requireRow: true });
+      await verifyCustomerTableGeometry({ evaluate });
+      const clippedLines = await evaluate(`(() => {
+        const row = document.querySelector('tbody tr[data-customer-id]');
+        const lines = [row.querySelector('[data-column=customer] a > span'), row.querySelector('[data-column=contact] > div > span:last-child')];
+        return lines.map(line => {
+          const style = getComputedStyle(line);
+          return {
+            text: line.textContent,
+            clipped: line.scrollWidth > line.clientWidth && style.overflowX === 'hidden' && style.textOverflow === 'ellipsis' && style.whiteSpace === 'nowrap',
+          };
+        });
+      })()`);
+      assert.deepEqual(clippedLines, [
+        { text: firstCustomer.name, clipped: true },
+        { text: firstCustomer.email, clipped: true },
+      ]);
       await evaluate(
         "document.querySelector('table').parentElement.scrollLeft=0;document.querySelector('table').parentElement.scrollTop=0;true",
       );
@@ -471,9 +502,16 @@ export async function verifyCustomerListPresentation({
         scrolled.top > 0,
       "sticky test needs real horizontal AND vertical movement",
     );
+    assert.ok(
+      Math.abs(scrolled.header[0].top - scrolled.v.top) < 1 &&
+        Math.abs(
+          scrolled.first.top + scrolled.top - scrolled.header[0].bottom,
+        ) < 1,
+      "header stays pinned while body rows move vertically",
+    );
     assert.equal(
       await evaluate(
-        "(()=>{const e=document.querySelector('th[data-column=code]'),r=e.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('th')===e})()",
+        "(()=>{const e=document.querySelector('th[data-column=customer]'),r=e.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('th')===e})()",
       ),
       true,
     );
@@ -490,10 +528,71 @@ export async function verifyCustomerListPresentation({
     await evaluate(
       "document.querySelector('table').parentElement.scrollLeft=0;true",
     );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1400,
+      height: 778,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await listFrames(evaluate);
+    const loadedContract = await evaluate(`(() => {
+      const row = document.querySelector('tbody tr[data-customer-id]');
+      const header = document.querySelector('thead input[type=checkbox]');
+      const actions = [...row.querySelectorAll('[data-column=actions] button')];
+      const select = row.querySelector('input[type=checkbox]');
+      const identity = row.querySelector('[data-column=customer] a');
+      const details = [...document.querySelectorAll('[data-list-command-deck] button:disabled')]
+        .filter(button => button.hasAttribute('aria-describedby'));
+      return {
+        id: row.dataset.customerId, href: identity.getAttribute('href'),
+        count: document.querySelectorAll('tbody tr[data-customer-id]').length,
+        identityLines: identity.children.length,
+        contactLines: row.querySelector('[data-column=contact] > div').children.length,
+        disabled: [header, select, actions[0], ...details].map(control => ({
+          disabled: control.disabled,
+          description: document.getElementById(control.getAttribute('aria-describedby'))?.textContent.trim(),
+        })),
+        unknowns: ['packages','addresses'].map(key => row.querySelector('[data-column=' + key + ']').textContent.trim()),
+        actionCount: actions.length,
+      };
+    })()`);
+    assert.equal(loadedContract.count, 20);
+    assert.equal(
+      loadedContract.href,
+      `/customers/${encodeURIComponent(loadedContract.id)}`,
+    );
+    assert.equal(loadedContract.identityLines, 2);
+    assert.equal(loadedContract.contactLines, 2);
+    assert.equal(loadedContract.actionCount, 3);
+    assert.equal(
+      loadedContract.disabled.length,
+      6,
+      "two selection controls and four unavailable actions",
+    );
+    assert.ok(
+      loadedContract.disabled.every((c) => c.disabled && c.description),
+    );
+    assert.deepEqual(loadedContract.unknowns, [
+      "—Số kiện hàng chưa khả dụng",
+      "—Số địa chỉ chưa khả dụng",
+    ]);
+    const beforeDisabledClick = events.length;
+    for (const selector of [
+      "tbody tr[data-customer-id] [data-column=selection] input",
+      "tbody tr[data-customer-id] [data-column=actions] button:disabled",
+    ]) {
+      await pickerPointer(send, evaluate, selector);
+      assert.equal(await evaluate("location.pathname"), "/customers");
+    }
+    assert.equal(
+      events.length,
+      beforeDisabledClick,
+      "disabled controls must not open detail or request data",
+    );
     // Existing genuine Customer checks exercise Edit/Power writes and native detail navigation.
     // Here only geometry/focus is changed on synthetic rows.
     await evaluate(
-      "document.querySelector('td[data-column=code] a').focus();true",
+      "document.querySelector('td[data-column=customer] a').focus();true",
     );
     assert.equal(
       await evaluate(

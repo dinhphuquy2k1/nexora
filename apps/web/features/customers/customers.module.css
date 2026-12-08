@@ -20,7 +20,7 @@
   flex-wrap: wrap;
 }
 @media (max-width: 639px) {
-  .exportLabel {
+  .unavailableActionLabel {
     display: none;
   }
 }
@@ -80,6 +80,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  flex-wrap: wrap;
+  justify-content: flex-end;
   margin-left: auto;
 }
 .filterBadge {
@@ -137,94 +139,101 @@
   overflow: hidden;
 }
 .tableViewport {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
   container-type: inline-size;
 }
-.detailLink:focus-visible {
+.tableViewport:focus-visible {
   outline: 2px solid var(--focus-ring-on-light);
   outline-offset: -2px;
-}
-.tableViewport:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-}
-.table {
-  --_customer-code-offset: 0px;
 }
 .tableRow {
   cursor: pointer;
 }
+.tableRow [data-no-row-click] {
+  cursor: default;
+}
 .statusBand {
   min-width: 0;
 }
-.tableEmpty tbody {
-  height: 100%;
+.table {
+  --_customer-selection-width: 0px;
 }
+.tableEmpty tbody,
 .tableEmpty {
   height: 100%;
 }
-.table th:first-child,
-.table td:first-child,
-.table th:last-child,
-.table td:last-child {
+.table .centeredColumn {
   text-align: center;
+  white-space: nowrap;
 }
-.detailCell {
-  text-align: center;
+.table [data-column="selection"],
+.table [data-column="actions"] {
+  padding-inline: var(--space-1);
 }
-td.detailCell a.detailLink {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  min-height: 26px;
-  border-radius: var(--radius-sm);
-  background-color: var(--color-surface-subtle);
-  color: var(--color-text-muted);
-  flex-shrink: 0;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease;
+.tableCheckbox {
+  display: flex;
+  width: fit-content;
+  min-height: 0;
+  margin-inline: auto;
+  gap: 0;
+  cursor: default;
 }
-td.detailCell a.detailLink:hover {
-  background-color: var(--color-primary);
-  color: var(--color-white);
+.tableCheckbox > input {
+  margin: 0;
+}
+.cellStack,
+.identityLink {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-1) / 2);
+  min-width: 0;
+}
+.identityLink {
+  color: var(--color-primary);
   text-decoration: none;
 }
-.codeCell {
-}
-.codeLink {
-  color: var(--color-accent-text);
-  font-family: monospace;
-  font-weight: var(--font-weight-bold);
-  text-decoration: none;
-}
-.codeLink:hover {
+.identityLink:hover .customerName {
   text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.identityLink:focus-visible {
+  outline: 2px solid var(--focus-ring-on-light);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.customerName,
+.customerCode,
+.phoneText,
+.emailText {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .customerName {
+  font-size: var(--type-table-cell-size);
   font-weight: var(--font-weight-bold);
-  color: var(--color-primary);
-  white-space: normal;
+  line-height: var(--line-height-snug);
 }
-.phoneCell {
+.customerCode,
+.phoneText {
   font-family: monospace;
   font-variant-numeric: tabular-nums;
-  font-weight: var(--font-weight-medium);
-  color: var(--color-text);
-  white-space: nowrap;
 }
-.emailCell {
+.customerCode,
+.emailText {
   color: var(--color-text-muted);
-  white-space: normal;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-snug);
 }
-.statusCell {
-  text-align: center;
-  white-space: nowrap;
+.phoneText {
+  color: var(--color-primary);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-snug);
 }
 .statusChip {
   display: inline-flex;
@@ -258,37 +267,27 @@ td.detailCell a.detailLink:hover {
 .chipDotInactive {
   background-color: var(--color-status-pending-dot);
 }
-.dateCell {
-  text-align: center;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.addressCountCell {
-  text-align: center;
-}
-.addressCountBadge {
+.countMarker {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-full);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   background-color: var(--color-surface-subtle);
-  color: var(--color-primary);
+  color: var(--color-text-muted);
+}
+.table [data-column="packages"] .countMarker {
+  border: 1px solid var(--color-border);
 }
 .addressCountIcon {
   color: var(--color-accent);
-}
-.actionCell {
-  text-align: center;
 }
 .actionGroup {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
   vertical-align: middle;
 }
 .actionGroup .powerDeactivate {
@@ -528,6 +527,7 @@ td.detailCell a.detailLink:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-1);
   padding: 1px var(--space-2);
   border-radius: var(--radius-full);
   background: var(--color-surface-subtle);
@@ -788,57 +788,37 @@ td.detailCell a.detailLink:hover {
   overflow-y: auto;
 }
 
-.skeletonCell {
-  display: block;
-  margin-block: 0;
-}
-.skeleton_detail {
-  width: 26px;
-  height: 26px;
-  border-radius: var(--radius-sm);
+.skeleton_selection {
+  width: var(--checkbox-indicator-default);
+  height: var(--checkbox-indicator-default);
   margin-inline: auto;
 }
-.skeleton_code {
+.skeletonPrimary,
+.skeletonSecondary {
+  height: 16px;
   width: 88%;
-  height: 16px;
-  margin-inline: auto;
 }
-.skeleton_name {
-  width: 90%;
-  height: 16px;
-  margin-inline: auto;
+.skeletonSecondary {
+  height: 13px;
+  width: 64%;
 }
-.skeleton_phone {
-  width: 88%;
-  height: 16px;
-  margin-inline: auto;
-}
-.skeleton_email {
-  width: 90%;
-  height: 16px;
-  margin-inline: auto;
-}
+.skeleton_packages,
 .skeleton_addresses {
   width: 44px;
   height: 20px;
-  border-radius: var(--radius-full);
   margin-inline: auto;
 }
 .skeleton_status {
   width: 104px;
   height: 22px;
-  border-radius: var(--radius-sm);
-  margin-inline: auto;
-}
-.skeleton_created {
-  width: 85%;
-  height: 16px;
   margin-inline: auto;
 }
 .skeletonActionBtn {
   width: var(--control-size-default);
   height: var(--control-size-default);
   border-radius: var(--control-radius);
+  /* Leave a visible gap while matching the standard action target. */
+  clip-path: inset(var(--space-1) round var(--radius-sm));
 }
 
 .staleFeedback {
@@ -849,27 +829,27 @@ td.detailCell a.detailLink:hover {
   padding: var(--space-2);
 }
 
-/* Identity cells share the opaque row surface and rendered first-column offset. */
-.stickyDetail,
-.stickyCode {
+/* Keep the two pinned cells opaque against horizontal scrolling. */
+.table .stickySelection,
+.table .stickyCustomer {
   position: sticky;
   z-index: 2;
+  border-inline-end: 1px solid var(--color-border);
 }
-.stickyDetail {
+.stickySelection {
   left: 0;
 }
-.stickyCode {
-  left: var(--_customer-code-offset);
+.stickyCustomer {
+  left: var(--_customer-selection-width);
 }
-.tableRow .stickyDetail,
-.tableRow .stickyCode,
-tr[data-skeleton] .stickyDetail,
-tr[data-skeleton] .stickyCode {
+.table tbody .stickySelection,
+.table tbody .stickyCustomer {
   background-color: var(--_list-row-background);
 }
-.table thead .stickyDetail,
-.table thead .stickyCode {
+.table thead .stickySelection,
+.table thead .stickyCustomer {
   background: var(--color-primary);
+  border-inline-end-color: var(--color-border-on-dark);
   z-index: 4;
 }
 

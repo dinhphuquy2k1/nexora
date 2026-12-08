@@ -674,11 +674,11 @@ function analyzeCssPolicy(fileList, declaredTokens, allowlist = new Set()) {
       declarations.some(
         (d) =>
           d.selector.trim() === ".table" &&
-          d.property === "--_customer-code-offset" &&
+          d.property === "--_customer-selection-width" &&
           d.value.trim() === "0px",
       )
     )
-      localTokens.add("--_customer-code-offset");
+      localTokens.add("--_customer-selection-width");
     // Component-private derived values, constrained to their owner and bindings.
     const derived = ownsControls
       ? [

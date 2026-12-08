@@ -1,7 +1,7 @@
 import { RefreshButton } from "../../components/list/RefreshButton.tsx";
 import { ListToolbar } from "../../components/list/ListToolbar.tsx";
-import { SearchInput } from "@nexora/ui";
-import { Search, X } from "lucide-react";
+import { Button, SearchInput } from "@nexora/ui";
+import { ChevronDown, PanelsTopLeft, Search, X } from "lucide-react";
 import type { Query } from "./types.ts";
 import styles from "./customers.module.css";
 export function CustomerFilters({
@@ -73,6 +73,19 @@ export function CustomerFilters({
               </button>
             </div>
           )}
+          <span id="customer-display-description" className={styles.srOnly}>
+            Hiện dùng tab trạng thái dạng đường kẻ.
+          </span>
+          <Button
+            variant="secondary"
+            disabled
+            aria-describedby="customer-display-description"
+            title="Hiện dùng tab trạng thái dạng đường kẻ"
+          >
+            <PanelsTopLeft size={16} aria-hidden="true" />
+            Hiển thị
+            <ChevronDown size={12} aria-hidden="true" />
+          </Button>
           <RefreshButton
             refreshing={reloading}
             onClick={onReload}

@@ -262,33 +262,31 @@ toast. Legacy or malformed issue responses use existing safe feedback.
 The 400 is a confirmed rejection. Unknown write outcomes still use the
 existing GET reconciliation and explicit recovery.
 
-### M2 reference presentation & 100% DOM parity reconciliation
+### Customer List reference presentation
 
-Customer list follows the approved reference ZIP (`CustomerListView.tsx` and `src/App.tsx`) with strict DOM structure parity:
+`/customers` uses the protected Workspace frame and a three-tier command deck.
+The title row contains tracking share, Excel export and Add Customer. Three
+shared line tabs display backend counts for Tất cả khách hàng, Đang hoạt động
+and Ngừng hoạt động. The toolbar pairs the customer code, name and phone search
+with applied-filter feedback, Hiển thị and refresh. An exact-phone URL filter
+continues to use the existing query and clear action.
 
-- **Command Deck Header**: NEXORA-074 replaces the historical no-divider row with shared Tier B title spacing/divider/action structure. Disabled Excel stays truthful and Add remains an enabled emphasis action under the same guards.
-- **Status Tabs**: Three canonical-label line tabs (Tất cả/Đang hoạt động/Ngừng hoạt động) compose shared TabBar and count badges. Manual activation supersedes the historical segmented automatic keyboard behavior. Freshness/busy and hidden status announcements remain; no visible stale/loading label.
-- **Search Toolbar**: Controlled width (~460px desktop, max 480px, responsive on mobile), left-aligned; right-aligned actions cluster with conditional `Đang lọc` badge and `Làm mới` refresh button. Advanced filter accordion (`<details>`) and exact phone form are completely removed from the rendered DOM.
-- **Customer Table (9 columns)**: Exactly 9 columns in order:
-  1. `CHI TIẾT` (Eye icon navigation)
-  2. `MÃ KHÁCH HÀNG` (Monospace orange link)
-  3. `HỌ VÀ TÊN` (Bold primary text)
-  4. `SỐ ĐIỆN THOẠI` (Monospace tabular numbers)
-  5. `EMAIL` (Muted text, fallback `—`)
-  6. `SỐ ĐỊA CHỈ` (Displays neutral unavailable marker `—` with `MapPin` icon; avoids N+1 detail queries while preserving 9-column layout)
-  7. `TRẠNG THÁI` (Status chip with dot indicator)
-  8. `NGÀY TẠO` (Localized date `vi-VN`)
-  9. `THAO TÁC` (Action group containing both `Edit` and `Power` status toggle button)
-     Header, 5-row Skeleton, and real data rows share the authoritative `customerColumns` registry (`columns.ts`) and persistent `<colgroup>`. During loading transitions, the header and `<colgroup>` remain mounted and fixed; text placeholders occupy 85–90% of usable cell width with balanced `margin-inline: auto` margins, and both skeleton and real single-line rows measure 44.5px height. Content-height changes (e.g. 5 skeleton rows becoming 1 real row) are expected content transitions; table geometry and column positions maintain zero horizontal movement across all result counts (0, 1, 2, 3, 5, 10) and responsive viewports (375px to 1920px).
-- **Pagination**: Default `pageSize: 20` across query parser, state initialization, fallback, and selector. Options: `[5, 10, 20, 50, 100]`.
-- **Shared Workspace Frames**: Navigation metadata selects standard/wide. Header inner and main share centered1600px standard frame or unlimited wide frame, with24/16/12px responsive gutters. MainWrapper scrolls both together; Customer-only pathname padding is removed. See [Design System](design-system.md).
+The native table renders selection, customer, contact, packages, addresses,
+status and actions in that order. The customer cell groups name and code in one
+native detail link. The contact cell groups phone and email, with `—` for a
+missing email. Both cells keep their full DOM text. Creation dates remain in
+Customer Detail. The column registry owns the colgroup, header, five skeleton
+rows and empty-state span. The header sticks vertically, and the selection and
+customer columns stick horizontally. The footer stays outside the table viewport
+and reports authoritative range and totals. The page size defaults to 20, with
+choices of 5, 10, 20, 50 and 100.
 
-#### Feature compatibility ledger:
-
-- **Excel Export**: `DISABLED` — Rendered in approved header structure as disabled with accessible explanation; no fake file download or invented backend endpoint.
-- **Address Count in List**: `DISABLED` — Rendered as neutral `—` marker with tooltip; real address management and counts are accessible via Customer Detail page; avoids N+1 API requests.
-- **Power Status Toggle**: `SUPPORTED` — Powered by authorized `customerApi.update(id, { status })` contract; toggles `ACTIVE` ↔ `INACTIVE` with pending spinner, refreshed backend stats, and error recovery.
-- **Backend Statistics**: `SUPPORTED` — Driven by real `CustomerStatsDto` via `CustomerStatsBar`, preserving query, cache, and stale-response protections. Real counts are never substituted with current-page counts.
+| Capability                                        | List behavior                                                                                                                                     |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Selection, tracking share, Excel export, Hiển thị | Native disabled controls with accessible explanations and no request handlers                                                                     |
+| Package and address counts                        | `—` and a screen-reader description for each count because the list response lacks aggregates                                                     |
+| Add, Edit and Power                               | Existing authorized actions and read/write guards. Power updates status through `customerApi.update` and retains the existing read reconciliation |
+| Tab counts and status                             | Counts come from `CustomerStatsDto` under the existing scope and freshness checks. Row badges use the backend label and status                    |
 
 ## Shared validation boundary (NEXORA-031)
 

@@ -1,10 +1,17 @@
 import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import listTable from "../../components/list/ListTable.module.css";
 import Link from "next/link";
-import { Button, StatusBadge, EmptyState, buttonClassName } from "@nexora/ui";
+import { Button, Checkbox, StatusBadge, EmptyState } from "@nexora/ui";
 import {
-  Eye,
+  Package,
+  Share2,
   Edit3,
   Power,
   MapPin,
@@ -19,11 +26,57 @@ import { customerColumns, customerTableMinWidth } from "./columns.ts";
 import { Feedback } from "./Feedback.tsx";
 import styles from "./customers.module.css";
 type CustomerColumnKey = (typeof customerColumns)[number]["key"];
-function getStickyColumnClass(key: CustomerColumnKey): string | undefined {
-  if (key === "detail") return styles.stickyDetail;
-  if (key === "code") return styles.stickyCode;
-  return undefined;
+const columnClass: Partial<Record<CustomerColumnKey, string>> = {
+  selection: `${styles.stickySelection} ${styles.centeredColumn}`,
+  customer: styles.stickyCustomer,
+  packages: styles.centeredColumn,
+  addresses: styles.centeredColumn,
+  status: styles.centeredColumn,
+  actions: styles.centeredColumn,
+};
+const selectionDescription = "Chưa hỗ trợ thao tác hàng loạt.";
+const shareDescription = "Chia sẻ theo dõi chưa khả dụng.";
+
+function UnavailableCount({
+  icon,
+  description,
+}: {
+  icon: ReactNode;
+  description: string;
+}) {
+  return (
+    <span className={styles.countMarker}>
+      {icon}
+      <span aria-hidden="true">—</span>
+      <span className={styles.srOnly}>{description}</span>
+    </span>
+  );
 }
+
+function SkeletonCell({ column }: { column: CustomerColumnKey }) {
+  if (column === "actions")
+    return (
+      <div className={styles.actionGroup}>
+        {[0, 1, 2].map((id) => (
+          <span
+            key={id}
+            className={`${listTable.skeleton} ${styles.skeletonActionBtn}`}
+          />
+        ))}
+      </div>
+    );
+  if (column === "customer" || column === "contact")
+    return (
+      <div className={styles.cellStack}>
+        <span className={`${listTable.skeleton} ${styles.skeletonPrimary}`} />
+        <span className={`${listTable.skeleton} ${styles.skeletonSecondary}`} />
+      </div>
+    );
+  return (
+    <span className={`${listTable.skeleton} ${styles[`skeleton_${column}`]}`} />
+  );
+}
+
 const tones = {
   [CustomerStatus.ACTIVE]: true,
   [CustomerStatus.INACTIVE]: false,
@@ -127,19 +180,21 @@ export function CustomerTable({
       />
     );
   const tableRef = useRef<HTMLTableElement>(null);
-  const detailWidth =
-    customerColumns.find((column) => column.key === "detail")?.width ?? 0;
+  const descriptionId = useId();
+  const selectionHint = descriptionId + "-selection";
+  const shareHint = descriptionId + "-share";
+  const selectionWidth = customerColumns[0].width;
   useLayoutEffect(() => {
     const table = tableRef.current;
     const cell = table?.querySelector<HTMLTableCellElement>(
-      'th[data-column="detail"]',
+      'th[data-column="selection"]',
     );
     if (!table || !cell) return;
-    // The rounded min-width distributes spare pixels; sticky offset must use rendered width.
+    // Sticky offsets follow the actual first-column boundary at each zoom and width.
     const update = () => {
       const width = cell.getBoundingClientRect().width;
       if (width > 0)
-        table.style.setProperty("--_customer-code-offset", `${width}px`);
+        table.style.setProperty("--_customer-selection-width", `${width}px`);
     };
     update();
     const observer =
@@ -176,12 +231,18 @@ export function CustomerTable({
           </Button>
         </div>
       )}
+      <span id={selectionHint} className={styles.srOnly}>
+        {selectionDescription}
+      </span>
+      <span id={shareHint} className={styles.srOnly}>
+        {shareDescription}
+      </span>
       <table
         ref={tableRef}
         style={
           {
             minWidth: customerTableMinWidth,
-            "--_customer-code-offset": `${detailWidth}px`,
+            "--_customer-selection-width": `${selectionWidth}px`,
           } as CSSProperties
         }
         data-stale={rows.length > 0 && (loading || !!error)}
@@ -191,19 +252,33 @@ export function CustomerTable({
         <caption className={styles.srOnly}>Danh sách khách hàng</caption>
         <colgroup>
           {customerColumns.map((column) => (
-            <col key={column.key} style={{ width: column.width }} />
+            <col
+              key={column.key}
+              data-column={column.key}
+              style={"flexible" in column ? undefined : { width: column.width }}
+            />
           ))}
         </colgroup>
         <thead>
           <tr>
-            {customerColumns.map((column) => (
+            {customerColumns.map(({ key, label }) => (
               <th
-                key={column.key}
+                key={key}
                 scope="col"
-                data-column={column.key}
-                className={getStickyColumnClass(column.key)}
+                data-column={key}
+                className={columnClass[key]}
               >
-                {column.label}
+                {key === "selection" ? (
+                  <Checkbox
+                    className={styles.tableCheckbox}
+                    disabled
+                    aria-label="Chọn tất cả khách hàng trên trang này"
+                    aria-describedby={selectionHint}
+                    title={selectionDescription}
+                  />
+                ) : (
+                  label
+                )}
               </th>
             ))}
           </tr>
@@ -217,166 +292,163 @@ export function CustomerTable({
                 data-skeleton="true"
                 aria-hidden="true"
               >
-                {customerColumns.map((column) => {
-                  let cellClass = styles[`${column.key}Cell`];
-                  if (column.key === "name") cellClass = styles.customerName;
-                  else if (column.key === "created")
-                    cellClass = styles.dateCell;
-                  else if (column.key === "addresses")
-                    cellClass = styles.addressCountCell;
-                  else if (column.key === "actions")
-                    cellClass = styles.actionCell;
-
-                  return (
-                    <td
-                      key={column.key}
-                      className={[cellClass, getStickyColumnClass(column.key)]
-                        .filter(Boolean)
-                        .join(" ")}
-                      data-column={column.key}
-                    >
-                      {column.key === "actions" ? (
-                        <div className={styles.actionGroup}>
-                          <span
-                            className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonActionBtn}`}
-                          />
-                          <span
-                            className={`${listTable.skeleton} ${styles.skeletonCell} ${styles.skeletonActionBtn}`}
-                          />
-                        </div>
-                      ) : (
-                        <span
-                          className={`${listTable.skeleton} ${styles.skeletonCell} ${styles[`skeleton_${column.key}`]}`}
-                        />
-                      )}
-                    </td>
-                  );
-                })}
+                {customerColumns.map(({ key }) => (
+                  <td key={key} data-column={key} className={columnClass[key]}>
+                    <SkeletonCell column={key} />
+                  </td>
+                ))}
               </tr>
             ))
           ) : empty ? (
             <tr>
-              <td colSpan={9} className={styles.stateCell}>
+              <td colSpan={customerColumns.length} className={styles.stateCell}>
                 <div className={styles.statePanel}>{state}</div>
               </td>
             </tr>
           ) : (
-            rows.map((c) => (
-              <tr
-                key={c.id}
-                className={`${listTable.row} ${styles.tableRow}`}
-                onClick={(e) => {
-                  const target = e.target as HTMLElement;
-                  if (
-                    target.closest(
-                      "a, button, input, select, textarea, [data-no-row-click]",
-                    )
-                  ) {
-                    return;
-                  }
-                  onView?.(c.id);
-                }}
-              >
-                <td
-                  data-column="detail"
-                  className={`${styles.detailCell} ${getStickyColumnClass("detail")}`}
-                >
-                  <Link
-                    data-size="default"
-                    className={buttonClassName(
-                      "ghost",
-                      true,
-                      styles.detailLink,
-                    )}
-                    href={`/customers/${encodeURIComponent(c.id)}`}
-                    aria-label={`Xem ${c.code}`}
-                    title="Xem chi tiết hồ sơ & quản lý địa chỉ"
-                  >
-                    <Eye size={15} />
-                  </Link>
-                </td>
-                <td
-                  data-column="code"
-                  className={`${styles.codeCell} ${getStickyColumnClass("code")}`}
-                >
-                  <Link
-                    className={styles.codeLink}
-                    href={`/customers/${encodeURIComponent(c.id)}`}
-                  >
-                    {c.code}
-                  </Link>
-                </td>
-                <td className={styles.customerName}>{c.name}</td>
-                <td className={styles.phoneCell}>{c.phone}</td>
-                <td className={styles.emailCell}>{c.email ?? "—"}</td>
-                <td className={styles.addressCountCell}>
-                  <span
-                    className={styles.addressCountBadge}
-                    title="Số địa chỉ khả dụng trong chi tiết hồ sơ"
-                  >
-                    <MapPin
-                      size={12}
-                      className={styles.addressCountIcon}
-                      aria-hidden="true"
-                    />
-                    <span>—</span>
-                  </span>
-                </td>
-                <td className={styles.statusCell}>
-                  <CustomerBadge
-                    status={c.status}
-                    statusLabel={c.statusLabel}
+            rows.map((customer) => {
+              const active = customer.status === CustomerStatus.ACTIVE;
+              const toggling = togglingId === customer.id;
+              const cells: Record<CustomerColumnKey, ReactNode> = {
+                selection: (
+                  <Checkbox
+                    className={styles.tableCheckbox}
+                    disabled
+                    aria-label={`Chọn khách hàng ${customer.code}`}
+                    aria-describedby={selectionHint}
+                    title={selectionDescription}
                   />
-                </td>
-                <td className={styles.dateCell}>{customerDate(c.createdAt)}</td>
-                <td
-                  className={styles.actionCell}
-                  onClick={(e) => e.stopPropagation()}
-                >
+                ),
+                customer: (
+                  <Link
+                    href={`/customers/${encodeURIComponent(customer.id)}`}
+                    className={styles.identityLink}
+                  >
+                    <span className={styles.customerName}>{customer.name}</span>
+                    <span className={styles.customerCode}>{customer.code}</span>
+                  </Link>
+                ),
+                contact: (
+                  <div className={styles.cellStack}>
+                    <span className={styles.phoneText}>{customer.phone}</span>
+                    {customer.email ? (
+                      <span className={styles.emailText}>{customer.email}</span>
+                    ) : (
+                      <span className={styles.emailText}>
+                        <span aria-hidden="true">—</span>
+                        <span className={styles.srOnly}>Chưa có email</span>
+                      </span>
+                    )}
+                  </div>
+                ),
+                packages: (
+                  <UnavailableCount
+                    icon={<Package size={12} aria-hidden="true" />}
+                    description="Số kiện hàng chưa khả dụng"
+                  />
+                ),
+                addresses: (
+                  <UnavailableCount
+                    icon={
+                      <MapPin
+                        size={12}
+                        className={styles.addressCountIcon}
+                        aria-hidden="true"
+                      />
+                    }
+                    description="Số địa chỉ chưa khả dụng"
+                  />
+                ),
+                status: (
+                  <CustomerBadge
+                    status={customer.status}
+                    statusLabel={customer.statusLabel}
+                  />
+                ),
+                actions: (
                   <div className={styles.actionGroup}>
                     <Button
                       icon
                       variant="ghost"
-                      onClick={() => onEdit(c)}
+                      disabled
+                      aria-label={`Chia sẻ theo dõi ${customer.code}`}
+                      aria-describedby={shareHint}
+                      title={shareDescription}
+                    >
+                      <Share2 size={14} aria-hidden="true" />
+                    </Button>
+                    <Button
+                      icon
+                      variant="ghost"
+                      onClick={() => onEdit(customer)}
                       disabled={editUnavailable}
-                      aria-label={`Sửa ${c.code}`}
+                      aria-label={`Sửa ${customer.code}`}
                       title="Chỉnh sửa thông tin khách hàng"
                     >
-                      <Edit3 size={15} />
+                      <Edit3 size={15} aria-hidden="true" />
                     </Button>
                     <Button
                       icon
                       variant="ghost"
                       className={
-                        c.status === CustomerStatus.ACTIVE
-                          ? styles.powerDeactivate
-                          : styles.powerActivate
+                        active ? styles.powerDeactivate : styles.powerActivate
                       }
-                      onClick={() => onToggleStatus?.(c)}
+                      onClick={() => onToggleStatus?.(customer)}
                       disabled={powerUnavailable}
-                      aria-busy={togglingId === c.id}
+                      aria-busy={toggling}
                       aria-label={
-                        c.status === CustomerStatus.ACTIVE
-                          ? `Tạm ngừng hoạt động ${c.code}`
-                          : `Kích hoạt lại ${c.code}`
+                        active
+                          ? `Tạm ngừng hoạt động ${customer.code}`
+                          : `Kích hoạt lại ${customer.code}`
                       }
                       title={
-                        c.status === CustomerStatus.ACTIVE
+                        active
                           ? "Tạm ngừng hoạt động"
                           : "Kích hoạt lại tài khoản"
                       }
                     >
                       <Power
                         size={14}
-                        className={
-                          togglingId === c.id ? styles.spin : undefined
-                        }
+                        className={toggling ? styles.spin : undefined}
+                        aria-hidden="true"
                       />
                     </Button>
                   </div>
-                </td>
-              </tr>
-            ))
+                ),
+              };
+              return (
+                <tr
+                  key={customer.id}
+                  data-customer-id={customer.id}
+                  className={`${listTable.row} ${styles.tableRow}`}
+                  onClick={(event) => {
+                    if (
+                      (event.target as HTMLElement).closest(
+                        "a, button, input, select, textarea, [data-no-row-click]",
+                      )
+                    )
+                      return;
+                    onView?.(customer.id);
+                  }}
+                >
+                  {customerColumns.map(({ key }) => (
+                    <td
+                      key={key}
+                      data-column={key}
+                      data-no-row-click={
+                        key === "selection" ||
+                        key === "contact" ||
+                        key === "actions" ||
+                        undefined
+                      }
+                      className={columnClass[key]}
+                    >
+                      {cells[key]}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>

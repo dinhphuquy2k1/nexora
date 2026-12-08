@@ -1,5 +1,5 @@
 import { TabBar, TabCountBadge, type TabBarItem } from "@nexora/ui";
-import { Layers, CircleCheck, CircleMinus } from "lucide-react";
+import { UsersRound, UserRoundCheck, UserRoundMinus } from "lucide-react";
 import { CustomerStatus, CustomerStatusLabelsVi } from "@nexora/shared";
 import type { Query, Stats } from "./types.ts";
 import styles from "./customers.module.css";
@@ -7,20 +7,20 @@ type CustomerTabKey = "all" | NonNullable<Query["status"]>;
 const CUSTOMER_TAB_ITEMS: readonly TabBarItem<CustomerTabKey>[] = [
   {
     id: "all",
-    title: "Tất cả",
-    icon: <Layers size={16} />,
+    title: "Tất cả khách hàng",
+    icon: <UsersRound size={16} />,
     activeIconColor: "var(--color-primary)",
   },
   {
     id: CustomerStatus.ACTIVE,
     title: CustomerStatusLabelsVi[CustomerStatus.ACTIVE],
-    icon: <CircleCheck size={16} />,
+    icon: <UserRoundCheck size={16} />,
     activeIconColor: "var(--color-status-success-text)",
   },
   {
     id: CustomerStatus.INACTIVE,
     title: CustomerStatusLabelsVi[CustomerStatus.INACTIVE],
-    icon: <CircleMinus size={16} />,
+    icon: <UserRoundMinus size={16} />,
     activeIconColor: "var(--color-status-pending-text)",
   },
 ];

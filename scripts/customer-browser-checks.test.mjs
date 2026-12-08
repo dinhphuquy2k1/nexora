@@ -60,7 +60,7 @@ test("static CDP expressions are valid JavaScript before a genuine browser run",
   );
   for (const selector of [
     'button[data-variant="emphasis"]',
-    "main tbody tr:nth-child(2) td:nth-child(7)>span",
+    'main tbody tr[data-customer-id="synthetic"] td[data-column=status] > span',
     String.raw`button[aria-label="Quoted \" name"]`,
   ])
     new AsyncFunction(`return ${customerContrastExpression(selector)}`);

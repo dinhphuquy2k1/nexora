@@ -35,5 +35,6 @@ test("CustomerStatsBar uses native shared line tabs without Button press effects
   );
   assert.equal((html.match(/<button[^>]*role="tab"/g) || []).length, 3);
   assert.match(html, /class="tabIndicator"/);
+  assert.match(html, /Tất cả khách hàng/);
   assert.doesNotMatch(html, /data-press-effect|data-variant/);
 });

@@ -48,13 +48,13 @@ function presentation() {
     t = cs(title),
     bar = cs(toolbar),
     head = cs(th);
-  const row = table
-      .querySelector(
-        "tbody tr[data-package-id],tbody tr:not([data-skeleton]) td[data-column=detail]",
-      )
-      ?.closest("tr"),
+  const customer = th.dataset.column === "selection";
+  const row = table.querySelector(
+      customer ? "tbody tr[data-customer-id]" : "tbody tr[data-package-id]",
+    ),
     cells = row ? [...row.cells] : [];
   return {
+    customer,
     brand: {
       width: brand.getBoundingClientRect().width,
       height: brand.getBoundingClientRect().height,
@@ -122,7 +122,10 @@ function presentation() {
     noOverflow: document.documentElement.scrollWidth <= innerWidth,
   };
 }
-export async function verifyListPresentation(evaluate) {
+export async function verifyListPresentation(
+  evaluate,
+  { requireRow = false } = {},
+) {
   await evaluate("document.fonts.ready");
   const m = await evaluate(`(${presentation.toString()})()`);
   assert.equal(m.noOverflow, true);
@@ -153,14 +156,18 @@ export async function verifyListPresentation(evaluate) {
     size: m.expected.body,
     heading: m.expected.heading,
     block: m.expected.gap,
-    inline: m.expected.block,
+    inline: m.customer ? m.expected.compact : m.expected.block,
     collapse: "separate",
   });
+  if (requireRow) assert.ok(m.body.length > 0, "a loaded list row is required");
   for (const cell of m.body) {
     assert.equal(cell.block, m.expected.gap);
     assert.equal(
       cell.inline,
-      cell.column === "index" ? m.expected.compact : m.expected.block,
+      cell.column === "index" ||
+        (m.customer && ["selection", "actions"].includes(cell.column))
+        ? m.expected.compact
+        : m.expected.block,
     );
   }
   for (const height of m.controls) assert.equal(height, m.expected.control);

@@ -27,7 +27,7 @@ Button, TextInput, Select, Textarea and Checkbox accept size="default"|"medium"|
 <Textarea rows={6} />
 ```
 
-Button variants primary(default), secondary, ghost, ghost-on-dark and emphasis share size/state/focus/disabled behavior, with button `font-weight: 500` (`--font-weight-medium`) and input/textarea `font-weight: 400` (`--font-weight-normal`). Dark-surface header close controls use `ghost-on-dark` (`--color-text-on-dark-muted`, hover `--color-surface-on-dark-hover` + `--color-text-on-dark`, focus `--focus-ring-on-dark`). Labels stay single-line within the selected fixed height; consuming action/feedback groups wrap between controls rather than wrapping a label inside 36px. `icon` gives a square target; consumers supply an accessible name. Real navigation stays a real Link; `buttonClassName` shares presentation with `data-size` without changing link semantics (except documented `26px` Customer `.detailLink` dense-table action).
+Button variants primary(default), secondary, ghost, ghost-on-dark and emphasis share size/state/focus/disabled behavior, with button `font-weight: 500` (`--font-weight-medium`) and input/textarea `font-weight: 400` (`--font-weight-normal`). Dark-surface header close controls use `ghost-on-dark` (`--color-text-on-dark-muted`, hover `--color-surface-on-dark-hover` + `--color-text-on-dark`, focus `--focus-ring-on-dark`). Labels stay single-line within the selected fixed height; consuming action/feedback groups wrap between controls rather than wrapping a label inside 36px. `icon` gives a square target; consumers supply an accessible name. Real navigation stays a real Link; `buttonClassName` shares presentation with `data-size` without changing link semantics.
 
 Textarea shares font, padding, radius and states, defaults rows3, honors explicit `rows` (including `rows={1}` and `rows={2}`) and vertical resize, and enforces a three-line minimum (`calc(var(--_control-line-height) * 3 + var(--_control-padding-y) * 2 + 2px)` = `78px` default / `86px` medium / `106px` large) for `.textarea:not([rows="1"]):not([rows="2"])`; it is never forced to 36px tall. Checkbox's label is the interactive target; indicator dimensions are separate. One-line native Input types reuse TextInput; no speculative DatePicker, Radio, Switch, Combobox or multi-select framework. Native multiple Select remains auto-height, not a 36px listbox.
 
@@ -129,7 +129,7 @@ The canonical project color specification is owned by this document, and the act
 - **Strict Role-Based Semantics**: Every production color has an explicit design role. Raw colors belong solely in the root foundation palette (`tokens.css`) and must never be hardcoded in feature CSS.
 - **Three-Tier Token Architecture**: Foundation (raw values) → Semantic (application roles) → Component (private consumer mappings).
 - **Prohibition of Automatic Palette Shifting**: Do not automatically darken backgrounds or change white text to navy to satisfy WCAG AA.
-- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with documented 26px Customer `.detailLink` and scoped Retail compact `20px`–`24px` and inline-text Button presentations), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
+- **Non-Color Accessibility Invariant**: All other accessibility requirements remain strictly enforced: semantic HTML, accessible ARIA labels and states, keyboard navigation (Tab/Shift+Tab/Arrow navigation), 36px standard click targets (with scoped Retail compact `20px`–`24px` and inline-text Button presentations), visible focus rings (`:focus-visible`), modal focus traps, and screen reader announcements.
 - **Focus Indication & Non-Interactive Layout Surfaces**: Visible focus rings (`:focus-visible`) belong strictly to interactive controls (buttons, links, inputs, selects, textareas). Non-interactive programmatic focus containers, such as `<main id="workspace-content" tabIndex={-1}>` (`.contentArea`), receive programmatic focus during route transitions and skip-navigation without rendering visual focus outlines (`.contentArea:focus { outline: none; }`). This prevents unintended rectangular border artifacts around the main workspace surface while maintaining accessibility focus management and keyboard navigation flow.
 - **Self-Contained Contract**: This specification is self-contained and independent of any external files or temporary archives.
 
@@ -235,16 +235,15 @@ immutable NEXORA-031 snapshots, not a parallel active visual requirement.
 
 #### Search, Filter Chip & Table Geometry
 
-Customer search icon uses `--color-search-icon` (`#94A3B8`); search input uses shared `--control-bg` and `--control-border` (with normal shared focus semantics). Customer status dots use `--color-status-success-dot`/`--color-status-pending-dot`; these are semantic roles mapped to the same existing foundation colors. Shared `ListTable` and Customer table header and cells retain only horizontal bottom-row separators; no vertical gridlines. The Retail Packages table (`retail-packages.module.css`) applies feature-local vertical column dividers (`1px solid color-mix(in srgb, var(--color-white) 10%, transparent)` / `15%` on `th`, `1px solid var(--color-border)` on `td`) per [NEXORA-077 v2](../tasks/design-reviews/NEXORA-077-rev-2026-12-03-retail-customer-column-v2.md). The table's scroll region keeps its `:focus-visible` indicator, separate from non-interactive main content.
+Customer search icon uses `--color-search-icon` (`#94A3B8`); search input uses shared `--control-bg` and `--control-border` (with normal shared focus semantics). Customer status dots use `--color-status-success-dot`/`--color-status-pending-dot`; these are semantic roles mapped to the same existing foundation colors. Shared `ListTable` supplies horizontal row separators. Customer adds vertical dividers to its pinned selection and identity columns. The Retail Packages table (`retail-packages.module.css`) applies feature-local vertical column dividers (`1px solid color-mix(in srgb, var(--color-white) 10%, transparent)` / `15%` on `th`, `1px solid var(--color-border)` on `td`) per [NEXORA-077 v2](../tasks/design-reviews/NEXORA-077-rev-2026-12-03-retail-customer-column-v2.md). The table's scroll region keeps its `:focus-visible` indicator, separate from non-interactive main content.
 
-| Element                      | Background Token         | Background Value            | Foreground Token            | Foreground Value            | Border Token / Value                                                      |
-| :--------------------------- | :----------------------- | :-------------------------- | :-------------------------- | :-------------------------- | :------------------------------------------------------------------------ |
-| **Search Input**             | `--control-bg`           | `#F8FAFC`                   | `--color-text` (`#1F2937`)  | Placeholder `#94A3B8`       | `--control-border` (`#CBD5E1`)                                            |
-| **Filter Chip ("Đang lọc")** | `--color-filter-chip-bg` | `#FFFBEB`                   | `--color-filter-chip-text`  | `#92400E`                   | `rgba(251, 191, 36, 0.6)`                                                 |
-| **Filter Clear Action**      | `transparent`            | `transparent`               | `--color-filter-chip-clear` | `#B45309` (hover `#78350F`) | `none`                                                                    |
-| **Detail Link (Eye)**        | `--color-surface-subtle` | `#F1F5F9` (hover `#172B4D`) | `--color-text-muted`        | `#64748B` (hover `#FFFFFF`) | `none` (radius 6px)                                                       |
-| **Table Header**             | `--color-primary`        | `#172B4D`                   | `--color-text-on-dark`      | `#FFFFFF`                   | Bottom divider: `1px solid var(--color-border)`; no vertical cell borders |
-| **Table Rows**               | `--color-surface`        | `#FFFFFF` (hover `#F8FAFC`) | `--color-text`              | `#1F2937`                   | Bottom divider only: `1px solid var(--color-border)`                      |
+| Element                      | Background Token         | Background Value            | Foreground Token            | Foreground Value            | Border Token / Value                            |
+| :--------------------------- | :----------------------- | :-------------------------- | :-------------------------- | :-------------------------- | :---------------------------------------------- |
+| **Search Input**             | `--control-bg`           | `#F8FAFC`                   | `--color-text` (`#1F2937`)  | Placeholder `#94A3B8`       | `--control-border` (`#CBD5E1`)                  |
+| **Filter Chip ("Đang lọc")** | `--color-filter-chip-bg` | `#FFFBEB`                   | `--color-filter-chip-text`  | `#92400E`                   | `rgba(251, 191, 36, 0.6)`                       |
+| **Filter Clear Action**      | `transparent`            | `transparent`               | `--color-filter-chip-clear` | `#B45309` (hover `#78350F`) | `none`                                          |
+| **Table Header**             | `--color-primary`        | `#172B4D`                   | `--color-text-on-dark`      | `#FFFFFF`                   | Bottom divider: `1px solid var(--color-border)` |
+| **Table Rows**               | `--color-surface`        | `#FFFFFF` (hover `#F8FAFC`) | `--color-text`              | `#1F2937`                   | Bottom divider: `1px solid var(--color-border)` |
 
 ### 4. Governance & Token Change Approval
 
@@ -257,7 +256,7 @@ Customer search icon uses `--color-search-icon` (`#94A3B8`); search input uses s
 
 ## Shared workspace and asynchronous feedback migration
 
-Keyed read/statistics retention, nine-column colgroup/Skeleton and modal-aware Toast are implemented in v3 stages 2–4; browser verification remains pending. Standard/wide frame migration is implemented in stage 5; final browser geometry remains required. Source implementation is not runtime PASS. Do not create LayoutProvider/global state manager, Customer-only Toast or stats hook/request.
+Keyed read/statistics retention, native colgroup and skeleton, and modal-aware Toast follow the v3 Workspace migration. Customer List now uses the seven-column contract below. Standard/wide frame behavior remains owned by the Workspace frame.
 
 The frame contract uses the same Header/content inline gutters 24 desktop / 16 ≤ 900 / 12 ≤ 600, standard max-width 1600 including gutters and wide unrestricted; preserve sidebar 240/72, Header 56 and SSR/mobile behavior. Customer owns column geometry and backend-field truth; shared UI owns generic interaction. Exact backend row/address/status/session rules remain outside this document.
 
@@ -287,7 +286,7 @@ Panel accepts existing title/children/className plus optional `density` and `act
 
 Disabled Input/Textarea presentation takes precedence when readonly and invalid are also present; those enabled-state rules exclude `:disabled`. Genuine state probes wait real CSS transitions, verify focus/invalid-focus distinction and compare the combined disabled presentation, restoring native attributes/focus afterward.
 
-Fixed-column Customer name/email text wraps within the column and retains complete DOM text plus keyboard Detail links; it cannot paint over neighboring columns. The same native colgroup owns row/Skeleton/header widths. Browser Range checks validate both padded header text and actual data-cell content, including long fixtures.
+Customer List uses two stacked lines in each customer and contact cell. Long text can truncate within each line while the full text stays in the DOM. Name and code share a keyboard-accessible detail link. Browser measurements check each rendered line against its own cell, including long fixtures.
 
 Pending/inactive status text uses its semantic pending foreground mapped to gray-600 (`#475569`), with light background `#F1F5F9` and border `#CBD5E1`. Active status uses emerald-50 (`#ECFDF5`), emerald-700 (`#047857`) text, and emerald-200 (`#A7F3D0`) border.
 
@@ -295,24 +294,29 @@ Retained Customer statistics keep fresh/stale/unavailable metadata without addin
 
 ### Customer table skeleton and geometry
 
-customerColumns remains the header/body/skeleton width authority: detail80, code144,
-name240, phone152, email200, addresses104, status156, created128, actions104;
-rounded minimum1312px. NEXORA-074 supersedes historical6px/4px cell gutters and
-44.5px nominal row height with the shared list contract below. Do not force row
-heights: normal36px actions plus8px block gutters and a1px separator yield53px;
-long text can expand. Customer detailLink stays26px. Five decorative skeletons keep
-feature-owned column shapes/widths and match action/real-row geometry. Shared paint,
-pulse and reduced motion belong to ListTable CSS; no global loading framework.
+`customerColumns` owns the native table tracks. The minimum width is 944px,
+with 44px selection, 216px each for customer and contact, 112px packages,
+96px addresses, 144px status and 116px actions. Customer and contact share
+extra space. Shared 36px actions and 8px block gutters produce about 53px for
+normal loaded and skeleton rows, including the separator. Feature CSS shapes
+five decorative skeleton rows. Shared ListTable styles supply paint and
+reduced-motion behavior.
+
+The header pins vertically. Selection and customer cells pin horizontally, with
+the identity offset measured from the rendered selection header. Feature-owned
+vertical dividers mark these pins. Sticky cells use opaque surface colors and
+follow row hover; the sticky header uses the dark header background and sits
+above both pinned columns. A single local viewport reserves scrollbar space to
+keep the tracks steady when the row count changes. The Pager sits in a separate
+footer.
 
 Header/colgroup stay mounted. Accepted same-query snapshots remain internally; manual
 toolbar refresh renders the existing five skeletons instead of real rows or confirmed
 empty. Background revalidation retains its existing visible-row behavior. Full-key
-changes clear incompatible rows; busy/hidden status remain. Customer state placement uses
-its visible scroll viewport, with a natural-height header. Customer sticky detail/
-code cells share header/data/skeleton identities and opaque row surface. Layout
-measures actual detail width because rounded min-width distributes fractional pixels;
-one local ResizeObserver remeasures resize and disconnects on cleanup. No scroll
-listener or per-frame React state. Column widths and business actions are unchanged.
+changes clear incompatible rows and keep asynchronous announcements. Customer
+state placement uses the visible scroll viewport, with a natural-height header.
+A local ResizeObserver keeps the pin offset aligned through resizes and
+disconnects on cleanup.
 
 ## Retail column picker corrective contract (M3 v6)
 
@@ -431,7 +435,7 @@ Neutral shared table styles use type-table-cell/type-table-heading, uppercase
 semibold dark headers,8px block/12px inline cell gutters, horizontal separators and
 tabular numbers. Feature geometry remains local. Fixed40px Retail index preserves
 its4px inline dense-cell gutter while block becomes8px; this accommodates its native
-36px action without changing column/control widths. Customer detail action stays26px.
+36px action without changing column/control widths.
 Rows and sticky cells share one opaque surface/subtle-hover source and matching
 transition/reduced-motion behavior. Intersections sit above ordinary headers, body
 sticky cells and ordinary cells; native Overlay remains top-layer authority.

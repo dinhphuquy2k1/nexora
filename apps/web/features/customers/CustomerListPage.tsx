@@ -25,7 +25,7 @@ import {
   isFreshCustomerRecoveryRead,
   verifyCustomerRecoveryById,
 } from "./mutation-policy.ts";
-import { Users, Plus, FileSpreadsheet } from "lucide-react";
+import { Users, Plus, FileSpreadsheet, Share2 } from "lucide-react";
 import { CustomerPagination } from "./CustomerPagination.tsx";
 import { CustomerStatsBar } from "./CustomerStatsBar.tsx";
 import { CustomerFilters } from "./CustomerFilters.tsx";
@@ -356,14 +356,33 @@ export function CustomerListPage({
         ariaLabel="Command deck khách hàng"
         actions={
           <>
+            <span id="customer-share-description" className={styles.srOnly}>
+              Chia sẻ theo dõi chưa khả dụng.
+            </span>
+            <span id="customer-export-description" className={styles.srOnly}>
+              Xuất danh sách khách hàng ra Excel chưa khả dụng.
+            </span>
+            <Button
+              variant="secondary"
+              disabled
+              aria-label="Chia sẻ theo dõi"
+              aria-describedby="customer-share-description"
+              title="Chia sẻ theo dõi chưa khả dụng"
+            >
+              <Share2 size={16} aria-hidden="true" />
+              <span className={styles.unavailableActionLabel}>
+                Chia sẻ theo dõi
+              </span>
+            </Button>
             <Button
               variant="secondary"
               disabled
               aria-label="Xuất Excel (chưa khả dụng)"
-              title="Chức năng xuất báo cáo danh sách khách hàng ra tệp Excel hiện chưa được hỗ trợ bởi hệ thống máy chủ."
+              aria-describedby="customer-export-description"
+              title="Xuất danh sách khách hàng ra Excel chưa khả dụng"
             >
               <FileSpreadsheet size={16} aria-hidden="true" />
-              <span className={styles.exportLabel}>Xuất Excel</span>
+              <span className={styles.unavailableActionLabel}>Xuất Excel</span>
             </Button>
             <Button
               variant="emphasis"

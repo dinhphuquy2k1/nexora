@@ -297,16 +297,14 @@ export async function verifyCustomerControls({ send, evaluate, checks }) {
 
 export async function verifyCustomerStatusContrast({ evaluate, checks }) {
   checks.step("CUSTOMER_STATUS_AND_COUNT_CONTRAST");
-  const base = "main tbody tr:not([data-skeleton]) td:nth-child(7)>span";
-  const count = await evaluate(
-    `document.querySelectorAll(${JSON.stringify(base)}).length`,
+  const customerIds = await evaluate(
+    "Array.from(document.querySelectorAll('main tbody tr[data-customer-id]'), row => row.dataset.customerId)",
   );
-  assert.ok(count > 0, "actual status chips required");
-  const selectors = [];
-  for (let i = 0; i < count; i++)
-    selectors.push(
-      `main tbody tr:not([data-skeleton]):nth-child(${i + 1}) td:nth-child(7)>span`,
-    );
+  assert.ok(customerIds.length > 0, "actual Customer rows required");
+  const selectors = customerIds.map(
+    (id) =>
+      `main tbody tr[data-customer-id=${JSON.stringify(id)}] td[data-column=status] > span`,
+  );
   selectors.push("main [role=tab][aria-selected=true] [data-tab-count-badge]");
   for (const selector of selectors) {
     const result = await evaluate(customerContrastExpression(selector));
