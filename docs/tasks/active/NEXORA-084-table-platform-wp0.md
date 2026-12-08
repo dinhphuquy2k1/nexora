@@ -1,8 +1,8 @@
 # NEXORA-084 · Table platform feasibility
 
-Status: IN PROGRESS
-Capability: PLANNED
-Verification: NOT VERIFIED
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
@@ -53,6 +53,51 @@ Documentation Impact: REQUIRED
 
 ## Evidence
 
-| Claim                                      | Evidence                                                                                             | Date       | Result |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Actual baseline and supplied ZIP confirmed | Remote main and merged PR #83 resolve to d4166d0. The local SHA-256 of the ZIP matches the contract. | 2026-12-08 | PASS   |
+| Claim                                      | Evidence                                                                                                                                                                                                                                                                                                                                                            | Date       | Result |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Actual baseline and supplied ZIP confirmed | Remote main and merged PR #83 resolve to d4166d0. The local SHA-256 of the ZIP matches the contract.                                                                                                                                                                                                                                                                | 2026-12-08 | PASS   |
+| Pre-code plan recorded                     | Local preflight passed for initial and v2 immutable plans. Commits 8d35357 and 022b697 precede their fixture edits.                                                                                                                                                                                                                                                 | 2026-12-08 | PASS   |
+| Expected SSR RED                           | The fixture browser entry on the placeholder route failed its native server-rendered table assertion.                                                                                                                                                                                                                                                               | 2026-12-08 | FAIL   |
+| Initial v9 type compilation                | TypeScript rejected a Record<string, boolean> as v9 RowSelectionState. The fixture now normalizes to true entries and accepts v8 updater input at its boundary.                                                                                                                                                                                                     | 2026-12-08 | FAIL   |
+| Initial runtime oracles                    | The first sticky test measured the moving header tr rather than actual th cells. A separate mobile assertion compared document width including classic scrollbar space. The corrected assertions use sticky th positions and the document's usable width.                                                                                                           | 2026-12-08 | FAIL   |
+| Initial loaded-to-skeleton geometry        | Independent screenshot review measured a 15px right-edge drift in all three variants when the vertical scrollbar disappeared. Revision v2 recorded the common fixture correction before editing CSS.                                                                                                                                                                | 2026-12-08 | FAIL   |
+| Fixture compiler and Chromium matrix       | `node scripts/fixtures/table-platform-wp0/run.mjs` on clean `fabe9053c8fe238da77eceb6d7c4bc3b6b49d127` passed frozen fixture install, all three typechecks, Next webpack builds, SSR and production Chromium. Dev StrictMode replay passed on v8 and v9.                                                                                                            | 2026-12-08 | PASS   |
+| Exact geometry and controlled state        | Current-page selection preserves UUIDs from other pages; shallow server scope, eligibility, mixed/Shift input, stale/error/denial and owner reset passed. SSR/colgroup/native table timing and the same horizontal boundaries through a real loading transition passed. Actual scroll was 420px horizontal and 125px vertical. Cards fit inside the 390px viewport. | 2026-12-08 | PASS   |
+| Matched visual and JS evidence             | Desktop 1440×900 and mobile 390×844, DPR 1, synthetic two-page fixture. Opened native, v8 and v9 loaded images and v9 pinned, loading and mobile states. Four PNGs per variant and typed manifests were retained in ignored output. Comparison JSON SHA-256 `f3fe1251c4831a50777b71fc081f9f0e10a17349e250335fae5df90479e82a1c`.                                     | 2026-12-08 | PASS   |
+| Local repository gates                     | `pnpm install --frozen-lockfile`, Shared build, UI/Web typecheck and `pnpm quality` passed. The quality run executed its root script suite and used Turbo cache for eligible package tasks. Production entry points remain separately covered by Foundation.                                                                                                        | 2026-12-08 | PASS   |
+
+### Measured results
+
+| Variant | Decoded route JS | Transfer bytes | webpack build |
+| ------- | ---------------: | -------------: | ------------: |
+| native  |        458,493 B |      137,904 B |        36.2 s |
+| v8      |        508,099 B |      150,734 B |        33.8 s |
+| v9      |        516,950 B |      153,849 B |        36.0 s |
+
+The tested source tree is `ece10a22a88110b6fe756726617fd0701143f8f3`.
+Production build IDs are `u5yU6vzKu_wiGqGwlyU2a` (native),
+`U2rLUhowrX7RDZupvT93t` (v8) and `SaJ4_PSUdT8h3fS2yC6eo` (v9).
+Build and interaction figures are individual observations. Browser
+resource bytes include the common Next/React runtime. Page rendering and
+columns are identical for the selected synthetic comparison, including
+pinned end after the v2 fixed-scroll-track change.
+
+### Decision and review
+
+GO recommendation for a separately reviewed WP1 using v9.3.1. The measured
+increment over v8 is +3,115 transferred bytes and +8,851 decoded bytes. Native controls and feature-owned
+server state remain authoritative. The next plan must evaluate production
+bundle budget, native browser and accessibility behavior, and stable layout
+policy in the first consumer. v8.21.3 is the executable fallback.
+
+Independent review found no remaining P1/P2 in the adapter comparison.
+The classical scrollbar observation led to revision v2. The follow-up
+compares identical horizontal boundaries across loaded and loading states.
+The runner now clears stale combined evidence before a new run and records
+source identity in its final manifests.
+
+### Remaining verification
+
+The task PR records the exact hosted checkout, Foundation outcome and
+artifact links. WP0 uses synthetic accepted pages. Production integration
+and future allMatching, bulk, sorting and grouping remain separate work.

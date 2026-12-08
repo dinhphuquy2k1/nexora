@@ -2239,3 +2239,22 @@ Tasks 01–04 cover modal presentation, picker reads, controller behavior and Re
 Foundation release runs Tasks 01–03 using the existing frozen host install. Sequential builds Shared once on the host and uses the Retail and Carrier bundles from Docker quality. The Task 02 command, `node scripts/customer-picker-browser-checks.mjs`, builds once from clean source and verifies source and artifact digests through browser execution. Foundation preserves the modal archive, picker evidence and provenance, controller evidence and `artifacts/m3/retail-assignment-e2e.json` in `shipment-assignment-browser-evidence`. The Retail artifact retains Task 04 coverage. Both paths publish timings under the existing artifact retention and suffix conventions. The active task tracks actual timings and outstanding checks.
 
 Reverting the Task 05 smoke and workflow changes restores the earlier verification path. Reverting Frontend code does not undo customer assignments already committed to PostgreSQL. Use authorized reads to identify affected shipments and apply corrective assignments through the existing business policy.
+
+## Table engine comparison — NEXORA-084 WP0
+
+Run `node scripts/fixtures/table-platform-wp0/run.mjs` from a clean checkout
+with pinned Node/pnpm and installed Chromium. A frozen fixture lock installs
+the two engines in ignored `artifacts/table-spike/build/`. The isolated Next
+route is statically prerendered and served by production `next start` on
+loopback. Each engine also runs in dev to check StrictMode effect replay.
+The suite checks actual SSR rows, hydration, controlled page selection,
+eligible rows, Shift behavior, identity, fixture read masking and owner
+changes. It verifies native column geometry after presets, visibility,
+ordering, pinning and resizing, then checks mobile cards.
+
+Measure the same desktop/mobile fixture at DPR 1 and compare browser JS
+resources, PNG hashes and tested source. Use `comparison.json` as the recorded
+layout/size comparison and the per-variant reports for source, build and
+browser identities. The local fixture verifies adapter feasibility with
+synthetic accepted data. Foundation covers the existing production smoke
+routes separately. Keep generated evidence in the ignored output.
