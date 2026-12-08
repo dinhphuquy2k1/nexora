@@ -1,6 +1,6 @@
 # NEXORA-084 · Table platform feasibility
 
-Status: PLANNED
+Status: IN PROGRESS
 Capability: PLANNED
 Verification: NOT VERIFIED
 
@@ -14,14 +14,14 @@ are outside WP0.
 
 Task ID: NEXORA-084
 Classification: SPIKE
-Plan revision: rev-2026-12-08-table-platform-wp0-v1
+Plan revision: rev-2026-12-08-table-platform-wp0-v2
 Reviewed baseline: d4166d04cd1231493f0811f3fd62c7108876ece1
-Design Snapshot: docs/tasks/design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v1.md
-Design SHA-256: ca344b0e543611fce0260e38826b9f6c3d581f5c7e5532fd49d02b7d603ec206
+Design Snapshot: docs/tasks/design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v2.md
+Design SHA-256: 42ab4aa855443cf06801bcafa44c114026ffd895f758485cf024a26b97620183
 
 The [immutable plan](../design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v1.md)
 contains the read-only inventory, eight-field reuse audit, PLAN ISSUEs, precise
-fixtures, command design, risks and verification matrix.
+fixtures, command design, risks and verification matrix. [Revision v2](../design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v2.md) records the observed classic-scrollbar transition and common fixture fix.
 
 | Component               | Existing implementations                                                                             | Domain owner                                               | Reuse alternatives                                           | Selected approach                                                                                                                          | Rationale                                                            | Risks                                                     | Verification                                                                            |
 | ----------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------- |
