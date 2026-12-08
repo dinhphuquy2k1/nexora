@@ -66,6 +66,8 @@ Workspace read and session verification budgets, authentication admission, reque
 | Direct request guardrail and precise exceptions                                                                        | `node --test --test-reporter=tap scripts/eslint-rules/web-request-boundary.test.mjs`, both positive and negative fixture suites passed                                                                                                                                                                    | 2026-12-08 | PASS   |
 | Customer initial URL, verified admission and refresh UI contracts                                                      | `node --test --test-reporter=tap apps/web/test/list-refresh.test.mjs`, 11 passed after moving the assertion to the shared admission path                                                                                                                                                                  | 2026-12-08 | PASS   |
 | Local Docker development quality and release browser smoke                                                             | `sh scripts/quality-docker.sh` and `sh scripts/runtime-smoke.sh` with the documented build CA override. Rootless Docker VFS exhausted space during image build or disposable container creation. The serial no-build runtime retry failed at the same storage boundary.                                   | 2026-12-08 | FAIL   |
+| First full local quality run reached the Customer SDK vocabulary compiler fixture                                      | `NODE_ENV=production API_INTERNAL_URL=http://api:4000 NEXT_TELEMETRY_DISABLED=1 pnpm quality` at `15485b8a7575db3fa59dd59d6ff8e3c644bfbda2`; the fixture's TypeScript host reported TS5097, resolved below                                                                                                | 2026-12-08 | FAIL   |
+| The existing Customer SDK vocabulary fixture compiles and detects both negative mutations                              | `node --test --test-reporter=tap --test-name-pattern='shared labels and SDK agreement' apps/api/test/customer.test.cjs` after enabling the no-emit compiler option                                                                                                                                        | 2026-12-08 | PASS   |
 
 ### Provenance and request counts
 
@@ -85,6 +87,10 @@ Chromium observed one fresh Flight request for each navigation and verified the 
 ### Independent review
 
 Independent reviewer found no P1 production issue. P2 requested direct timeout evidence in Customer and Retail reconciliation. P3 requested precise Setup/Logout lint selectors and before/after shell geometry assertions. The targeted browser and lint changes cover these findings. Exact-final-head required hosted checks are tracked on the PR.
+
+### Resolved PLAN ISSUE
+
+The first full local quality run reached `apps/api/test/customer.test.cjs` at the Customer SDK type-contract fixture. Its independent no-emit compiler reported TS5097 when resolving the SDK barrel's native TypeScript re-export. Added only `allowImportingTsExtensions` to that test compiler. The baseline zero-diagnostics assertion and both negative vocabulary-mutation assertions remain in place. Production API, domain, schema and generated SDK types are untouched.
 
 ### Local verification remaining
 
