@@ -487,10 +487,15 @@ try {
     );
     await capture("pinned");
     await click(id("loading"));
+    const loading = await geometry(true);
+    assert.equal(loading.x, sticky.x);
+    assert.equal(loading.width, sticky.width);
     assert.deepEqual(
-      (await geometry(true)).header.map(([name, , width]) => [name, width]),
-      sticky.header.map(([name, , width]) => [name, width]),
+      loading.header,
+      sticky.header,
+      "loaded and skeleton column boundaries align at the same scroll",
     );
+    assert.deepEqual(loading.body, sticky.body);
     await capture("loading");
     await click(id("ready"));
     await click(id("preset-basic"));
@@ -554,6 +559,7 @@ try {
       receipts,
       desktop,
       sticky,
+      loading,
       mobile,
       assets,
       perf,

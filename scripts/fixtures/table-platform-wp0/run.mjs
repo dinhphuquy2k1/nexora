@@ -27,6 +27,7 @@ const revision = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim();
 await mkdir(output, { recursive: true });
+await rm(log("comparison.json"), { force: true });
 
 function execute(file, command, args, cwd = build) {
   const fd = openSync(log(file), "w");
@@ -148,6 +149,7 @@ if (new Set(variants).size === 3) {
     assert.equal(item.tree, baseline.tree);
     assert.deepEqual(item.desktop, baseline.desktop);
     assert.deepEqual(item.sticky, baseline.sticky);
+    assert.deepEqual(item.loading, baseline.loading);
     assert.deepEqual(item.mobile, baseline.mobile);
   }
   const summary = manifests.map((item) => ({

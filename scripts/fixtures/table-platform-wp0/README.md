@@ -19,7 +19,7 @@ PNG images, their hashes, decoded and transferred JS bytes for the initial
 route, and common geometry receipts. Individual action durations and build
 times are observations from the recording machine. Compare engines on a clean
 checkout using one browser and the same build settings. The dev run explicitly
-checks StrictMode effect replay for each engine. The fixture uses synthetic
+checks StrictMode effect replay for v8 and v9. The fixture uses synthetic
 accepted pages, masks and controls to exercise the adapters. It leaves
 authentication, production DTO integration and mutation workflows to their
 existing acceptance suites.
