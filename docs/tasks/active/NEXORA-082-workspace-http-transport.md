@@ -70,6 +70,9 @@ Workspace read and session verification budgets, authentication admission, reque
 | The existing Customer SDK vocabulary fixture compiles and detects both negative mutations                              | `node --test --test-reporter=tap --test-name-pattern='shared labels and SDK agreement' apps/api/test/customer.test.cjs` after enabling the no-emit compiler option                                                                                                                                        | 2026-12-08 | PASS   |
 | Original runtime smoke outage oracle at the preceding head                                                             | [Foundation release step 14](https://github.com/dinhphuquy2k1/nexora/actions/runs/47990463264/job/147221571436#step:14:1) at `70cddb029284f18851c7c05132427df6ec2735d8`, HTTP 200, assertion rejected static text in Flight scripts. Correction is documented below.                                      | 2026-12-08 | FAIL   |
 | Compiled Next response distinguishes static Flight text from rendered and authenticated content                        | Disposable HTTP 503 against the baseline and compiled V3. Both returned the rendered unavailable card without Settings content or AppShell markup. Only the implementation carried the static Settings string in Flight scripts.                                                                          | 2026-12-08 | PASS   |
+| V4 verified callback, inline fallback, redirect propagation, keys and repeatable query serialization                   | Focused Web Node suite recorded below at `9e6a30de5eaad68e0afbb99f071624de7b6f4ff3`. 86 passed.                                                                                                                                                                                                           | 2026-12-08 | PASS   |
+| V4 full local quality and lint rules                                                                                   | `NODE_ENV=production API_INTERNAL_URL=http://127.0.0.1:4012 NEXT_TELEMETRY_DISABLED=1 pnpm quality` and `pnpm test:lint` at `9e6a30de5eaad68e0afbb99f071624de7b6f4ff3`. 471 Web, 325 API and 72 lint tests passed.                                                                                        | 2026-12-08 | PASS   |
+| V4 Chromium request counts, redirects, fallback geometry and Customer write recovery                                   | `API_INTERNAL_URL=http://127.0.0.1:4012 node scripts/workspace-session-browser-checks.mjs /workspace/work/nexora-baseline` with the compiled baseline and `9e6a30de5eaad68e0afbb99f071624de7b6f4ff3`.                                                                                                     | 2026-12-08 | PASS   |
 
 ### Provenance and request counts
 
@@ -101,6 +104,12 @@ Hosted Foundation run 47990463264 failed `WORKSPACE_OUTAGE_FAIL_CLOSED` at HTTP 
 ### Local verification remaining
 
 The local Docker quality container, genuine Login/MFA/Logout browser flow and full Backend-integrated Customer/Retail workflow did not execute after the VFS storage failures. Their required acceptance remains subject to exact-head hosted Foundation evidence.
+
+### V4 refactor verification provenance
+
+At 16:20 ICT, `node --test --test-reporter=tap apps/web/test/{auth-frontend,list-refresh,workspace-auth,http-transport,customer-mutation-reconciliation,shipment-customer-assignment,carrier-sync-api}.test.mjs` passed 86 tests. The authored Page tests passed against the prior inline implementation before the helper was added, and the new helper test passed after implementation. Local full quality finished at 16:23:41 ICT. Independent review of the V4 diff found no open findings.
+
+The compiled Chromium probe finished at 16:23:55 ICT. Its JSON SHA-256 is `c8c16d5be44296e311f189f08d1078b76f78f2664845adb05a06482cc75f56f3`. All six previously measured V3 counts were reproduced. Direct authenticated entry into each identity Page issued one server verification for Layout and Page together. Redirects, unavailable alerts, Header/Sidebar geometry, and Customer confirmed/unknown write recovery passed. Hosted receipts for the final V4 PR head are recorded on PR #82.
 
 ## Known limitations
 
