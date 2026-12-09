@@ -1359,8 +1359,8 @@ test("PR retention guard validates historical removals against a real Git base",
     {
       name: "a detached retirement row is not part of the receipt table",
       audit: receipt().replace(
-        "| \`" + completed,
-        "\nUnrelated prose\n\n| \`" + completed,
+        "| `" + completed,
+        "\nUnrelated prose\n\n| `" + completed,
       ),
       error: /retirement audit/i,
     },
