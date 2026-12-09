@@ -12,12 +12,14 @@ Integrate pinned TanStack Table 9.3.1 into the Web workspace with Customer seven
 
 Task ID: NEXORA-085
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-09-table-platform-wp1-v1
+Plan revision: rev-2026-12-09-table-platform-wp1-v2
 Reviewed baseline: df2001847b057ff4582cdfdde75d19e6027b2bb5
-Design Snapshot: docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v1.md
-Design SHA-256: a0ce49128b9d83f6c0eba7c4c91598bb70e5a6bc1edca4e7ed1808c881a07e13
+Design Snapshot: docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v2.md
+Design SHA-256: 72c474253bdbc770a5feda872bf0ef42a3d73dbfbf58fec1a7808375a076ee01
 
 The versioned snapshot includes the mandatory eight-field reuse/design audit, exact file owners, state boundaries, alternatives, risk/security/compatibility, rollback and test-first plan. WP0 decision: `docs/decisions/table-platform-feasibility.md`, PR #84 merged at `df2001847b057ff4582cdfdde75d19e6027b2bb5`. No new domain contracts.
+
+The [recovery plan v2](../design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v2.md) records the independent draft audit, lock regeneration and added test ownership before the recovery code. During the read-only audit the remote advanced to `5b30c68`, which changed whitespace in the v1 snapshot and recorded digest. The recovery restores the [original v1 snapshot](../design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v1.md) bytes from `7240c85` under the path-specific format exception in v2. Its original digest is `c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46`.
 
 ## Documentation Impact
 
@@ -41,9 +43,9 @@ Documentation Impact: REQUIRED
 
 ## Evidence
 
-| Claim                              | Evidence                                                                                                                                                                                                 | Date       | Result |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Read-only baseline and design plan | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, PR #84 merged; source and repo docs inspected; snapshot SHA-256 `a0ce49128b9d83f6c0eba7c4c91598bb70e5a6bc1edca4e7ed1808c881a07e13` recorded before code | 2026-12-09 | PASS   |
+| Claim                              | Evidence                                                                                                                                                                                                          | Date       | Result |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Read-only baseline and design plan | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, PR #84 merged; source and repo docs inspected; original snapshot SHA-256 `c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46` recorded before code | 2026-12-09 | PASS   |
 
 ## Mandatory Reuse & Design Audit Matrix
 
