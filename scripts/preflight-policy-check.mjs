@@ -834,14 +834,70 @@ function visibleEvidenceRows(source) {
   return rows;
 }
 
+function retirementAuditRows(taskContent) {
+  const receipt = section(
+    visibleTaskMarkdown(taskContent),
+    "SPIKE retirement audit",
+  );
+  const rows = receipt.source.split("\n").map(tableCells).filter(Boolean);
+  const [header, divider, ...entries] = rows;
+  const expected = [
+    "Completed record",
+    "Retention scope",
+    "Open PR bindings",
+    "Historical permalink",
+  ];
+  if (
+    receipt.count !== 1 ||
+    header?.join("|") !== expected.join("|") ||
+    divider?.length !== expected.length ||
+    !divider.every((cell) => /^:?-{3,}:?$/.test(cell))
+  )
+    return undefined;
+  return entries;
+}
+
+function pushedRetirementAuditRows(git, baseSha, active, completed) {
+  const changes = git(
+    "diff",
+    "--no-renames",
+    "--name-status",
+    "--diff-filter=AM",
+    "-z",
+    baseSha,
+    "HEAD",
+    "--",
+    active,
+    completed,
+  ).split("\0");
+  const rows = [];
+  for (let index = 0; index + 1 < changes.length; index += 2) {
+    const [change, file] = [changes[index], changes[index + 1]];
+    if (!file.endsWith(".md")) continue;
+    const after = retirementAuditRows(git("show", "HEAD:" + file));
+    if (!after) continue;
+    const before =
+      change === "M"
+        ? (retirementAuditRows(git("show", baseSha + ":" + file)) ?? [])
+        : [];
+    const previousRows = new Set(before.map((row) => JSON.stringify(row)));
+    rows.push(...after.filter((row) => !previousRows.has(JSON.stringify(row))));
+  }
+  return rows;
+}
+
 /** Review owns the scope and live PR dependency audit; Git proves prior closure. */
 export function validateGovernedEvidenceRemovals(
   rootDir,
   baseSha,
   taskContent,
 ) {
-  if (typeof baseSha !== "string" || !/^[a-f0-9]{40}$/.test(baseSha))
-    return ["Missing or invalid PR evidence retention base SHA."];
+  if (
+    typeof baseSha !== "string" ||
+    !/^[a-f0-9]{40}$/.test(baseSha) ||
+    /^0{40}$/.test(baseSha)
+  )
+    return ["Missing or invalid governed evidence retention base SHA."];
 
   const active = "docs/tasks/active";
   const completed = "docs/tasks/completed";
@@ -876,7 +932,7 @@ export function validateGovernedEvidenceRemovals(
       "diff",
       "--no-renames",
       "--name-status",
-      "--diff-filter=DT",
+      "--diff-filter=DMT",
       "-z",
       baseSha,
       "HEAD",
@@ -890,11 +946,20 @@ export function validateGovernedEvidenceRemovals(
     for (let index = 0; index + 1 < changes.length; index += 2) {
       const [change, file] = [changes[index], changes[index + 1]];
       if (!file.endsWith(".md")) continue;
-      if (change === "T")
+      if (change === "M" && !file.startsWith(snapshots + "/")) continue;
+      git("cat-file", "-e", baseSha + ":" + file);
+      if (change === "T") {
         failures.push(
           `${file}: governed Markdown cannot change Git file type.`,
         );
-      else removed.push(file);
+      } else if (change === "M") {
+        git("cat-file", "-e", "HEAD:" + file);
+        failures.push(
+          `${file}: immutable design snapshot cannot be modified. Add a new revision.`,
+        );
+      } else {
+        removed.push(file);
+      }
     }
     if (!removed.length) return failures;
 
@@ -958,26 +1023,13 @@ export function validateGovernedEvidenceRemovals(
       }
     }
 
-    const receipt = section(
-      visibleTaskMarkdown(taskContent),
-      "SPIKE retirement audit",
-    );
-    const rows = receipt.source.split("\n").map(tableCells).filter(Boolean);
-    const [header, divider, ...entries] = rows;
-    const expected = [
-      "Completed record",
-      "Retention scope",
-      "Open PR bindings",
-      "Historical permalink",
-    ];
-    if (
-      receipt.count !== 1 ||
-      header?.join("|") !== expected.join("|") ||
-      divider?.length !== expected.length ||
-      !divider.every((cell) => /^:?-{3,}:?$/.test(cell))
-    ) {
+    const entries =
+      taskContent === undefined
+        ? pushedRetirementAuditRows(git, baseSha, active, completed)
+        : retirementAuditRows(taskContent);
+    if (!entries?.length) {
       failures.push(
-        "Governed evidence removals require one canonical SPIKE retirement audit table.",
+        "Governed evidence removals require a canonical SPIKE retirement audit table.",
       );
       return failures;
     }
@@ -1010,7 +1062,7 @@ export function validateGovernedEvidenceRemovals(
       const audited = entries.filter(
         ([file]) => file.replace(/^`([^`]+)`$/, "$1") === priorPath,
       );
-      if (audited.length !== 1 || audited[0].length !== expected.length) {
+      if (audited.length !== 1 || audited[0].length !== 4) {
         failures.push(
           `${priorPath}: missing or ambiguous SPIKE retirement audit row.`,
         );
@@ -1033,7 +1085,7 @@ export function validateGovernedEvidenceRemovals(
     return failures;
   } catch {
     return [
-      "Could not verify governed evidence removals against the PR evidence retention base. Fetch the correct base and test checkout.",
+      "Could not verify governed evidence changes against the retention base. Fetch the correct base and test checkout.",
     ];
   }
 }
@@ -1062,24 +1114,30 @@ export async function runPreflightCheck(rootDir, options = {}) {
     process.env.GITHUB_EVENT_NAME ||
     (options.prBody ? "pull_request" : undefined);
 
+  const expectedRepo = options.expectedRepo || "dinhphuquy2k1/nexora";
+  const hasExplicitEvent = Object.hasOwn(options, "eventPayload");
+  let event = options.eventPayload;
+  if (
+    isCi &&
+    !hasExplicitEvent &&
+    process.env.GITHUB_EVENT_PATH &&
+    (eventName === "pull_request" || eventName === "push")
+  ) {
+    try {
+      const raw = await readFile(process.env.GITHUB_EVENT_PATH, "utf8");
+      event = JSON.parse(raw);
+    } catch (err) {
+      taskFailures.push(
+        `Missing or invalid GITHUB_EVENT_PATH payload: ${err.message}`,
+      );
+    }
+  }
+
   if (isCi && eventName === "pull_request") {
     // Mode A: GitHub pull_request CI mode
     console.log(
       "GitHub pull_request CI mode: verifying PR event and task binding...",
     );
-
-    const hasExplicitEventPayload = Object.hasOwn(options, "eventPayload");
-    let event = hasExplicitEventPayload ? options.eventPayload : undefined;
-    if (!hasExplicitEventPayload && process.env.GITHUB_EVENT_PATH) {
-      try {
-        const raw = await readFile(process.env.GITHUB_EVENT_PATH, "utf8");
-        event = JSON.parse(raw);
-      } catch (err) {
-        taskFailures.push(
-          `Missing or invalid GITHUB_EVENT_PATH payload: ${err.message}`,
-        );
-      }
-    }
 
     if (!event) {
       taskFailures.push(
@@ -1092,7 +1150,6 @@ export async function runPreflightCheck(rootDir, options = {}) {
         );
       }
 
-      const expectedRepo = options.expectedRepo || "dinhphuquy2k1/nexora";
       const actualRepo =
         event.repository?.full_name || process.env.GITHUB_REPOSITORY;
       if (actualRepo && actualRepo !== expectedRepo) {
@@ -1157,7 +1214,40 @@ export async function runPreflightCheck(rootDir, options = {}) {
     }
   } else if (isCi && eventName === "push") {
     // Mode B: GitHub push to main CI mode
-    console.log("GitHub push CI mode: scanning active tasks structurally...");
+    console.log(
+      "GitHub push CI mode: verifying main range and active tasks...",
+    );
+    if (
+      event?.repository?.full_name !== expectedRepo ||
+      event?.ref !== "refs/heads/main" ||
+      (process.env.GITHUB_REPOSITORY &&
+        process.env.GITHUB_REPOSITORY !== expectedRepo)
+    ) {
+      taskFailures.push("Missing or invalid GitHub main push event identity.");
+    } else {
+      try {
+        const checkout = execFileSync(
+          "git",
+          ["rev-parse", "--verify", "HEAD"],
+          {
+            cwd: rootDir,
+            encoding: "utf8",
+            stdio: ["ignore", "pipe", "pipe"],
+          },
+        ).trim();
+        if (event.after !== checkout) {
+          taskFailures.push(
+            "GitHub push checkout does not match the event after SHA.",
+          );
+        } else {
+          taskFailures.push(
+            ...validateGovernedEvidenceRemovals(rootDir, event.before),
+          );
+        }
+      } catch {
+        taskFailures.push("Could not verify GitHub push checkout identity.");
+      }
+    }
     const activeTasksDir = resolve(rootDir, "docs/tasks/active");
     try {
       const entries = await readdir(activeTasksDir, { withFileTypes: true });

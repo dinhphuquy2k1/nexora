@@ -390,3 +390,43 @@ test("linked worktree policy reads its real index and fails closed when metadata
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("immutable plan links follow only their own closed task lifecycle", async () => {
+  const root = await setupFixture();
+  try {
+    const designDir = path.join(root, "docs/tasks/design-reviews");
+    await mkdir(designDir);
+    const planPath = path.join(designDir, "FIX-001-rev-fixture-v1.md");
+    const closedPath = path.join(root, "docs/tasks/completed/FIX-001-valid.md");
+    await writeFile(closedPath, validTaskContent("COMPLETED"));
+    const historicalLink = "[Task as reviewed](../active/FIX-001-valid.md)";
+    await writeFile(planPath, "Task ID: FIX-001\n\n" + historicalLink);
+    assert.deepEqual(await checkDocumentation(root), []);
+
+    await writeFile(planPath, "Task ID: FIX-002\n\n" + historicalLink);
+    assert.match(
+      (await checkDocumentation(root)).join("\n"),
+      /unresolved link: \.\.\/active\/FIX-001-valid\.md/,
+    );
+    await writeFile(planPath, "Task ID: FIX-001\n\n" + historicalLink);
+    await writeFile(
+      closedPath,
+      validTaskContent("COMPLETED").replaceAll("FIX-001", "FIX-002"),
+    );
+    assert.match(
+      (await checkDocumentation(root)).join("\n"),
+      /unresolved link/,
+    );
+    await writeFile(closedPath, validTaskContent("COMPLETED"));
+    await writeFile(
+      path.join(root, "docs/tasks/design-reviews/FIX-002-rev-v1.md"),
+      "Task ID: FIX-002\n\n" + historicalLink,
+    );
+    assert.match(
+      (await checkDocumentation(root)).join("\n"),
+      /FIX-002-rev-v1.*unresolved link/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

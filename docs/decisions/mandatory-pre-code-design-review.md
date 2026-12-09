@@ -143,3 +143,9 @@ Neither retirement nor a moved task relaxes raw SHA-256 verification for
 an active plan.
 
 The former 2026-10-22 content-bound _approval attestation_ amendment has been superseded specifically with respect to authorized GitHub comments/reviews, timeline validation and owner approvals. Its file-provenance and raw-digest integrity requirements remain enforced. No alternative sign-off or approval service is introduced.
+
+Preflight rejects modification or a Git file-type change to an existing design
+snapshot using the PR base or the main push's before/after Git range. New
+revisions continue to use the normal task and PR checksum binding. The
+[Task Workflow](../ai/TASK_WORKFLOW.md#18-retiring-completed-spike-evidence)
+owns audited removal and history requirements.

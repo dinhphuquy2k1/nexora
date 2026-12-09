@@ -1,4 +1,4 @@
-import { access, readdir, readFile, stat } from "node:fs/promises";
+import { access, lstat, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -416,6 +416,44 @@ export const checkTaskDirectory = async (
   return files;
 };
 
+/**
+ * Preserve the original link inside a versioned snapshot after its own task closes.
+ * Current documents use the completed path directly.
+ */
+async function resolvesClosedTaskLink(root, file, source, target) {
+  const snapshotDirectory = path.join(root, "docs/tasks/design-reviews");
+  const activeDirectory = path.join(root, "docs/tasks/active");
+  const taskId = taskIdFromFilename(file);
+  if (
+    path.dirname(file) !== snapshotDirectory ||
+    !/-rev-.+-v[1-9]\d*\.md$/.test(file) ||
+    path.dirname(target) !== activeDirectory ||
+    !taskId ||
+    taskId !== taskIdFromFilename(target) ||
+    !target.endsWith(".md") ||
+    parseMetadata(source).get("task_id")?.join() !== taskId
+  )
+    return false;
+  const completed = path.join(
+    root,
+    "docs/tasks/completed",
+    path.basename(target),
+  );
+  try {
+    const info = await lstat(completed);
+    if (!info.isFile()) return false;
+    const metadata = parseMetadata(
+      withoutFencedCode(await readFile(completed, "utf8")),
+    );
+    return (
+      metadata.get("status")?.join() === "COMPLETED" &&
+      metadata.get("task_id")?.join() === taskId
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function checkDocumentation(
   root,
   { historicalTasks = HISTORICAL_TASKS } = {},
@@ -453,7 +491,10 @@ export async function checkDocumentation(
       const relative = path.relative(root, file);
       if (!resolved.startsWith(`${root}${path.sep}`) && resolved !== root) {
         failures.push(`${relative} links outside the repository: ${target}`);
-      } else if (!(await exists(resolved))) {
+      } else if (
+        !(await exists(resolved)) &&
+        !(await resolvesClosedTaskLink(root, file, source, resolved))
+      ) {
         failures.push(`${relative} has unresolved link: ${target}`);
       }
     }

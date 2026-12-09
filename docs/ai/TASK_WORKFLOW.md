@@ -113,16 +113,25 @@ The active cleanup task records one row per retired SPIKE under
 | ---------------- | --------------- | ---------------- | -------------------------------- |
 | Repository path  | ORDINARY SPIKE  | NONE             | Original merged PR or commit URL |
 
-PR preflight checks removals of task records and design snapshots against the
-event's Git base. An active record may move to a new same-named completed
-record with its existing design binding and historical evidence intact.
-Other evidence removal requires a completed SPIKE on the base and its unique
-audit row. Deleting a snapshot with a surviving active binding fails.
-The checker requires the recorded scope and binding assertions. The author
-and reviewer must verify protected subjects, actual PR bindings, runtime
-dependencies and the historical permalink with repository evidence. A local
-Git scan alone cannot establish those external facts. Current-tree Markdown
-validation still rejects unresolved relative links.
+PR preflight checks the evidence delta against the event's Git base and checked-out
+tree. An existing design snapshot keeps its original Git bytes and file type.
+An active record may move to a new same-named completed record with its existing
+design binding and historical evidence intact. Other evidence removal requires a
+completed SPIKE on the base and its unique audit row. A surviving active binding
+blocks snapshot deletion. A main push also checks its complete before/after range
+against the checked-out event identity. Its retirement receipt must enter or
+change in that range. Missing event and Git history fail the check.
+
+These checks verify local Git and receipt structure. The author and reviewer
+verify protected subjects, open PR bindings, runtime dependencies and the
+historical permalink. Main push checks run after the ref update. GitHub branch
+rules are the separate mechanism for preventing direct updates before review.
+
+Use the completed path in current documents. An immutable versioned plan can
+still name its own active task as history. For that same-task link only, docs
+validation verifies the exact completed counterpart and its recorded status
+and ID. The original revision displays the original path. Other unresolved
+relative links fail.
 
 ## 2. Canonical evidence schema
 

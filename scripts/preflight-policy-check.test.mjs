@@ -716,7 +716,7 @@ Referencing previous changes at ../../docs/other.md for context.
 // Execution Context & CI Event Isolation (runPreflightCheck)
 // ============================================================================
 
-test("runPreflightCheck: PR CI mode fails closed on missing body, missing payload, or wrong repo; push and local modes use structural validation", async (t) => {
+test("runPreflightCheck: PR CI mode fails closed on missing body, missing payload, or wrong repo; push verifies Git identity and local mode remains structural", async (t) => {
   const fixtureRoot = liveRepoFixture(t);
   fixtureGit(fixtureRoot, "init", "-q");
   const base = { sha: commitTaskTree(fixtureRoot, "baseline") };
@@ -843,10 +843,16 @@ test("runPreflightCheck: PR CI mode fails closed on missing body, missing payloa
     unapprovedCiResult.failures.join("\n"),
   );
 
-  // 6. Push to main CI mode succeeds with static checks without PR body
+  // 6. Push to main checks the actual event range without a PR body
   const pushMainResult = await runPreflightCheck(fixtureRoot, {
     isCi: true,
     eventName: "push",
+    eventPayload: {
+      repository: { full_name: "dinhphuquy2k1/nexora" },
+      ref: "refs/heads/main",
+      before: base.sha,
+      after: base.sha,
+    },
   });
   assert.equal(pushMainResult.success, true);
   assert.deepEqual(pushMainResult.failures, []);
@@ -1273,6 +1279,33 @@ test("PR retention guard validates historical removals against a real Git base",
       error: /active task/i,
     },
     { name: "ordinary closure remains valid", active: true, closure: true },
+    { name: "an unchanged snapshot is accepted", keep: true },
+    {
+      name: "an added design revision is accepted",
+      keep: true,
+      newRevision: true,
+    },
+    {
+      name: "an existing snapshot with changed bytes fails",
+      keep: true,
+      modify: true,
+      error: /immutable design snapshot/i,
+    },
+    {
+      name: "adding a new revision cannot authorize modifying the old snapshot",
+      keep: true,
+      modify: true,
+      newRevision: true,
+      error: /immutable design snapshot/i,
+    },
+    {
+      name: "changing the bound active snapshot fails",
+      keep: true,
+      active: true,
+      modify: true,
+      error: /immutable design snapshot/i,
+    },
+
     {
       name: "previously existing completed file does not prove closure",
       active: true,
@@ -1368,7 +1401,14 @@ test("PR retention guard validates historical removals against a real Git base",
       writeFileSync(resolve(dir, snapshot), "# Original design\n");
       fixtureGit(dir, "init", "-q");
       const base = commitTaskTree(dir, "baseline");
-      rmSync(original);
+      if (!scenario.keep) rmSync(original);
+      if (scenario.modify)
+        writeFileSync(resolve(dir, snapshot), "# Changed design\n");
+      if (scenario.newRevision)
+        writeFileSync(
+          resolve(dir, snapshot.replace("-v1", "-v2")),
+          "# New revision\n",
+        );
       if (scenario.closure) {
         let closed = scenario.tombstone
           ? "Status: COMPLETED\n"
@@ -1381,7 +1421,7 @@ test("PR retention guard validates historical removals against a real Git base",
         if (scenario.detachedEvidence)
           closed = closed.replace(failed, `${passed}\n\n${failed}`);
         writeFileSync(resolve(dir, completed), closed);
-      } else rmSync(resolve(dir, snapshot));
+      } else if (!scenario.keep) rmSync(resolve(dir, snapshot));
       if (scenario.symlink)
         symlinkSync("unavailable-target.md", resolve(dir, snapshot));
       if (scenario.binding)
@@ -1389,7 +1429,9 @@ test("PR retention guard validates historical removals against a real Git base",
           resolve(dir, "docs/tasks/active/NEXORA-901-dependent.md"),
           `## Design Review & Reuse Decision\n\nDesign Snapshot: ${snapshot}\n`,
         );
-      commitTaskTree(dir, "candidate");
+      if (scenario.keep && !scenario.modify && !scenario.newRevision)
+        fixtureGit(dir, "commit", "--allow-empty", "-qm", "candidate");
+      else commitTaskTree(dir, "candidate");
       const failures = validateGovernedEvidenceRemovals(
         dir,
         scenario.baseOverride ?? base,
@@ -1399,4 +1441,103 @@ test("PR retention guard validates historical removals against a real Git base",
       else assert.deepEqual(failures, []);
     });
   }
+});
+
+test("push preflight uses the complete main event range and accepts a merged audited retirement", async (t) => {
+  const dir = liveRepoFixture(t);
+  const completed = "docs/tasks/completed/NEXORA-908-spike.md";
+  const snapshot = "docs/tasks/design-reviews/NEXORA-908-spike-v1.md";
+  const cleanup = "docs/tasks/active/NEXORA-027-customer-management-backend.md";
+  rmSync(resolve(dir, "docs/tasks/completed"));
+  mkdirSync(resolve(dir, "docs/tasks/completed"));
+  writeFileSync(
+    resolve(dir, completed),
+    "Status: COMPLETED\n\n## Design Review & Reuse Decision\n\nTask ID: NEXORA-908\nClassification: SPIKE\nPlan revision: fixture-v1\nReviewed baseline: base\n",
+  );
+  writeFileSync(resolve(dir, snapshot), "# Base design\n");
+  fixtureGit(dir, "init", "-q", "-b", "main");
+  const base = commitTaskTree(dir, "base");
+  const runPush = (after, extra = {}) =>
+    runPreflightCheck(dir, {
+      isCi: true,
+      eventName: "push",
+      eventPayload: {
+        repository: { full_name: "dinhphuquy2k1/nexora" },
+        ref: "refs/heads/main",
+        before: base,
+        after,
+        ...extra,
+      },
+    });
+
+  await t.test(
+    "rejects a missing event, invalid ref, unavailable base, and mismatched after",
+    async () => {
+      const missing = await runPreflightCheck(dir, {
+        isCi: true,
+        eventName: "push",
+        eventPayload: null,
+      });
+      assert.equal(missing.success, false);
+      assert.match(
+        (await runPush(base, { ref: "refs/heads/feature" })).failures.join(
+          "\n",
+        ),
+        /main push event/i,
+      );
+      assert.match(
+        (await runPush(base, { before: "f".repeat(40) })).failures.join("\n"),
+        /retention base/i,
+      );
+      assert.match(
+        (await runPush("a".repeat(40))).failures.join("\n"),
+        /push checkout/i,
+      );
+    },
+  );
+  await t.test(
+    "detects a modification in the first commit of a multi-commit push",
+    async () => {
+      fixtureGit(dir, "checkout", "-qb", "modified", base);
+      writeFileSync(resolve(dir, snapshot), "# Modified design\n");
+      commitTaskTree(dir, "modify existing design");
+      writeFileSync(
+        resolve(dir, "docs/tasks/design-reviews/NEXORA-909-new-v1.md"),
+        "# New design\n",
+      );
+      const head = commitTaskTree(dir, "second commit");
+      const result = await runPush(head);
+      assert.match(result.failures.join("\n"), /immutable design snapshot/i);
+    },
+  );
+  await t.test(
+    "detects a direct retirement without a receipt and accepts a normal merge with a new receipt",
+    async () => {
+      fixtureGit(dir, "checkout", "-qb", "cleanup", base);
+      rmSync(resolve(dir, completed));
+      rmSync(resolve(dir, snapshot));
+      const head = commitTaskTree(dir, "retire without receipt");
+      assert.match(
+        (await runPush(head)).failures.join("\n"),
+        /retirement audit/i,
+      );
+      writeFileSync(
+        resolve(dir, cleanup),
+        readFileSync(resolve(dir, cleanup), "utf8") +
+          `
+## SPIKE retirement audit
+
+| Completed record | Retention scope | Open PR bindings | Historical permalink |
+| --- | --- | --- | --- |
+| \`${completed}\` | ORDINARY SPIKE | NONE | https://github.com/dinhphuquy2k1/nexora/pull/908 |
+`,
+      );
+      commitTaskTree(dir, "record audit in active task");
+      fixtureGit(dir, "checkout", "-q", "main");
+      fixtureGit(dir, "merge", "--no-ff", "--no-edit", "cleanup");
+      const merged = fixtureGit(dir, "rev-parse", "HEAD");
+      const result = await runPush(merged);
+      assert.equal(result.success, true, result.failures.join("\n"));
+    },
+  );
 });
