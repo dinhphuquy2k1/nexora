@@ -65,3 +65,9 @@ Documentation Impact: REQUIRED
 ## Verification pending
 
 Repo reference audit, formatting, documentation checks, CI, independent review: NOT RUN. No merge or deploy.
+
+## CI verification history
+
+- Initial cleanup commit `a160476cfee3def5dc6e9fb355bbda2861e05dd6`: GitHub Preflight PASS, fast-static formatting FAIL for the two new task/design Markdown tables. No production regression was reported by that step.
+- Formatting-only commit `42ef36b956c5de6a9328ea8cfaa5f25c1e6dcdb5`: table alignment corrected, task and PR SHA-256 synchronized. Preflight on the older synchronize event observed stale PR metadata; a fresh exact-HEAD run is required. Do not treat that run as a code-policy regression.
+- Current-head static/quality and docs verification remain pending; the PR stays draft until independently verified.
