@@ -41,6 +41,14 @@ Before writing code or tests, the agent must inspect relevant existing implement
 
 A statement such as "no reusable code found" is invalid without describing the search scope and queried symbols. The design must explain not only what to reuse, but also what must remain separate.
 
+For scripts, fixtures and test harnesses, search current tests, runners and helpers first.
+Extend the existing owner when behavior and isolation match. A new tool needs a
+distinct responsibility, a named consumer and execution path, an expected
+lifetime, and a verification method. Review temporary SPIKE tooling when its
+question is answered. Retire it when no consumer or regression obligation
+remains, subject to [evidence retention](TASK_WORKFLOW.md#18-retiring-completed-spike-evidence).
+Preserve meaningful verification when consolidating.
+
 ### Domain Modeling Preflight (for new domains or SIGNIFICANT domain features)
 
 For every new business domain and SIGNIFICANT domain feature, follow [ADR-008](../decisions/tactical-ddd.md) before code. Record domain ownership/responsibility and ubiquitous language; bounded context/module; Aggregate Root/consistency boundary (or reviewed omission rationale); entities and identity/lifecycle; meaningful Value Objects; invariants; commands/use cases; application ports/infrastructure adapters; transport contracts; cross-domain dependencies; transaction/locking/concurrency strategy; and isolated domain plus genuine integration tests. If ownership or aggregate consistency is unresolved, record and resolve PLAN ISSUE before implementing business operations.
