@@ -15,7 +15,7 @@ Classification: SIGNIFICANT
 Plan revision: rev-2026-12-09-table-platform-wp1-v1
 Reviewed baseline: df2001847b057ff4582cdfdde75d19e6027b2bb5
 Design Snapshot: docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v1.md
-Design SHA-256: 547be117f1f59c9fa342fce24063d0d1091e39d7f649eca9c109b91170943b80
+Design SHA-256: a0ce49128b9d83f6c0eba7c4c91598bb70e5a6bc1edca4e7ed1808c881a07e13
 
 The versioned snapshot includes the mandatory eight-field reuse/design audit, exact file owners, state boundaries, alternatives, risk/security/compatibility, rollback and test-first plan. WP0 decision: `docs/decisions/table-platform-feasibility.md`, PR #84 merged at `df2001847b057ff4582cdfdde75d19e6027b2bb5`. No new domain contracts.
 
