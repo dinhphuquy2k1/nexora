@@ -697,24 +697,33 @@ open-profile action requests submission with its own same-form submitter and
 navigates only after the existing reconciliation. Both actions use the same
 validated creation command and mutation guard.
 
-## Table engine feasibility — NEXORA-084 WP0
+## Table engine feasibility history — NEXORA-084 WP0
 
-WP0 compares native, TanStack v8 and v9 projections in an isolated Next fixture.
-The [feasibility decision](../decisions/table-platform-feasibility.md) recommends
-v9.3.1 for a separately planned Web adapter. Customer and Retail continue to
-own URL query, accepted reads, eligibility and writes. Shared UI owns native
-controls and the product renderer owns column markup and feature-specific cards.
-When WP1 is scoped, use a controlled accepted-page projection and one final
-visible leaf layout. Server sorting, grouping and bulk actions require their
-own feature and API contracts.
+WP0 compared native, TanStack v8 and v9 projections in an isolated Next fixture.
+The [engine decision](../decisions/table-platform-feasibility.md) records the
+comparison and the selected Web engine.
 
 ### NEXORA-085 Table Platform production pilot
 
-Web pins `@tanstack/react-table@9.3.1`. Tier B registers optional table
-mechanics in `apps/web/components/list/table/table-features.ts`. The Customer
-feature maps its registry to one visible leaf order for colgroup, header,
-loaded cells, skeleton and empty span. The renderer uses UUID row identity and
-original accepted DTOs. Manual pagination preserves the API's page and order.
-The feature uses native markup, flexible Customer/contact tracks, the existing
-measured sticky offset and disabled selection. CustomerListPage still owns URL
-query, accepted reads, authorization, pagination totals and mutation recovery.
+Web pins `@tanstack/react-table@9.3.1`. The neutral Tier B registry at
+`apps/web/components/list/table/table-features.ts` registers column visibility
+and row-selection eligibility mechanics. The only WP1 consumer is the Customer
+list. Customer Detail imports the shared feature-local badge independently
+from the list renderer.
+
+| Concern                                         | WP1 authority                                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Accepted rows, stale/denied recovery and writes | `CustomerListPage.tsx` and the Customer read/mutation controllers                          |
+| Authorization and owner/epoch                   | Backend and Workspace authority, enforced by the Customer feature                          |
+| URL query, page, page size and totals           | `CustomerListPage.tsx` and the accepted API response, rendered by `CustomerPagination.tsx` |
+| Row identity and visible leaf projection        | TanStack v9 maps the accepted DTO UUID and Customer's column registry                      |
+| Default widths and physical pinning             | `columns.ts`, native CSS and the existing `CustomerTable.tsx` ResizeObserver               |
+| Selection                                       | Disabled in the engine and native controls. WP1 has no active selection state owner        |
+
+The adapter projects the complete accepted server page in API order through the
+core row model. V2's `manualPagination: true` bypassed client slicing and did
+not convey the server page or totals. The current adapter registers no
+pagination or logical pinning feature. One visible leaf list drives native
+colgroup, headers, body, skeleton and empty span. Dynamic sizing, reorder,
+pinning, persisted preferences and bulk actions are outside WP1. Server
+sorting and grouping require separate feature and API contracts.

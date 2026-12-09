@@ -109,6 +109,102 @@ for pixel. Remaining pixel differences are in the transient loading and feedback
 states. The measured geometry is identical in all eight states. Desktop, scrolled loading and retained-error
 pairs were opened during review. Original logs and assets remain ignored.
 
+## Staff review remediation
+
+Decision: **REDUCE FEATURE SET**. The selected source retains v9.3.1. The
+registry-only change saves 4,475 B of transferred JS on the actual list with
+the full accepted page, UUID identities and native layout still covered.
+Customer Detail's preexisting import of the list component caused a separate
+bundle leak after the engine was introduced. It now shares the same status
+badge through a feature-local leaf. The only date formatter consumer keeps
+the same formatting in the Detail component.
+
+| Registered feature in A   | Actual consumer                                                                | Current usage in A                                                                                         | Required in WP1                                           | Decision                                                  |
+| ------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------- |
+| `columnVisibilityFeature` | Customer adapter                                                               | Visible-leaf filtering used by three pinning region methods                                                | Yes, one visible projection                               | Keep and call `getVisibleLeafColumns()` directly          |
+| `columnOrderingFeature`   | Table core through optional ordering hook                                      | Default registry order with no controlled order                                                            | No                                                        | Remove; core preserves definitions in order               |
+| `columnPinningFeature`    | `useCustomerTable`                                                             | Provides start/center/end visible-leaf methods, with no configured pins; those helpers also use visibility | No, the renderer uses one flat list and native sticky CSS | Remove                                                    |
+| `columnSizingFeature`     | Customer column definitions supply sizes; renderer reads `columns.ts` directly | No engine width reads                                                                                      | No                                                        | Remove duplicate engine inputs                            |
+| `columnResizingFeature`   | None                                                                           | No resize handlers or state consumers                                                                      | No                                                        | Remove                                                    |
+| `rowPaginationFeature`    | Adapter set `manualPagination: true`                                           | Bypassed client pagination, with no page index, size or total provided                                     | No                                                        | Remove; directly use `getCoreRowModel()` on accepted rows |
+| `rowSelectionFeature`     | Customer adapter and real hook test                                            | `getCanSelect()` and `getCanSelectSubRows()` are false; native controls are disabled                       | Yes, preserve engine-level eligibility                    | Keep and retain all three explicit false options          |
+
+A single neutral static registry has one real consumer. It supplies v9 row
+identity, visible leaf projection and the engine eligibility boundary without
+taking over native markup or Customer data/query ownership. A generic
+`DataTable` would have no additional consumer or responsibility in WP1.
+[Frontend Architecture](../../architecture/frontend.md#nexora-085-table-platform-production-pilot)
+records physical geometry, pagination and authorization authority.
+
+### Cold production comparison
+
+One sample per build on the actual `/customers` route with Next.js 16.3.8
+production webpack, React 19.3.0, Node 24.19.0, pnpm 10.34.6 and Chromium
+156.0.8078.79. Same loopback fixture replies, direct visits, new profiles,
+disabled HTTP cache, 1440×900 at DPR 1 and first-ready same-origin
+`/_next/static/*.js` Resource Timing. Encoded bytes are compressed body size;
+transferred bytes include HTTP response overhead. These totals include
+Next/runtime and shared code. The main row reuses the prior executed receipt.
+
+| Build                                       | Sample (UTC, 2026-12-09) | Scripts | Decoded B | Encoded body B | Transferred B |
+| ------------------------------------------- | ------------------------ | ------: | --------: | -------------: | ------------: |
+| Main                                        | 00:38:40                 |      13 |   735,615 |        233,444 |       237,344 |
+| A, seven registered features                | 02:39:22                 |      14 |   792,687 |        248,899 |       253,099 |
+| B, registry only                            | 02:44:40                 |      14 |   772,523 |        244,424 |       248,624 |
+| B, final code with Detail import correction | 02:45:57                 |      14 |   772,604 |        244,355 |       248,555 |
+| Final minus A                               |                          |       0 |   −20,083 |         −4,544 |        −4,544 |
+| Final minus Main                            |                          |      +1 |   +36,989 |        +10,911 |       +11,211 |
+
+- Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, build `BSudPW5xn6BrSRR3biKAy`.
+- A `13d51a6d5a750a1708dd8f3e3ee462ff1a572e97`, build `rymLYT-IMKUNZSnwew1FR`, receipt SHA-256 `c6a51cd4ee01d8468c490ee6ca364d94567105e8034637dbf5601d6d404c69ee`.
+- B registry only `c77c0df9df931fd734e9a5552302581b5f0407f5`, build `nzD2H9jjpAN22URQRBP62`, receipt SHA-256 `eeb13807ab0bd4f6814892e7c41d250e3970e1d6dafc2b0079fe8a2bc5ac02d2`.
+- B final code `96b402beb0105bb9c5ad1472a905221e66181abc`, build `tHSHxyHqLy3QlIfjRu_Cp`, receipt SHA-256 `18149954917df83060f7e181d052bbd6a5dece12be1d05b6f6b06043260030d9`. Canonical browser test passed on B. Eight paired geometry captures matched A, with six pixel-identical screenshots. Two transient loading/feedback images differed.
+
+Webpack emitted A's React adapter/core/feature markers in chunk
+`25-1829214d18cc4f7d.js` (58,174 decoded B on disk) and the app-side
+registration/projection in `214-e6092615dda1e417.js` (43,941 B). B with the
+registry change alone emitted corresponding chunks `836-81b81080de7f1829.js`
+(38,318 B) and `214-1cf11ee0df315cd3.js` (43,632 B). In the final partition
+they are `956-7f405142222c1977.js` (39,206 B) and the Customer list page
+chunk `page-356bdc7070c7538a.js` (28,771 B). These are emitted chunk sizes
+containing multiple modules, with v9 core and React Store paths exercised
+by the Customer client's `useTable` import. The five removed feature names
+disappear from these chunks. A `manualPagination` identifier remains in
+v9's own generic core helper, independent of the application binding removed
+in B. Whole-route Resource Timing is the cost comparison.
+
+Route client-module records and cold Chromium resource lists confirmed both
+A chunks on Customer Detail. The A non-consumer probe ran at the plan-only
+checkout `28c0b05` against the identical A build from `13d51a6`. These chunks
+were absent from the final Detail module
+record and initial requests. Direct Customer Detail measured 249,918 →
+231,604 transferred B and rendered the same Customer heading on both builds.
+Direct Retail, Workspace home and Login had no sampled engine requests on
+either build, with identical route JS totals in A and B. This observation
+covers these routes and the initial direct visits. Client-reference manifests
+can contain other references for a page. Browser navigation/prefetch at later
+points was outside this isolated comparison.
+
+### Retail and immutable evidence triage
+
+**UNDETERMINED, NOT REPRODUCED ON FINAL ATTEMPT** for the prior
+`RETAIL_OVERLAY_DIRECT` timeout. On source `13d51a6d5a750a1708dd8f3e3ee462ff1a572e97`,
+both attempts used checkout `5578a2123068899126a09897790d1a9669bb1931` and
+matching tree `f09e3cbb21a92f81ff772ecd9c1fb64db8160154`. Attempt 2 passed the
+presentation checks earlier in the job and later timed out in
+`openAssignment` with a ready list and a present but closed dialog at
+01:09:40 UTC. Attempt 3 passed the authenticated overlay (01:21:47 UTC) and
+real assignment scenarios (01:22:57 UTC). The diff includes no Retail edits
+and the sampled cold Retail route downloaded no engine chunk in A or B.
+These facts leave the cause open. [Failed release-operations](https://github.com/dinhphuquy2k1/nexora/actions/runs/48198150594/job/147952328920) · [Successful release-operations](https://github.com/dinhphuquy2k1/nexora/actions/runs/48198150594/job/147958355940).
+
+The format exemption names only v1. Raw SHA-256 remains
+`c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46` (v1)
+and `72c474253bdbc770a5feda872bf0ef42a3d73dbfbf58fec1a7808375a076ee01` (v2).
+PR #86 owns reassessing the historical snapshots and v1 formatter exception
+after #85 merges and retention policy applies. Review and exact final
+verification receipts are recorded on [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85).
+
 ## Remaining verification and rollback
 
 The PR carries the exact final hosted receipt after CI for the evidence

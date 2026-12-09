@@ -603,9 +603,10 @@ page gate, while the assignment controller retains ownership of mutation access.
 ## NEXORA-085 Web table mechanics
 
 `apps/web/components/list/table/table-features.ts` is the neutral Tier B
-registration for visibility, ordering, logical pinning, sizing, resizing,
-row selection and pagination. Customer supplies the accepted page and its
-seven-track metadata. `@nexora/ui` supplies native controls, and the Customer
-renderer keeps semantic markup and state presentation. The registry provides
-no product UI or query/read/write ownership. Only Customers consumes this
-registry in WP1.
+registration for column visibility and row-selection eligibility. The
+Customer list is the sole current consumer. It passes the accepted page and
+seven-track metadata, while `@nexora/ui` supplies native controls and the
+feature renderer owns native table semantics. WP1 uses a fixed visible
+projection and explicitly denies selection in both the adapter and controls.
+See [Frontend Architecture](frontend.md#nexora-085-table-platform-production-pilot)
+for physical layout and state ownership.
