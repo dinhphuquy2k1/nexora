@@ -2261,4 +2261,18 @@ routes separately. Keep generated evidence in the ignored output.
 
 ## NEXORA-085 Web table consumer acceptance
 
-WP0 synthetic fixture evidence does not certify the production Customer consumer. Run `node --test apps/web/test/customer-table.test.mjs`, Web typecheck, `pnpm quality`, and authenticated Customer CDP/geometry suites. Verify 7 header/data/skeleton tracks, disabled selection, rows in API order, sticky positions and scrollbar loaded/skeleton, links/buttons/keyboard, SSR/hydration and actual Customer route bundle. Record exact evidence and failures; keep browser artifacts ignored.
+Run `node --test apps/web/test/customer-table.test.mjs apps/web/test/list-ui.test.mjs`,
+Web typecheck, `pnpm quality` and the authenticated Customer smoke in Foundation.
+The SSR suite exercises v9 model IDs, source-row identity across complete accepted
+pages and selection eligibility. The isolated ResizeObserver test verifies the
+native effect with the model projection supplied at its boundary.
+
+The canonical Customer presentation browser uses the seven shared tracks and
+a held GET to check real horizontal scroll and the same absolute header/body
+boundaries through loading and settled states. It verifies UUID order after
+pager changes and a single list GET per page, and targets the disabled
+checkbox label when exercising the row navigation guard. Foundation also
+exercises authenticated reads, denied data, stale results and real write
+recovery. The paired production-route size measurement uses matching loopback
+fixture replies with a cold browser. Keep that comparison and the dev replay
+receipt separate from authenticated runtime evidence.

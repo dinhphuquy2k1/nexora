@@ -710,4 +710,11 @@ own feature and API contracts.
 
 ### NEXORA-085 Table Platform production pilot
 
-Exact `@tanstack/react-table@9.3.1` is used as a Web-only headless engine. `apps/web/components/list/table/table-features.ts` registers shared table mechanics; `apps/web/features/customers/customer-table-model.ts` maps the existing seven Customer tracks and accepted server rows. CustomerListPage retains URL, query, authorization, server pagination and mutation ownership. CustomerTable retains native HTML, flexible layout, sticky offset, disabled selection, skeleton and controls. Retail and backend capabilities are unchanged.
+Web pins `@tanstack/react-table@9.3.1`. Tier B registers optional table
+mechanics in `apps/web/components/list/table/table-features.ts`. The Customer
+feature maps its registry to one visible leaf order for colgroup, header,
+loaded cells, skeleton and empty span. The renderer uses UUID row identity and
+original accepted DTOs. Manual pagination preserves the API's page and order.
+The feature uses native markup, flexible Customer/contact tracks, the existing
+measured sticky offset and disabled selection. CustomerListPage still owns URL
+query, accepted reads, authorization, pagination totals and mutation recovery.

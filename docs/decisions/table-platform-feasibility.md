@@ -83,4 +83,10 @@ a separate lock. The production dependency graph stays the same.
 
 ## WP1 production adoption (NEXORA-085)
 
-Adopt exact `@tanstack/react-table@9.3.1` in Web for native seven-track Customer table mechanics only; feature query/read/authorization/mutations and `@nexora/ui` controls stay authoritative. This does not enable bulk, server sorting/grouping, Retail migration, or a second UI ecosystem. Production typecheck, browser geometry, accessibility and bundle verification remain independent gates.
+WP1 integrates exact v9.3.1 into the Web workspace using the native Customer
+table as its first consumer. The actual route added 15,755 transferred JS
+bytes under the paired cold browser check. That cost supports the tested
+opt-in mechanics and is confined to a consumer of the Web adapter. See the
+[NEXORA-085 evidence](../tasks/active/NEXORA-085-table-platform-wp1.md#production-route-measurement)
+for route methodology, compatibility limits and rollback. Server ordering
+and pagination remain authoritative. Selection stays disabled.

@@ -602,4 +602,10 @@ page gate, while the assignment controller retains ownership of mutation access.
 
 ## NEXORA-085 Web table mechanics
 
-The domain-neutral Tier B `apps/web/components/list/table/table-features.ts` owns the TanStack v9 feature registry; Customer's feature model owns the mapping of canonical seven-column metadata to engine rows/columns. `@nexora/ui` still owns checkbox and other primitives. No shared generic DataTable renderer, API query, pagination, authorization, bulk action or persisted preference belongs to the engine adapter.
+`apps/web/components/list/table/table-features.ts` is the neutral Tier B
+registration for visibility, ordering, logical pinning, sizing, resizing,
+row selection and pagination. Customer supplies the accepted page and its
+seven-track metadata. `@nexora/ui` supplies native controls, and the Customer
+renderer keeps semantic markup and state presentation. The registry provides
+no product UI or query/read/write ownership. Only Customers consumes this
+registry in WP1.
