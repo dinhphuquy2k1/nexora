@@ -1,6 +1,6 @@
 # NEXORA-085 - Production Table Platform WP1
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -79,6 +79,12 @@ for a held request and a real overflow before comparing boundaries.
 | Local compiler and test gates      | Web typecheck and focused suites passed (15/15). `pnpm quality` exited 0 on recovery production source, reported Turbo cache for eligible package tasks. Separate Web test ran 473/473, and `pnpm contracts:check`, `pnpm docs:check` and `pnpm preflight:check` exited 0.                                                                                                                                                                | 2026-12-09 | PASS   |
 | Production Customer and dev replay | Next 16.3.8, React 19.3.0, Chromium 156.0.8078.79 at base `df2001847b057ff4582cdfdde75d19e6027b2bb5` and recovery `9f79aabe11ffdf4b86d8c89e79d270ceb986e1ce`. Cold protected route HTML, hydration, matched captures, accepted pages 2→1→2, disabled selection/label, held/stale/denied/retry, 160px horizontal transition and 100px vertical scroll passed. Dev observed two sticky effects, one cleanup and one list GET in each build. | 2026-12-09 | PASS   |
 | Independent review                 | Separate review reproduced the original failures, validated restore/lock hashes, ran focused tests (15/15) and reviewed the final CDP test correction on `9f79aab`. No remaining actionable P0–P3.                                                                                                                                                                                                                                        | 2026-12-09 | PASS   |
+| PR #85 merged                      | [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85) merged as `257dacec087ceab315ac620b79e61b41a9d84006`. [Foundation attempt 2](https://github.com/dinhphuquy2k1/nexora/actions/runs/48215946661/attempts/2) and [Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/48215946472) passed on the production source.                                                                                                    | 2026-12-09 | PASS   |
+
+GitHub recorded the merge at 07:25:57 UTC. Final source
+`ae96bdf35f6da660a3846290afdfd747af03d38e` and tested checkout
+`8838d0a5574dd711fc34da973ca7872f4d89e26b` share tree
+`09a583d6b1852388d67907bd959abdd3dcb8fc11`.
 
 ## Production route measurement
 
@@ -205,14 +211,19 @@ PR #86 owns reassessing the historical snapshots and v1 formatter exception
 after #85 merges and retention policy applies. Review and exact final
 verification receipts are recorded on [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85).
 
-## Remaining verification and rollback
+## Closure and rollback
 
-The PR carries the exact final hosted receipt after CI for the evidence
-commit. The task remains active until post-merge closure per task workflow.
-RTL, physical touch, screen reader sessions and external owner acceptance
-are NOT RUN. The executed Chromium evidence covers keyboard interaction,
-native semantics and disabled-control labels. Local preflight did not run
-agent behavioral evaluation.
+PR #86 already existed when #85 merged. This closure is the first
+implementation commit in #86 after integrating the merged base. The prior
+task identity, v4 binding and recorded outcomes are preserved.
+
+All mandatory WP1 engineering checks passed. RTL, physical touch, external
+screen reader and production owner acceptance were outside mandatory
+engineering checks and remain NOT RUN. Merging the PR does not attest to a
+manual production acceptance. The executed Chromium evidence covers keyboard
+interaction, native semantics and disabled-control labels. Verification stays
+PARTIALLY VERIFIED to expose the deferred coverage. Local preflight did not
+run agent behavioral evaluation.
 
 Rollback by restoring the native Customer projection and removing the Web
 dependency/lock entries and the two adapter modules. Retain the current

@@ -78,7 +78,82 @@ The closure commit applies these steps:
    document that tracks them as a prerequisite.
 6. A task whose deliverable was taken over by another task is closed as
    `COMPLETED` with a "Superseded by <Task ID>" note (precedent: NEXORA-021).
-7. Never edit historical Evidence rows, FAIL rows or immutable design snapshots.
+7. Preserve historical Evidence rows, FAIL rows and the original bytes of
+   design snapshots. Retiring eligible evidence is a later change, separate
+   from closing an active task.
+
+### 1.8 Retiring completed SPIKE evidence
+
+An immutable snapshot keeps its original bytes. An ordinary Git commit may
+later remove eligible records and snapshots from the current tree. Cite the
+original merged PR or immutable commit for history. Keep active task records,
+open PR design bindings and PASS/FAIL evidence for in-progress verification.
+Completed feature records are outside this retirement rule. Security,
+authorization, domain integrity, database migration, compliance and sensitive
+data evidence require their own retention policy, including work classified
+as a SPIKE. When eligibility is uncertain, keep the files.
+
+Before retiring a completed SPIKE, record all of the following in the cleanup
+task and PR:
+
+1. The original PR merged and the task record is already completed on the base.
+2. Its recorded classification and actual scope are an ordinary SPIKE or POC.
+3. Current GitHub open PRs and active tasks have no binding to the evidence.
+4. Source imports, CI and runtime no longer need the experiment.
+5. Current facts and verification guidance have canonical owners.
+6. Relative Markdown links from retained files resolve after the deletion.
+7. An original merged PR or immutable commit permalink remains available.
+8. No protected subject or separate retention obligation applies.
+9. The active cleanup task owns the exact paths, diff and executed checks.
+
+The active cleanup task records one row per retired SPIKE under
+`## SPIKE retirement audit` using these columns:
+
+| Completed record | Retention scope | Open PR bindings | Historical permalink             |
+| ---------------- | --------------- | ---------------- | -------------------------------- |
+| Repository path  | ORDINARY SPIKE  | NONE             | Original merged PR or commit URL |
+
+List the prior completed record and each planned evidence deletion as exact
+repository-relative Markdown paths in a bullet list under
+`## SPIKE retirement scope` in the cleanup task's versioned, SHA-256-bound
+design snapshot. The receipt keeps its four columns. On a PR, the supplier
+must be its bound active task. On a main push, only a new or changed row from
+a changed task whose own Git-backed snapshot covers the exact deletion can
+supply the receipt. Moving a task to completed carries its previous audit.
+
+PR preflight checks the evidence delta against the event's Git base and checked-out
+tree. An existing design snapshot keeps its original Git bytes and file type.
+Active and completed records edited in place preserve every visible historical
+Evidence cell and row count from the Git comparison base. Duplicate rows count
+separately. Either record may append schema-valid PASS or FAIL rows. Active
+tasks may update progress, scope and their versioned plan under the usual
+binding rules. Completed records retain completed status and design identity.
+Evidence must be a standalone Markdown table. Rows hidden in literal blocks,
+attached to prose or outside the canonical table do not count. An active record
+may move to a new same-named completed record with its existing design binding
+and historical Evidence intact. Other evidence removal requires a
+completed SPIKE on the base and its unique audit row. A surviving active binding
+blocks snapshot deletion. A main push also checks its complete before/after range
+against the checked-out event identity. Its retirement receipt must enter or
+change in that range. A lifecycle move alone carries the previous audit. The
+receipt rows must be in the canonical table. Missing events or unreadable Git
+history fail the check.
+
+These checks verify local Git and receipt structure. The author and reviewer
+verify protected subjects, open PR bindings, runtime dependencies and the
+historical permalink. Main push checks run after the ref update. GitHub branch
+rules are the separate mechanism for preventing direct updates before review. A
+writer who can update the ref can also change the repository-owned workflow and
+checker.
+
+Use the completed path in current documents. An immutable versioned plan can
+still name its own active task as history. For that same-task link only, docs
+validation verifies the exact completed counterpart and its recorded status
+and ID. The snapshot filename and plan revision must agree, and the completed
+counterpart must be a regular file at its canonical physical path.
+GitHub does not apply this check when following links at current HEAD.
+Use the completed record now or the original revision for the historical
+active path. Other unresolved relative links fail.
 
 ## 2. Canonical evidence schema
 
@@ -120,7 +195,8 @@ images manually reviewed. Existence of artifacts does not prove PASS. Expired or
 unavailable artifacts must not be described as still viewable; historical executed
 verification remains historical, while re-verification requires available source
 bytes/environment and a new run. A ZIP digest alone cannot recreate its contents.
-Storage cleanup never changes immutable snapshots or established test outcomes.
+Storage cleanup preserves recorded test outcomes. Eligible historical files
+may retire from the current tree under the rules above.
 
 ## 3. Documentation Impact
 

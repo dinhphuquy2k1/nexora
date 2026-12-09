@@ -1,4 +1,11 @@
-import { access, readdir, readFile, stat } from "node:fs/promises";
+import {
+  access,
+  lstat,
+  readdir,
+  readFile,
+  realpath,
+  stat,
+} from "node:fs/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -112,7 +119,7 @@ export const parseMetadata = (source) => {
       .replaceAll("**", "")
       .trim();
     const match = normalized.match(
-      /^(Task\s+ID|Task|Status|Implementation|Verification)\s*:\s*(.*?)\s*$/i,
+      /^(Task\s+ID|Task|Status|Implementation|Verification|Plan\s+revision)\s*:\s*(.*?)\s*$/i,
     );
     if (!match) continue;
     const key = match[1].toLowerCase().replace(/\s+/g, "_");
@@ -144,6 +151,7 @@ export const section = (source, heading) => {
 };
 
 export const tableCells = (line) => {
+  if (/^(?: {4}| {0,3}\t)/.test(line)) return undefined;
   const trimmed = line.trim();
   if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return undefined;
   return trimmed
@@ -166,6 +174,14 @@ export const validEvidenceDate = (value) => {
   );
 };
 
+export function evidenceHeaderIndex(lines) {
+  return lines.findIndex(
+    (line, index) =>
+      (index === 0 || !lines[index - 1].trim()) &&
+      JSON.stringify(tableCells(line)) === JSON.stringify(evidenceHeaders),
+  );
+}
+
 export const validateEvidence = (relative, source, verification, failures) => {
   const evidence = section(source, "Evidence");
   if (evidence.count !== 1) {
@@ -176,10 +192,7 @@ export const validateEvidence = (relative, source, verification, failures) => {
   }
 
   const lines = evidence.source.split("\n");
-  const headerIndex = lines.findIndex((line) => {
-    const cells = tableCells(line);
-    return cells && JSON.stringify(cells) === JSON.stringify(evidenceHeaders);
-  });
+  const headerIndex = evidenceHeaderIndex(lines);
   if (headerIndex === -1) {
     failures.push(
       `${relative} Evidence table headers must be exactly: ${evidenceHeaders.join(", ")}`,
@@ -200,11 +213,7 @@ export const validateEvidence = (relative, source, verification, failures) => {
   const rows = [];
   for (const line of lines.slice(headerIndex + 2)) {
     const cells = tableCells(line);
-    if (!cells) {
-      if (line.trim()) break;
-      if (rows.length > 0) break;
-      continue;
-    }
+    if (!cells) break;
     rows.push(cells);
   }
   if (rows.length === 0) {
@@ -416,6 +425,65 @@ export const checkTaskDirectory = async (
   return files;
 };
 
+async function isCanonicalTaskFile(root, file) {
+  const info = await lstat(file);
+  const canonical = path.join(await realpath(root), path.relative(root, file));
+  return info.isFile() && (await realpath(file)) === canonical;
+}
+
+/**
+ * Preserve the original link inside a versioned snapshot after its own task closes.
+ * Current documents use the completed path directly.
+ */
+async function resolvesClosedTaskLink(root, file, source, target) {
+  const snapshotDirectory = path.join(root, "docs/tasks/design-reviews");
+  const activeDirectory = path.join(root, "docs/tasks/active");
+  const taskId = taskIdFromFilename(file);
+  if (
+    path.dirname(file) !== snapshotDirectory ||
+    !/-rev-.+-v[1-9]\d*\.md$/.test(file) ||
+    path.dirname(target) !== activeDirectory ||
+    !taskId ||
+    taskId !== taskIdFromFilename(target) ||
+    !target.endsWith(".md") ||
+    parseMetadata(source).get("task_id")?.join() !== taskId ||
+    parseMetadata(source).get("plan_revision")?.join() !==
+      path.basename(file, ".md").slice(taskId.length + 1)
+  )
+    return false;
+  const completed = path.join(
+    root,
+    "docs/tasks/completed",
+    path.basename(target),
+  );
+  try {
+    if (!(await isCanonicalTaskFile(root, completed))) return false;
+    const metadata = parseMetadata(
+      withoutFencedCode(await readFile(completed, "utf8")),
+    );
+    return (
+      metadata.get("status")?.join() === "COMPLETED" &&
+      metadata.get("task_id")?.join() === taskId
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function resolvesMarkdownLink(root, file, source, target) {
+  if (
+    path.dirname(target) !== path.join(root, "docs/tasks/active") ||
+    !target.endsWith(".md")
+  )
+    return exists(target);
+  try {
+    return await isCanonicalTaskFile(root, target);
+  } catch (error) {
+    if (error.code !== "ENOENT") return false;
+    return resolvesClosedTaskLink(root, file, source, target);
+  }
+}
+
 export async function checkDocumentation(
   root,
   { historicalTasks = HISTORICAL_TASKS } = {},
@@ -453,7 +521,7 @@ export async function checkDocumentation(
       const relative = path.relative(root, file);
       if (!resolved.startsWith(`${root}${path.sep}`) && resolved !== root) {
         failures.push(`${relative} links outside the repository: ${target}`);
-      } else if (!(await exists(resolved))) {
+      } else if (!(await resolvesMarkdownLink(root, file, source, resolved))) {
         failures.push(`${relative} has unresolved link: ${target}`);
       }
     }

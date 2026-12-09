@@ -697,11 +697,7 @@ open-profile action requests submission with its own same-form submitter and
 navigates only after the existing reconciliation. Both actions use the same
 validated creation command and mutation guard.
 
-## Table engine feasibility history — NEXORA-084 WP0
-
-WP0 compared native, TanStack v8 and v9 projections in an isolated Next fixture.
-The [engine decision](../decisions/table-platform-feasibility.md) records the
-comparison and the selected Web engine.
+## Web Table Platform
 
 ### NEXORA-085 Table Platform production pilot
 
@@ -721,9 +717,10 @@ from the list renderer.
 | Selection                                       | Disabled in the engine and native controls. WP1 has no active selection state owner        |
 
 The adapter projects the complete accepted server page in API order through the
-core row model. V2's `manualPagination: true` bypassed client slicing and did
-not convey the server page or totals. The current adapter registers no
-pagination or logical pinning feature. One visible leaf list drives native
+core row model. The registry supplies no pagination or logical pinning state. One visible leaf list drives native
 colgroup, headers, body, skeleton and empty span. Dynamic sizing, reorder,
 pinning, persisted preferences and bulk actions are outside WP1. Server
 sorting and grouping require separate feature and API contracts.
+
+Retail uses its own columns, presets, native sticky layout and mobile cards. The
+Customer list is the sole Table Platform consumer. See the [engine decision](../decisions/table-platform-feasibility.md).

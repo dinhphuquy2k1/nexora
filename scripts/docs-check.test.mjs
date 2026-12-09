@@ -94,6 +94,31 @@ test("missing relative link is detected as failure", async () => {
   }
 });
 
+test("retired SPIKE records are optional but remaining relative references still fail", async (t) => {
+  const root = await setupFixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const completed = "docs/tasks/completed/FIX-001-spike.md";
+  const snapshot = "docs/tasks/design-reviews/FIX-001-spike-v1.md";
+  await mkdir(path.join(root, path.dirname(snapshot)));
+  await writeFile(path.join(root, snapshot), "# Original design\n");
+  await writeFile(
+    path.join(root, completed),
+    validTaskContent("COMPLETED") +
+      "\n[Design](../design-reviews/FIX-001-spike-v1.md)\n",
+  );
+  assert.deepEqual(await checkDocumentation(root), []);
+  await rm(path.join(root, completed));
+  await rm(path.join(root, snapshot));
+  assert.deepEqual(await checkDocumentation(root), []);
+  await writeFile(
+    path.join(root, "docs/README.md"),
+    "[Retired design](tasks/design-reviews/FIX-001-spike-v1.md)\n",
+  );
+  assert.deepEqual(await checkDocumentation(root), [
+    "docs/README.md has unresolved link: tasks/design-reviews/FIX-001-spike-v1.md",
+  ]);
+});
+
 test("invalid task status is rejected", async () => {
   const root = await setupFixture();
   try {
@@ -364,4 +389,96 @@ test("linked worktree policy reads its real index and fails closed when metadata
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("immutable plan links follow only their own closed task lifecycle", async () => {
+  const root = await setupFixture();
+  try {
+    const designDir = path.join(root, "docs/tasks/design-reviews");
+    await mkdir(designDir);
+    const planPath = path.join(designDir, "FIX-001-rev-fixture-v1.md");
+    const closedPath = path.join(root, "docs/tasks/completed/FIX-001-valid.md");
+    await writeFile(closedPath, validTaskContent("COMPLETED"));
+    const historicalLink = "[Task as reviewed](../active/FIX-001-valid.md)";
+    await writeFile(
+      planPath,
+      "Task ID: FIX-001\nPlan revision: rev-fixture-v1\n\n" + historicalLink,
+    );
+    assert.deepEqual(await checkDocumentation(root), []);
+
+    await writeFile(planPath, "Task ID: FIX-002\n\n" + historicalLink);
+    assert.match(
+      (await checkDocumentation(root)).join("\n"),
+      /unresolved link: \.\.\/active\/FIX-001-valid\.md/,
+    );
+    await writeFile(
+      planPath,
+      "Task ID: FIX-001\nPlan revision: rev-fixture-v1\n\n" + historicalLink,
+    );
+    await writeFile(
+      closedPath,
+      validTaskContent("COMPLETED").replaceAll("FIX-001", "FIX-002"),
+    );
+    assert.match(
+      (await checkDocumentation(root)).join("\n"),
+      /unresolved link/,
+    );
+    await writeFile(closedPath, validTaskContent("COMPLETED"));
+    await writeFile(
+      path.join(root, "docs/tasks/design-reviews/FIX-002-rev-v1.md"),
+      "Task ID: FIX-002\n\n" + historicalLink,
+    );
+    assert.match(
+      (await checkDocumentation(root)).join("\n"),
+      /FIX-002-rev-v1.*unresolved link/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("closed-task lifecycle resolution rejects malformed snapshots and filesystem aliases", async (t) => {
+  const { symlink } = await import("node:fs/promises");
+  const root = await setupFixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const designDir = path.join(root, "docs/tasks/design-reviews");
+  const completedDir = path.join(root, "docs/tasks/completed");
+  const plan = path.join(designDir, "FIX-001-rev-fixture-v1.md");
+  const closed = path.join(completedDir, "FIX-001-task.md");
+  const retired = "[Retired task](../active/FIX-003-spike.md)";
+  const link = "[Task as reviewed](../active/FIX-001-task.md)";
+  const identity = "Task ID: FIX-001\nPlan revision: rev-fixture-v1\n\n";
+  const failures = async () => (await checkDocumentation(root)).join("\n");
+  await mkdir(designDir);
+  await writeFile(plan, identity + link);
+  assert.match(await failures(), /unresolved link/);
+  await writeFile(closed, validTaskContent("IN PROGRESS"));
+  assert.match(await failures(), /unresolved link/);
+  await writeFile(closed, validTaskContent("COMPLETED"));
+  await writeFile(
+    plan,
+    identity.replace("rev-fixture-v1", "rev-other-v1") + link,
+  );
+  assert.match(await failures(), /unresolved link/);
+  await writeFile(plan, identity + "\n" + retired);
+  assert.match(await failures(), /FIX-003-spike\.md/);
+  await writeFile(plan, identity + "\n[Traversal](../../../../outside.md)");
+  assert.match(await failures(), /outside the repository/);
+  await writeFile(plan, identity + link);
+  assert.equal(await failures(), "");
+  if (process.platform === "win32") return;
+  const oldActive = path.join(root, "docs/tasks/active/FIX-001-task.md");
+  await symlink(closed, oldActive);
+  assert.match(await failures(), /unresolved link/);
+  await rm(oldActive);
+  const elsewhere = path.join(root, "alias");
+  await mkdir(elsewhere);
+  const alias = path.join(elsewhere, "FIX-001-task.md");
+  await writeFile(alias, validTaskContent("COMPLETED"));
+  await rm(closed);
+  await symlink(alias, closed);
+  assert.match(await failures(), /unresolved link/);
+  await rm(completedDir, { recursive: true });
+  await symlink(elsewhere, completedDir);
+  assert.match(await failures(), /unresolved link/);
 });

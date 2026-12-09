@@ -2240,25 +2240,6 @@ Foundation release runs Tasks 01–03 using the existing frozen host install. Se
 
 Reverting the Task 05 smoke and workflow changes restores the earlier verification path. Reverting Frontend code does not undo customer assignments already committed to PostgreSQL. Use authorized reads to identify affected shipments and apply corrective assignments through the existing business policy.
 
-## Table engine comparison — NEXORA-084 WP0
-
-Run `node scripts/fixtures/table-platform-wp0/run.mjs` from a clean checkout
-with pinned Node/pnpm and installed Chromium. A frozen fixture lock installs
-the two engines in ignored `artifacts/table-spike/build/`. The isolated Next
-route is statically prerendered and served by production `next start` on
-loopback. Each engine also runs in dev to check StrictMode effect replay.
-The suite checks actual SSR rows, hydration, controlled page selection,
-eligible rows, Shift behavior, identity, fixture read masking and owner
-changes. It verifies native column geometry after presets, visibility,
-ordering, pinning and resizing, then checks mobile cards.
-
-Measure the same desktop/mobile fixture at DPR 1 and compare browser JS
-resources, PNG hashes and tested source. Use `comparison.json` as the recorded
-layout/size comparison and the per-variant reports for source, build and
-browser identities. The local fixture verifies adapter feasibility with
-synthetic accepted data. Foundation covers the existing production smoke
-routes separately. Keep generated evidence in the ignored output.
-
 ## NEXORA-085 Web table consumer acceptance
 
 Run `node --test apps/web/test/customer-table.test.mjs apps/web/test/list-ui.test.mjs`,
@@ -2278,3 +2259,14 @@ fixture replies with a cold browser. Check emitted browser chunks and direct
 load resources to verify the list engine boundary, including Customer Detail.
 Keep those measurements and the dev replay receipt separate from authenticated
 runtime evidence.
+
+Run authenticated Retail regressions in Foundation for affected shared layout or
+controller paths. Keep real horizontal/vertical scroll, skeleton/loaded/error
+alignment, and direct versus post-navigation route checks in the browser evidence.
+
+For a production Customer WP1 rollback, use the scoped adapter and renderer
+rollback from the [WP1 closure](../tasks/completed/NEXORA-085-table-platform-wp1.md).
+The WP0 comparison source and completed SPIKE evidence have retired from the
+current checkout. The [original experiment](https://github.com/dinhphuquy2k1/nexora/pull/84)
+remains in Git history for investigation. Production rollback preserves Customer
+data and volumes and does not require reintroducing or running the experiment.

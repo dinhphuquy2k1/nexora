@@ -168,6 +168,12 @@ A task classified as `REQUIRED` cannot be completed while its canonical document
   and rejects generated task media/logs or root artifacts. This is a path guard,
   not whole-repository binary/content/privacy detection. Do not evade it by moving
   generated output; reviewed source-design exceptions follow the rule above.
+- Ordinary completed SPIKE source and evidence may retire from the current Git
+  tree after the [Task Workflow audit](TASK_WORKFLOW.md#18-retiring-completed-spike-evidence).
+  Preserve original bytes and established outcomes in Git history. The audit
+  protects active bindings, ordinary completed features and evidence with
+  security, authorization, domain integrity, migration, compliance or data
+  retention obligations. Approval of a design is separate from retirement.
 
 ## 6. Mandatory Plan-First Design Review & Reuse Governance
 
@@ -178,7 +184,8 @@ No new implementation begins before a read-only repository inspection, scoped pl
 - **SPIKE**: explicit investigation question, bounded hypothesis and evidence; cannot disguise undocumented implementation.
 - **PR consistency**: Task ID, reference, revision, versioned snapshot and raw SHA-256 (where declared/required) must match, with safe repository-relative file paths. CI verifies plan integrity and implementation tests **without authenticated design approval**.
 - **Mandatory Reuse Audit Matrix**: Component, Existing Implementations, Domain Owner, Reuse Alternatives, Selected Approach, Rationale, Risks, Verification.
-- **History**: preserve immutable approved design snapshots and existing approval evidence. They do not become recurring gates.
+- **History**: preserve the recorded bytes of design snapshots and approval
+  evidence. Use the audited retention rule above for eligible retirement.
 
 See [ADR-009](../decisions/mandatory-pre-code-design-review.md) and [Task Workflow](TASK_WORKFLOW.md). Security, independent review, CI and owner-controlled merge/deploy decisions are unchanged.
 
