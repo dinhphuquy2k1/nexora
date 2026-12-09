@@ -29,7 +29,7 @@ function renderDrawer(customer) {
     ),
   );
 }
-test("Create renders nine named fields and orders visible actions separately from native submitters", () => {
+test("Create has three visible required fields, optional details and one native submit", () => {
   const markup = renderDrawer();
   const fields = [
     ...markup.matchAll(/<(?:input|textarea)\b[^>]*\bname="([^"]+)"[^>]*>/g),
@@ -39,56 +39,97 @@ test("Create renders nine named fields and orders visible actions separately fro
     [
       "name",
       "phone",
-      "email",
-      "note",
-      "label",
-      "recipientName",
-      "recipientPhone",
       "countryCode",
       "addressText",
+      "email",
+      "note",
+      "recipientName",
+      "recipientPhone",
     ],
   );
   assert.deepEqual(
     fields
       .filter(([tag]) => /\srequired(?:=""|\s|>)/.test(tag))
       .map(([, name]) => name),
-    ["name", "phone", "countryCode", "addressText"],
+    ["name", "phone", "addressText"],
   );
   const country = fields.find(([, name]) => name === "countryCode")[0];
+  assert.match(country, /\btype="hidden"/);
   assert.match(country, /\bvalue="VN"/);
-  assert.match(country, /\bmaxLength="2"/i);
-  assert.doesNotMatch(country, /\s(?:readonly|disabled)(?:=|\s|>)/i);
-
+  assert.match(markup, /aria-expanded="false"[^>]*aria-controls="([^"]+)"/);
+  for (const option of [
+    "Nhà riêng",
+    "Cửa hàng",
+    "Kho hàng",
+    "Văn phòng",
+    "Khác",
+  ])
+    assert.match(
+      markup,
+      new RegExp(
+        `<button(?=[^>]*type="button")(?=[^>]*aria-pressed="false")[^>]*>${option}</button>`,
+      ),
+    );
   const footer = markup.match(/<footer\b[^>]*>([\s\S]*?)<\/footer>/)?.[1] ?? "";
-  const actions = [...footer.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)];
-  const visible = actions.filter(
-    ([, attrs]) => !/\shidden(?:=""|\s|$)/.test(attrs),
-  );
   assert.deepEqual(
-    visible.map(([, , label]) => label),
-    ["Hủy", "Tạo và xem hồ sơ", "Tạo khách hàng"],
-  );
-  assert.deepEqual(
-    actions
-      .filter(([, attrs]) => /\btype="submit"/.test(attrs))
-      .map(([, attrs, label]) => [label, /\bvalue="open"/.test(attrs)]),
+    [...footer.matchAll(/<button\b([^>]*)>([^<]*)<\/button>/g)].map(
+      ([, attrs, label]) => [label, /type="submit"/.test(attrs)],
+    ),
     [
-      ["Tạo khách hàng", false],
-      ["", true],
+      ["Hủy", false],
+      ["Tạo khách hàng", true],
     ],
   );
-  assert.match(actions.at(-1)?.[1] ?? "", /\shidden(?:=""|\s|$)/);
+  assert.doesNotMatch(markup, /noValidate|Tạo và xem hồ sơ/i);
 });
-test("Edit retains its own native submit and field scope", () => {
+
+test("Edit keeps native status, the optional profile fields, and saved address summary", () => {
   const markup = renderDrawer({
     id: "id",
     code: "KH1",
     name: "Customer",
     phone: "0912345678",
     status: "ACTIVE",
+    addresses: [
+      {
+        id: "address",
+        isDefault: true,
+        label: "Nhà riêng",
+        addressText: "Địa chỉ đã lưu",
+      },
+    ],
   });
-  assert.doesNotMatch(markup, /Tạo và xem hồ sơ|name="recipientName"/);
+  assert.match(markup, /Cập nhật thông tin khách hàng\./);
+  assert.match(markup, /<select[^>]*name="status"/);
+  assert.match(markup, /Địa chỉ đã lưu/);
+  assert.match(markup, /aria-expanded="false"/);
+  assert.doesNotMatch(
+    markup,
+    /Tạo và xem hồ sơ|name="recipientName"|name="addressText"/,
+  );
   assert.match(markup, /type="submit"[^>]*>Lưu khách hàng<\/button>/);
+});
+
+test("Toast action is opt-in and renders alongside the existing live status", () => {
+  const { Toast } = loadComponent(
+    new URL("../../../packages/ui/src/Toast.tsx", import.meta.url),
+    cache,
+  );
+  const normal = { id: "normal", tone: "success", message: "Đã lưu thay đổi." };
+  const renderToast = (notification) =>
+    render(React.createElement(Toast, { notification, dismiss() {} }));
+  assert.doesNotMatch(renderToast(normal), /<a\b|data-toast-action/);
+  assert.match(
+    renderToast({
+      ...normal,
+      action: React.createElement(
+        "a",
+        { href: "/customers/fixture-id" },
+        "Xem hồ sơ",
+      ),
+    }),
+    /<p[^>]*role="status"[^>]*>Đã lưu thay đổi\.<\/p>.*<a href="\/customers\/fixture-id">Xem hồ sơ<\/a>/,
+  );
 });
 
 test("Create field help describes each invalid input independently", () => {
@@ -123,7 +164,7 @@ test("Create field help describes each invalid input independently", () => {
           countryCode: "VN",
           addressText: "",
         },
-        createCustomer: true,
+        section: "optional",
         feedback,
       }),
     ),

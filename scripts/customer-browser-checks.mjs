@@ -35,16 +35,16 @@ export function customerPredicate(expression) {
 export function customerFieldSelector(name, inDialog) {
   return `${inDialog ? "dialog[open] " : ""}[name=${JSON.stringify(name)}]`;
 }
-export async function verifyCustomerCreateLayout({ send, evaluate }) {
+export async function verifyCustomerCreateLayout({ send, evaluate, capture }) {
   const measurements = [];
   for (const [width, height] of [
     [1440, 900],
     [1366, 768],
-    [580, 600],
-    [581, 600],
-    [600, 600],
-    [601, 600],
-    [375, 360],
+    [601, 650],
+    [600, 650],
+    [580, 650],
+    [390, 844],
+    [375, 667],
     [390, 420],
   ]) {
     await send("Emulation.setDeviceMetricsOverride", {
@@ -64,6 +64,8 @@ export async function verifyCustomerCreateLayout({ send, evaluate }) {
         return width>0&&height>0&&left>=-0.5&&top>=-0.5&&right<=innerWidth+0.5&&bottom<=innerHeight+0.5;
       };
       const buttons=[...footer.querySelectorAll('button:not([hidden])')];
+      const field=dialog.querySelector('input[name=name]');
+      const control=getComputedStyle(field);
       const initial=[bounds(header).top,bounds(footer).bottom], scrollTop=body.scrollTop;
       body.scrollTop=0;
       body.scrollTop=body.scrollHeight;
@@ -75,26 +77,32 @@ export async function verifyCustomerCreateLayout({ send, evaluate }) {
         headerPadding:getComputedStyle(header).paddingLeft,
         inside:inside(header)&&inside(footer)&&buttons.every(button=>inside(button)&&!button.disabled),
         visibleActions:buttons.map(button=>button.textContent.trim()),
+        bodyPadding:getComputedStyle(body).paddingInlineStart,
+        horizontalOverflow:body.scrollWidth>body.clientWidth || document.documentElement.scrollWidth>innerWidth,
+        controlHeight:bounds(field).height, controlFont:control.fontSize, controlRadius:control.borderRadius,
         bodyScroll, stationary,
       };
     })()`);
     assert.equal(measure.panelWidth, Math.min(580, width));
     assert.equal(measure.right, width);
-    assert.equal(measure.headerPadding, width <= 600 ? "12px" : "20px");
+    const padding = width <= 600 ? "16px" : "20px";
+    assert.equal(measure.headerPadding, padding);
+    assert.equal(measure.bodyPadding, padding);
+    assert.equal(measure.horizontalOverflow, false);
+    assert.equal(measure.controlHeight, 36);
+    assert.equal(measure.controlFont, "14px");
+    assert.equal(measure.controlRadius, "8px");
     assert.ok(
       measure.inside && measure.stationary,
       "header and actions stay visible while body scrolls",
     );
-    assert.deepEqual(measure.visibleActions, [
-      "Hủy",
-      "Tạo và xem hồ sơ",
-      "Tạo khách hàng",
-    ]);
+    assert.deepEqual(measure.visibleActions, ["Hủy", "Tạo khách hàng"]);
     if (height <= 420) assert.ok(measure.bodyScroll > 0);
     measurements.push({
       viewportWidth: width,
       viewportHeight: height,
       ...measure,
+      ...(await capture?.(width, height)),
     });
   }
   await send("Emulation.setDeviceMetricsOverride", {
@@ -106,13 +114,18 @@ export async function verifyCustomerCreateLayout({ send, evaluate }) {
   const header = await evaluate(`(() => {
     const header = document.querySelector('dialog[open] header');
     const title = header.querySelector('h2');
+    const icon = header.querySelector('span');
     const brandSample = document.createElement('span');
     brandSample.style.color = 'var(--color-primary)';
     header.append(brandSample);
     try {
+      const primary=getComputedStyle(brandSample).color;
+      brandSample.style.color='var(--color-accent)';
       return {
         background: getComputedStyle(header).backgroundColor,
-        primary: getComputedStyle(brandSample).color,
+        iconBackground:getComputedStyle(icon).backgroundColor,
+        accent:getComputedStyle(brandSample).color,
+        primary,
         title: getComputedStyle(title).color,
         headerText: getComputedStyle(header).color,
       };
@@ -130,6 +143,7 @@ export async function verifyCustomerCreateLayout({ send, evaluate }) {
     header.headerText,
     "Create title uses the header foreground color",
   );
+  assert.equal(header.iconBackground, header.accent);
   return measurements;
 }
 
@@ -381,6 +395,7 @@ export async function verifyCustomerBrowser({
       phone: "FILL_PHONE",
       addressText: "FILL_ADDRESS",
       note: "FILL_NOTE",
+      email: "FILL_EMAIL",
       q: "FILL_QUERY",
       label: "FILL_LABEL",
       recipientName: "FILL_RECIPIENT_NAME",
@@ -505,11 +520,32 @@ export async function verifyCustomerBrowser({
       form.addEventListener('invalid',()=>window.nexoraInvalidCreateFields++,true);
       form.addEventListener('submit',event=>window.nexoraCreateSubmissions.push({
         label:event.submitter?.textContent.trim(),
-        open:event.submitter?.value==='open',
         owned:event.submitter?.form===form,
       }));
       return true;
     })()`);
+  }
+  async function setAdditional(open, space = false) {
+    const selector = "dialog[open] button[aria-expanded][aria-controls]";
+    const control = `document.querySelector(${JSON.stringify(selector)})`;
+    await until(`!!${control} && !${control}.matches(":disabled")`);
+    if (
+      await evaluate(
+        `${control}.getAttribute("aria-expanded") === ${JSON.stringify(String(open))}`,
+      )
+    )
+      return;
+    assert.equal(
+      await evaluate(
+        `(()=>{const button=${control};button.focus();return document.activeElement===button;})()`,
+      ),
+      true,
+    );
+    if (space) await listKey(send, " ", 32);
+    else await pressEnter();
+    await until(
+      `${control}.getAttribute("aria-expanded") === ${JSON.stringify(String(open))}`,
+    );
   }
   async function pressEnter() {
     const enter = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 };
@@ -663,7 +699,18 @@ export async function verifyCustomerBrowser({
       '!document.querySelector("dialog[open] fieldset[disabled]") && !document.querySelector("dialog[open] [role=status]")',
     );
     step("CREATE_RESPONSIVE_GEOMETRY");
-    const createGeometry = await verifyCustomerCreateLayout({ send, evaluate });
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('dialog[open] input,dialog[open] textarea')].filter(field=>field.getClientRects().length).map(field=>field.name)`,
+      ),
+      ["name", "phone", "addressText"],
+    );
+    const createGeometry = await verifyCustomerCreateLayout({
+      send,
+      evaluate,
+      capture: (width, height) =>
+        capturePng(`${prefix}-create-collapsed-${width}x${height}.png`),
+    });
 
     const beforeCreatePosts = createPosts;
     await observeCreateSubmit();
@@ -680,10 +727,45 @@ export async function verifyCustomerBrowser({
     await fill("name", "12312");
     await fill("phone", "3123123");
     await fill("addressText", "12312321321213");
+    step("CREATE_OPTIONAL_DISCLOSURE_AND_NATIVE_EMAIL");
+    await setAdditional(true, true);
+    await fill("email", "not-an-email");
+    await setAdditional(false);
+    await click("Tạo khách hàng");
+    await until(
+      "document.activeElement?.name === 'email' && document.querySelector('dialog[open] button[aria-controls]').ariaExpanded === 'true'",
+    );
+    assert.equal(
+      createPosts,
+      beforeCreatePosts,
+      "collapsed invalid email sends no POST",
+    );
+    assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), []);
+    await capturePng(`${prefix}-create-native-email-invalid.png`);
+    await fill("email", "");
+    await click("Nhà riêng");
+    await until(`${button("Nhà riêng")}.getAttribute('aria-pressed')==='true'`);
+    await capturePng(`${prefix}-create-label-preset.png`);
+    await click("Nhà riêng");
+    assert.equal(
+      await evaluate(
+        `document.querySelectorAll('dialog[open] button[aria-pressed=true]').length`,
+      ),
+      0,
+    );
+    await click("Khác");
     await fill("label", "12312312");
+    await capturePng(`${prefix}-create-label-custom.png`);
     await fill("recipientName", "12312");
     await fill("recipientPhone", "12321");
     await fill("note", "12312312");
+    await setAdditional(false);
+    assert.equal(
+      await evaluate(
+        `document.querySelector('dialog[open] [name=note]').getClientRects().length`,
+      ),
+      0,
+    );
     step("CREATE_SERVER_FIELD_ERRORS");
     await send("Emulation.setDeviceMetricsOverride", {
       width: 390,
@@ -741,13 +823,13 @@ export async function verifyCustomerBrowser({
       "the rejected activation sends one POST",
     );
     assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
-      { label: "Tạo khách hàng", open: false, owned: true },
+      { label: "Tạo khách hàng", owned: true },
     ]);
 
     const { root: validationDocument } = await send("DOM.getDocument");
     for (const [name, label, description] of [
       ["phone", /^Số điện thoại/, inline.phone],
-      ["recipientPhone", /^Điện thoại người nhận/, inline.recipient],
+      ["recipientPhone", /^SĐT người nhận/, inline.recipient],
     ]) {
       const { nodeId } = await send("DOM.querySelector", {
         nodeId: validationDocument.nodeId,
@@ -824,7 +906,7 @@ export async function verifyCustomerBrowser({
     await pressEnter();
     await until("window.nexoraCreateSubmissions.length > 0");
     assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
-      { label: "Tạo khách hàng", open: false, owned: true },
+      { label: "Tạo khách hàng", owned: true },
     ]);
     await until('!document.querySelector("dialog[open]")');
     await ready();
@@ -841,6 +923,95 @@ export async function verifyCustomerBrowser({
       (c) => c.name === `Khách kiểm thử ${prefix}`,
     );
     assert.ok(customer);
+    const createHref = "/customers/" + encodeURIComponent(customer.id);
+    assert.equal(await evaluate("location.pathname"), "/customers");
+    assert.deepEqual(
+      await evaluate(
+        `[...document.querySelectorAll('[data-toast-action] a')].map(link=>[link.textContent.trim(),link.getAttribute('href')])`,
+      ),
+      [["Xem hồ sơ", createHref]],
+    );
+    step("CREATE_NEXT_WRITE_ISOLATES_PREVIOUS_ACTION");
+    await clickWithVerifiedFocus("Thêm khách hàng");
+    await until(
+      '!!document.querySelector("dialog[open] [data-toast-viewport=modal]")',
+    );
+    await fill("name", "Kiểm thử sửa nhãn");
+    await fill("phone", phone);
+    await fill("addressText", "Địa chỉ tổng hợp");
+    let heldLabelRequest;
+    let labelRequestError;
+    const holdLabelRequest = ({ data }) => {
+      const event = JSON.parse(data);
+      if (event.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = event.params;
+      if (request.method === "POST") {
+        heldLabelRequest = requestId;
+        return;
+      }
+      void send("Fetch.continueRequest", { requestId }).catch((error) => {
+        labelRequestError = error;
+      });
+    };
+    socket.addEventListener("message", holdLabelRequest);
+    await send("Fetch.enable", {
+      patterns: [
+        { urlPattern: baseUrl + "/api/customers", requestStage: "Request" },
+      ],
+    });
+    try {
+      await click("Tạo khách hàng");
+      for (
+        let attempt = 0;
+        attempt < 100 && !heldLabelRequest && !labelRequestError;
+        attempt++
+      )
+        await delay(50);
+      assert.ok(heldLabelRequest && !labelRequestError);
+      await until('!!document.querySelector("dialog[open] fieldset:disabled")');
+      assert.equal(
+        await evaluate(
+          'document.querySelectorAll("[data-toast-action]").length',
+        ),
+        0,
+      );
+      assert.equal(await evaluate("location.pathname"), "/customers");
+      await send("Fetch.fulfillRequest", {
+        requestId: heldLabelRequest,
+        responseCode: 400,
+        responseHeaders: [{ name: "content-type", value: "application/json" }],
+        body: Buffer.from(
+          JSON.stringify({
+            code: "VALIDATION_ERROR",
+            issues: [{ field: "address.label", code: "INVALID_VALUE" }],
+          }),
+        ).toString("base64"),
+      });
+      await until(
+        'document.activeElement?.name === "label" && document.activeElement.getAttribute("aria-invalid") === "true"',
+      );
+    } finally {
+      socket.removeEventListener("message", holdLabelRequest);
+      await send("Fetch.disable");
+    }
+    step("CREATE_REPAIRS_LABEL_WITHOUT_UNMOUNTING");
+    await send("Input.insertText", { text: "N" });
+    await until(
+      'document.activeElement?.name === "label" && document.activeElement.value === "N" && !document.activeElement.matches("[aria-invalid=true]")',
+    );
+    await fill("label", "Nhãn đã sửa");
+    await setAdditional(false);
+    await setAdditional(true);
+    assert.equal(
+      await evaluate(
+        'document.querySelector("dialog[open] input[name=label]").value',
+      ),
+      "Nhãn đã sửa",
+    );
+    await click("Đóng biểu mẫu");
+    await until(
+      `document.querySelector('[data-toast-action] a')?.getAttribute('href') === ${JSON.stringify(createHref)}`,
+    );
     expectedCustomerId = customer.id;
     assert.ok(Number.isSafeInteger(list.data.stats.total));
     assert.equal(
@@ -959,6 +1130,7 @@ export async function verifyCustomerBrowser({
       '!!document.querySelector("dialog[open] textarea[name=note]") && !document.querySelector("dialog[open] fieldset[disabled]")',
     );
     try {
+      await setAdditional(true);
       await fill("note", "Kiểm tra đối chiếu theo bộ lọc");
     } catch (error) {
       console.error(
@@ -1084,6 +1256,8 @@ export async function verifyCustomerBrowser({
     step("EDIT_PROFILE");
     await click("Chỉnh sửa thông tin");
     await until('!!document.querySelector("dialog[open] input[name=name]")');
+    await capturePng(`${prefix}-edit-collapsed.png`);
+    await setAdditional(true);
     await fill("note", "Ghi chú thử nghiệm");
     await evaluate(
       '(()=>{const s=document.querySelector("dialog select[name=status]");s.value="INACTIVE";s.dispatchEvent(new Event("change",{bubbles:true}));return true;})()',
@@ -1108,6 +1282,7 @@ export async function verifyCustomerBrowser({
         ),
         true,
       );
+      await capturePng(`${prefix}-edit-recovery-disabled.png`);
       await click("Thử lưu lại");
       await until(
         'Array.from(document.querySelectorAll("dialog[open] button")).some(b=>b.textContent.trim()==="Lưu khách hàng"&&!b.disabled)',
@@ -1144,6 +1319,7 @@ export async function verifyCustomerBrowser({
     assert.ok(added);
     await click("Sửa địa chỉ");
     await until('!!document.querySelector("dialog[open]")');
+    await capturePng(`${prefix}-edit-address.png`);
     await fill("label", "Nhãn thử nghiệm");
     await click("Lưu địa chỉ");
     await until('!document.querySelector("dialog[open]")');
@@ -1567,11 +1743,72 @@ export async function verifyCustomerBrowser({
     await fill("addressText", longAddress);
     const beforeOpenPosts = createPosts;
     await observeCreateSubmit();
-    await click("Tạo và xem hồ sơ");
-    await until('location.pathname.startsWith("/customers/")');
+    let submitted = false;
+    let heldRead;
+    let holdError;
+    const holdCreateRead = ({ data }) => {
+      const event = JSON.parse(data);
+      if (event.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = event.params;
+      if (new URL(request.url).pathname === "/api/customers") {
+        if (request.method === "POST") submitted = true;
+        if (submitted && request.method === "GET" && !heldRead) {
+          heldRead = requestId;
+          return;
+        }
+      }
+      void send("Fetch.continueRequest", { requestId }).catch((error) => {
+        holdError = error;
+      });
+    };
+    socket.addEventListener("message", holdCreateRead);
+    await send("Fetch.enable", {
+      patterns: [
+        { urlPattern: baseUrl + "/api/customers*", requestStage: "Request" },
+      ],
+    });
+    try {
+      await click("Tạo khách hàng");
+      for (let attempt = 0; attempt < 100 && !heldRead && !holdError; attempt++)
+        await delay(50);
+      assert.ok(
+        heldRead && !holdError,
+        "Create schedules a genuine reconciliation read",
+      );
+      await until(
+        `!!document.querySelector('dialog[open] form[aria-busy=true] fieldset:disabled')`,
+      );
+      assert.equal(
+        await evaluate(
+          `document.querySelectorAll('[data-toast-action]').length`,
+        ),
+        0,
+      );
+      await capturePng(`${prefix}-create-reconciling.png`);
+      await send("Fetch.continueRequest", { requestId: heldRead });
+    } finally {
+      socket.removeEventListener("message", holdCreateRead);
+      await send("Fetch.disable");
+    }
+    await until(
+      '!document.querySelector("dialog[open]") && !!document.querySelector("[data-toast-action] a")',
+    );
+    assert.equal(await evaluate("location.pathname"), "/customers");
+    const viewHref = await evaluate(
+      `document.querySelector("[data-toast-action] a").getAttribute("href")`,
+    );
+    assert.match(viewHref, /^\/customers\/[^/]+$/);
+    assert.equal(
+      await evaluate(
+        `(()=>{const link=document.querySelector("[data-toast-action] a");link.focus();return document.activeElement===link;})()`,
+      ),
+      true,
+    );
+    await pressEnter();
+    await until(`location.pathname === ${JSON.stringify(viewHref)}`);
     await ready();
     assert.deepEqual(await evaluate("window.nexoraCreateSubmissions"), [
-      { label: "", open: true, owned: true },
+      { label: "Tạo khách hàng", owned: true },
     ]);
     assert.equal(
       createPosts - beforeOpenPosts,
@@ -1585,6 +1822,11 @@ export async function verifyCustomerBrowser({
     assert.equal(stress.customer.name.length, 200);
     assert.equal(stress.customer.addresses[0].addressText.length, 2000);
     await snapshot("detail-long");
+    await click("Chỉnh sửa thông tin");
+    await until('!!document.querySelector("dialog[open] select[name=status]")');
+    await capturePng(`${prefix}-edit-long-data.png`);
+    await click("Đóng biểu mẫu");
+    await until('!document.querySelector("dialog[open]")');
     step("CUSTOMER_MOBILE_NAVIGATION");
     await send("Emulation.setDeviceMetricsOverride", {
       width: 390,

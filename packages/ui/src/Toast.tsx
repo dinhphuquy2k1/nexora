@@ -90,13 +90,16 @@ export function ToastViewport({
     if (modal && active && register) return register(id);
   }, [modal, active, register, id]);
   if (!context || context.activeViewport !== id || !active) return null;
+  const notifications = modal
+    ? context.queue.filter(({ action }) => action == null)
+    : context.queue;
   return (
     <div
       className={`${styles.viewport} ${modal ? styles.modal : ""}`}
       aria-label="Thông báo"
       data-toast-viewport={modal ? "modal" : "workspace"}
     >
-      {context.queue.slice(0, 3).map((notification) => (
+      {notifications.slice(0, 3).map((notification) => (
         <Toast
           key={notification.id}
           notification={notification}
@@ -143,6 +146,14 @@ export function Toast({
       );
     };
   }, [notification.id, notification.tone, dismiss, hovered, focused, hidden]);
+  const message = (
+    <p
+      data-toast-message="true"
+      role={notification.tone === "error" ? "alert" : "status"}
+    >
+      {notification.message}
+    </p>
+  );
   return (
     <section
       className={`${styles.toast} ${styles[notification.tone]}`}
@@ -159,12 +170,14 @@ export function Toast({
           setFocused(false);
       }}
     >
-      <p
-        data-toast-message="true"
-        role={notification.tone === "error" ? "alert" : "status"}
-      >
-        {notification.message}
-      </p>
+      {notification.action == null ? (
+        message
+      ) : (
+        <div className={styles.actionContent}>
+          {message}
+          <div data-toast-action>{notification.action}</div>
+        </div>
+      )}
       <Button
         variant="ghost"
         icon

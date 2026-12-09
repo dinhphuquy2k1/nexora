@@ -1,7 +1,10 @@
+import type { ReactNode } from "react";
+
 export type ToastMessage = {
   id: string;
   tone: "success" | "error" | "info";
   message: string;
+  action?: ReactNode;
 };
 export function enqueueToast(
   queue: readonly ToastMessage[],

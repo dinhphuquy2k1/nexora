@@ -1,9 +1,8 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Button, Overlay } from "@nexora/ui";
-import { X, UserPlus, Edit3, MapPin, CheckCircle2 } from "lucide-react";
+import { Button, Overlay, buttonClassName, useToast } from "@nexora/ui";
+import { X, UserPlus, Edit3, MapPin, ChevronDown } from "lucide-react";
 import type {
   Customer,
   Address,
@@ -19,11 +18,7 @@ import {
   addressPayload,
 } from "./payload.ts";
 import { customerApi } from "./api.ts";
-import {
-  customerError,
-  type CreateFieldErrors,
-  type CreateFieldName,
-} from "./errors.ts";
+import { customerError, type CreateFieldName } from "./errors.ts";
 import type { CreateFieldFeedback } from "./CustomerFieldFeedback.tsx";
 import { verifyCustomerRecoveryById } from "./mutation-policy.ts";
 import {
@@ -47,8 +42,9 @@ export function DrawerFrame({
   side = true,
   description,
   icon,
+  code,
   address = false,
-  create = false,
+  profileForm = false,
 }: {
   title: string;
   busy: boolean;
@@ -57,8 +53,9 @@ export function DrawerFrame({
   side?: boolean;
   description?: string;
   icon?: ReactNode;
+  code?: string;
   address?: boolean;
-  create?: boolean;
+  profileForm?: boolean;
 }) {
   const trigger = useRef<HTMLElement | null>(
     typeof document !== "undefined" &&
@@ -85,7 +82,7 @@ export function DrawerFrame({
       open
       side={side}
       label={title}
-      className={create ? `${layout} ${styles.createOverlay}` : layout}
+      className={profileForm ? `${layout} ${styles.profileOverlay}` : layout}
       onDismiss={() => {
         if (!busy) onClose();
       }}
@@ -95,13 +92,20 @@ export function DrawerFrame({
           <div className={styles.titleGroup}>
             {icon && <span className={styles.brandIcon}>{icon}</span>}
             <div>
-              <h2>{title}</h2>
+              {code ? (
+                <div className={styles.drawerTitleLine}>
+                  <h2>{title}</h2>
+                  <span className={styles.profileCode}>{code}</span>
+                </div>
+              ) : (
+                <h2>{title}</h2>
+              )}
               {description && <p className={styles.muted}>{description}</p>}
             </div>
           </div>
           <Button
             icon
-            variant={create ? "ghost-on-dark" : "ghost"}
+            variant={profileForm ? "ghost-on-dark" : "ghost"}
             disabled={busy}
             onClick={onClose}
             aria-label="Đóng biểu mẫu"
@@ -178,7 +182,7 @@ export function CustomerDrawer({
   onResolved?: () => void;
 }) {
   const [baseline] = useState(customer);
-  const router = useRouter();
+  const toast = useToast();
   const [profile, setProfile] = useState<ProfileDraft>(() => ({
     name: customer?.name ?? "",
     phone: customer?.phone ?? "",
@@ -192,16 +196,20 @@ export function CustomerDrawer({
     onDenied,
     onUnresolved,
   );
-  const openProfileSubmitter = useRef<HTMLButtonElement>(null);
   const submitDisabled = !mutation.canWrite || reconciling || writeBlocked;
   const formRef = useRef<HTMLFormElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const fieldIdPrefix = useId();
-  const serverErrors = customer ? undefined : mutation.error?.fieldErrors;
+  const optionalId = useId();
+  const optionalRef = useRef<HTMLDivElement>(null);
+  const nativeInvalid = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const [additionalOpen, setAdditionalOpen] = useState(false);
+  const error = mutation.error;
+  const serverErrors = error?.fieldErrors;
   const [clearedFields, setClearedFields] = useState<
     readonly CreateFieldName[]
   >([]);
-  const focusedIssues = useRef<CreateFieldErrors | undefined>(undefined);
+  const focusedError = useRef<typeof error>(undefined);
   const visibleErrors = { ...serverErrors };
   for (const field of clearedFields) delete visibleErrors[field];
   const errorCount = Object.keys(visibleErrors).length;
@@ -218,22 +226,36 @@ export function CustomerDrawer({
       };
 
   useEffect(() => {
-    if (
-      !serverErrors ||
-      submitDisabled ||
-      focusedIssues.current === serverErrors
-    )
-      return;
+    if (!additionalOpen || !nativeInvalid.current) return;
+    const field = nativeInvalid.current;
+    nativeInvalid.current = null;
+    if (field.isConnected && !field.matches(":disabled"))
+      field.reportValidity();
+  }, [additionalOpen]);
+
+  useEffect(() => {
+    if (!error || submitDisabled || focusedError.current === error) return;
+    const appliesTo = (field: string) =>
+      error.field === field || Object.hasOwn(error.fieldErrors ?? {}, field);
     const body = bodyRef.current;
-    const field = Array.from(formRef.current?.elements ?? []).find(
+    const fields = Array.from(formRef.current?.elements ?? []).filter(
       (element): element is HTMLInputElement | HTMLTextAreaElement =>
         (element instanceof HTMLInputElement ||
           element instanceof HTMLTextAreaElement) &&
-        Object.hasOwn(serverErrors, element.name),
+        !(element instanceof HTMLInputElement && element.type === "hidden") &&
+        appliesTo(element.name),
     );
+    if (
+      !additionalOpen &&
+      fields.some((field) => optionalRef.current?.contains(field))
+    ) {
+      setAdditionalOpen(true);
+      return;
+    }
+    const field = fields[0];
     if (!body || !field) return;
 
-    focusedIssues.current = serverErrors;
+    focusedError.current = error;
     field.focus({ preventScroll: true });
     const viewport = body.getBoundingClientRect();
     const top =
@@ -253,7 +275,7 @@ export function CustomerDrawer({
     } else if (top < visibleTop || bottom > visibleBottom) {
       body.scrollTop += top - visibleTop;
     }
-  }, [serverErrors, submitDisabled]);
+  }, [error, submitDisabled, additionalOpen]);
 
   const submitCopy = customer
     ? { idle: "Lưu khách hàng", writing: "Đang lưu…" }
@@ -294,24 +316,42 @@ export function CustomerDrawer({
       title={customer ? "Sửa khách hàng" : "Thêm khách hàng"}
       description={
         customer
-          ? `${customer.code} · Cập nhật hồ sơ, giữ nguyên người nhận của địa chỉ.`
+          ? "Cập nhật thông tin khách hàng."
           : "Tạo hồ sơ và địa chỉ nhận hàng đầu tiên."
       }
       icon={customer ? <Edit3 size={19} /> : <UserPlus size={19} />}
-      create={!customer}
+      code={customer?.code}
+      profileForm
       busy={!mutation.canClose}
       onClose={onClose}
     >
       <form
         ref={formRef}
         aria-busy={mutation.isWriting || mutation.isReconciling}
+        onInvalidCapture={(e) => {
+          const field = e.target;
+          if (
+            additionalOpen ||
+            !(
+              field instanceof HTMLInputElement ||
+              field instanceof HTMLTextAreaElement
+            ) ||
+            !optionalRef.current?.contains(field)
+          )
+            return;
+          // A collapsed field cannot receive the UA's default validation focus.
+          e.preventDefault();
+          const firstInvalid = formRef.current?.querySelector(
+            "input:invalid, textarea:invalid, select:invalid",
+          );
+          if (field === firstInvalid) {
+            nativeInvalid.current = field;
+            setAdditionalOpen(true);
+          }
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (reconciling || writeBlocked || !mutation.canWrite) return;
-          const openAfter =
-            !customer &&
-            (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
-              "open";
           let createdId: string | undefined;
           setClearedFields([]);
           void mutation.run(
@@ -329,9 +369,25 @@ export function CustomerDrawer({
             },
             () => {
               onSaved();
-              if (openAfter && createdId)
-                router.push(`/customers/${encodeURIComponent(createdId)}`);
+              if (createdId) {
+                const id = `customer-created-${fieldIdPrefix}`;
+                toast.enqueue({
+                  id,
+                  tone: "success",
+                  message: "Đã tạo khách hàng.",
+                  action: (
+                    <Link
+                      className={buttonClassName("secondary")}
+                      href={`/customers/${encodeURIComponent(createdId)}`}
+                      onClick={() => toast.dismiss(id)}
+                    >
+                      Xem hồ sơ
+                    </Link>
+                  ),
+                });
+              }
             },
+            { announceSuccess: !!customer },
           );
         }}
       >
@@ -349,7 +405,7 @@ export function CustomerDrawer({
           <fieldset disabled={submitDisabled} className={styles.fieldset}>
             <section className={styles.formSection}>
               <div className={styles.sectionHeading}>
-                <span className={styles.sectionNumber}>1</span>
+                <span className={styles.sectionDot} aria-hidden="true" />
                 <h3>Thông tin khách hàng</h3>
               </div>
               <CustomerProfileFields
@@ -363,26 +419,59 @@ export function CustomerDrawer({
             {!customer && (
               <section className={styles.formSection}>
                 <div className={styles.sectionHeading}>
-                  <span className={styles.sectionNumber}>2</span>
-                  <h3>Địa chỉ nhận hàng đầu tiên</h3>
+                  <MapPin size={16} aria-hidden="true" />
+                  <h3>Địa chỉ nhận hàng</h3>
                 </div>
-                <p className={styles.muted}>
-                  Địa chỉ là bắt buộc và được lưu đồng thời với hồ sơ khách
-                  hàng.
-                </p>
                 <AddressForm
                   value={address}
                   onChange={setAddress}
-                  createCustomer
-                  errorField={mutation.error?.field}
+                  section="initial"
+                  errorField={error?.field}
                   feedback={fieldFeedback}
                 />
-                <p className={styles.notice}>
-                  <CheckCircle2 size={16} aria-hidden="true" /> Địa chỉ này sẽ
-                  là địa chỉ mặc định đầu tiên.
-                </p>
               </section>
             )}
+            <div className={styles.profileDisclosure}>
+              <div className={styles.additionalCard}>
+                <button
+                  className={styles.additionalToggle}
+                  type="button"
+                  aria-expanded={additionalOpen}
+                  aria-controls={optionalId}
+                  onClick={() => setAdditionalOpen((open) => !open)}
+                >
+                  <span>
+                    <span>Thông tin bổ sung</span>
+                    <span className={styles.drawerHelp}>
+                      {customer
+                        ? "Email, ghi chú"
+                        : "Email, ghi chú, nhãn địa chỉ, người nhận khác"}
+                    </span>
+                  </span>
+                  <ChevronDown size={16} aria-hidden="true" />
+                </button>
+                <div ref={optionalRef} id={optionalId} hidden={!additionalOpen}>
+                  <div className={styles.additionalContent}>
+                    <CustomerProfileFields
+                      value={profile}
+                      onChange={setProfile}
+                      optional
+                      errorField={error?.field}
+                      feedback={fieldFeedback}
+                    />
+                    {!customer && (
+                      <AddressForm
+                        value={address}
+                        onChange={setAddress}
+                        section="optional"
+                        errorField={error?.field}
+                        feedback={fieldFeedback}
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
           </fieldset>
           {customer && (
             <section className={styles.formSection}>
@@ -441,33 +530,9 @@ export function CustomerDrawer({
           >
             Hủy
           </Button>
-          <div className={styles.actions}>
-            {!customer && (
-              <Button
-                variant="secondary"
-                disabled={submitDisabled}
-                onClick={(event) => {
-                  const form = event.currentTarget.form;
-                  const submitter = openProfileSubmitter.current;
-                  if (form && submitter) form.requestSubmit(submitter);
-                }}
-              >
-                Tạo và xem hồ sơ
-              </Button>
-            )}
-            <Button variant="emphasis" type="submit" disabled={submitDisabled}>
-              {mutation.isWriting ? submitCopy.writing : submitCopy.idle}
-            </Button>
-            {!customer && (
-              <button
-                ref={openProfileSubmitter}
-                type="submit"
-                value="open"
-                hidden
-                disabled={submitDisabled}
-              />
-            )}
-          </div>
+          <Button variant="emphasis" type="submit" disabled={submitDisabled}>
+            {mutation.isWriting ? submitCopy.writing : submitCopy.idle}
+          </Button>
         </footer>
       </form>
     </DrawerFrame>
