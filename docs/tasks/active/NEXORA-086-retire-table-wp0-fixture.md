@@ -1,12 +1,15 @@
 # NEXORA-086 - Retire table-platform WP0 fixture
 
-Status: IN PROGRESS
-Capability: PLANNED
-Verification: NOT VERIFIED
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
-Remove one-time table engine POC, including all 16 scripts/CSS/package files, leaving a single TanStack v9.3.1 Web direction in canonical documents. No production code or lockfile changes. Must merge after PR #85.
+Retire the 16-file table engine experiment and define audited retention for
+ordinary completed SPIKE evidence. Preserve the exact v9.3.1 decision and feature
+ownership in canonical documentation. Retire NEXORA-084 records on this branch
+only after its closure exists on main through PR #85.
 
 ## Design Review & Reuse Decision
 
@@ -41,25 +44,35 @@ Documentation Impact: REQUIRED
 ### Changed facts
 
 - Retired synthetic engine comparison and its duplicate Next dependencies/style source.
-- Standard Web documentation now names the selected engine and real-consumer verification.
+- Standard Web documentation names the selected engine and real-consumer verification.
+- Completed SPIKE retirement is gated by baseline closure, evidence protection, audit and preserved Git provenance.
 
 ### Canonical owners
 
 - docs/architecture/frontend.md
 - docs/operations/testing.md
 - docs/decisions/table-platform-feasibility.md
+- docs/ai/TASK_WORKFLOW.md
+- docs/ai/PROJECT_RULES.md
+- docs/decisions/mandatory-pre-code-design-review.md
 
 ### Documentation verification
 
 - pnpm docs:check
 - pnpm preflight:check
 - pnpm format:check
+- node --test scripts/preflight-policy-check.test.mjs scripts/docs-check.test.mjs
 
 ## Evidence
 
-| Claim         | Evidence                                                                                                                                                 | Date       | Result |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Recorded plan | Baseline `df2001847b057ff4582cdfdde75d19e6027b2bb5` inspected, 16 fixture files and canonical links accounted for; snapshot recorded before editing code | 2026-12-09 | PASS   |
+| Claim                                  | Evidence                                                                                                                                                                                                                                                                                                     | Date       | Result |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Recorded plan                          | Baseline `df2001847b057ff4582cdfdde75d19e6027b2bb5` inspected, 16 fixture files and canonical links accounted for; snapshot recorded before editing code                                                                                                                                                     | 2026-12-09 | PASS   |
+| Draft and PR dependency                | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, earlier #86 `13e0896`, and open Draft #85 `13d51a6` were verified. The open PR list contained only #85/#86, neither binding a WP0 snapshot.                                                                                                                 | 2026-12-09 | PASS   |
+| Fixture and scope                      | All 16 fixture files are absent from the candidate. Source, workflows and canonical testing have no dependency on the runner. Web, API, packages and root dependency manifests/lock are unchanged. The original v1 snapshot hash is `c82672a30d6aedb8059a273d0ac6734a8a94fab9dbfc0f8695f69d018c5e28a5`.      | 2026-12-09 | PASS   |
+| Regression exposed hidden FAIL outcome | At `271b6c6`, moving the original FAIL to an HTML comment or detaching it from the canonical table passed the closure guard, failing both new assertions.                                                                                                                                                    | 2026-12-09 | FAIL   |
+| Governance and docs regression         | Focused Node suites passed 52/52 after the fix at `cb3902e`. Coverage includes immutable PR metadata, type changes, invalid closure, hidden evidence, open binding, unavailable audit/base, protected scope and broken relative links. The real #85 source-tree closure is separately accepted by the guard. | 2026-12-09 | PASS   |
+| Relevant application tests             | Customer/Retail focused native test run reported 64/64 on `271b6c6`. Frozen install, Web typecheck and application boundaries passed with the pinned Node 24.19.0/pnpm 10.34.6 tools. No production sources changed after these runs.                                                                        | 2026-12-09 | PASS   |
 
 ## Implementation
 
@@ -67,15 +80,31 @@ Documentation Impact: REQUIRED
 - Replaced historical WP0 run instructions and comparative architecture prose
   in three canonical documents with the selected v9 design and real-consumer
   verification guidelines.
-- Immutable NEXORA-084 task evidence and versioned snapshots remain intact.
-- No production code, root dependency or CI configuration changed.
+- The PR preflight checks governed removals against the event's base and fails
+  closed on an unsupported retirement. Docs-check retains its normal link and
+  generated evidence gates.
+- Root dependencies and production code remain outside the diff. The standalone
+  preflight checkout fetches the two levels it needs for the Git base.
 
 ## Verification pending
 
-Repo reference audit, formatting, documentation checks, CI, independent review: NOT RUN. No merge or deploy.
+Current-branch verification is separate from post-#85 verification. The PR
+records exact-head check results. Main still contains the NEXORA-084 active
+record in `VERIFICATION PENDING`, so the following remain present:
+
+- `docs/tasks/active/NEXORA-084-table-platform-wp0.md`
+- `docs/tasks/design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v1.md`
+- `docs/tasks/design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v2.md`
+
+After #85 lands, fetch the merged main and reconcile overlapping Frontend,
+Testing and Table Platform ADR edits while retaining its production registry
+and code. Then confirm the completed SPIKE, current GitHub bindings, protected
+scope and retained Markdown links before completing the retirement receipt.
+Use the [original merged PR](https://github.com/dinhphuquy2k1/nexora/pull/84)
+for provenance. Final post-#85 CI is NOT RUN while that dependency remains open.
 
 ## CI verification history
 
 - Initial cleanup commit `a160476cfee3def5dc6e9fb355bbda2861e05dd6`: GitHub Preflight PASS, fast-static formatting FAIL for the two new task/design Markdown tables. No production regression was reported by that step.
 - Formatting-only commit `42ef36b956c5de6a9328ea8cfaa5f25c1e6dcdb5`: table alignment corrected, task and PR SHA-256 synchronized. Preflight on the older synchronize event observed stale PR metadata; a fresh exact-HEAD run is required. Do not treat that run as a code-policy regression.
-- Current-head static/quality and docs verification remain pending; the PR stays draft until independently verified.
+- V1 source `13e0896` passed its hosted Preflight and Foundation. V2 evidence binds its own check results. PR #86 stays Draft while PR #85 is open.
