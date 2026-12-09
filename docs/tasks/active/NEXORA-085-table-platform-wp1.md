@@ -15,7 +15,7 @@ Classification: SIGNIFICANT
 Plan revision: rev-2026-12-09-table-platform-wp1-v1
 Reviewed baseline: df2001847b057ff4582cdfdde75d19e6027b2bb5
 Design Snapshot: docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v1.md
-Design SHA-256: c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46
+Design SHA-256: 547be117f1f59c9fa342fce24063d0d1091e39d7f649eca9c109b91170943b80
 
 The versioned snapshot includes the mandatory eight-field reuse/design audit, exact file owners, state boundaries, alternatives, risk/security/compatibility, rollback and test-first plan. WP0 decision: `docs/decisions/table-platform-feasibility.md`, PR #84 merged at `df2001847b057ff4582cdfdde75d19e6027b2bb5`. No new domain contracts.
 
@@ -41,18 +41,18 @@ Documentation Impact: REQUIRED
 
 ## Evidence
 
-| Claim | Evidence | Date | Result |
-| --- | --- | --- | --- |
-| Read-only baseline and design plan | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, PR #84 merged; source and repo docs inspected; snapshot SHA-256 `c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46` recorded before code | 2026-12-09 | PASS |
+| Claim                              | Evidence                                                                                                                                                                                                 | Date       | Result |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Read-only baseline and design plan | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, PR #84 merged; source and repo docs inspected; snapshot SHA-256 `c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46` recorded before code | 2026-12-09 | PASS   |
 
 ## Mandatory Reuse & Design Audit Matrix
 
-| Component | Existing implementations | Domain owner | Reuse alternatives | Selected approach | Rationale | Risks | Verification |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Table engine | WP0 v9 fixture; no production TanStack engine | Web Tier B | Native-only, v8, v9 | Exact v9 feature registry | Growing shared table mechanics | SSR, bundle, dependency API | Frozen install, Web build, browser |
-| Customer columns and table | Customer `columns.ts`, `CustomerTable.tsx`, seven native tracks | Customer presentation | Reuse native or replace markup | Keep native renderer; map real columns/UUID to v9 | Preserve tested visual geometry and semantics | Sticky, skeleton, stable IDs | Existing Customer table and CDP |
-| Query and auth | `CustomerListPage.tsx`, `useCustomerRead.ts`, mutation policies | Customer feature | Move logic or preserve | Preserve current owner; engine sees accepted rows only | Avoid data/security regressions | Stale or denied reads, unknown writes | Customer state and integration suites |
-| Shared controls | `@nexora/ui` native Checkbox and shared CSS | UI package | Base UI migration or retain | Retain native disabled checkbox | ADR-012, backwards compatibility | Accidental activation | UI control and customer browser tests |
+| Component                  | Existing implementations                                        | Domain owner          | Reuse alternatives             | Selected approach                                      | Rationale                                     | Risks                                 | Verification                          |
+| -------------------------- | --------------------------------------------------------------- | --------------------- | ------------------------------ | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------- | ------------------------------------- |
+| Table engine               | WP0 v9 fixture; no production TanStack engine                   | Web Tier B            | Native-only, v8, v9            | Exact v9 feature registry                              | Growing shared table mechanics                | SSR, bundle, dependency API           | Frozen install, Web build, browser    |
+| Customer columns and table | Customer `columns.ts`, `CustomerTable.tsx`, seven native tracks | Customer presentation | Reuse native or replace markup | Keep native renderer; map real columns/UUID to v9      | Preserve tested visual geometry and semantics | Sticky, skeleton, stable IDs          | Existing Customer table and CDP       |
+| Query and auth             | `CustomerListPage.tsx`, `useCustomerRead.ts`, mutation policies | Customer feature      | Move logic or preserve         | Preserve current owner; engine sees accepted rows only | Avoid data/security regressions               | Stale or denied reads, unknown writes | Customer state and integration suites |
+| Shared controls            | `@nexora/ui` native Checkbox and shared CSS                     | UI package            | Base UI migration or retain    | Retain native disabled checkbox                        | ADR-012, backwards compatibility              | Accidental activation                 | UI control and customer browser tests |
 
 ## Domain invariants and Tactical DDD boundaries
 

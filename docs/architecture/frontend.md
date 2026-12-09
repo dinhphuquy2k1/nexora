@@ -708,7 +708,6 @@ When WP1 is scoped, use a controlled accepted-page projection and one final
 visible leaf layout. Server sorting, grouping and bulk actions require their
 own feature and API contracts.
 
-
 ### NEXORA-085 Table Platform production pilot
 
 Exact `@tanstack/react-table@9.3.1` is used as a Web-only headless engine. `apps/web/components/list/table/table-features.ts` registers shared table mechanics; `apps/web/features/customers/customer-table-model.ts` maps the existing seven Customer tracks and accepted server rows. CustomerListPage retains URL, query, authorization, server pagination and mutation ownership. CustomerTable retains native HTML, flexible layout, sticky offset, disabled selection, skeleton and controls. Retail and backend capabilities are unchanged.

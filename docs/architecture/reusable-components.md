@@ -600,7 +600,6 @@ ordinary read failures for the current Workspace epoch and API. Protected action
 consult the committed page access gate. A successful current list read clears the
 page gate, while the assignment controller retains ownership of mutation access.
 
-
 ## NEXORA-085 Web table mechanics
 
 The domain-neutral Tier B `apps/web/components/list/table/table-features.ts` owns the TanStack v9 feature registry; Customer's feature model owns the mapping of canonical seven-column metadata to engine rows/columns. `@nexora/ui` still owns checkbox and other primitives. No shared generic DataTable renderer, API query, pagination, authorization, bulk action or persisted preference belongs to the engine adapter.

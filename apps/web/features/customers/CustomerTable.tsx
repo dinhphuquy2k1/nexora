@@ -23,7 +23,10 @@ import { CustomerStatus, type CustomerStatusCode } from "@nexora/shared";
 import type { Summary } from "./types.ts";
 import type { customerError } from "./errors.ts";
 import { customerColumns, customerTableMinWidth } from "./columns.ts";
-import { useCustomerTable, type CustomerColumnKey } from "./customer-table-model.ts";
+import {
+  useCustomerTable,
+  type CustomerColumnKey,
+} from "./customer-table-model.ts";
 import { Feedback } from "./Feedback.tsx";
 import styles from "./customers.module.css";
 const columnClass: Partial<Record<CustomerColumnKey, string>> = {
