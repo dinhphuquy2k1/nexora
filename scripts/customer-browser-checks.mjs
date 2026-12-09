@@ -931,6 +931,87 @@ export async function verifyCustomerBrowser({
       ),
       [["Xem hồ sơ", createHref]],
     );
+    step("CREATE_NEXT_WRITE_ISOLATES_PREVIOUS_ACTION");
+    await clickWithVerifiedFocus("Thêm khách hàng");
+    await until(
+      '!!document.querySelector("dialog[open] [data-toast-viewport=modal]")',
+    );
+    await fill("name", "Kiểm thử sửa nhãn");
+    await fill("phone", phone);
+    await fill("addressText", "Địa chỉ tổng hợp");
+    let heldLabelRequest;
+    let labelRequestError;
+    const holdLabelRequest = ({ data }) => {
+      const event = JSON.parse(data);
+      if (event.method !== "Fetch.requestPaused") return;
+      const { requestId, request } = event.params;
+      if (request.method === "POST") {
+        heldLabelRequest = requestId;
+        return;
+      }
+      void send("Fetch.continueRequest", { requestId }).catch((error) => {
+        labelRequestError = error;
+      });
+    };
+    socket.addEventListener("message", holdLabelRequest);
+    await send("Fetch.enable", {
+      patterns: [
+        { urlPattern: baseUrl + "/api/customers", requestStage: "Request" },
+      ],
+    });
+    try {
+      await click("Tạo khách hàng");
+      for (
+        let attempt = 0;
+        attempt < 100 && !heldLabelRequest && !labelRequestError;
+        attempt++
+      )
+        await delay(50);
+      assert.ok(heldLabelRequest && !labelRequestError);
+      await until('!!document.querySelector("dialog[open] fieldset:disabled")');
+      assert.equal(
+        await evaluate(
+          'document.querySelectorAll("[data-toast-action]").length',
+        ),
+        0,
+      );
+      assert.equal(await evaluate("location.pathname"), "/customers");
+      await send("Fetch.fulfillRequest", {
+        requestId: heldLabelRequest,
+        responseCode: 400,
+        responseHeaders: [{ name: "content-type", value: "application/json" }],
+        body: Buffer.from(
+          JSON.stringify({
+            code: "VALIDATION_ERROR",
+            issues: [{ field: "address.label", code: "INVALID_VALUE" }],
+          }),
+        ).toString("base64"),
+      });
+      await until(
+        'document.activeElement?.name === "label" && document.activeElement.getAttribute("aria-invalid") === "true"',
+      );
+    } finally {
+      socket.removeEventListener("message", holdLabelRequest);
+      await send("Fetch.disable");
+    }
+    step("CREATE_REPAIRS_LABEL_WITHOUT_UNMOUNTING");
+    await send("Input.insertText", { text: "N" });
+    await until(
+      'document.activeElement?.name === "label" && document.activeElement.value === "N" && !document.activeElement.matches("[aria-invalid=true]")',
+    );
+    await fill("label", "Nhãn đã sửa");
+    await setAdditional(false);
+    await setAdditional(true);
+    assert.equal(
+      await evaluate(
+        'document.querySelector("dialog[open] input[name=label]").value',
+      ),
+      "Nhãn đã sửa",
+    );
+    await click("Đóng biểu mẫu");
+    await until(
+      `document.querySelector('[data-toast-action] a')?.getAttribute('href') === ${JSON.stringify(createHref)}`,
+    );
     expectedCustomerId = customer.id;
     assert.ok(Number.isSafeInteger(list.data.stats.total));
     assert.equal(
@@ -1201,6 +1282,7 @@ export async function verifyCustomerBrowser({
         ),
         true,
       );
+      await capturePng(`${prefix}-edit-recovery-disabled.png`);
       await click("Thử lưu lại");
       await until(
         'Array.from(document.querySelectorAll("dialog[open] button")).some(b=>b.textContent.trim()==="Lưu khách hàng"&&!b.disabled)',

@@ -36,7 +36,10 @@ export function AddressLabelField({
             maxLength={CustomerInputLimits.ADDRESS_LABEL}
             placeholder={presets ? "Nhập nhãn địa chỉ..." : undefined}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              if (presets) setCustom(true);
+              onChange(e.target.value);
+            }}
             aria-invalid={
               !!errorId || (presets && errorField === "label") || undefined
             }

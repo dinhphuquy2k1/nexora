@@ -90,13 +90,16 @@ export function ToastViewport({
     if (modal && active && register) return register(id);
   }, [modal, active, register, id]);
   if (!context || context.activeViewport !== id || !active) return null;
+  const notifications = modal
+    ? context.queue.filter(({ action }) => action == null)
+    : context.queue;
   return (
     <div
       className={`${styles.viewport} ${modal ? styles.modal : ""}`}
       aria-label="Thông báo"
       data-toast-viewport={modal ? "modal" : "workspace"}
     >
-      {context.queue.slice(0, 3).map((notification) => (
+      {notifications.slice(0, 3).map((notification) => (
         <Toast
           key={notification.id}
           notification={notification}
@@ -127,7 +130,6 @@ export function Toast({
   useEffect(() => {
     if (
       notification.tone === "error" ||
-      notification.action != null ||
       hovered ||
       focused ||
       hidden ||
@@ -143,15 +145,7 @@ export function Toast({
         remaining.current - (performance.now() - start),
       );
     };
-  }, [
-    notification.id,
-    notification.tone,
-    notification.action,
-    dismiss,
-    hovered,
-    focused,
-    hidden,
-  ]);
+  }, [notification.id, notification.tone, dismiss, hovered, focused, hidden]);
   const message = (
     <p
       data-toast-message="true"
