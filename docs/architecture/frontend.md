@@ -696,3 +696,14 @@ implicit Enter creates the customer without changing route. The separate
 open-profile action requests submission with its own same-form submitter and
 navigates only after the existing reconciliation. Both actions use the same
 validated creation command and mutation guard.
+
+## Table engine feasibility — NEXORA-084 WP0
+
+WP0 compares native, TanStack v8 and v9 projections in an isolated Next fixture.
+The [feasibility decision](../decisions/table-platform-feasibility.md) recommends
+v9.3.1 for a separately planned Web adapter. Customer and Retail continue to
+own URL query, accepted reads, eligibility and writes. Shared UI owns native
+controls and the product renderer owns column markup and feature-specific cards.
+When WP1 is scoped, use a controlled accepted-page projection and one final
+visible leaf layout. Server sorting, grouping and bulk actions require their
+own feature and API contracts.
