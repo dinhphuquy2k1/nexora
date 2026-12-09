@@ -75,38 +75,68 @@ Documentation Impact: REQUIRED
 | Regression exposed hidden FAIL outcome | At `271b6c6`, moving the original FAIL to an HTML comment or detaching it from the canonical table passed the closure guard, failing both new assertions.                                                                                                                                                    | 2026-12-09 | FAIL   |
 | Governance and docs regression         | Focused Node suites passed 52/52 after the fix at `cb3902e`. Coverage includes immutable PR metadata, type changes, invalid closure, hidden evidence, open binding, unavailable audit/base, protected scope and broken relative links. The real #85 source-tree closure is separately accepted by the guard. | 2026-12-09 | PASS   |
 | Relevant application tests             | Customer/Retail focused native test run reported 64/64 on `271b6c6`. Frozen install, Web typecheck and application boundaries passed with the pinned Node 24.19.0/pnpm 10.34.6 tools. No production sources changed after these runs.                                                                        | 2026-12-09 | PASS   |
+| Staff review regression                | Focused RED on the integrated branch reproduced accepted snapshot modifications, unchecked push ranges and the immutable link after task closure.                                                                                                                                                            | 2026-12-09 | FAIL   |
+| Staff review governance                | Focused Node suites passed 62/62 with real Git snapshots and pushes, successful closure, retired paths, and an exact same-task link check.                                                                                                                                                                   | 2026-12-09 | PASS   |
 
-## Implementation
+## Integration, closure and governance
 
-- Deleted the entire 16-file standalone Web table-engine comparison fixture.
-- Replaced historical WP0 run instructions and comparative architecture prose
-  in three canonical documents with the selected v9 design and real-consumer
-  verification guidelines.
-- The PR preflight checks governed removals against the event's base and fails
-  closed on an unsupported retirement. Docs-check retains its normal link and
-  generated evidence gates.
-- Root dependencies and production code remain outside the diff. The standalone
-  preflight checkout fetches the two levels it needs for the Git base.
+Main contains [merged PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85)
+at `257dacec087ceab315ac620b79e61b41a9d84006` (2026-12-09 07:25:57 UTC).
+The branch merged it without rewriting the published #86 history. The three
+overlapping canonical docs retain the production WP1 contracts. No application
+source, #85 test, Web dependency, root lock, or Retail behavior differs from main.
 
-## Verification pending
+[The NEXORA-085 closure](../completed/NEXORA-085-table-platform-wp1.md)
+is the first implementation commit following integration. #86 already had
+published commits when #85 merged. The completion record preserves its original
+v4 binding and every historical PASS/FAIL row, and adds the actual merge and CI
+receipts. Optional manual coverage remains NOT RUN.
 
-Current-branch verification is separate from post-#85 verification. The PR
-records exact-head check results. Main still contains the NEXORA-084 active
-record in `VERIFICATION PENDING`, so the following remain present:
+Preflight compares existing Markdown Git objects and rejects a modified immutable
+snapshot or changed governed file type. The existing closure, receipt and active
+binding rules still govern deletions. The main push workflow verifies GitHub
+event identity and the complete before/after range, including a retirement
+receipt added or changed in that range. It fails when Git objects are unavailable.
+The GitHub branch response reported `protected:false` and empty effective rules
+and rulesets. The detailed protection API denied this integration (403).
+Push-mode verification works after GitHub updates the ref. Pre-update prevention
+requires administrator-configured branch protection. No branch settings were changed.
 
-- `docs/tasks/active/NEXORA-084-table-platform-wp0.md`
-- `docs/tasks/design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v1.md`
-- `docs/tasks/design-reviews/NEXORA-084-rev-2026-12-08-table-platform-wp0-v2.md`
+The current docs link to the completed task. The historical WP1 v3 relative link
+has a same-task lifecycle resolution in docs validation. Its immutable bytes
+and recorded digest stay intact. Use the [original revision](https://github.com/dinhphuquy2k1/nexora/blob/28c0b05/docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v3.md)
+to follow the original active path in GitHub.
 
-After #85 lands, fetch the merged main and reconcile overlapping Frontend,
-Testing and Table Platform ADR edits while retaining its production registry
-and code. Then confirm the completed SPIKE, current GitHub bindings, protected
-scope and retained Markdown links before completing the retirement receipt.
-Use the [original merged PR](https://github.com/dinhphuquy2k1/nexora/pull/84)
-for provenance. Final post-#85 CI is NOT RUN while that dependency remains open.
+## SPIKE retirement audit
+
+| Completed record                                        | Retention scope | Open PR bindings | Historical permalink                            |
+| ------------------------------------------------------- | --------------- | ---------------- | ----------------------------------------------- |
+| `docs/tasks/completed/NEXORA-084-table-platform-wp0.md` | ORDINARY SPIKE  | NONE             | https://github.com/dinhphuquy2k1/nexora/pull/84 |
+
+At 2026-12-09 07:43:44 UTC, the paginated GitHub open-PR response contained only
+#86 with its NEXORA-086 v3 binding. All active records were checked for surviving
+NEXORA-084 bindings. #84 merged as `df2001847b057ff4582cdfdde75d19e6027b2bb5`
+on 2026-12-09 00:13:49 UTC, and its record on the #85-merged base was already
+COMPLETED and classified SPIKE. It is a synthetic, isolated table comparison.
+Production authorization, domain integrity, migrations, compliance, sensitive
+data and protected retention obligations were outside its scope. No source, CI,
+runtime or dependency consumer remains. Current engine, ownership and production
+verification live in the canonical docs. The 16 WP0 sources and exact three
+historical records retire in Git with original bytes and findings still
+reachable through the original PR and commits.
+
+CI validates the Git delta, receipt shape, retained bindings, closure and links.
+Reviewer verification covers the live PR list, actual scope, protected subjects,
+runtime dependencies, canonical facts and historical permalink.
+
+## Verification and delivery
+
+The hosted final source, checkout and job outcomes are recorded in PR #86 after
+CI. The task records interim runs below as history. Its final owner decision
+and post-merge closure remain separate from engineering verification.
 
 ## CI verification history
 
 - Initial cleanup commit `a160476cfee3def5dc6e9fb355bbda2861e05dd6`: GitHub Preflight PASS, fast-static formatting FAIL for the two new task/design Markdown tables. No production regression was reported by that step.
 - Formatting-only commit `42ef36b956c5de6a9328ea8cfaa5f25c1e6dcdb5`: table alignment corrected, task and PR SHA-256 synchronized. Preflight on the older synchronize event observed stale PR metadata; a fresh exact-HEAD run is required. Do not treat that run as a code-policy regression.
-- V1 source `13e0896` passed its hosted Preflight and Foundation. V2 evidence binds its own check results. PR #86 stays Draft while PR #85 is open.
+- V1 source `13e0896` passed its hosted Preflight and Foundation. V2 evidence binds its own check results. Both PRs were open at the time of that interim verification; see the current integration above.
