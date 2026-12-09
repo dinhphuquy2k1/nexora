@@ -1,20 +1,20 @@
 # Web table engine feasibility for Nexora
 
-Status: Proposed for a separately scoped WP1. WP0 completed comparison only.
+Status: Selected Web table engine. NEXORA-084 completed feasibility. NEXORA-085
+implements the first production integration in the Customer list.
 
 ## Decision
 
-Recommend `@tanstack/react-table@9.3.1` for the WP1 Web integration plan.
-Native Nexora primitives remain authoritative for interaction and presentation
-under [ADR-012](shared-ui-base-ui-foundation.md). The candidate engine belongs
-to the Web adapter. The fixture uses opt-in features for column visibility,
-ordering, logical pinning, sizing, resizing, row selection and pagination.
-Row pagination is a controlled manual projection of accepted pages.
+Select `@tanstack/react-table@9.3.1` for the Web adapter. Native Nexora
+primitives remain authoritative for interaction and presentation under
+[ADR-012](shared-ui-base-ui-foundation.md). The WP0 fixture compared optional
+column visibility, ordering, logical pinning, sizing, resizing, row selection
+and pagination. Those comparisons describe fixture capabilities.
 
-Review the decision again if the current Web consumer changes library
-compatibility, size or geometry before WP1. v8.21.3 is the tested fallback.
-V8 has a smaller comparison bundle. A subsequent adoption of v9's feature
-controls and logical column pinning would require migration.
+The tested fallback is v8.21.3. It had a smaller comparison bundle. Moving
+between engine versions would require review of the feature and logical-region
+contracts. The [WP1 evidence](../tasks/active/NEXORA-085-table-platform-wp1.md#staff-review-remediation)
+records the production cost and the actual registered mechanics.
 
 ## Measured comparison
 
@@ -60,16 +60,16 @@ query. A future allMatching, sorting or grouping request needs its own
 authorized backend contract.
 
 The renderer stays native HTML and feature-owned mobile cards. One visible
-leaf layout drives colgroup, header, loaded and skeleton cells. The planned
-integration uses the existing Checkbox native ref for indeterminate and
-keeps programmatic selection policy in the feature. The compatibility fixture exercises synthetic data. A production adoption
+leaf layout drives colgroup, header, loaded and skeleton cells. WP0 exercised indeterminate selection using the
+existing native Checkbox ref. Any production selection policy belongs to the
+feature. The compatibility fixture exercises synthetic data. A production adoption
 review needs separate evidence for authorization, data fetching, mutations,
 RTL, assistive technology and actual provider formats.
 
 Rollback in WP1 would remove the adapter and exact Web dependency and restore
 the established native projection while retaining feature query/read and
 write handlers. WP0 adds a comparison fixture outside the pnpm workspace and
-a separate lock. The production dependency graph stays the same.
+a separate lock. WP0 did not alter the production dependency graph.
 
 ## References
 
@@ -80,3 +80,14 @@ a separate lock. The production dependency graph stays the same.
 - [Row selection](https://tanstack.com/table/latest/docs/framework/react/guide/row-selection)
 - [Column pinning](https://tanstack.com/table/latest/docs/guide/column-pinning)
 - [Manual pagination](https://tanstack.com/table/latest/docs/framework/react/guide/pagination)
+
+## WP1 production adoption (NEXORA-085)
+
+WP1 pins exact v9.3.1 for the Web workspace and integrates it into the native
+Customer list. The registration provides column visibility and row-selection
+eligibility. Customer explicitly denies selection. The core row model
+preserves accepted server order and the full page. Customer owns server paging
+and authorization, and CSS owns the rendered widths and sticky positions.
+The [NEXORA-085 evidence](../tasks/active/NEXORA-085-table-platform-wp1.md#staff-review-remediation)
+records cold production-route measurements and acceptance. This integration
+section describes code scope and leaves rollout status to the task and PR.

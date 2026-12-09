@@ -2258,3 +2258,23 @@ layout/size comparison and the per-variant reports for source, build and
 browser identities. The local fixture verifies adapter feasibility with
 synthetic accepted data. Foundation covers the existing production smoke
 routes separately. Keep generated evidence in the ignored output.
+
+## NEXORA-085 Web table consumer acceptance
+
+Run `node --test apps/web/test/customer-table.test.mjs apps/web/test/list-ui.test.mjs`,
+Web typecheck, `pnpm quality` and the authenticated Customer smoke in Foundation.
+The SSR suite exercises v9 model IDs, source-row identity across complete accepted
+pages in the core row model, and explicitly denied selection eligibility. The isolated ResizeObserver test verifies the
+native effect with the model projection supplied at its boundary.
+
+The canonical Customer presentation browser uses the seven shared tracks and
+a held GET to check real horizontal scroll and the same absolute header/body
+boundaries through loading and settled states. It verifies UUID order after
+pager changes and a single list GET per page, and targets the disabled
+checkbox label when exercising the row navigation guard. Foundation also
+exercises authenticated reads, denied data, stale results and real write
+recovery. The paired production-route size measurement uses matching loopback
+fixture replies with a cold browser. Check emitted browser chunks and direct
+load resources to verify the list engine boundary, including Customer Detail.
+Keep those measurements and the dev replay receipt separate from authenticated
+runtime evidence.

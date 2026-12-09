@@ -599,3 +599,14 @@ The Retail page preserves list authorization denial through refresh loading and
 ordinary read failures for the current Workspace epoch and API. Protected actions
 consult the committed page access gate. A successful current list read clears the
 page gate, while the assignment controller retains ownership of mutation access.
+
+## NEXORA-085 Web table mechanics
+
+`apps/web/components/list/table/table-features.ts` is the neutral Tier B
+registration for column visibility and row-selection eligibility. The
+Customer list is the sole current consumer. It passes the accepted page and
+seven-track metadata, while `@nexora/ui` supplies native controls and the
+feature renderer owns native table semantics. WP1 uses a fixed visible
+projection and explicitly denies selection in both the adapter and controls.
+See [Frontend Architecture](frontend.md#nexora-085-table-platform-production-pilot)
+for physical layout and state ownership.
