@@ -11,3 +11,6 @@ node_modules
 # Immutable committed v3: preserve raw SHA-256; preflight/docs validation still applies.
 # Bounded PR41 formatting correction is documented in the mutable NEXORA-041 task.
 docs/tasks/design-reviews/NEXORA-041-rev-2026-11-11-m5-r2-v3.md
+
+# NEXORA-085 recovery v2 preserves the handoff's immutable v1 raw digest.
+docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v1.md

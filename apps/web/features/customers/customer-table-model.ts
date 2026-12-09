@@ -1,4 +1,5 @@
 /** Customer's seven-track projection; page, query and writes stay feature-owned. */
+import { useMemo } from "react";
 import { useTable, type ColumnDef } from "@tanstack/react-table";
 import { listTableFeatures } from "../../components/list/table/table-features.ts";
 import { customerColumns } from "./columns.ts";
@@ -31,10 +32,12 @@ export function useCustomerTable(rows: Summary[]) {
     enableSubRowSelection: false,
     enableRowRangeSelection: false,
   });
-  const columns = [
-    ...table.getStartVisibleLeafColumns(),
-    ...table.getCenterVisibleLeafColumns(),
-    ...table.getEndVisibleLeafColumns(),
-  ].map((column) => customerColumnFor(column.id));
+  const start = table.getStartVisibleLeafColumns();
+  const center = table.getCenterVisibleLeafColumns();
+  const end = table.getEndVisibleLeafColumns();
+  const columns = useMemo(
+    () => [...start, ...center, ...end].map(({ id }) => customerColumnFor(id)),
+    [start, center, end],
+  );
   return { columns, rows: table.getRowModel().rows };
 }
