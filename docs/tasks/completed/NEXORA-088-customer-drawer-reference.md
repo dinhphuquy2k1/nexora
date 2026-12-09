@@ -1,8 +1,8 @@
 # NEXORA-088 · Customer Create and Edit reference migration
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Scope
 
@@ -63,8 +63,9 @@ Documentation Impact: REQUIRED
 | Local Chromium         | Production Next Web build with a synthetic loopback upstream. Eight viewport assertions, native hidden email, server field feedback, held read, one confirmed Create and Edit PATCH, and Add Address Escape/focus restoration. | 2026-12-09 | PASS   |
 | Visual comparison      | Captured before/after PNGs and computed JSON. Manually reviewed Create, expanded and scrolled Create, Edit, mobile server error and standalone Add Address. The comparison below records the measured differences.             | 2026-12-09 | PASS   |
 
-Hosted real Backend runtime, address/delete regression and independent review
-remain tracked in the pull request.
+| Merge and hosted checks | [PR #88](https://github.com/dinhphuquy2k1/nexora/pull/88) merged at `6d69e15f59a668783cbb023b0a0e1137297a082d`. Exact final PR source `f06ceeea4f15ca9e1d123cd06d2795801c062817` passed independent review, Preflight and Foundation with real ADMIN/OPERATOR Customer browser evidence. Main [Foundation 48336151172](https://github.com/dinhphuquy2k1/nexora/actions/runs/48336151172) passed release job `148417643444` with runtime and browser smoke, development job `148417644256` and final Docker aggregate. | 2026-12-09 | PASS |
+
+The exact-source receipts and visual comparison are recorded in the PR. Manual screen-reader and physical phone sessions were outside that acceptance run.
 
 ### Visual comparison
 
