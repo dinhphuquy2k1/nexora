@@ -13,10 +13,10 @@ Nexora components. Preserve Customer payload, validation and recovery authority.
 
 Task ID: NEXORA-088
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-09-customer-drawer-reference-v2
+Plan revision: rev-2026-12-09-customer-drawer-reference-v3
 Reviewed baseline: 8d16e2b842d3277703098dcabefebf49c7a3895d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-088-rev-2026-12-09-customer-drawer-reference-v2.md
-Design SHA-256: fa85dd71d0befc8833a40a5fe837ea7bbeaad73cb50f611e7950edddbefaa74c
+Design Snapshot: docs/tasks/design-reviews/NEXORA-088-rev-2026-12-09-customer-drawer-reference-v3.md
+Design SHA-256: 2b5a6d65a5ec5bd2dabaddc84d555be8e083f5ff9334d644326755a473e1da0c
 
 ### Mandatory Reuse & Design Audit
 
@@ -25,7 +25,7 @@ Design SHA-256: fa85dd71d0befc8833a40a5fe837ea7bbeaad73cb50f611e7950edddbefaa74c
 | Drawer    | Customer DrawerFrame, shared Overlay and field owners | Customer Web and UI | Reference modal or current native | Profile-only presentation | Preserve one native form and overlay | Hidden error focus and address leakage     | SSR and Chromium                |
 | Success   | Customer mutation, Toast and Next Link                | Customer Web and UI | Banner or optional Toast slot     | One reconciled notice     | Preserve explicit profile navigation | Premature action or duplicate notification | Held read and exact POST checks |
 
-The [versioned design](../design-reviews/NEXORA-088-rev-2026-12-09-customer-drawer-reference-v2.md)
+The [versioned design](../design-reviews/NEXORA-088-rev-2026-12-09-customer-drawer-reference-v3.md)
 records the field contract, token mapping and detailed verification.
 
 ## Domain invariants and Tactical DDD boundaries
