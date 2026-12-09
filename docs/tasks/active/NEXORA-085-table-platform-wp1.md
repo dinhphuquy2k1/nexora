@@ -43,7 +43,7 @@ Documentation Impact: REQUIRED
 
 | Claim                              | Evidence                                                                                                                                                                                                 | Date       | Result |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Read-only baseline and design plan | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, PR #84 merged; source and repo docs inspected; snapshot SHA-256 `c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46` recorded before code | 2026-12-09 | PASS   |
+| Read-only baseline and design plan | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, PR #84 merged; source and repo docs inspected; snapshot SHA-256 `a0ce49128b9d83f6c0eba7c4c91598bb70e5a6bc1edca4e7ed1808c881a07e13` recorded before code | 2026-12-09 | PASS   |
 
 ## Mandatory Reuse & Design Audit Matrix
 
@@ -57,6 +57,12 @@ Documentation Impact: REQUIRED
 ## Domain invariants and Tactical DDD boundaries
 
 WP1 is UI mechanics, not a new business domain or command. Customer aggregate invariants, authenticated actor/owner scoping, URL query and server-provided page order, safe error envelope, persisted status, address constraints and the existing mutation/reconciliation policy remain unchanged. Neither TanStack nor the Web feature registry may import Customer Domain, API infrastructure, Prisma or `@nexora/database`. The feature never infers permissions, owner, page totals or current-read freshness from table selection/state. Backend/domain DDD modelling and persistence migrations are explicitly outside WP1.
+
+### Verified CI observations before current HEAD
+
+- Commit `7240c8507c264f79a1c5e126f8bd10dc50579b32`: Preflight PASS and frozen install PASS on GitHub Actions. This does not certify the newer source.
+- Commit `e9e298703014d9417e40a14e7177f819c76a4c53`: static format check identified trailing newline/spacing in snapshot and WP0 closure; preflight read outdated PR metadata due to order of PR update and push. Both defects corrected on the current branch and need fresh CI.
+- Complete production bundle/CDP, quality, and independent review evidence remains pending.
 
 ## Implementation
 
