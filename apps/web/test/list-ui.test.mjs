@@ -11,9 +11,6 @@ const { ListToolbar } = loadComponent(
 const { ListPaginationFooter } = loadComponent(
   new URL("../components/list/ListPaginationFooter.tsx", import.meta.url),
 );
-const { CustomerTable } = loadComponent(
-  new URL("../features/customers/CustomerTable.tsx", import.meta.url),
-);
 
 test("ListCommandDeck owns stable heading and neutral slots without leaking props", () => {
   const slot = (name) =>
@@ -80,63 +77,6 @@ test("Shared list layout owns spacing and table visuals while features retain ge
   assert.match(table, /prefers-reduced-motion/);
   assert.doesNotMatch(table, /customer|shipment|80px|144px|column|onQuery/);
 });
-test("Customer sticky header, data and five skeletons share registry-derived identities", () => {
-  const base = {
-    rows: [],
-    loading: true,
-    filtered: false,
-    onEdit() {},
-    onClear() {},
-    onRetry() {},
-  };
-  const loading = render(React.createElement(CustomerTable, base));
-  assert.match(loading, /--_customer-selection-width:44px/);
-  for (const [id, cls] of [
-    ["selection", "stickySelection"],
-    ["customer", "stickyCustomer"],
-  ]) {
-    assert.match(
-      loading,
-      new RegExp(`<th[^>]*data-column="${id}"[^>]*class="[^"]*${cls}[^"]*"`),
-    );
-    assert.equal(
-      (
-        loading.match(
-          new RegExp(
-            `<td[^>]*data-column="${id}"[^>]*class="[^"]*${cls}[^"]*"`,
-            "g",
-          ),
-        ) || []
-      ).length,
-      5,
-    );
-  }
-  const row = {
-    id: "synthetic",
-    code: "KH1",
-    name: "Synthetic",
-    phone: "+84900000001",
-    email: null,
-    note: null,
-    status: "ACTIVE",
-    statusLabel: "Đang hoạt động",
-    createdAt: "2026-11-20T00:00:00Z",
-    updatedAt: "2026-11-20T00:00:00Z",
-  };
-  const ready = render(
-    React.createElement(CustomerTable, {
-      ...base,
-      rows: [row],
-      loading: false,
-    }),
-  );
-  assert.match(ready, /data-column="selection" class="stickySelection /);
-  assert.match(ready, /data-column="customer" class="stickyCustomer"/);
-  assert.equal((ready.match(/href="\/customers\/synthetic"/g) || []).length, 1);
-  assert.match(ready, /aria-label="Sửa KH1"/);
-  assert.match(ready, /aria-label="Tạm ngừng hoạt động KH1"/);
-});
-
 test("Customer actual layout effect measures, ignores hidden zero and disconnects its observer", async () => {
   const { createRequire } = await import("node:module");
   const { runInNewContext } = await import("node:vm");

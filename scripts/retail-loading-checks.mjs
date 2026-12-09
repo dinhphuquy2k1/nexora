@@ -1,5 +1,5 @@
 // Extends the existing CDP session and synthetic DTO fixture; no new launcher.
-import { listInput } from "./list-presentation-checks.mjs";
+import { listFrames, listInput } from "./list-presentation-checks.mjs";
 import assert from "node:assert/strict";
 import { inspectRetailStickyGeometry } from "./retail-table-checks.mjs";
 export async function verifyRetailLoading({
@@ -90,9 +90,7 @@ export async function verifyRetailLoading({
       await evaluate(
         "document.querySelector('table').parentElement.scrollLeft=200;true",
       );
-      await evaluate(
-        "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))",
-      );
+      await listFrames(evaluate);
       await inspectRetailStickyGeometry(evaluate);
       await evaluate(
         "document.querySelector('table').parentElement.scrollLeft=0;true",

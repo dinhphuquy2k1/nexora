@@ -41,7 +41,7 @@ const cellKeys = (html, tag) =>
   );
 const tableBody = (html) => html.match(/<tbody>(.*?)<\/tbody>/s)[1];
 
-test("seven-column loaded, skeleton and empty states share the registry order and colgroup", () => {
+test("Customer table states share registry order and sticky cell geometry hooks", () => {
   const loading = render(
     React.createElement(CustomerTable, { ...props, loading: true }),
   );
@@ -61,6 +61,28 @@ test("seven-column loaded, skeleton and empty states share the registry order an
   assert.equal(skeletonRows.length, 5);
   for (const skeleton of skeletonRows)
     assert.deepEqual(cellKeys(skeleton, "td"), expectedColumns);
+  assert.match(loading, /--_customer-selection-width:44px/);
+  for (const [column, stickyClass] of [
+    ["selection", "stickySelection"],
+    ["customer", "stickyCustomer"],
+  ]) {
+    const headerCell = new RegExp(
+      `<th\\b[^>]*data-column="${column}"[^>]*class="([^"]*)"`,
+    );
+    const bodyCell = new RegExp(
+      `<td\\b[^>]*data-column="${column}"[^>]*class="([^"]*)"`,
+    );
+    const assertStickyCell = (html, cell) => {
+      const classNames = html.match(cell)?.[1].split(/\s+/) ?? [];
+      assert.ok(
+        classNames.includes(stickyClass),
+        `${column} cells require the ${stickyClass} class`,
+      );
+    };
+    assertStickyCell(loading, headerCell);
+    assertStickyCell(tableBody(loaded), bodyCell);
+    for (const skeleton of skeletonRows) assertStickyCell(skeleton, bodyCell);
+  }
   assert.doesNotMatch(
     tableBody(loading),
     /colspan|Không tìm thấy|Chưa có khách/i,
