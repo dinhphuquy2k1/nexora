@@ -15,14 +15,16 @@ only after its closure exists on main through PR #85.
 
 Task ID: NEXORA-086
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-09-retire-table-wp0-v4
+Plan revision: rev-2026-12-09-retire-table-wp0-v5
 Reviewed baseline: 257dacec087ceab315ac620b79e61b41a9d84006
-Design Snapshot: docs/tasks/design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v4.md
-Design SHA-256: 7ea0ec7d42eeba929cf8051e0aba9e7285623b2241cb6914af7c1a24139b3e64
+Design Snapshot: docs/tasks/design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v5.md
+Design SHA-256: 47c18d1f96123489ee9b9bcfddef175e03634862740b8984c480163939591fe9
 
 The [staff review v3](../design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v3.md) records the post-WP1 integration decisions, eight-field audit and exact file scope.
 
 The [hardening plan v4](../design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v4.md) records the six findings, reuse audit, and exact evidence scope.
+
+[Plan v5](../design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v5.md) records the reproduced active Evidence defect, exact scope and reuse audit.
 
 ### Reuse & Design Audit
 
