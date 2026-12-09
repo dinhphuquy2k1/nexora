@@ -123,12 +123,15 @@ supply the receipt. Moving a task to completed carries its previous audit.
 
 PR preflight checks the evidence delta against the event's Git base and checked-out
 tree. An existing design snapshot keeps its original Git bytes and file type.
-A completed record may add schema-valid Evidence rows or provenance while
-preserving its completed status, recorded design identity, and all visible
-historical Evidence row cells and counts. Duplicate rows count separately.
+Active and completed records edited in place preserve every visible historical
+Evidence cell and row count from the Git comparison base. Duplicate rows count
+separately. Either record may append schema-valid PASS or FAIL rows. Active
+tasks may update progress, scope and their versioned plan under the usual
+binding rules. Completed records retain completed status and design identity.
 Evidence must be a standalone Markdown table. Rows hidden in literal blocks,
-attached to prose or outside the canonical table do not count. An active record may move to a new same-named completed record with its existing
-design binding and historical evidence intact. Other evidence removal requires a
+attached to prose or outside the canonical table do not count. An active record
+may move to a new same-named completed record with its existing design binding
+and historical Evidence intact. Other evidence removal requires a
 completed SPIKE on the base and its unique audit row. A surviving active binding
 blocks snapshot deletion. A main push also checks its complete before/after range
 against the checked-out event identity. Its retirement receipt must enter or

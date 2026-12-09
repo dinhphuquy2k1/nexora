@@ -52,6 +52,7 @@ Documentation Impact: REQUIRED
 - Retired synthetic engine comparison and its duplicate Next dependencies/style source.
 - Standard Web documentation names the selected engine and real-consumer verification.
 - Completed SPIKE retirement is gated by baseline closure, evidence protection, audit and preserved Git provenance.
+- Active and completed task edits preserve historical Evidence cells and duplicate counts at the comparison base.
 
 ### Canonical owners
 
@@ -89,6 +90,8 @@ Documentation Impact: REQUIRED
 | Final table boundary regression        | Focused governance/docs passed 98/98 after canonical header and raw block handling. Existing historical tables and both valid event modes still pass.                                                                                                                                                        | 2026-12-09 | PASS   |
 | First Evidence row regression          | With no historical table, a first PASS row detached by a blank line was accepted by the shared schema. The real Git test failed before the fix and passed with a contiguous row after the fix.                                                                                                               | 2026-12-09 | FAIL   |
 | Contiguous Evidence schema             | Focused governance/docs passed 99/99. Schema and preservation scan both stop at the first non-row.                                                                                                                                                                                                           | 2026-12-09 | PASS   |
+| V5 active Evidence RED                 | On `ab71799`, both real Git event modes accepted deletion or rewriting of committed rows, including a removed FAIL with PASS still present. All 14 negative cases exposed the gap.                                                                                                                           | 2026-12-09 | FAIL   |
+| V5 active Evidence GREEN               | The focused governance/docs run passed 121/121 with the guard. It exercised both Git events, active plan revisions, first tables, and unchanged closure and retirement behavior.                                                                                                                             | 2026-12-09 | PASS   |
 
 ## Integration, closure and governance
 
@@ -179,6 +182,24 @@ revision. Testing Operations owns the current rollback clarification.
 Independent implementation review and a submitted GitHub review are distinct.
 The PR description will record the exact new engineering and CI receipts
 separately from GitHub approval and the external owner gate.
+
+## V5 active Evidence and owner gate
+
+The existing row and schema checks now cover in-place active records at the
+Git comparison base. Valid progress, scope, plan revisions and PASS or FAIL
+additions remain possible. Completed-only status and identity rules, closure,
+snapshot protections and the exact retirement scope remain in effect. A
+previous unmerged PR head is outside GitHub event comparison inputs.
+
+**EXTERNAL MERGE BLOCKER — OWNER ACTION REQUIRED.** Main still reports
+`protected:false` and no visible effective rules or repository rulesets.
+The five check contexts listed in the v4 handoff are emitted by GitHub Actions
+on ordinary pull requests. This PR has no submitted GitHub review or pending
+reviewer. The collaborator listing visible to this integration returned only
+the PR author. If an approving review is required, the owner must first confirm
+a different eligible reviewer. Independent code review does not supply a
+GitHub approval. Branch settings and the final merge decision stay with the
+owner.
 
 ## Verification and delivery
 

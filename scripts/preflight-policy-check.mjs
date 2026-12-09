@@ -1082,29 +1082,32 @@ export function validateGovernedEvidenceRemovals(rootDir, baseSha, taskPath) {
     for (let index = 0; index + 1 < changes.length; index += 2) {
       const [change, file] = [changes[index], changes[index + 1]];
       if (!file.endsWith(".md")) continue;
-      if (change === "M" && file.startsWith(completed + "/")) {
+      const completedTask = file.startsWith(completed + "/");
+      if (change === "M" && (file.startsWith(active + "/") || completedTask)) {
         if (
           !isRegularMarkdown(baseSha, file) ||
           !isRegularMarkdown("HEAD", file)
         ) {
-          failures.push(`${file}: completed task must be regular Markdown.`);
+          failures.push(`${file}: governed task must be regular Markdown.`);
           continue;
         }
         const before = visibleTaskMarkdown(git("show", baseSha + ":" + file));
         const after = visibleTaskMarkdown(git("show", "HEAD:" + file));
-        const legacyWithoutStatus =
-          HISTORICAL_TASKS.has(taskIdFromFilename(file)) &&
-          [before, after].every((source) => {
-            const metadata = parseMetadata(source);
-            return !metadata.has("status") && !metadata.has("task");
-          });
-        if (
-          (!isCompleted(after) && !legacyWithoutStatus) ||
-          !preservesDesign(before, after)
-        )
-          failures.push(
-            `${file}: preserve completed task status and design identity.`,
-          );
+        if (completedTask) {
+          const legacyWithoutStatus =
+            HISTORICAL_TASKS.has(taskIdFromFilename(file)) &&
+            [before, after].every((source) => {
+              const metadata = parseMetadata(source);
+              return !metadata.has("status") && !metadata.has("task");
+            });
+          if (
+            (!isCompleted(after) && !legacyWithoutStatus) ||
+            !preservesDesign(before, after)
+          )
+            failures.push(
+              `${file}: preserve completed task status and design identity.`,
+            );
+        }
         validateChangedEvidence(file, before, after, failures);
         continue;
       }
