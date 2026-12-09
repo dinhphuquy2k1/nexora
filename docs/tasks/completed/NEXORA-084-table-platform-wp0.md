@@ -1,8 +1,8 @@
 # NEXORA-084 · Table platform feasibility
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Scope
 
@@ -52,6 +52,8 @@ Documentation Impact: REQUIRED
 - pnpm preflight:check
 
 ## Evidence
+
+| PR #84 merge, recorded final source | Merged PR #84 at df2001847b057ff4582cdfdde75d19e6027b2bb5 on main on 2026-12-09; PR verification was previously bound to tested HEAD 2e9d11a and its checkout tree; no new production claims | 2026-12-09 | PASS |
 
 | Claim                                      | Evidence                                                                                                                                                                                                                                                                                                                                                            | Date       | Result |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
