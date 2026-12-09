@@ -66,14 +66,22 @@ test("Customer table states share registry order and sticky cell geometry hooks"
     ["selection", "stickySelection"],
     ["customer", "stickyCustomer"],
   ]) {
-    const stickyCell = (tag) =>
-      new RegExp(
-        `<${tag}\\b[^>]*data-column="${column}"[^>]*class="[^"]*\\b${stickyClass}\\b`,
+    const headerCell = new RegExp(
+      `<th\\b[^>]*data-column="${column}"[^>]*class="([^"]*)"`,
+    );
+    const bodyCell = new RegExp(
+      `<td\\b[^>]*data-column="${column}"[^>]*class="([^"]*)"`,
+    );
+    const assertStickyCell = (html, cell) => {
+      const classNames = html.match(cell)?.[1].split(/\s+/) ?? [];
+      assert.ok(
+        classNames.includes(stickyClass),
+        `${column} cells require the ${stickyClass} class`,
       );
-    assert.match(loading, stickyCell("th"));
-    assert.match(tableBody(loaded), stickyCell("td"));
-    for (const skeleton of skeletonRows)
-      assert.match(skeleton, stickyCell("td"));
+    };
+    assertStickyCell(loading, headerCell);
+    assertStickyCell(tableBody(loaded), bodyCell);
+    for (const skeleton of skeletonRows) assertStickyCell(skeleton, bodyCell);
   }
   assert.doesNotMatch(
     tableBody(loading),

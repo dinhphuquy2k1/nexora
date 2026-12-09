@@ -69,6 +69,8 @@ Documentation Impact: REQUIRED
 | Prerequisites and baseline    | GitHub merge status and Git ancestry confirm PR #85 at `257dace` and PR #86 at `5a1cc7d` in exact `origin/main`.                                                                                     | 2026-12-09 | PASS   |
 | Focused coverage comparison   | Customer/shared-list SSR was 15/15 on the baseline and 14/14 after consolidation. Both detected five controlled sticky, width, edit, status and duplicate-link mutations with source bytes restored. | 2026-12-09 | PASS   |
 | Focused tooling and discovery | 73/73 across browser tooling syntax and geometry, discovery baseline membership and workflow contracts after the refactor.                                                                           | 2026-12-09 | PASS   |
+| Exact sticky class RED        | Independent review reproduced a false pass on `8e01d1b` with a marker that merely contained the expected class name.                                                                                 | 2026-12-09 | FAIL   |
+| Exact sticky class GREEN      | Whitespace-token matching rejects the same mutation with the expected sticky class assertion.                                                                                                        | 2026-12-09 | PASS   |
 
 ## Audit disposition
 
