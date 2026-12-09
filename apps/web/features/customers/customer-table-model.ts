@@ -11,7 +11,6 @@ export type CustomerColumnKey = CustomerColumn["key"];
 const definitions: ColumnDef<typeof listTableFeatures, Summary>[] =
   customerColumns.map((column) => ({
     id: column.key,
-    size: column.width,
     enableHiding: false,
   }));
 
@@ -27,17 +26,15 @@ export function useCustomerTable(rows: Summary[]) {
     columns: definitions,
     data: rows,
     getRowId: (row) => row.id,
-    manualPagination: true,
     enableRowSelection: false,
     enableSubRowSelection: false,
     enableRowRangeSelection: false,
   });
-  const start = table.getStartVisibleLeafColumns();
-  const center = table.getCenterVisibleLeafColumns();
-  const end = table.getEndVisibleLeafColumns();
+  const visible = table.getVisibleLeafColumns();
   const columns = useMemo(
-    () => [...start, ...center, ...end].map(({ id }) => customerColumnFor(id)),
-    [start, center, end],
+    () => visible.map(({ id }) => customerColumnFor(id)),
+    [visible],
   );
-  return { columns, rows: table.getRowModel().rows };
+  // The controller supplies an accepted server page in API order.
+  return { columns, rows: table.getCoreRowModel().rows };
 }
