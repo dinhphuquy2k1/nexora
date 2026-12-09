@@ -126,7 +126,8 @@ tree. An existing design snapshot keeps its original Git bytes and file type.
 A completed record may add schema-valid Evidence rows or provenance while
 preserving its completed status, recorded design identity, and all visible
 historical Evidence row cells and counts. Duplicate rows count separately.
-Rows hidden or outside the canonical table do not count. An active record may move to a new same-named completed record with its existing
+Evidence must be a standalone Markdown table. Rows hidden in literal blocks,
+attached to prose or outside the canonical table do not count. An active record may move to a new same-named completed record with its existing
 design binding and historical evidence intact. Other evidence removal requires a
 completed SPIKE on the base and its unique audit row. A surviving active binding
 blocks snapshot deletion. A main push also checks its complete before/after range

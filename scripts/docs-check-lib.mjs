@@ -174,6 +174,14 @@ export const validEvidenceDate = (value) => {
   );
 };
 
+export function evidenceHeaderIndex(lines) {
+  return lines.findIndex(
+    (line, index) =>
+      (index === 0 || !lines[index - 1].trim()) &&
+      JSON.stringify(tableCells(line)) === JSON.stringify(evidenceHeaders),
+  );
+}
+
 export const validateEvidence = (relative, source, verification, failures) => {
   const evidence = section(source, "Evidence");
   if (evidence.count !== 1) {
@@ -184,10 +192,7 @@ export const validateEvidence = (relative, source, verification, failures) => {
   }
 
   const lines = evidence.source.split("\n");
-  const headerIndex = lines.findIndex((line) => {
-    const cells = tableCells(line);
-    return cells && JSON.stringify(cells) === JSON.stringify(evidenceHeaders);
-  });
+  const headerIndex = evidenceHeaderIndex(lines);
   if (headerIndex === -1) {
     failures.push(
       `${relative} Evidence table headers must be exactly: ${evidenceHeaders.join(", ")}`,

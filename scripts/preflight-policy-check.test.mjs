@@ -1366,6 +1366,11 @@ test("PR retention guard validates historical removals against a real Git base",
       audit: "<pre>\n" + receipt() + "</pre>\n",
       error: /retirement audit/i,
     },
+    {
+      name: "an opaque HTML block cannot supply the retirement receipt",
+      audit: "\n<div>\n" + receipt().trimStart() + "</div>\n",
+      error: /retirement audit/i,
+    },
     { name: "missing scope audit fails closed", error: /retirement audit/i },
     {
       name: "a detached retirement row is not part of the receipt table",
@@ -1746,6 +1751,16 @@ ${evidence}`;
       source.replace("Reviewed baseline: base", "Reviewed baseline: changed"),
       /completed task.*identity/i,
     ],
+    [
+      "place an Evidence table inside opaque HTML",
+      source.replace("| Claim", "<div>\n| Claim") + "</div>\n",
+      /historical Evidence rows/i,
+    ],
+    [
+      "attach the Evidence pipes to a paragraph rather than a table",
+      source.replace("| Claim", "Paragraph before the table.\n| Claim"),
+      /historical Evidence rows/i,
+    ],
   ];
   for (const [name, next, error] of cases) {
     await t.test(name, (child) => {
@@ -1836,6 +1851,13 @@ test("a retirement receipt requires the bound cleanup plan to own the deleted pa
     (text) => "\n<pre>\n" + text + "</pre>\n",
   );
 
+  const wrapped = writeRetirementTask(
+    dir,
+    "NEXORA-925",
+    [completed, snapshot],
+    "",
+    (text) => "\n<div>\n" + text.trimStart() + "</div>\n",
+  );
   fixtureGit(dir, "init", "-q");
   const base = commitTaskTree(dir, "base");
   const repository = { full_name: "dinhphuquy2k1/nexora" };
@@ -1850,6 +1872,7 @@ test("a retirement receipt requires the bound cleanup plan to own the deleted pa
     ["unrelated", unrelated, /retirement scope/i],
     ["partial", partial, /retirement scope/i],
     ["hidden-scope", hidden, /retirement scope/i],
+    ["wrapped-scope", wrapped, /retirement scope/i],
     ["owner", owner, undefined],
     ["modify-evidence", owner, /historical Evidence rows/i],
   ];

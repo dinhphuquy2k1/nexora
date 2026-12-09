@@ -13,6 +13,7 @@ import {
 import { fileURLToPath } from "node:url";
 import {
   HISTORICAL_TASKS,
+  evidenceHeaderIndex,
   parseMetadata,
   section,
   tableCells,
@@ -816,19 +817,27 @@ function validateStructuralTaskFile(rootDir, ref) {
 }
 
 function visibleTaskMarkdown(source) {
-  return withoutFencedCode(source)
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
-    .replace(
-      /^ {0,3}<(pre|script|style|textarea)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|(?![\s\S]))/gim,
-      "",
-    );
+  return (
+    withoutFencedCode(source)
+      .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+      .replace(
+        /^ {0,3}<(pre|script|style|textarea)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|(?![\s\S]))/gim,
+        "",
+      )
+      // Literal declarations end at their delimiter; ordinary raw HTML blocks end at a blank line.
+      .replace(/^ {0,3}<\?[\s\S]*?(?:\?>|(?![\s\S]))/gm, "")
+      .replace(/^ {0,3}<!\[CDATA\[[\s\S]*?(?:\]\]>|(?![\s\S]))/gm, "")
+      .replace(/^ {0,3}<![A-Z][\s\S]*?(?:>|(?![\s\S]))/gm, "")
+      .replace(
+        /^ {0,3}<\/?[a-z][a-z0-9-]*(?=[ \t\r/>]|$)[^\n]*(?:\n(?![ \t\r]*$)[^\n]*)*/gim,
+        "",
+      )
+  );
 }
 
 function visibleEvidenceRows(source) {
   const lines = section(source, "Evidence").source.split("\n");
-  const header = lines.findIndex(
-    (line) => tableCells(line)?.join("|") === "Claim|Evidence|Date|Result",
-  );
+  const header = evidenceHeaderIndex(lines);
   const rows = [];
   const divider = tableCells(lines[header + 1] ?? "");
   if (
