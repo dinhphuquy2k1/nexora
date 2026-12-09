@@ -213,11 +213,7 @@ export const validateEvidence = (relative, source, verification, failures) => {
   const rows = [];
   for (const line of lines.slice(headerIndex + 2)) {
     const cells = tableCells(line);
-    if (!cells) {
-      if (line.trim()) break;
-      if (rows.length > 0) break;
-      continue;
-    }
+    if (!cells) break;
     rows.push(cells);
   }
   if (rows.length === 0) {

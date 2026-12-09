@@ -1927,3 +1927,33 @@ test("a retirement receipt requires the bound cleanup plan to own the deleted pa
     });
   }
 });
+
+test("a newly recorded Evidence table requires a contiguous first data row", (t) => {
+  const dir = mkdtempSync(resolve(tmpdir(), "nexora-first-evidence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const completed = resolve(dir, "docs/tasks/completed");
+  mkdirSync(completed, { recursive: true });
+  const file = resolve(completed, "NEXORA-929-fixture.md");
+  writeFileSync(file, "Status: COMPLETED\n\nOriginal historical prose.\n");
+  fixtureGit(dir, "init", "-q");
+  const base = commitTaskTree(dir, "base with no Evidence table");
+  const table = `Status: COMPLETED
+
+Verification: VERIFIED
+
+## Evidence
+
+| Claim | Evidence | Date | Result |
+| --- | --- | --- | --- |
+`;
+  const row = "| Claim | Reference | 2026-12-09 | PASS |\n";
+  writeFileSync(file, table + "\n" + row);
+  commitTaskTree(dir, "detached first row");
+  assert.match(
+    validateGovernedEvidenceRemovals(dir, base).join("\n"),
+    /must contain at least one data row/i,
+  );
+  writeFileSync(file, table + row);
+  commitTaskTree(dir, "actual first row");
+  assert.deepEqual(validateGovernedEvidenceRemovals(dir, base), []);
+});
