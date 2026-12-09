@@ -15,10 +15,12 @@ only after its closure exists on main through PR #85.
 
 Task ID: NEXORA-086
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-09-retire-table-wp0-v2
-Reviewed baseline: df2001847b057ff4582cdfdde75d19e6027b2bb5
-Design Snapshot: docs/tasks/design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v2.md
-Design SHA-256: 768f809a10fc5d532a23d9badb486857b3f6d2ca27772d25f5f85d84ed272445
+Plan revision: rev-2026-12-09-retire-table-wp0-v3
+Reviewed baseline: 257dacec087ceab315ac620b79e61b41a9d84006
+Design Snapshot: docs/tasks/design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v3.md
+Design SHA-256: 248bfab5b8ca80e75d28832fbb863fc9756c82f577a6800e35b24e7b67630f06
+
+The [staff review v3](../design-reviews/NEXORA-086-rev-2026-12-09-retire-table-wp0-v3.md) records the post-WP1 integration decisions, eight-field audit and exact file scope.
 
 ### Reuse & Design Audit
 
