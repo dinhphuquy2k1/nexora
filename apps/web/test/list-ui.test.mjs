@@ -203,10 +203,16 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
             new URL("../components/list/list-loading.ts", import.meta.url),
           );
         if (name === "./columns.ts") return columns;
-        if (name === "./Feedback.tsx")
-          return loadComponent(
-            new URL("../features/customers/Feedback.tsx", import.meta.url),
-          );
+        // This harness isolates the native sticky measurement effect outside React.
+        if (name === "./customer-table-model.ts")
+          return {
+            useCustomerTable: () => ({
+              columns: columns.customerColumns,
+              rows: [],
+            }),
+          };
+        if (name === "./CustomerBadge.tsx" || name === "./Feedback.tsx")
+          return loadComponent(new URL(name, file));
         if (name === "@nexora/ui")
           return loadComponent(
             new URL("../../../packages/ui/src/index.tsx", import.meta.url),

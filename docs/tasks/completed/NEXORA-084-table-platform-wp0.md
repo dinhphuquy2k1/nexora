@@ -1,8 +1,8 @@
 # NEXORA-084 · Table platform feasibility
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Scope
 
@@ -55,6 +55,7 @@ Documentation Impact: REQUIRED
 
 | Claim                                      | Evidence                                                                                                                                                                                                                                                                                                                                                            | Date       | Result |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| WP0 merge closure                          | PR #84 merged at df2001847b057ff4582cdfdde75d19e6027b2bb5; tested head 2e9d11a, same source tree                                                                                                                                                                                                                                                                    | 2026-12-09 | PASS   |
 | Actual baseline and supplied ZIP confirmed | Remote main and merged PR #83 resolve to d4166d0. The local SHA-256 of the ZIP matches the contract.                                                                                                                                                                                                                                                                | 2026-12-08 | PASS   |
 | Pre-code plan recorded                     | Local preflight passed for initial and v2 immutable plans. Commits 8d35357 and 022b697 precede their fixture edits.                                                                                                                                                                                                                                                 | 2026-12-08 | PASS   |
 | Expected SSR RED                           | The fixture browser entry on the placeholder route failed its native server-rendered table assertion.                                                                                                                                                                                                                                                               | 2026-12-08 | FAIL   |

@@ -2242,16 +2242,24 @@ Reverting the Task 05 smoke and workflow changes restores the earlier verificati
 
 ## NEXORA-085 Web table consumer acceptance
 
-For the Customer engine integration in [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85),
-run `node --test apps/web/test/customer-table.test.mjs apps/web/test/list-ui.test.mjs`,
-Web typecheck and production build. The model and SSR checks cover the seven
-tracks, stable UUIDs, accepted server order and disabled selection. The
-existing authenticated Customer browser smoke covers sticky geometry,
-skeleton transitions, list and pager behavior, authorization and write
-reconciliation. Foundation owns that runtime evidence.
+Run `node --test apps/web/test/customer-table.test.mjs apps/web/test/list-ui.test.mjs`,
+Web typecheck, `pnpm quality` and the authenticated Customer smoke in Foundation.
+The SSR suite exercises v9 model IDs, source-row identity across complete accepted
+pages in the core row model, and explicitly denied selection eligibility. The isolated ResizeObserver test verifies the
+native effect with the model projection supplied at its boundary.
 
-Run Retail presentation and browser regressions when the change affects its
-feature or shared layout. For an engine change, compare a cold actual
-production route's decoded and transferred JavaScript under equivalent
-browser and data conditions. Run docs, preflight and quality checks and bind
-the evidence to the tested checkout.
+The canonical Customer presentation browser uses the seven shared tracks and
+a held GET to check real horizontal scroll and the same absolute header/body
+boundaries through loading and settled states. It verifies UUID order after
+pager changes and a single list GET per page, and targets the disabled
+checkbox label when exercising the row navigation guard. Foundation also
+exercises authenticated reads, denied data, stale results and real write
+recovery. The paired production-route size measurement uses matching loopback
+fixture replies with a cold browser. Check emitted browser chunks and direct
+load resources to verify the list engine boundary, including Customer Detail.
+Keep those measurements and the dev replay receipt separate from authenticated
+runtime evidence.
+
+Run authenticated Retail regressions in Foundation for affected shared layout or
+controller paths. Keep real horizontal/vertical scroll, skeleton/loaded/error
+alignment, and direct versus post-navigation route checks in the browser evidence.

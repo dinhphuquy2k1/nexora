@@ -699,21 +699,28 @@ validated creation command and mutation guard.
 
 ## Web Table Platform
 
-The selected headless table engine for Nexora Web is
-`@tanstack/react-table@9.3.1`. After [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85)
-lands, the Customer table is the first production consumer and the Tier B
-registry is `apps/web/components/list/table/table-features.ts`.
-The Customer model maps seven existing tracks and accepted UUID-keyed rows
-into that registry. The Customer renderer owns the native table, the sticky
-offset and the loading, empty and error states. `@nexora/ui` owns the native
-controls.
+### NEXORA-085 Table Platform production pilot
 
-The table engine supplies only row/column mechanics and state projections.
-Customer and Retail features remain authoritative for URL query, accepted API
-reads, row eligibility, selection intent, authentication, mutations and
-reconciliation. Pagination, sorting and grouping over server datasets are
-backend responsibilities. The Customer pilot preserves server page order and
-keeps selection and unavailable bulk controls disabled. It has no sorting,
-grouping, resize or reorder interactions. Retail continues to own its columns,
-presets, sticky geometry and mobile cards. See the
-[table platform decision](../decisions/table-platform-feasibility.md).
+Web pins `@tanstack/react-table@9.3.1`. The neutral Tier B registry at
+`apps/web/components/list/table/table-features.ts` registers column visibility
+and row-selection eligibility mechanics. The only WP1 consumer is the Customer
+list. Customer Detail imports the shared feature-local badge independently
+from the list renderer.
+
+| Concern                                         | WP1 authority                                                                              |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Accepted rows, stale/denied recovery and writes | `CustomerListPage.tsx` and the Customer read/mutation controllers                          |
+| Authorization and owner/epoch                   | Backend and Workspace authority, enforced by the Customer feature                          |
+| URL query, page, page size and totals           | `CustomerListPage.tsx` and the accepted API response, rendered by `CustomerPagination.tsx` |
+| Row identity and visible leaf projection        | TanStack v9 maps the accepted DTO UUID and Customer's column registry                      |
+| Default widths and physical pinning             | `columns.ts`, native CSS and the existing `CustomerTable.tsx` ResizeObserver               |
+| Selection                                       | Disabled in the engine and native controls. WP1 has no active selection state owner        |
+
+The adapter projects the complete accepted server page in API order through the
+core row model. The registry supplies no pagination or logical pinning state. One visible leaf list drives native
+colgroup, headers, body, skeleton and empty span. Dynamic sizing, reorder,
+pinning, persisted preferences and bulk actions are outside WP1. Server
+sorting and grouping require separate feature and API contracts.
+
+Retail uses its own columns, presets, native sticky layout and mobile cards. The
+Customer list is the sole Table Platform consumer. See the [engine decision](../decisions/table-platform-feasibility.md).

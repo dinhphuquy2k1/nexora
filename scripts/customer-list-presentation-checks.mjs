@@ -148,6 +148,19 @@ export async function verifyCustomerListPresentation({
     until(
       "document.querySelectorAll('tbody tr[data-customer-id]').length===20",
     );
+  async function verifyAcceptedPage(page) {
+    const expected = customerListFixture({ page, pageSize: 20 }).customers.map(
+      ({ id }) => id,
+    );
+    assert.equal(expected.length, 20);
+    await until(
+      `document.querySelector('table')?.getAttribute('aria-busy')==='false'&&document.querySelector('tbody tr[data-customer-id]')?.dataset.customerId===${JSON.stringify(expected[0])}`,
+    );
+    const ids = await evaluate(
+      "Array.from(document.querySelectorAll('tbody tr[data-customer-id]'), row => row.dataset.customerId)",
+    );
+    assert.deepEqual(ids, expected, `accepted server order on page ${page}`);
+  }
   socket.addEventListener("message", listener);
   await send("Fetch.enable", {
     patterns: [
@@ -399,13 +412,23 @@ export async function verifyCustomerListPresentation({
         superseded: true,
       }),
     );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 768,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     mode = "hold";
     await navigate("/customers?page=2");
+    await waitHeld();
     await until(
       "document.querySelectorAll('tbody tr[data-skeleton]').length===5",
     );
     await until(
       "document.querySelector('table').getAttribute('aria-busy')==='true'",
+    );
+    await until(
+      "(()=>{const v=document.querySelector('table').parentElement;return v.scrollWidth-v.clientWidth>=160})()",
     );
     await evaluate(
       "document.querySelector('table').parentElement.scrollLeft=160;true",
@@ -416,18 +439,46 @@ export async function verifyCustomerListPresentation({
       scrolledSkeleton.scroll > 0,
       "skeleton must actually scroll horizontally",
     );
-    // A rendered skeleton can precede the CDP requestPaused event.
-    for (let i = 0; i < 150 && held.length === 0; i++)
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.ok(held.length > 0);
     const loadingColumns = await verifyCustomerTableGeometry({ evaluate });
     mode = "ready";
     for (const p of held.splice(0)) await fulfill(p.requestId, p.request);
     await ready();
+    await listFrames(evaluate);
+    const scrolledLoaded = await sticky(evaluate);
+    assert.equal(scrolledLoaded.scroll, scrolledSkeleton.scroll);
+    assert.ok(scrolledLoaded.scroll > 0);
     const loadedColumns = await verifyCustomerTableGeometry({ evaluate });
     const trackWidths = ({ headers }) =>
       headers.map(({ left, right }) => right - left);
     assert.deepEqual(trackWidths(loadedColumns), trackWidths(loadingColumns));
+    for (const [index, header] of loadedColumns.headers.entries()) {
+      const loading = loadingColumns.headers[index];
+      assert.ok(
+        Math.abs(header.left - loading.left) < 0.5,
+        `${header.key} left boundary`,
+      );
+      assert.ok(
+        Math.abs(header.right - loading.right) < 0.5,
+        `${header.key} right boundary`,
+      );
+    }
+    await verifyAcceptedPage(2);
+    for (const [page, label] of [
+      [1, "Trang trước"],
+      [2, "Trang sau"],
+    ]) {
+      const before = events.length;
+      await pickerPointer(send, evaluate, `button[aria-label="${label}"]`);
+      await until(
+        `Number(new URLSearchParams(location.search).get('page') ?? 1) === ${page}`,
+      );
+      await verifyAcceptedPage(page);
+      assert.deepEqual(
+        events.slice(before),
+        [{ kind: "list" }],
+        `page ${page} needs one list GET`,
+      );
+    }
     await verifyListOverrides(evaluate);
     const [firstCustomer] = customerListFixture({
       page: 2,
@@ -578,12 +629,25 @@ export async function verifyCustomerListPresentation({
     ]);
     const beforeDisabledClick = events.length;
     for (const selector of [
+      "thead [data-column=selection] input",
       "tbody tr[data-customer-id] [data-column=selection] input",
       "tbody tr[data-customer-id] [data-column=actions] button:disabled",
     ]) {
       await pickerPointer(send, evaluate, selector);
       assert.equal(await evaluate("location.pathname"), "/customers");
     }
+    // Target the label itself so the row-click guard is exercised outside the input.
+    assert.equal(
+      await evaluate(`(() => {
+        const label = document.querySelector('tbody tr[data-customer-id] [data-column=selection] label');
+        if (!label?.control?.disabled) return false;
+        label.click();
+        return true;
+      })()`),
+      true,
+    );
+    await listFrames(evaluate);
+    assert.equal(await evaluate("location.pathname"), "/customers");
     assert.equal(
       events.length,
       beforeDisabledClick,
@@ -729,6 +793,8 @@ export async function verifyCustomerListPresentation({
       "CUSTOMER_LIST_STANDARDIZATION_PASS",
       JSON.stringify({
         measurements,
+        transitionScroll: [scrolledSkeleton.scroll, scrolledLoaded.scroll],
+        acceptedPages: [2, 1, 2],
         vertical: scrolled.top,
         keyboardRequests: activeBefore - before,
         queryOnly: true,

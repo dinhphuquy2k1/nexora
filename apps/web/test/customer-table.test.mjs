@@ -249,3 +249,58 @@ test("row badges render API labels while status alone controls tone and seven co
     assert.doesNotMatch(body, /Đang hoạt động|Ngừng hoạt động/);
   }
 });
+
+test("Customer renders accepted server rows in the engine's order", () => {
+  const first = { ...row, id: "00000000-0000-4000-8000-000000000001" };
+  const second = {
+    ...row,
+    id: "00000000-0000-4000-8000-000000000002",
+    code: "KH000002",
+    name: "Tên trước",
+  };
+  const html = render(
+    React.createElement(CustomerTable, { ...props, rows: [second, first] }),
+  );
+  const ids = Array.from(
+    html.matchAll(/<tr[^>]+data-customer-id="([^"]+)"/g),
+    (m) => m[1],
+  );
+  assert.deepEqual(ids, [second.id, first.id]);
+  assert.deepEqual(cellKeys(tableBody(html), "td"), [
+    ...expectedColumns,
+    ...expectedColumns,
+  ]);
+});
+
+test("Customer v9 model uses UUIDs, admits the full accepted page and disables selection", () => {
+  const { useCustomerTable } = loadComponent(
+    new URL("../features/customers/customer-table-model.ts", import.meta.url),
+  );
+  const page = Array.from({ length: 25 }, (_, index) => ({
+    ...row,
+    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+  })).reverse();
+  const otherPage = [
+    { ...row, id: "00000000-0000-4000-8000-000000000026" },
+    page[4],
+  ];
+  function Probe({ accepted }) {
+    const model = useCustomerTable(accepted);
+    assert.deepEqual(
+      Array.from(model.columns, ({ key }) => key),
+      expectedColumns,
+    );
+    assert.deepEqual(
+      Array.from(model.rows, ({ id }) => id),
+      accepted.map(({ id }) => id),
+    );
+    for (const [index, entry] of model.rows.entries()) {
+      assert.equal(entry.original, accepted[index]);
+      assert.equal(entry.getCanSelect(), false);
+      assert.equal(entry.getCanSelectSubRows(), false);
+    }
+    return null;
+  }
+  for (const accepted of [page, otherPage, []])
+    render(React.createElement(Probe, { accepted }));
+});

@@ -1,38 +1,24 @@
-# Web Table Platform engine
+# Nexora Web table engine decision
 
-Status: Selected architecture. Customer adoption is tracked by [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85).
+Status: Accepted. The Customer list integrates the selected engine through NEXORA-085.
 
-## Decision
+Nexora Web uses exact `@tanstack/react-table@9.3.1`. The Web registry
+registers column visibility and row-selection eligibility. The Customer
+adapter projects the full accepted server page with stable Customer UUIDs
+and one visible leaf order. Native markup and controls follow
+[ADR-012](shared-ui-base-ui-foundation.md). The feature keeps reads, query,
+pagination, authorization and writes. CSS and the renderer own physical geometry.
+See [Web Table Platform](../architecture/frontend.md#web-table-platform)
+for the current ownership contract.
 
-Select exact `@tanstack/react-table@9.3.1` as the sole headless row and column
-engine for Web. Tier B owns the registration of shared table mechanics.
-Native semantic table markup remains feature-owned.
+Customer selection remains disabled. Sorting, grouping, bulk actions,
+persisted layout and interactive resizing, pinning or reorder require
+separate integration and verification. Retail retains its own rendering and
+table behavior. Customer Detail uses the feature-local badge independently
+of the list renderer.
 
-`@nexora/ui` continues to own interaction primitives. Feature modules own
-column meaning, visual rendering, local layout choices, authorized read
-acceptance, committed URL query, selection eligibility and intent, actions
-and mutation reconciliation. Server-side pagination, sorting, grouping and
-aggregate computations remain backend contracts. Never sort or group only a
-loaded server page while presenting it as the complete dataset.
-
-## Integration constraints
-
-- Pin the dependency exactly, with the root workspace frozen lock.
-- Use stable domain UUIDs for row identity; do not select by row index.
-- Keep feature server/query state authoritative; no duplicate table-owned
-  fetcher or second selection state.
-- The Customer pilot preserves the seven native tracks and the server's row
-  order and keeps selection disabled. Bulk actions, sorting, grouping, resize
-  and reorder interactions need their own feature scope.
-- Retail keeps its existing feature-owned columns, presets, sticky geometry
-  and mobile cards separately from this pilot.
-- Verify the actual Web consumer with typecheck, build, SSR/hydration,
-  browser geometry, authorization and existing regression suites.
-
-## References
-
-- [Frontend architecture](../architecture/frontend.md)
-- [Testing operations](../operations/testing.md)
-- [Base UI foundation](shared-ui-base-ui-foundation.md)
-- [TanStack React Table](https://tanstack.com/table/latest/docs/framework/react/overview)
-- [Original decision](https://github.com/dinhphuquy2k1/nexora/pull/84)
+The [WP1 integration](https://github.com/dinhphuquy2k1/nexora/pull/85) records
+production bundle and browser evidence. The [original feasibility decision](https://github.com/dinhphuquy2k1/nexora/pull/84)
+preserves the historical study. Follow current
+[Testing Operations](../operations/testing.md#nexora-085-web-table-consumer-acceptance)
+for real-consumer checks.
