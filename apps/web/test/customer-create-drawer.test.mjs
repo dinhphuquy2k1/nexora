@@ -83,12 +83,13 @@ test("Create has three visible required fields, optional details and one native 
   assert.doesNotMatch(markup, /noValidate|Tạo và xem hồ sơ/i);
 });
 
-test("Edit keeps native status, the optional profile fields, and saved address summary", () => {
+test("Edit uses native status choices, the optional profile fields, and independent-address guidance", () => {
   const markup = renderDrawer({
     id: "id",
     code: "KH1",
     name: "Customer",
     phone: "0912345678",
+    email: "person@example.test",
     status: "ACTIVE",
     addresses: [
       {
@@ -100,8 +101,29 @@ test("Edit keeps native status, the optional profile fields, and saved address s
     ],
   });
   assert.match(markup, /Cập nhật thông tin khách hàng\./);
-  assert.match(markup, /<select[^>]*name="status"/);
-  assert.match(markup, /Địa chỉ đã lưu/);
+  assert.match(markup, /<legend[^>]*>Trạng thái khách hàng<\/legend>/);
+  assert.match(
+    markup,
+    /<input(?=[^>]*type="radio")(?=[^>]*name="status")(?=[^>]*checked="")(?=[^>]*value="ACTIVE")/,
+  );
+  assert.match(
+    markup,
+    /<input(?=[^>]*type="radio")(?=[^>]*name="status")(?=[^>]*value="INACTIVE")/,
+  );
+  assert.match(markup, /Có thông tin/);
+  assert.match(markup, /Email và ghi chú khách hàng/);
+  assert.match(markup, /Thông tin địa chỉ được quản lý riêng/);
+  assert.doesNotMatch(markup, /Địa chỉ đã lưu|Mở hồ sơ để quản lý địa chỉ/);
+  assert.doesNotMatch(
+    renderDrawer({
+      id: "id",
+      code: "KH1",
+      name: "Customer",
+      phone: "0912345678",
+      status: "INACTIVE",
+    }),
+    /Có thông tin/,
+  );
   assert.match(markup, /aria-expanded="false"/);
   assert.doesNotMatch(
     markup,

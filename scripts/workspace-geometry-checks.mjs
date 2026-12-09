@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 export function assertCustomerDetailGeometry(value) {
   assert.ok(value, "actual Customer profile must exist");
-  assert.equal(value.labels.length, 7);
+  assert.equal(value.labels.length, 4);
   for (const label of value.labels) {
     assert.ok(label.width > 0 && Number.isFinite(label.lineHeight));
     assert.ok(
@@ -16,10 +16,37 @@ export function assertCustomerDetailGeometry(value) {
   );
 }
 export async function verifyCustomerDetailGeometry({ evaluate }) {
-  const value = await evaluate(
-    `(()=>{const profile=document.querySelector('main dl'),back=document.querySelector('main a[aria-label="Danh sách khách hàng"] span');if(!profile||!back)return null;const measure=e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,lineHeight:parseFloat(getComputedStyle(e).lineHeight)};};return {labels:Array.from(profile.querySelectorAll('dt')).map(measure),back:measure(back)};})()`,
-  );
+  const value = await evaluate(`(() => {
+    const profile=document.querySelector('main dl');
+    const back=document.querySelector('main a[aria-label="Danh sách khách hàng"] span');
+    const hero=document.querySelector('main h1')?.closest('header');
+    if(!profile||!back||!hero)return null;
+    const left=profile.closest('section'), right=left.nextElementSibling;
+    const grid=left.parentElement;
+    const measure=e=>{
+      const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+      return {width:r.width,height:r.height,left:r.left,top:r.top,bottom:r.bottom,lineHeight:parseFloat(s.lineHeight),
+        padding:s.paddingInlineStart,radius:s.borderRadius,border:s.borderTopColor,background:s.backgroundColor};
+    };
+    return {viewport:innerWidth, labels:Array.from(profile.querySelectorAll('dt')).map(measure),back:measure(back),
+      gridGap:parseFloat(getComputedStyle(grid).columnGap),hero:measure(hero),profile:measure(left),addresses:measure(right),
+      overflow:[hero,grid,left,right,...right.querySelectorAll('article')].some(e=>e.scrollWidth>e.clientWidth+1)};
+  })()`);
   assertCustomerDetailGeometry(value);
+  assert.equal(value.overflow, false);
+  assert.equal(value.gridGap, 12);
+  assert.equal(value.hero.radius, "12px");
+  const { viewport, profile, addresses } = value;
+  assert.equal(profile.padding, viewport <= 600 ? "16px" : "20px");
+  assert.equal(profile.radius, "12px");
+  if (viewport > 1000) {
+    assert.ok(Math.abs(profile.top - addresses.top) <= 1);
+    assert.ok(Math.abs(addresses.width - (profile.width * 7) / 5) <= 1);
+  } else {
+    assert.ok(Math.abs(profile.left - addresses.left) <= 1);
+    assert.ok(Math.abs(profile.width - addresses.width) <= 1);
+    assert.ok(addresses.top > profile.bottom);
+  }
   return value;
 }
 export function assertWorkspaceGeometry(value, width) {

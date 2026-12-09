@@ -441,10 +441,18 @@ export function CustomerDrawer({
                   onClick={() => setAdditionalOpen((open) => !open)}
                 >
                   <span>
-                    <span>Thông tin bổ sung</span>
+                    <span className={styles.additionalTitle}>
+                      Thông tin bổ sung
+                      {customer &&
+                        (profile.email.trim() || profile.note.trim()) && (
+                          <span className={styles.additionalPresence}>
+                            Có thông tin
+                          </span>
+                        )}
+                    </span>
                     <span className={styles.drawerHelp}>
                       {customer
-                        ? "Email, ghi chú"
+                        ? "Email và ghi chú khách hàng"
                         : "Email, ghi chú, nhãn địa chỉ, người nhận khác"}
                     </span>
                   </span>
@@ -474,25 +482,14 @@ export function CustomerDrawer({
             </div>
           </fieldset>
           {customer && (
-            <section className={styles.formSection}>
-              <h3 className={styles.muted}>Địa chỉ nhận hàng</h3>
-              <p className={styles.muted}>
-                Sửa hồ sơ không thay đổi người nhận của các địa chỉ đã lưu.
-              </p>
-              {"addresses" in customer &&
-                customer.addresses.map((a) => (
-                  <p className={styles.targetSummary} key={a.id}>
-                    {a.label ?? "Địa chỉ"}
-                    {a.isDefault ? " · Mặc định" : ""}
-                    <br />
-                    {a.addressText}
-                  </p>
-                ))}
-              {!mutation.busy && !reconciling && (
-                <Link href={`/customers/${encodeURIComponent(customer.id)}`}>
-                  Mở hồ sơ để quản lý địa chỉ
-                </Link>
-              )}
+            <section className={styles.editAddressNotice}>
+              <div>
+                <h3>Thông tin địa chỉ được quản lý riêng</h3>
+                <p className={styles.drawerHelp}>
+                  Thay đổi hồ sơ không cập nhật thông tin người nhận hoặc địa
+                  chỉ đã lưu.
+                </p>
+              </div>
             </section>
           )}
           {(reconciling || mutation.phase === "blocked") && (

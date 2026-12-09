@@ -147,6 +147,36 @@ export async function verifyCustomerCreateLayout({ send, evaluate, capture }) {
   return measurements;
 }
 
+export async function verifyCustomerEditGeometry({ evaluate }) {
+  const value = await evaluate(`(() => {
+    const dialog=document.querySelector('dialog[open]'), header=dialog.querySelector('header'), footer=dialog.querySelector('footer');
+    const body=dialog.querySelector('[data-customer-form-body]'), field=dialog.querySelector('input[name=name]');
+    const bounds=e=>e.getBoundingClientRect();
+    const before=[bounds(header).top,bounds(footer).bottom], position=body.scrollTop;
+    body.scrollTop=body.scrollHeight;
+    const after=[bounds(header).top,bounds(footer).bottom], scroll=body.scrollTop;
+    body.scrollTop=position;
+    const radio=dialog.querySelector('input[name=status]:checked');
+    const choice=radio.closest('label'), style=getComputedStyle(field);
+    return {viewport:innerWidth,width:bounds(dialog).width,right:bounds(dialog).right,header:bounds(header).height,
+      footer:bounds(footer).height,anchors:after,stationary:before.every((item,i)=>item===after[i]),
+      scroll,overflow:body.scrollWidth>body.clientWidth,control:bounds(field).height,font:style.fontSize,radius:style.borderRadius,
+      choiceHeight:bounds(choice).height,choiceRadius:getComputedStyle(choice).borderRadius,selected:radio.value,
+      headerColor:getComputedStyle(header).backgroundColor};
+  })()`);
+  assert.equal(value.width, Math.min(580, value.viewport));
+  assert.equal(value.right, value.viewport);
+  assert.equal(value.overflow, false);
+  assert.equal(value.stationary, true);
+  assert.equal(value.anchors[0], 0);
+  assert.equal(value.control, 36);
+  assert.equal(value.font, "14px");
+  assert.equal(value.radius, "8px");
+  assert.equal(value.choiceHeight, value.control);
+  assert.equal(value.choiceRadius, value.radius);
+  return value;
+}
+
 export async function verifyCustomerBrowser({
   send,
   evaluate,
@@ -164,17 +194,18 @@ export async function verifyCustomerBrowser({
   const records = [];
   const captureScreenshots = process.env.M2_SCREENSHOTS !== "0";
   let createPosts = 0;
+  let profilePatches = 0;
+  let expectedCustomerId;
   const createUrl = new URL("/api/customers", baseUrl).href;
-  const observeCreate = ({ data }) => {
+  const observeCustomerRequests = ({ data }) => {
     const event = JSON.parse(data);
-    if (
-      event.method === "Network.requestWillBeSent" &&
-      event.params.request.method === "POST" &&
-      event.params.request.url === createUrl
-    )
-      createPosts++;
+    if (event.method !== "Network.requestWillBeSent") return;
+    const { method, url } = event.params.request;
+    if (method === "POST" && url === createUrl) createPosts++;
+    if (method === "PATCH" && url === `${createUrl}/${expectedCustomerId}`)
+      profilePatches++;
   };
-  socket.addEventListener("message", observeCreate);
+  socket.addEventListener("message", observeCustomerRequests);
   async function until(expression) {
     for (let n = 0; n < 100; n++) {
       try {
@@ -202,7 +233,6 @@ export async function verifyCustomerBrowser({
     }
     throw Error("CUSTOMER_BROWSER_CONDITION");
   }
-  let expectedCustomerId;
   async function loseOneCommittedResponse(method, run) {
     let responses = 0;
     let detailReads = 0;
@@ -594,10 +624,18 @@ export async function verifyCustomerBrowser({
           f.isCustomFont && /inter/i.test(f.familyName) && f.glyphCount > 0,
       ),
     );
-    const viewports =
-      phase === "shared-list-presentation"
-        ? [{ width: 1400, height: 778 }, ...M1_VIEWPORTS]
-        : M1_VIEWPORTS;
+    let viewports = M1_VIEWPORTS;
+    if (phase === "shared-list-presentation") {
+      viewports = [{ width: 1400, height: 778 }, ...M1_VIEWPORTS];
+    } else if (["detail", "detail-long", "edit"].includes(phase)) {
+      viewports = [
+        ...M1_VIEWPORTS,
+        { width: 1366, height: 768 },
+        { width: 600, height: 650 },
+        { width: 375, height: 667 },
+        { width: 390, height: 420 },
+      ];
+    }
     for (const viewport of viewports) {
       await send("Emulation.setDeviceMetricsOverride", {
         ...viewport,
@@ -638,6 +676,10 @@ export async function verifyCustomerBrowser({
       const capture = await capturePng(
         `${prefix}-${phase}-${viewport.width}x${viewport.height}.png`,
       );
+      const editGeometry =
+        phase === "edit"
+          ? await verifyCustomerEditGeometry({ evaluate })
+          : null;
       records.push({
         ...capture,
         ...viewport,
@@ -646,6 +688,7 @@ export async function verifyCustomerBrowser({
         geometry,
         tableGeometry,
         detailGeometry,
+        editGeometry,
       });
     }
     await send("Emulation.clearDeviceMetricsOverride");
@@ -1242,32 +1285,69 @@ export async function verifyCustomerBrowser({
       `(()=>{const profile=document.querySelector('main dl');return {labels:Array.from(profile?.children??[]).map(row=>row.querySelector('dt')?.textContent.trim()),fullWidth:!!profile&&Array.from(profile.children).every(row=>Math.abs(row.getBoundingClientRect().width-profile.getBoundingClientRect().width)<1)};})()`,
     );
     assert.deepEqual(profileLayout.labels, [
-      "Mã khách hàng",
-      "Họ và tên",
       "Số điện thoại",
       "Email",
-      "Trạng thái",
-      "Ngày đăng ký hồ sơ",
+      "Ngày tạo",
       "Số địa chỉ nhận hàng",
     ]);
     step("DETAIL_PROFILE_GEOMETRY");
     assert.equal(profileLayout.fullWidth, true);
+    assert.equal(
+      await evaluate(
+        `[...document.querySelectorAll("main button")].filter(b=>b.textContent.trim()==="Sửa thông tin khách hàng" || b.textContent.trim()==="Sửa" && !b.closest("article")).length`,
+      ),
+      1,
+    );
+    const detailUrl = "/api/customers/" + encodeURIComponent(customer.id);
+    const readDetail = () =>
+      evaluate(`fetch(${JSON.stringify(detailUrl)}).then(r=>r.json())`);
+    const baselineDetail = (await readDetail()).customer;
+    assert.equal(baselineDetail.id, customer.id);
+    assert.equal(baselineDetail.status, "ACTIVE");
     await snapshot("detail");
     step("EDIT_PROFILE");
-    await click("Chỉnh sửa thông tin");
+    await click("Sửa thông tin khách hàng");
     await until('!!document.querySelector("dialog[open] input[name=name]")');
+    const beforeDraft = profilePatches;
+    const selectedStatus =
+      'document.querySelector("dialog[open] input[name=status]:checked")';
+    await until(`${selectedStatus}?.value === "ACTIVE"`);
     await capturePng(`${prefix}-edit-collapsed.png`);
     await setAdditional(true);
     await fill("note", "Ghi chú thử nghiệm");
-    await evaluate(
-      '(()=>{const s=document.querySelector("dialog select[name=status]");s.value="INACTIVE";s.dispatchEvent(new Event("change",{bubbles:true}));return true;})()',
+    await fill("email", "invalid-email");
+    await setAdditional(false);
+    await click("Lưu khách hàng");
+    await until(
+      'document.activeElement?.name === "email" && document.querySelector("dialog[open] button[aria-expanded]").ariaExpanded === "true"',
     );
     assert.equal(
-      await evaluate(
-        '(()=>{const i=document.querySelector("dialog input");const s=document.querySelector("dialog select");return getComputedStyle(i).height===getComputedStyle(s).height&&getComputedStyle(i).borderRadius===getComputedStyle(s).borderRadius;})()',
-      ),
-      true,
+      profilePatches,
+      beforeDraft,
+      "native invalid Edit sends no PATCH",
     );
+    await capturePng(`${prefix}-edit-native-email-invalid.png`);
+    await fill("email", baselineDetail.email ?? "");
+    await setAdditional(false);
+    await setAdditional(true);
+    assert.equal(
+      await evaluate(
+        'document.querySelector("dialog[open] textarea[name=note]").value',
+      ),
+      "Ghi chú thử nghiệm",
+    );
+
+    await evaluate(`${selectedStatus}.focus();true`);
+    await listKey(send, "ArrowRight", 39);
+    await until(
+      `${selectedStatus}?.value === "INACTIVE" && document.activeElement === ${selectedStatus}`,
+    );
+    assert.equal(
+      profilePatches,
+      beforeDraft,
+      "status selection changes only the draft",
+    );
+    assert.equal((await readDetail()).customer.status, "ACTIVE");
     await snapshot("edit");
     step("PROFILE_LOST_RESPONSE_RECOVERY");
     await loseOneCommittedResponse("PATCH", async (counts) => {
@@ -1301,6 +1381,27 @@ export async function verifyCustomerBrowser({
       await ready();
       assert.equal(counts().responses, 2, "Exactly one explicit user retry");
     });
+    const inactive = (await readDetail()).customer;
+    assert.equal(inactive.status, "INACTIVE");
+    assert.deepEqual(
+      inactive.addresses,
+      baselineDetail.addresses,
+      "Profile PATCH preserves every saved address",
+    );
+    step("PROFILE_REACTIVATION");
+    await click("Sửa thông tin khách hàng");
+    await until(`${selectedStatus}?.value === "INACTIVE"`);
+    await evaluate(`${selectedStatus}.focus();true`);
+    await listKey(send, "ArrowLeft", 37);
+    await until(`${selectedStatus}?.value === "ACTIVE"`);
+    const beforeReactivation = profilePatches;
+    await click("Lưu khách hàng");
+    await until('!document.querySelector("dialog[open]")');
+    await ready();
+    assert.equal(profilePatches - beforeReactivation, 1);
+    const reactivated = (await readDetail()).customer;
+    assert.equal(reactivated.status, "ACTIVE");
+    assert.deepEqual(reactivated.addresses, baselineDetail.addresses);
     step("ADD_ADDRESS");
     await click("Thêm địa chỉ");
     await until(
@@ -1317,8 +1418,18 @@ export async function verifyCustomerBrowser({
     assert.equal(detail.customer.addresses.length, 2);
     const added = detail.customer.addresses.find((a) => !a.isDefault);
     assert.ok(added);
-    await click("Sửa địa chỉ");
+    const addressEditSelector = `article[data-address-id="${added.id}"] button[aria-label^="Sửa địa chỉ "]`;
+    const editName = await evaluate(
+      `document.querySelector(${JSON.stringify(addressEditSelector)}).getAttribute("aria-label")`,
+    );
+    await click(editName);
     await until('!!document.querySelector("dialog[open]")');
+    assert.equal(
+      await evaluate(
+        'document.querySelector("dialog[open] textarea[name=addressText]").value',
+      ),
+      added.addressText,
+    );
     await capturePng(`${prefix}-edit-address.png`);
     await fill("label", "Nhãn thử nghiệm");
     await click("Lưu địa chỉ");
@@ -1334,13 +1445,13 @@ export async function verifyCustomerBrowser({
       assert.equal(counts().responses, 1);
       assert.equal(
         await evaluate(
-          'Array.from(document.querySelectorAll("main button")).find(b=>b.textContent.trim()==="Chỉnh sửa thông tin")?.disabled === true',
+          'Array.from(document.querySelectorAll("main button")).find(b=>b.textContent.trim()==="Sửa thông tin khách hàng")?.disabled === true',
         ),
         true,
       );
       await click("Đã kiểm tra xong");
       await until(
-        'Array.from(document.querySelectorAll("main button")).some(b=>b.textContent.trim()==="Chỉnh sửa thông tin"&&!b.disabled)',
+        'Array.from(document.querySelectorAll("main button")).some(b=>b.textContent.trim()==="Sửa thông tin khách hàng"&&!b.disabled)',
       );
       assert.equal(
         counts().responses,
@@ -1822,8 +1933,10 @@ export async function verifyCustomerBrowser({
     assert.equal(stress.customer.name.length, 200);
     assert.equal(stress.customer.addresses[0].addressText.length, 2000);
     await snapshot("detail-long");
-    await click("Chỉnh sửa thông tin");
-    await until('!!document.querySelector("dialog[open] select[name=status]")');
+    await click("Sửa thông tin khách hàng");
+    await until(
+      '!!document.querySelector("dialog[open] input[name=status]:checked")',
+    );
     await capturePng(`${prefix}-edit-long-data.png`);
     await click("Đóng biểu mẫu");
     await until('!document.querySelector("dialog[open]")');
@@ -2001,7 +2114,7 @@ export async function verifyCustomerBrowser({
     );
     return customer.id;
   } finally {
-    socket.removeEventListener("message", observeCreate);
+    socket.removeEventListener("message", observeCustomerRequests);
     await send("Emulation.clearDeviceMetricsOverride").catch(() => {});
   }
 }

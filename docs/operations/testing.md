@@ -50,6 +50,11 @@ pinned host tools or the canonical Docker path when tooling differs.
   `artifacts/ci/timing.jsonl` and hosted source receipts with like-for-like
   commands. The changed-file plan stays advisory with `mandatoryFull: true`;
   final HEAD runs full Foundation and Preflight.
+  The same authenticated harness checks Customer Detail identity and one edit
+  entrypoint, 5:7 and stacked panel geometry, address actions by persisted ID,
+  and native Edit radio keyboard selection in both directions. Profile edits
+  verify that saved addresses remain unchanged. The existing recovery case
+  still requires authoritative reads after response loss.
 
 Cloud-only overrides may be supplied as `NEXORA_COMPOSE_OVERRIDE=/absolute/path/platform.yml`. Set `NEXORA_QUALITY_NO_BUILD=1` only when matching dev/migration images were already built and verified; the default builds images. Neither option skips quality or integration checks.
 

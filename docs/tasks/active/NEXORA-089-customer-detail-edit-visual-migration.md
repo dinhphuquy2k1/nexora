@@ -1,8 +1,8 @@
 # NEXORA-089 · Customer Detail and Edit Drawer visual migration
 
-Status: PLANNED
-Capability: PLANNED
-Verification: NOT VERIFIED
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
@@ -55,6 +55,13 @@ Documentation Impact: REQUIRED
 
 ## Evidence
 
-| Claim                  | Evidence                                                                                                                                                                                | Date       | Result |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Reference and baseline | ZIP matches SHA-256 fb45d0e82df7a5c474c474fe2b3184c9a49137e1b610d24afc4316f277547c9d. Latest main and GitHub merge for PR #88 both resolve to 6d69e15f59a668783cbb023b0a0e1137297a082d. | 2026-12-09 | PASS   |
+| Claim                  | Evidence                                                                                                                                                                                                                                                           | Date       | Result |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Reference and baseline | ZIP matches SHA-256 fb45d0e82df7a5c474c474fe2b3184c9a49137e1b610d24afc4316f277547c9d. Latest main and GitHub merge for PR #88 both resolve to 6d69e15f59a668783cbb023b0a0e1137297a082d.                                                                            | 2026-12-09 | PASS   |
+| Baseline Chromium      | Chromium 156 captured Detail and Edit at 1378×779 from the clean PR #88 source build `f06ceeea4f15ca9e1d123cd06d2795801c062817`. Its build receipt and the merged baseline share tree `d385e4b3948e45cba051af74490074ad08f9f44c`. Synthetic loopback fixture only. | 2026-12-09 | PASS   |
+| Test-first baseline    | Existing Customer Detail/Edit render suites with updated oracles failed six assertions on the unchanged baseline. Existing Create and legacy address protections still passed.                                                                                     | 2026-12-09 | FAIL   |
+| Focused implementation | 53 tests passed across Customer Detail/Drawer SSR, mutation reconciliation, Web payload/model/API and Customer CDP/geometric oracle tests.                                                                                                                         | 2026-12-09 | PASS   |
+
+Exact candidate Chromium, independent review and hosted Foundation evidence are
+tracked in the pull request. Generated screenshots and logs are retained as
+local or hosted artifacts.

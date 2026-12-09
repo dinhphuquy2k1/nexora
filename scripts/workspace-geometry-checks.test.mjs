@@ -6,7 +6,7 @@ import {
 } from "./workspace-geometry-checks.mjs";
 test("detail geometry rejects single-character labels and collapsed back links", () => {
   const good = {
-    labels: Array.from({ length: 7 }, () => ({
+    labels: Array.from({ length: 4 }, () => ({
       width: 100,
       height: 36,
       lineHeight: 18,
