@@ -2240,21 +2240,23 @@ Foundation release runs Tasks 01–03 using the existing frozen host install. Se
 
 Reverting the Task 05 smoke and workflow changes restores the earlier verification path. Reverting Frontend code does not undo customer assignments already committed to PostgreSQL. Use authorized reads to identify affected shipments and apply corrective assignments through the existing business policy.
 
-## Table engine comparison — NEXORA-084 WP0
+## Web table engine verification
 
-Run `node scripts/fixtures/table-platform-wp0/run.mjs` from a clean checkout
-with pinned Node/pnpm and installed Chromium. A frozen fixture lock installs
-the two engines in ignored `artifacts/table-spike/build/`. The isolated Next
-route is statically prerendered and served by production `next start` on
-loopback. Each engine also runs in dev to check StrictMode effect replay.
-The suite checks actual SSR rows, hydration, controlled page selection,
-eligible rows, Shift behavior, identity, fixture read masking and owner
-changes. It verifies native column geometry after presets, visibility,
-ordering, pinning and resizing, then checks mobile cards.
+The selected Web table engine is TanStack Table 9.3.1, with native Nexora
+presentation and feature-owned data/query/mutation controllers. Verify the
+actual consumer components; there is no separate table-engine comparison
+application or frozen POC dependency graph in the repository.
 
-Measure the same desktop/mobile fixture at DPR 1 and compare browser JS
-resources, PNG hashes and tested source. Use `comparison.json` as the recorded
-layout/size comparison and the per-variant reports for source, build and
-browser identities. The local fixture verifies adapter feasibility with
-synthetic accepted data. Foundation covers the existing production smoke
-routes separately. Keep generated evidence in the ignored output.
+Run `node --test apps/web/test/customer-table.test.mjs` for the Customer
+seven-column, disabled-control, stable-ID and server-order contract.
+Run `node --test apps/web/test/retail-packages.test.mjs
+apps/web/test/retail-sticky-contract.test.mjs
+apps/web/test/retail-table-visual-fidelity.test.mjs` for Retail presentation,
+column layout, sticky geometry and responsive behavior.
+
+When adopting or changing table mechanics, also run Web typecheck, production
+SSR/hydration and authenticated browser/geometry suites as applicable. Keep
+real API pagination, access boundaries and uncertain mutation outcomes
+feature-owned. Record actual production-route bundle evidence for any engine
+change; do not infer performance or authorization correctness from synthetic
+pages.

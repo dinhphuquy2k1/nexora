@@ -1,6 +1,6 @@
 # NEXORA-086 - Retire table-platform WP0 fixture
 
-Status: PLANNED
+Status: IN PROGRESS
 Capability: PLANNED
 Verification: NOT VERIFIED
 
@@ -52,6 +52,15 @@ Documentation Impact: REQUIRED
 | Claim | Evidence | Date | Result |
 | --- | --- | --- | --- |
 | Recorded plan | Baseline `df2001847b057ff4582cdfdde75d19e6027b2bb5` inspected, 16 fixture files and canonical links accounted for; snapshot recorded before editing code | 2026-12-09 | PASS |
+
+## Implementation
+
+- Deleted the entire 16-file standalone Web table-engine comparison fixture.
+- Replaced historical WP0 run instructions and comparative architecture prose
+  in three canonical documents with the selected v9 design and real-consumer
+  verification guidelines.
+- Immutable NEXORA-084 task evidence and versioned snapshots remain intact.
+- No production code, root dependency or CI configuration changed.
 
 ## Verification pending
 

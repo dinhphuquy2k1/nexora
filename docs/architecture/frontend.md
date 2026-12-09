@@ -697,13 +697,17 @@ open-profile action requests submission with its own same-form submitter and
 navigates only after the existing reconciliation. Both actions use the same
 validated creation command and mutation guard.
 
-## Table engine feasibility — NEXORA-084 WP0
+## Web table engine
 
-WP0 compares native, TanStack v8 and v9 projections in an isolated Next fixture.
-The [feasibility decision](../decisions/table-platform-feasibility.md) recommends
-v9.3.1 for a separately planned Web adapter. Customer and Retail continue to
-own URL query, accepted reads, eligibility and writes. Shared UI owns native
-controls and the product renderer owns column markup and feature-specific cards.
-When WP1 is scoped, use a controlled accepted-page projection and one final
-visible leaf layout. Server sorting, grouping and bulk actions require their
-own feature and API contracts.
+The selected headless table engine for Nexora Web is
+`@tanstack/react-table@9.3.1`. The production integration is tracked in
+NEXORA-085. Nexora continues to render native semantic HTML tables and
+`@nexora/ui` controls with feature-owned styles.
+
+The table engine supplies only row/column mechanics and state projections.
+Customer and Retail features remain authoritative for URL query, accepted API
+reads, row eligibility, selection intent, authentication, mutations and
+reconciliation. Pagination, sorting and grouping over server datasets are
+backend responsibilities; their production interfaces require separate feature
+contracts. Do not add a second Data Grid library or migrate the table engine
+into the shared UI primitive package.
