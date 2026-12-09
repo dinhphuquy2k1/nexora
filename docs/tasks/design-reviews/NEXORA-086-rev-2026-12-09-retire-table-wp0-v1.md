@@ -20,12 +20,12 @@ Immutable NEXORA-084 evidence, task records and versioned design snapshots are n
 
 ## Reuse & Design Audit
 
-| Component | Existing implementations | Domain owner | Reuse alternatives | Selected approach | Rationale | Risks | Verification |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| WP0 fixture | `scripts/fixtures/table-platform-wp0/**` | Test tooling | Keep, archive, delete | Delete all 16 source files | No duplicate app or dependencies | External runner references | Repo references, quality |
-| Architecture decision | `docs/decisions/table-platform-feasibility.md` | Architecture | Keep comparison or condense | Stable path, concise selected v9 policy | Clear single production direction | WP1 not yet merged | Docs and link checks |
-| Frontend/testing documentation | `docs/architecture/frontend.md`, `docs/operations/testing.md` | Web/operations | Retain WP0 explanation or simplify | Current v9 ownership and production-test rules | Less agent context | Missing testing guidance | Doc check and search |
-| Historical WP0 records | `docs/tasks/active/NEXORA-084-*`, `docs/tasks/design-reviews/NEXORA-084-*` | Governance | Delete or preserve | Preserve unchanged | Evidence must remain immutable | Still searchable as history | Path/diff review |
+| Component                      | Existing implementations                                                   | Domain owner   | Reuse alternatives                 | Selected approach                              | Rationale                         | Risks                       | Verification             |
+| ------------------------------ | -------------------------------------------------------------------------- | -------------- | ---------------------------------- | ---------------------------------------------- | --------------------------------- | --------------------------- | ------------------------ |
+| WP0 fixture                    | `scripts/fixtures/table-platform-wp0/**`                                   | Test tooling   | Keep, archive, delete              | Delete all 16 source files                     | No duplicate app or dependencies  | External runner references  | Repo references, quality |
+| Architecture decision          | `docs/decisions/table-platform-feasibility.md`                             | Architecture   | Keep comparison or condense        | Stable path, concise selected v9 policy        | Clear single production direction | WP1 not yet merged          | Docs and link checks     |
+| Frontend/testing documentation | `docs/architecture/frontend.md`, `docs/operations/testing.md`              | Web/operations | Retain WP0 explanation or simplify | Current v9 ownership and production-test rules | Less agent context                | Missing testing guidance    | Doc check and search     |
+| Historical WP0 records         | `docs/tasks/active/NEXORA-084-*`, `docs/tasks/design-reviews/NEXORA-084-*` | Governance     | Delete or preserve                 | Preserve unchanged                             | Evidence must remain immutable    | Still searchable as history | Path/diff review         |
 
 ## Exact changes
 
