@@ -2240,23 +2240,18 @@ Foundation release runs Tasks 01–03 using the existing frozen host install. Se
 
 Reverting the Task 05 smoke and workflow changes restores the earlier verification path. Reverting Frontend code does not undo customer assignments already committed to PostgreSQL. Use authorized reads to identify affected shipments and apply corrective assignments through the existing business policy.
 
-## Web table engine verification
+## NEXORA-085 Web table consumer acceptance
 
-The selected Web table engine is TanStack Table 9.3.1, with native Nexora
-presentation and feature-owned data/query/mutation controllers. Verify the
-actual consumer components; there is no separate table-engine comparison
-application or frozen POC dependency graph in the repository.
+For the Customer engine integration in [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85),
+run `node --test apps/web/test/customer-table.test.mjs apps/web/test/list-ui.test.mjs`,
+Web typecheck and production build. The model and SSR checks cover the seven
+tracks, stable UUIDs, accepted server order and disabled selection. The
+existing authenticated Customer browser smoke covers sticky geometry,
+skeleton transitions, list and pager behavior, authorization and write
+reconciliation. Foundation owns that runtime evidence.
 
-Run `node --test apps/web/test/customer-table.test.mjs` for the Customer
-seven-column, disabled-control, stable-ID and server-order contract.
-Run `node --test apps/web/test/retail-packages.test.mjs
-apps/web/test/retail-sticky-contract.test.mjs
-apps/web/test/retail-table-visual-fidelity.test.mjs` for Retail presentation,
-column layout, sticky geometry and responsive behavior.
-
-When adopting or changing table mechanics, also run Web typecheck, production
-SSR/hydration and authenticated browser/geometry suites as applicable. Keep
-real API pagination, access boundaries and uncertain mutation outcomes
-feature-owned. Record actual production-route bundle evidence for any engine
-change; do not infer performance or authorization correctness from synthetic
-pages.
+Run Retail presentation and browser regressions when the change affects its
+feature or shared layout. For an engine change, compare a cold actual
+production route's decoded and transferred JavaScript under equivalent
+browser and data conditions. Run docs, preflight and quality checks and bind
+the evidence to the tested checkout.

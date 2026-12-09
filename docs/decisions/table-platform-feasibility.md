@@ -1,13 +1,12 @@
-# Web table engine — Nexora
+# Web Table Platform engine
 
-Status: Selected architecture. Production integration tracked by NEXORA-085.
+Status: Selected architecture. Customer adoption is tracked by [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85).
 
 ## Decision
 
-Nexora Web uses `@tanstack/react-table@9.3.1` as its headless table engine.
-Use one engine for table row/column mechanics and no parallel legacy engine
-implementation. The table engine is a Web concern, not an `@nexora/ui`
-primitive and not a replacement for native semantic table markup.
+Select exact `@tanstack/react-table@9.3.1` as the sole headless row and column
+engine for Web. Tier B owns the registration of shared table mechanics.
+Native semantic table markup remains feature-owned.
 
 `@nexora/ui` continues to own interaction primitives. Feature modules own
 column meaning, visual rendering, local layout choices, authorized read
@@ -22,11 +21,11 @@ loaded server page while presenting it as the complete dataset.
 - Use stable domain UUIDs for row identity; do not select by row index.
 - Keep feature server/query state authoritative; no duplicate table-owned
   fetcher or second selection state.
-- Retain Customer's native seven-track visual and accessibility contract.
-- Retain Retail's feature-owned columns, presets, sticky geometry and mobile
-  cards when its migration is separately scoped.
-- Enable cross-page or all-matching selection, bulk actions, sorting and
-  grouping only with separately reviewed feature/backend semantics.
+- The Customer pilot preserves the seven native tracks and the server's row
+  order and keeps selection disabled. Bulk actions, sorting, grouping, resize
+  and reorder interactions need their own feature scope.
+- Retail keeps its existing feature-owned columns, presets, sticky geometry
+  and mobile cards separately from this pilot.
 - Verify the actual Web consumer with typecheck, build, SSR/hydration,
   browser geometry, authorization and existing regression suites.
 
@@ -36,3 +35,4 @@ loaded server page while presenting it as the complete dataset.
 - [Testing operations](../operations/testing.md)
 - [Base UI foundation](shared-ui-base-ui-foundation.md)
 - [TanStack React Table](https://tanstack.com/table/latest/docs/framework/react/overview)
+- [Original decision](https://github.com/dinhphuquy2k1/nexora/pull/84)

@@ -78,7 +78,51 @@ The closure commit applies these steps:
    document that tracks them as a prerequisite.
 6. A task whose deliverable was taken over by another task is closed as
    `COMPLETED` with a "Superseded by <Task ID>" note (precedent: NEXORA-021).
-7. Never edit historical Evidence rows, FAIL rows or immutable design snapshots.
+7. Preserve historical Evidence rows, FAIL rows and the original bytes of
+   design snapshots. Retiring eligible evidence is a later change, separate
+   from closing an active task.
+
+### 1.8 Retiring completed SPIKE evidence
+
+An immutable snapshot keeps its original bytes. An ordinary Git commit may
+later remove eligible records and snapshots from the current tree. Cite the
+original merged PR or immutable commit for history. Keep active task records,
+open PR design bindings and PASS/FAIL evidence for in-progress verification.
+Completed feature records are outside this retirement rule. Security,
+authorization, domain integrity, database migration, compliance and sensitive
+data evidence require their own retention policy, including work classified
+as a SPIKE. When eligibility is uncertain, keep the files.
+
+Before retiring a completed SPIKE, record all of the following in the cleanup
+task and PR:
+
+1. The original PR merged and the task record is already completed on the base.
+2. Its recorded classification and actual scope are an ordinary SPIKE or POC.
+3. Current GitHub open PRs and active tasks have no binding to the evidence.
+4. Source imports, CI and runtime no longer need the experiment.
+5. Current facts and verification guidance have canonical owners.
+6. Relative Markdown links from retained files resolve after the deletion.
+7. An original merged PR or immutable commit permalink remains available.
+8. No protected subject or separate retention obligation applies.
+9. The active cleanup task owns the exact paths, diff and executed checks.
+
+The active cleanup task records one row per retired SPIKE under
+`## SPIKE retirement audit` using these columns:
+
+| Completed record | Retention scope | Open PR bindings | Historical permalink             |
+| ---------------- | --------------- | ---------------- | -------------------------------- |
+| Repository path  | ORDINARY SPIKE  | NONE             | Original merged PR or commit URL |
+
+PR preflight checks removals of task records and design snapshots against the
+event's Git base. An active record may move to a new same-named completed
+record with its existing design binding and historical evidence intact.
+Other evidence removal requires a completed SPIKE on the base and its unique
+audit row. Deleting a snapshot with a surviving active binding fails.
+The checker requires the recorded scope and binding assertions. The author
+and reviewer must verify protected subjects, actual PR bindings, runtime
+dependencies and the historical permalink with repository evidence. A local
+Git scan alone cannot establish those external facts. Current-tree Markdown
+validation still rejects unresolved relative links.
 
 ## 2. Canonical evidence schema
 
@@ -120,7 +164,8 @@ images manually reviewed. Existence of artifacts does not prove PASS. Expired or
 unavailable artifacts must not be described as still viewable; historical executed
 verification remains historical, while re-verification requires available source
 bytes/environment and a new run. A ZIP digest alone cannot recreate its contents.
-Storage cleanup never changes immutable snapshots or established test outcomes.
+Storage cleanup preserves recorded test outcomes. Eligible historical files
+may retire from the current tree under the rules above.
 
 ## 3. Documentation Impact
 

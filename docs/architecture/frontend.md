@@ -697,17 +697,23 @@ open-profile action requests submission with its own same-form submitter and
 navigates only after the existing reconciliation. Both actions use the same
 validated creation command and mutation guard.
 
-## Web table engine
+## Web Table Platform
 
 The selected headless table engine for Nexora Web is
-`@tanstack/react-table@9.3.1`. The production integration is tracked in
-NEXORA-085. Nexora continues to render native semantic HTML tables and
-`@nexora/ui` controls with feature-owned styles.
+`@tanstack/react-table@9.3.1`. After [PR #85](https://github.com/dinhphuquy2k1/nexora/pull/85)
+lands, the Customer table is the first production consumer and the Tier B
+registry is `apps/web/components/list/table/table-features.ts`.
+The Customer model maps seven existing tracks and accepted UUID-keyed rows
+into that registry. The Customer renderer owns the native table, the sticky
+offset and the loading, empty and error states. `@nexora/ui` owns the native
+controls.
 
 The table engine supplies only row/column mechanics and state projections.
 Customer and Retail features remain authoritative for URL query, accepted API
 reads, row eligibility, selection intent, authentication, mutations and
 reconciliation. Pagination, sorting and grouping over server datasets are
-backend responsibilities; their production interfaces require separate feature
-contracts. Do not add a second Data Grid library or migrate the table engine
-into the shared UI primitive package.
+backend responsibilities. The Customer pilot preserves server page order and
+keeps selection and unavailable bulk controls disabled. It has no sorting,
+grouping, resize or reorder interactions. Retail continues to own its columns,
+presets, sticky geometry and mobile cards. See the
+[table platform decision](../decisions/table-platform-feasibility.md).

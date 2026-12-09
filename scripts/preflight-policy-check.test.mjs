@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 import {
   checkDuplicateValidationGuards,
@@ -15,6 +16,7 @@ import {
   scanDuplicateGuards,
   EXPECTED_SKILL_SCENARIOS,
   runPreflightCheck,
+  validateGovernedEvidenceRemovals,
 } from "./preflight-policy-check.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -467,6 +469,28 @@ function liveRepoFixture(t) {
   return dir;
 }
 
+function fixtureGit(dir, ...args) {
+  return execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.test",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  ).trim();
+}
+
+function commitTaskTree(dir, message) {
+  fixtureGit(dir, "add", "-A", "--", "docs/tasks");
+  fixtureGit(dir, "commit", "-qm", message);
+  return fixtureGit(dir, "rev-parse", "HEAD");
+}
+
 test("PR-to-task binding: validates canonical metadata block, allows ellipses in PR body, and restricts traversal checks to taskReference", (t) => {
   const fixtureRoot = liveTaskFixture(t);
   const validPrBody = `
@@ -694,6 +718,8 @@ Referencing previous changes at ../../docs/other.md for context.
 
 test("runPreflightCheck: PR CI mode fails closed on missing body, missing payload, or wrong repo; push and local modes use structural validation", async (t) => {
   const fixtureRoot = liveRepoFixture(t);
+  fixtureGit(fixtureRoot, "init", "-q");
+  const base = { sha: commitTaskTree(fixtureRoot, "baseline") };
   // 1. Missing PR body in pull_request CI mode fails
   const missingBodyResult = await runPreflightCheck(fixtureRoot, {
     isCi: true,
@@ -767,6 +793,7 @@ test("runPreflightCheck: PR CI mode fails closed on missing body, missing payloa
     eventPayload: {
       pull_request: {
         number: 23,
+        base,
         body: `
 ## Pull Request Preflight
 - **Task ID**: NEXORA-027
@@ -794,6 +821,7 @@ test("runPreflightCheck: PR CI mode fails closed on missing body, missing payloa
     eventPayload: {
       pull_request: {
         number: 23,
+        base,
         body: [
           "Task ID: NEXORA-027",
           "Task Reference: docs/tasks/active/NEXORA-027-customer-management-backend.md",
@@ -1142,6 +1170,8 @@ test("integrity: empty duplicate metadata cannot be hidden before a valid task f
 
 test("runPreflightCheck: explicit event inputs override isolated environment fallback", async (t) => {
   const fixtureRoot = liveRepoFixture(t);
+  fixtureGit(fixtureRoot, "init", "-q");
+  const base = { sha: commitTaskTree(fixtureRoot, "baseline") };
   const dir = mkdtempSync(resolve(tmpdir(), "nexora-event-input-"));
   const hadPath = Object.hasOwn(process.env, "GITHUB_EVENT_PATH");
   const originalPath = process.env.GITHUB_EVENT_PATH;
@@ -1150,6 +1180,7 @@ test("runPreflightCheck: explicit event inputs override isolated environment fal
     repository: { full_name: "dinhphuquy2k1/nexora" },
     pull_request: {
       number: 23,
+      base,
       body: `- **Task ID**: NEXORA-027\n- **Task Reference**: docs/tasks/active/NEXORA-027-customer-management-backend.md\n- **Plan revision**: rev-2026-10-21-reuse-v2\n- **Design Snapshot**: ${TEST_SNAPSHOT}\n- **Design SHA-256**: ${TEST_DIGEST}`,
     },
   };
@@ -1212,5 +1243,141 @@ test("runPreflightCheck: explicit event inputs override isolated environment fal
     if (hadPath) process.env.GITHUB_EVENT_PATH = originalPath;
     else delete process.env.GITHUB_EVENT_PATH;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("PR retention guard validates historical removals against a real Git base", async (t) => {
+  const completed = "docs/tasks/completed/NEXORA-900-fixture.md";
+  const active = "docs/tasks/active/NEXORA-900-fixture.md";
+  const snapshot = "docs/tasks/design-reviews/NEXORA-900-fixture-v1.md";
+  const receipt = (
+    scope = "ORDINARY SPIKE",
+    bindings = "NONE",
+    link = "https://github.com/dinhphuquy2k1/nexora/pull/900",
+  ) => `
+## SPIKE retirement audit
+
+| Completed record | Retention scope | Open PR bindings | Historical permalink |
+| --- | --- | --- | --- |
+| \`${completed}\` | ${scope} | ${bindings} | ${link} |
+`;
+  const cases = [
+    {
+      name: "completed SPIKE may retire with a complete audit",
+      audit: receipt(),
+    },
+    {
+      name: "active task cannot be removed before closure",
+      active: true,
+      audit: receipt(),
+      error: /active task/i,
+    },
+    { name: "ordinary closure remains valid", active: true, closure: true },
+    {
+      name: "previously existing completed file does not prove closure",
+      active: true,
+      existing: true,
+      error: /new completed record/i,
+    },
+    {
+      name: "status-only tombstone does not prove closure",
+      active: true,
+      closure: true,
+      tombstone: true,
+      error: /plan and evidence intact/i,
+    },
+    {
+      name: "regular evidence cannot be replaced by a symlink",
+      symlink: true,
+      audit: receipt(),
+      error: /Git file type/i,
+    },
+    {
+      name: "open PR dependency blocks retirement",
+      audit: receipt("ORDINARY SPIKE", "PR #85"),
+      error: /Open PR bindings/i,
+    },
+    {
+      name: "protected scope cannot use the SPIKE rule",
+      audit: receipt("PROTECTED SECURITY"),
+      error: /Retention scope/i,
+    },
+    {
+      name: "feature classification cannot use the SPIKE rule",
+      classification: "SIGNIFICANT",
+      audit: receipt(),
+      error: /completed SPIKE/i,
+    },
+    { name: "missing scope audit fails closed", error: /retirement audit/i },
+    {
+      name: "missing historical permalink fails closed",
+      audit: receipt("ORDINARY SPIKE", "NONE", "unknown"),
+      error: /historical permalink/i,
+    },
+    {
+      name: "another active task binding blocks a snapshot removal",
+      audit: receipt(),
+      binding: true,
+      error: /active task references/i,
+    },
+    {
+      name: "missing base fails closed",
+      audit: receipt(),
+      baseOverride: "",
+      error: /retention base/i,
+    },
+    {
+      name: "unavailable base commit fails closed",
+      audit: receipt(),
+      baseOverride: "f".repeat(40),
+      error: /retention base/i,
+    },
+  ];
+  for (const scenario of cases) {
+    await t.test(scenario.name, (child) => {
+      if (scenario.symlink && process.platform === "win32") {
+        child.skip("Git symlink fixture requires symlink privileges");
+        return;
+      }
+      const dir = mkdtempSync(resolve(tmpdir(), "nexora-governed-removal-"));
+      child.after(() => rmSync(dir, { recursive: true, force: true }));
+      for (const folder of ["active", "completed", "design-reviews"])
+        mkdirSync(resolve(dir, "docs/tasks", folder), { recursive: true });
+      const source = `Status: ${scenario.active ? "VERIFICATION PENDING" : "COMPLETED"}\n\n## Design Review & Reuse Decision\n\nTask ID: NEXORA-900\nClassification: ${scenario.classification ?? "SPIKE"}\nPlan revision: fixture-v1\nReviewed baseline: base\n\n## Evidence\n\n| Claim | Evidence | Date | Result |\n| --- | --- | --- | --- |\n| Historical result | Executed test | 2026-12-09 | FAIL |\n`;
+      const original = resolve(dir, scenario.active ? active : completed);
+      writeFileSync(original, source);
+      if (scenario.existing)
+        writeFileSync(
+          resolve(dir, completed),
+          source.replace("VERIFICATION PENDING", "COMPLETED"),
+        );
+      writeFileSync(resolve(dir, snapshot), "# Original design\n");
+      fixtureGit(dir, "init", "-q");
+      const base = commitTaskTree(dir, "baseline");
+      rmSync(original);
+      if (scenario.closure)
+        writeFileSync(
+          resolve(dir, completed),
+          scenario.tombstone
+            ? "Status: COMPLETED\n"
+            : source.replace("VERIFICATION PENDING", "COMPLETED"),
+        );
+      else rmSync(resolve(dir, snapshot));
+      if (scenario.symlink)
+        symlinkSync("unavailable-target.md", resolve(dir, snapshot));
+      if (scenario.binding)
+        writeFileSync(
+          resolve(dir, "docs/tasks/active/NEXORA-901-dependent.md"),
+          `## Design Review & Reuse Decision\n\nDesign Snapshot: ${snapshot}\n`,
+        );
+      commitTaskTree(dir, "candidate");
+      const failures = validateGovernedEvidenceRemovals(
+        dir,
+        scenario.baseOverride ?? base,
+        scenario.audit ?? "",
+      );
+      if (scenario.error) assert.match(failures.join("\n"), scenario.error);
+      else assert.deepEqual(failures, []);
+    });
   }
 });

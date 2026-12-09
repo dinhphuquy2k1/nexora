@@ -134,4 +134,12 @@ Plan snapshots under `docs/tasks/design-reviews/` preserve the selected architec
 
 Task Reference and Design Snapshot must point to regular repository-relative Markdown files directly within their authorized `docs/tasks/active/` and `docs/tasks/design-reviews/` directories. Reject absolute paths, URL schemes, path traversal and symbolic links including intermediate components; check canonical paths. Ordinary verification logs and execution evidence belong in the mutable task/PR record and must not change the snapshot.
 
+Immutability protects snapshot bytes, including the original commit after
+retirement. The active PR must retain its binding and evidence. A later commit
+may remove an eligible completed SPIKE snapshot under the
+[Task Workflow retirement audit](../ai/TASK_WORKFLOW.md#18-retiring-completed-spike-evidence).
+The audit checks current bindings, protected scope, dependencies and links.
+Neither retirement nor a moved task relaxes raw SHA-256 verification for
+an active plan.
+
 The former 2026-10-22 content-bound _approval attestation_ amendment has been superseded specifically with respect to authorized GitHub comments/reviews, timeline validation and owner approvals. Its file-provenance and raw-digest integrity requirements remain enforced. No alternative sign-off or approval service is introduced.

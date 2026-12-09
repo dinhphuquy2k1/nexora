@@ -94,6 +94,31 @@ test("missing relative link is detected as failure", async () => {
   }
 });
 
+test("retired SPIKE records are optional but remaining relative references still fail", async (t) => {
+  const root = await setupFixture();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const completed = "docs/tasks/completed/FIX-001-spike.md";
+  const snapshot = "docs/tasks/design-reviews/FIX-001-spike-v1.md";
+  await mkdir(path.join(root, path.dirname(snapshot)));
+  await writeFile(path.join(root, snapshot), "# Original design\n");
+  await writeFile(
+    path.join(root, completed),
+    validTaskContent("COMPLETED") +
+      "\n[Design](../design-reviews/FIX-001-spike-v1.md)\n",
+  );
+  assert.deepEqual(await checkDocumentation(root), []);
+  await rm(path.join(root, completed));
+  await rm(path.join(root, snapshot));
+  assert.deepEqual(await checkDocumentation(root), []);
+  await writeFile(
+    path.join(root, "docs/README.md"),
+    "[Retired design](tasks/design-reviews/FIX-001-spike-v1.md)\n",
+  );
+  assert.deepEqual(await checkDocumentation(root), [
+    "docs/README.md has unresolved link: tasks/design-reviews/FIX-001-spike-v1.md",
+  ]);
+});
+
 test("invalid task status is rejected", async () => {
   const root = await setupFixture();
   try {
