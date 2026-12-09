@@ -2258,3 +2258,8 @@ layout/size comparison and the per-variant reports for source, build and
 browser identities. The local fixture verifies adapter feasibility with
 synthetic accepted data. Foundation covers the existing production smoke
 routes separately. Keep generated evidence in the ignored output.
+
+
+## NEXORA-085 Web table consumer acceptance
+
+WP0 synthetic fixture evidence does not certify the production Customer consumer. Run `node --test apps/web/test/customer-table.test.mjs`, Web typecheck, `pnpm quality`, and authenticated Customer CDP/geometry suites. Verify 7 header/data/skeleton tracks, disabled selection, rows in API order, sticky positions and scrollbar loaded/skeleton, links/buttons/keyboard, SSR/hydration and actual Customer route bundle. Record exact evidence and failures; keep browser artifacts ignored.

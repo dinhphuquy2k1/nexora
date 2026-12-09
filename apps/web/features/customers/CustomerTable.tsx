@@ -23,9 +23,9 @@ import { CustomerStatus, type CustomerStatusCode } from "@nexora/shared";
 import type { Summary } from "./types.ts";
 import type { customerError } from "./errors.ts";
 import { customerColumns, customerTableMinWidth } from "./columns.ts";
+import { useCustomerTable, type CustomerColumnKey } from "./customer-table-model.ts";
 import { Feedback } from "./Feedback.tsx";
 import styles from "./customers.module.css";
-type CustomerColumnKey = (typeof customerColumns)[number]["key"];
 const columnClass: Partial<Record<CustomerColumnKey, string>> = {
   selection: `${styles.stickySelection} ${styles.centeredColumn}`,
   customer: styles.stickyCustomer,
@@ -179,6 +179,8 @@ export function CustomerTable({
         description="Thêm khách hàng đầu tiên để quản lý hồ sơ và địa chỉ nhận hàng."
       />
     );
+  const tableModel = useCustomerTable(rows);
+  const visibleColumns = tableModel.columns;
   const tableRef = useRef<HTMLTableElement>(null);
   const descriptionId = useId();
   const selectionHint = descriptionId + "-selection";
@@ -251,7 +253,7 @@ export function CustomerTable({
       >
         <caption className={styles.srOnly}>Danh sách khách hàng</caption>
         <colgroup>
-          {customerColumns.map((column) => (
+          {visibleColumns.map((column) => (
             <col
               key={column.key}
               data-column={column.key}
@@ -261,7 +263,7 @@ export function CustomerTable({
         </colgroup>
         <thead>
           <tr>
-            {customerColumns.map(({ key, label }) => (
+            {visibleColumns.map(({ key, label }) => (
               <th
                 key={key}
                 scope="col"
@@ -292,7 +294,7 @@ export function CustomerTable({
                 data-skeleton="true"
                 aria-hidden="true"
               >
-                {customerColumns.map(({ key }) => (
+                {visibleColumns.map(({ key }) => (
                   <td key={key} data-column={key} className={columnClass[key]}>
                     <SkeletonCell column={key} />
                   </td>
@@ -301,12 +303,13 @@ export function CustomerTable({
             ))
           ) : empty ? (
             <tr>
-              <td colSpan={customerColumns.length} className={styles.stateCell}>
+              <td colSpan={visibleColumns.length} className={styles.stateCell}>
                 <div className={styles.statePanel}>{state}</div>
               </td>
             </tr>
           ) : (
-            rows.map((customer) => {
+            tableModel.rows.map((tableRow) => {
+              const customer = tableRow.original;
               const active = customer.status === CustomerStatus.ACTIVE;
               const toggling = togglingId === customer.id;
               const cells: Record<CustomerColumnKey, ReactNode> = {
@@ -418,7 +421,7 @@ export function CustomerTable({
               };
               return (
                 <tr
-                  key={customer.id}
+                  key={tableRow.id}
                   data-customer-id={customer.id}
                   className={`${listTable.row} ${styles.tableRow}`}
                   onClick={(event) => {
@@ -431,7 +434,7 @@ export function CustomerTable({
                     onView?.(customer.id);
                   }}
                 >
-                  {customerColumns.map(({ key }) => (
+                  {visibleColumns.map(({ key }) => (
                     <td
                       key={key}
                       data-column={key}

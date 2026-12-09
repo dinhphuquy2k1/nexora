@@ -82,6 +82,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@tanstack/react-table':
+        specifier: 9.3.1
+        version: '@tanstack/react-table@9.3.1(@types/react@19.1.16)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)'
       '@nexora/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -173,6 +176,19 @@ packages:
 
   '@babel/runtime@8.1.5':
     resolution: {integrity: sha512-XR0q8unX25uRjgbf0N34x/Tn8KCOkRnipHql9RNQZZ9pAgkmrps/C/sdnKPeNj9jIXQjE/cwQOBXRXB8b/LtRA==}
+
+  '@tanstack/react-store@0.11.4':
+    resolution: {integrity: sha512-JAQz7LcABVRbxZ6qCd4u/KqDaqBc1qmcOWz7XBTdav1Ib363HQdihCQF1A755nDhoi9VEd6UqZ5thWVKTwIIXw==}
+
+  '@tanstack/react-table@9.3.1':
+    resolution: {integrity: sha512-E6Ya5TnY6EaGyZYIUqig/29Lr/gJSAubQkLJFqiWkUl5nRCr0Xr9hvJot+NiRTtG+TzGxHTiqUW3bnLtQxlHug==}
+
+  '@tanstack/store@0.11.3':
+    resolution: {integrity: sha512-/Mt3h2Qe67HmRMc5SJ+8jM2Fp7O4fBbwOlS0ujUvx34KgAvkvdLSHrJatv0PJG5fbvlDsACTawMMY4ptCpVI8w==}
+
+
+  '@tanstack/table-core@9.3.1':
+    resolution: {integrity: sha512-zQvlxSNi2qGM3L4jh85Z6hqMfdIR5qOfD9KHOU32nuKFJGN0RlJ7UvV1lsPb1fPVhpFYI0VP3jJGxLdLDpTKjQ==}
 
   '@base-ui/react@1.9.0':
     resolution: {integrity: sha512-S8CSYosASBKtpL8SWUfS78rFElfLijiCgA7oHOK22jCJ95FULsYyKwBNFOgudt0RA+/7yNc7F81bOvQnRgbBiQ==}
@@ -2148,6 +2164,17 @@ snapshots:
   '@babel/helper-validator-identifier@7.29.7': {}
 
   '@babel/runtime@8.1.5': {}
+
+  '@tanstack/react-store@0.11.4(@types/react@19.1.16)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+    dependencies:
+
+  '@tanstack/react-table@9.3.1(@types/react@19.1.16)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
+    dependencies:
+
+  '@tanstack/store@0.11.3': {}
+
+  '@tanstack/table-core@9.3.1':
+    dependencies:
 
   '@base-ui/react@1.9.0(@types/react@19.1.16)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)':
     dependencies:

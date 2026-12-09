@@ -80,3 +80,8 @@ a separate lock. The production dependency graph stays the same.
 - [Row selection](https://tanstack.com/table/latest/docs/framework/react/guide/row-selection)
 - [Column pinning](https://tanstack.com/table/latest/docs/guide/column-pinning)
 - [Manual pagination](https://tanstack.com/table/latest/docs/framework/react/guide/pagination)
+
+
+## WP1 production adoption (NEXORA-085)
+
+Adopt exact `@tanstack/react-table@9.3.1` in Web for native seven-track Customer table mechanics only; feature query/read/authorization/mutations and `@nexora/ui` controls stay authoritative. This does not enable bulk, server sorting/grouping, Retail migration, or a second UI ecosystem. Production typecheck, browser geometry, accessibility and bundle verification remain independent gates.

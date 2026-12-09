@@ -1,6 +1,6 @@
 # NEXORA-085 - Production Table Platform WP1
 
-Status: PLANNED
+Status: IN PROGRESS
 Capability: PLANNED
 Verification: NOT VERIFIED
 
@@ -44,6 +44,12 @@ Documentation Impact: REQUIRED
 | Claim | Evidence | Date | Result |
 | --- | --- | --- | --- |
 | Read-only baseline and design plan | Main `df2001847b057ff4582cdfdde75d19e6027b2bb5`, PR #84 merged; source and repo docs inspected; snapshot SHA-256 `c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46` recorded before code | 2026-12-09 | PASS |
+
+## Implementation
+
+- Added exact TanStack v9 dependency plus reviewed WP0 integrity/peer lock entries (frozen install still NOT RUN).
+- Introduced Web feature registry and Customer-only typed column/UUID projection; retained native markup and disabled selection.
+- Added server-order characterization test.
 
 ## Pending verification
 

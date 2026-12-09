@@ -249,3 +249,11 @@ test("row badges render API labels while status alone controls tone and seven co
     assert.doesNotMatch(body, /Đang hoạt động|Ngừng hoạt động/);
   }
 });
+
+test("Customer engine retains accepted server row order and UUID identity", () => {
+  const second = { ...row, id: "two", code: "KH000002", name: "Tên trước" };
+  const html = render(React.createElement(CustomerTable, { ...props, rows: [second, row] }));
+  const ids = Array.from(html.matchAll(/<tr[^>]+data-customer-id="([^"]+)"/g), (m) => m[1]);
+  assert.deepEqual(ids, ["two", "one"]);
+  assert.deepEqual(cellKeys(tableBody(html), "td"), [...expectedColumns, ...expectedColumns]);
+});
