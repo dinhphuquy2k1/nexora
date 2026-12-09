@@ -154,7 +154,7 @@ export async function verifyCustomerListPresentation({
     );
     assert.equal(expected.length, 20);
     await until(
-      "document.querySelector('table').getAttribute('aria-busy')==='false'",
+      `document.querySelector('table')?.getAttribute('aria-busy')==='false'&&document.querySelector('tbody tr[data-customer-id]')?.dataset.customerId===${JSON.stringify(expected[0])}`,
     );
     const ids = await evaluate(
       "Array.from(document.querySelectorAll('tbody tr[data-customer-id]'), row => row.dataset.customerId)",
@@ -630,6 +630,18 @@ export async function verifyCustomerListPresentation({
       await pickerPointer(send, evaluate, selector);
       assert.equal(await evaluate("location.pathname"), "/customers");
     }
+    // Target the label itself so the row-click guard is exercised outside the input.
+    assert.equal(
+      await evaluate(`(() => {
+        const label = document.querySelector('tbody tr[data-customer-id] [data-column=selection] label');
+        if (!label?.control?.disabled) return false;
+        label.click();
+        return true;
+      })()`),
+      true,
+    );
+    await listFrames(evaluate);
+    assert.equal(await evaluate("location.pathname"), "/customers");
     assert.equal(
       events.length,
       beforeDisabledClick,
