@@ -1957,3 +1957,194 @@ Verification: VERIFIED
   commitTaskTree(dir, "actual first row");
   assert.deepEqual(validateGovernedEvidenceRemovals(dir, base), []);
 });
+
+test("active task edits preserve historical Evidence in PR and main push events", async (t) => {
+  const dir = liveRepoFixture(t);
+  const historicalFail =
+    "| Initial regression | Test A | 2026-12-08 | FAIL |\n";
+  const historicalPass =
+    "| Verified correction | Test B | 2026-12-09 | PASS |\n";
+  const header = "| Claim | Evidence | Date | Result |";
+  const evidence = `
+## Evidence
+
+${header}
+| --- | --- | --- | --- |
+${historicalPass}${historicalFail}${historicalFail}`;
+  const record = writeRetirementTask(dir, "NEXORA-930", [], evidence);
+  const unverified = writeRetirementTask(dir, "NEXORA-931", [], "");
+  fixtureGit(dir, "init", "-qb", "main");
+  const base = commitTaskTree(dir, "active Evidence already on main");
+  const repository = { full_name: "dinhphuquy2k1/nexora" };
+  const changedEvidence = /historical Evidence rows must remain visible/i;
+  const cases = [
+    [
+      "remove historical FAIL while keeping PASS",
+      record.source.replaceAll(historicalFail, ""),
+      changedEvidence,
+    ],
+    [
+      "remove historical PASS",
+      record.source.replace(historicalPass, ""),
+      changedEvidence,
+    ],
+    [
+      "turn FAIL into PASS",
+      record.source.replace(
+        historicalFail,
+        historicalFail.replace("FAIL", "PASS"),
+      ),
+      changedEvidence,
+    ],
+    [
+      "rewrite Evidence",
+      record.source.replace("Test A", "New receipt"),
+      changedEvidence,
+    ],
+    [
+      "rewrite Claim",
+      record.source.replace("Initial regression", "Another claim"),
+      changedEvidence,
+    ],
+    [
+      "rewrite Date",
+      record.source.replace("2026-12-08", "2026-12-07"),
+      changedEvidence,
+    ],
+    [
+      "hide a historical row in an HTML comment",
+      record.source.replace(
+        historicalFail,
+        "<!--\n" + historicalFail + "-->\n",
+      ),
+      changedEvidence,
+    ],
+    [
+      "hide a historical row in a fenced code block",
+      record.source.replace(
+        historicalFail,
+        "\x60\x60\x60\n" + historicalFail + "\x60\x60\x60\n",
+      ),
+      changedEvidence,
+    ],
+    [
+      "detach a historical row from the canonical table",
+      record.source.replace(historicalFail, "\n" + historicalFail),
+      changedEvidence,
+    ],
+    [
+      "remove one of two identical rows",
+      record.source.replace(historicalFail, ""),
+      changedEvidence,
+    ],
+    [
+      "remove the entire historical table",
+      record.source.replace(evidence, ""),
+      changedEvidence,
+    ],
+    [
+      "replace the historical table with malformed content",
+      record.source.replace(header, "| Invalid evidence |"),
+      /Evidence table headers/i,
+    ],
+    [
+      "append a malformed row to retained history",
+      record.source + "| New | Test C | 2026-12-32 | FAIL |\n",
+      /invalid Evidence date/i,
+    ],
+    ["retain unchanged historical Evidence", record.source],
+    [
+      "append a new PASS",
+      record.source + "| New success | Test C | 2026-12-09 | PASS |\n",
+    ],
+    [
+      "append a new FAIL",
+      record.source + "| New failure | Test C | 2026-12-09 | FAIL |\n",
+    ],
+    [
+      "edit task scope and progress while retaining Evidence",
+      record.source
+        .replace("# Task", "# Updated task\n\n## Scope\n\nRefined scope.")
+        .replace("Status: VERIFICATION PENDING", "Status: IN PROGRESS"),
+    ],
+    ["bind a new plan revision while retaining Evidence", record.source],
+    [
+      "update a task without historical Evidence",
+      unverified.source + "\nProgress.\n",
+      undefined,
+      unverified,
+    ],
+    [
+      "add the first Evidence table",
+      unverified.source + evidence,
+      undefined,
+      unverified,
+    ],
+    [
+      "reject a malformed first Evidence table",
+      unverified.source + evidence.replace(header, "| Invalid evidence |"),
+      /Evidence table headers/i,
+      unverified,
+    ],
+  ];
+
+  for (const [name, next, error, task = record] of cases) {
+    await t.test(name, async () => {
+      fixtureGit(dir, "checkout", "--detach", "-q", base);
+      let source = next;
+      let body = task.body;
+      if (name === "bind a new plan revision while retaining Evidence") {
+        const revision = "rev-active-evidence-v2";
+        const immutable = `# Updated plan\n\nTask ID: NEXORA-930\nPlan revision: ${revision}\n`;
+        const oldSnapshot =
+          "docs/tasks/design-reviews/NEXORA-930-rev-retirement-v1.md";
+        const newSnapshot = `docs/tasks/design-reviews/NEXORA-930-${revision}.md`;
+        const oldDigest = digestOf(readFileSync(resolve(dir, oldSnapshot)));
+        const updateBinding = (text) =>
+          text
+            .replace(oldSnapshot, newSnapshot)
+            .replace(
+              "Plan revision: rev-retirement-v1",
+              `Plan revision: ${revision}`,
+            )
+            .replace(oldDigest, digestOf(Buffer.from(immutable)));
+        writeFileSync(resolve(dir, newSnapshot), immutable);
+        source = updateBinding(source);
+        body = updateBinding(body);
+      }
+      writeFileSync(resolve(dir, task.task), source);
+      if (source === task.source)
+        fixtureGit(dir, "commit", "--allow-empty", "-qm", "unrelated change");
+      else commitTaskTree(dir, name);
+      const after = fixtureGit(dir, "rev-parse", "HEAD");
+      const outcomes = [];
+      for (const [eventName, eventPayload] of [
+        [
+          "pull_request",
+          {
+            repository,
+            pull_request: { number: 1, base: { sha: base }, body },
+          },
+        ],
+        ["push", { repository, ref: "refs/heads/main", before: base, after }],
+      ]) {
+        const result = await runPreflightCheck(dir, {
+          isCi: true,
+          eventName,
+          eventPayload,
+        });
+        outcomes.push([eventName, result.success, result.failures.join("\n")]);
+      }
+      assert.deepEqual(
+        outcomes.map(([eventName, success]) => [eventName, success]),
+        [
+          ["pull_request", !error],
+          ["push", !error],
+        ],
+        JSON.stringify({ base, after, outcomes }),
+      );
+      if (error)
+        for (const [, , failures] of outcomes) assert.match(failures, error);
+    });
+  }
+});
