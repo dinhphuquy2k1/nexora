@@ -81,6 +81,8 @@ Documentation Impact: REQUIRED
 | Staff review governance                | Focused Node suites passed 62/62 with real Git snapshots and pushes, successful closure, retired paths, and an exact same-task link check.                                                                                                                                                                   | 2026-12-09 | PASS   |
 | Independent edge-case regression       | Real Git reproduced a stale receipt becoming new after closure and an audit row parsed outside its table. Both new oracles failed before the correction.                                                                                                                                                     | 2026-12-09 | FAIL   |
 | Reviewed governance regression         | Focused Node suites passed 65/65 with both edge cases rejected, a fresh receipt through closure accepted, and a removed Git blob rejected.                                                                                                                                                                   | 2026-12-09 | PASS   |
+| V4 RED on baseline                     | Git fixtures at `0044b95` accepted historical completed Evidence edits and the same unrelated retirement receipt in both PR and push mode. Separate docs fixtures accepted an invalid snapshot revision or a symlink to unrelated Markdown.                                                                  | 2026-12-09 | FAIL   |
+| V4 hardening and review corrections    | Focused governance/docs passed 94/94. Covers row cells and duplicate counts, literal Markdown/HTML and detached tables, exact scope in both events, wrong bindings and missing objects, closure, legacy completed identities and canonical lifecycle links.                                                  | 2026-12-09 | PASS   |
 
 ## Integration, closure and governance
 
@@ -134,6 +136,43 @@ reachable through the original PR and commits.
 CI validates the Git delta, receipt shape, retained bindings, closure and links.
 Reviewer verification covers the live PR list, actual scope, protected subjects,
 runtime dependencies, canonical facts and historical permalink.
+
+## V4 hardening and owner gate
+
+**EXTERNAL MERGE BLOCKER — OWNER ACTION REQUIRED.** GitHub reports
+`protected:false`, no effective rules on main, and an empty repository
+ruleset listing. The detailed protection API returned 403. Repository
+settings permit merge, squash and rebase as methods. Direct-writer and
+bypass actor lists and organization policy were unavailable. An Actions PASS
+alone cannot prove required checks or a protected ref.
+
+In GitHub **Settings → Rules → Rulesets**, create an **Active** branch
+ruleset targeting `main` only. Require a pull request before merging and at
+least one approving review. Require status checks from GitHub Actions using
+the exact emitted names `Preflight Governance & Duplication Check`,
+`fast-static`, `development-quality`, `release-operations`, and
+`docker-foundation`. Require the branch to be up to date when testing with the
+current merge-checkout strategy. Block force pushes and restrict deletions.
+Keep the bypass list empty unless the owner approves an explicit exception.
+Keep event-dependent Sync and optional lanes outside this required list.
+After saving, recheck effective rules and required contexts for `main`, bypass
+actors, and the PR's final green checks. No settings changed during this task.
+Push-mode preflight runs after the ref update and is an additional detection
+control.
+
+V4 protects completed historical Evidence by preserving each visible canonical
+table row's original cells and count. The same check covers closure. Both event
+modes use the receipt's four existing columns and its supplier's exact path
+scope in a Git-verified versioned plan. An unrelated task's copied row cannot
+make unplanned paths eligible. Actual scope, live PR dependencies, protected
+subjects and owner approval still need human verification. The restricted
+same-task lifecycle link check verifies plan identity, completed status and the
+canonical physical file. The immutable old GitHub href still needs its original
+revision. Testing Operations owns the current rollback clarification.
+
+Independent implementation review and a submitted GitHub review are distinct.
+The PR description will record the exact new engineering and CI receipts
+separately from GitHub approval and the external owner gate.
 
 ## Verification and delivery
 

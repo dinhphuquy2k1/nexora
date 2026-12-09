@@ -113,9 +113,20 @@ The active cleanup task records one row per retired SPIKE under
 | ---------------- | --------------- | ---------------- | -------------------------------- |
 | Repository path  | ORDINARY SPIKE  | NONE             | Original merged PR or commit URL |
 
+List the prior completed record and each planned evidence deletion as exact
+repository-relative Markdown paths in a bullet list under
+`## SPIKE retirement scope` in the cleanup task's versioned, SHA-256-bound
+design snapshot. The receipt keeps its four columns. On a PR, the supplier
+must be its bound active task. On a main push, only a new or changed row from
+a changed task whose own Git-backed snapshot covers the exact deletion can
+supply the receipt. Moving a task to completed carries its previous audit.
+
 PR preflight checks the evidence delta against the event's Git base and checked-out
 tree. An existing design snapshot keeps its original Git bytes and file type.
-An active record may move to a new same-named completed record with its existing
+A completed record may add schema-valid Evidence rows or provenance while
+preserving its completed status, recorded design identity, and all visible
+historical Evidence row cells and counts. Duplicate rows count separately.
+Rows hidden or outside the canonical table do not count. An active record may move to a new same-named completed record with its existing
 design binding and historical evidence intact. Other evidence removal requires a
 completed SPIKE on the base and its unique audit row. A surviving active binding
 blocks snapshot deletion. A main push also checks its complete before/after range
@@ -134,8 +145,11 @@ checker.
 Use the completed path in current documents. An immutable versioned plan can
 still name its own active task as history. For that same-task link only, docs
 validation verifies the exact completed counterpart and its recorded status
-and ID. The original revision displays the original path. Other unresolved
-relative links fail.
+and ID. The snapshot filename and plan revision must agree, and the completed
+counterpart must be a regular file at its canonical physical path.
+GitHub does not apply this check when following links at current HEAD.
+Use the completed record now or the original revision for the historical
+active path. Other unresolved relative links fail.
 
 ## 2. Canonical evidence schema
 

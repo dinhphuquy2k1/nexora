@@ -12,10 +12,12 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  HISTORICAL_TASKS,
   parseMetadata,
   section,
   tableCells,
   taskIdFromFilename,
+  validateEvidence,
   withoutFencedCode,
 } from "./docs-check-lib.mjs";
 
@@ -511,7 +513,11 @@ function bindSnapshot(rootDir, fields, prFields) {
     fields.designSnapshot,
     "docs/tasks/design-reviews",
   );
-  const computed = computeDesignDigest(snapshot.bytes);
+  return validateSnapshotIdentity(snapshot.bytes, fields, prFields);
+}
+
+function validateSnapshotIdentity(bytes, fields, prFields = fields) {
+  const computed = computeDesignDigest(bytes);
   if (!isDesignDigest(fields.designDigest) || fields.designDigest !== computed)
     throw Error("Task Design SHA-256 mismatch or invalid format.");
   if (
@@ -519,7 +525,7 @@ function bindSnapshot(rootDir, fields, prFields) {
     prFields.designDigest !== computed
   )
     throw Error("PR Design Snapshot / Design SHA-256 mismatch.");
-  const metadata = parsePrPreflightBlock(snapshot.bytes.toString("utf8"));
+  const metadata = parsePrPreflightBlock(bytes.toString("utf8"));
   if (
     metadata.failures.length ||
     metadata.fields.taskId !== fields.taskId ||
@@ -810,7 +816,12 @@ function validateStructuralTaskFile(rootDir, ref) {
 }
 
 function visibleTaskMarkdown(source) {
-  return withoutFencedCode(source).replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  return withoutFencedCode(source)
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+    .replace(
+      /^ {0,3}<(pre|script|style|textarea)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|(?![\s\S]))/gim,
+      "",
+    );
 }
 
 function visibleEvidenceRows(source) {
@@ -834,12 +845,56 @@ function visibleEvidenceRows(source) {
   return rows;
 }
 
+function preservesEvidence(before, after) {
+  const remaining = new Map();
+  for (const row of visibleEvidenceRows(after))
+    remaining.set(row, (remaining.get(row) ?? 0) + 1);
+  return visibleEvidenceRows(before).every((row) => {
+    const count = remaining.get(row) ?? 0;
+    remaining.set(row, count - 1);
+    return count > 0;
+  });
+}
+
+function preservesDesign(before, after) {
+  const previous = parseStructuredDesignRecord(before);
+  if (!previous.exists) return true;
+  const current = parseStructuredDesignRecord(after);
+  return (
+    !current.failures.length &&
+    [
+      "taskId",
+      "classification",
+      "reviewedBaseline",
+      "planRevision",
+      "designSnapshot",
+      "designDigest",
+    ].every((key) => previous.fields[key] === current.fields[key])
+  );
+}
+
+function validateChangedEvidence(file, before, after, failures) {
+  if (!preservesEvidence(before, after))
+    failures.push(
+      `${file}: historical Evidence rows must remain visible with their original cells and multiplicity.`,
+    );
+  if (section(before, "Evidence").count || section(after, "Evidence").count)
+    validateEvidence(
+      file,
+      after,
+      parseMetadata(after).get("verification")?.[0] ?? "NOT VERIFIED",
+      failures,
+    );
+}
+
 function retirementAuditRows(taskContent) {
   const receipt = section(
     visibleTaskMarkdown(taskContent),
     "SPIKE retirement audit",
   );
-  const [heading, separator, ...lines] = receipt.source.trim().split("\n");
+  const sourceLines = receipt.source.split("\n");
+  const first = sourceLines.findIndex((line) => line.trim());
+  const [heading, separator, ...lines] = sourceLines.slice(Math.max(0, first));
   const header = tableCells(heading);
   const divider = tableCells(separator ?? "");
   const expected = [
@@ -904,17 +959,50 @@ function pushedRetirementAuditRows(git, baseSha, active, completed) {
         ? (retirementAuditRows(git("show", baseSha + ":" + previous)) ?? [])
         : [];
     const previousRows = new Set(before.map((row) => JSON.stringify(row)));
-    rows.push(...after.filter((row) => !previousRows.has(JSON.stringify(row))));
+    const entries = after.filter(
+      (row) => !previousRows.has(JSON.stringify(row)),
+    );
+    if (entries.length) rows.push({ taskPath: file, entries });
   }
   return rows;
 }
 
+function recordedRetirementScope(taskPath, readGitMarkdown) {
+  const task = readGitMarkdown(taskPath);
+  const record = parseStructuredDesignRecord(
+    visibleTaskMarkdown(task.toString("utf8")),
+  );
+  const fields = record.fields;
+  if (
+    record.failures.length ||
+    !fields.taskId ||
+    fields.taskId !== taskIdFromFilename(taskPath) ||
+    !fields.planRevision ||
+    !fields.designSnapshot?.startsWith("docs/tasks/design-reviews/")
+  )
+    throw Error("Invalid retirement task identity.");
+  const snapshot = readGitMarkdown(fields.designSnapshot);
+  validateSnapshotIdentity(snapshot, fields);
+  const sectionSource = section(
+    visibleTaskMarkdown(snapshot.toString("utf8")),
+    "SPIKE retirement scope",
+  );
+  const paths = sectionSource.source
+    .split("\n")
+    .filter((line) => line.trim())
+    .map(
+      (line) =>
+        /^- `(docs\/tasks\/(?:completed|design-reviews)\/[A-Z]+-\d+-[A-Za-z0-9_.-]+\.md)`$/.exec(
+          line,
+        )?.[1],
+    );
+  if (sectionSource.count !== 1 || paths.some((file) => !file))
+    throw Error("Missing or malformed retirement scope in the bound snapshot.");
+  return new Set(paths);
+}
+
 /** Review owns the scope and live PR dependency audit; Git proves prior closure. */
-export function validateGovernedEvidenceRemovals(
-  rootDir,
-  baseSha,
-  taskContent,
-) {
+export function validateGovernedEvidenceRemovals(rootDir, baseSha, taskPath) {
   if (
     typeof baseSha !== "string" ||
     !/^[a-f0-9]{40}$/.test(baseSha) ||
@@ -925,12 +1013,27 @@ export function validateGovernedEvidenceRemovals(
   const active = "docs/tasks/active";
   const completed = "docs/tasks/completed";
   const snapshots = "docs/tasks/design-reviews";
-  const git = (...args) =>
+  const runGit = (args, encoding) =>
     execFileSync("git", args, {
       cwd: rootDir,
-      encoding: "utf8",
+      encoding,
       stdio: ["ignore", "pipe", "pipe"],
     });
+  const git = (...args) => runGit(args, "utf8");
+  const isRegularMarkdown = (commit, file) =>
+    /^(?:100644|100755)$/.test(
+      git("ls-tree", "--format=%(objectmode)", commit, "--", file).trim(),
+    );
+  const readGitMarkdown = (file) => {
+    if (
+      !/^docs\/tasks\/(?:active|completed|design-reviews)\/[A-Z]+-\d+-[A-Za-z0-9_.-]+\.md$/.test(
+        file,
+      ) ||
+      !isRegularMarkdown("HEAD", file)
+    )
+      throw Error("Invalid governed Markdown Git path or file type.");
+    return runGit(["show", "HEAD:" + file], "buffer");
+  };
   const treeFiles = (commit, directory) =>
     git(
       "ls-tree",
@@ -945,7 +1048,8 @@ export function validateGovernedEvidenceRemovals(
       .filter((entry) => /^100(?:644|755) .+\.md$/.test(entry))
       .map((entry) => entry.slice(7));
   const isCompleted = (source) => {
-    const statuses = parseMetadata(source).get("status") ?? [];
+    const metadata = parseMetadata(source);
+    const statuses = metadata.get("status") ?? metadata.get("task") ?? [];
     return statuses.length === 1 && statuses[0] === "COMPLETED";
   };
 
@@ -969,6 +1073,32 @@ export function validateGovernedEvidenceRemovals(
     for (let index = 0; index + 1 < changes.length; index += 2) {
       const [change, file] = [changes[index], changes[index + 1]];
       if (!file.endsWith(".md")) continue;
+      if (change === "M" && file.startsWith(completed + "/")) {
+        if (
+          !isRegularMarkdown(baseSha, file) ||
+          !isRegularMarkdown("HEAD", file)
+        ) {
+          failures.push(`${file}: completed task must be regular Markdown.`);
+          continue;
+        }
+        const before = visibleTaskMarkdown(git("show", baseSha + ":" + file));
+        const after = visibleTaskMarkdown(git("show", "HEAD:" + file));
+        const legacyWithoutStatus =
+          HISTORICAL_TASKS.has(taskIdFromFilename(file)) &&
+          [before, after].every((source) => {
+            const metadata = parseMetadata(source);
+            return !metadata.has("status") && !metadata.has("task");
+          });
+        if (
+          (!isCompleted(after) && !legacyWithoutStatus) ||
+          !preservesDesign(before, after)
+        )
+          failures.push(
+            `${file}: preserve completed task status and design identity.`,
+          );
+        validateChangedEvidence(file, before, after, failures);
+        continue;
+      }
       if (change === "M" && !file.startsWith(snapshots + "/")) continue;
       git("cat-file", "-e", baseSha + ":" + file);
       if (change === "T") {
@@ -1000,30 +1130,11 @@ export function validateGovernedEvidenceRemovals(
       }
       const before = visibleTaskMarkdown(git("show", baseSha + ":" + file));
       const after = visibleTaskMarkdown(git("show", "HEAD:" + closed));
-      const previousDesign = parseStructuredDesignRecord(before);
-      const resultingDesign = parseStructuredDesignRecord(after);
-      const planKeys = [
-        "taskId",
-        "classification",
-        "planRevision",
-        "designSnapshot",
-        "designDigest",
-      ];
-      const samePlan =
-        !previousDesign.exists ||
-        (!resultingDesign.failures.length &&
-          planKeys.every(
-            (key) => previousDesign.fields[key] === resultingDesign.fields[key],
-          ));
-      const closedEvidence = new Set(visibleEvidenceRows(after));
-      if (
-        !isCompleted(after) ||
-        !samePlan ||
-        !visibleEvidenceRows(before).every((row) => closedEvidence.has(row))
-      )
+      if (!isCompleted(after) || !preservesDesign(before, after))
         failures.push(
           `Removed active task ${file} must move to a completed record with its plan and evidence intact.`,
         );
+      validateChangedEvidence(closed, before, after, failures);
     }
 
     const retirements = removed.filter(
@@ -1046,11 +1157,19 @@ export function validateGovernedEvidenceRemovals(
       }
     }
 
-    const entries =
-      taskContent === undefined
+    const suppliers =
+      taskPath === undefined
         ? pushedRetirementAuditRows(git, baseSha, active, completed)
-        : retirementAuditRows(taskContent);
-    if (!entries?.length) {
+        : [
+            {
+              taskPath,
+              entries:
+                retirementAuditRows(
+                  readGitMarkdown(taskPath).toString("utf8"),
+                ) ?? [],
+            },
+          ];
+    if (!suppliers.some(({ entries }) => entries.length)) {
       failures.push(
         "Governed evidence removals require a canonical SPIKE retirement audit table.",
       );
@@ -1082,9 +1201,34 @@ export function validateGovernedEvidenceRemovals(
         );
         continue;
       }
-      const audited = entries.filter(
-        ([file]) => file.replace(/^`([^`]+)`$/, "$1") === priorPath,
-      );
+      const audited = [];
+      for (const supplier of suppliers) {
+        const matching = supplier.entries.filter(
+          ([file]) => file.replace(/^`([^`]+)`$/, "$1") === priorPath,
+        );
+        if (!matching.length) continue;
+        try {
+          const scope = recordedRetirementScope(
+            supplier.taskPath,
+            readGitMarkdown,
+          );
+          const removedForTask = retirements.filter(
+            (file) => taskIdFromFilename(file) === taskId,
+          );
+          if (
+            !scope.has(priorPath) ||
+            !removedForTask.every((file) => scope.has(file))
+          )
+            throw Error(
+              "Bound retirement scope does not cover the deleted paths.",
+            );
+          audited.push(...matching);
+        } catch (error) {
+          failures.push(
+            `${supplier.taskPath}: cannot authorize retirement scope for ${priorPath}. ${error.message}`,
+          );
+        }
+      }
       if (audited.length !== 1 || audited[0].length !== 4) {
         failures.push(
           `${priorPath}: missing or ambiguous SPIKE retirement audit row.`,
@@ -1208,7 +1352,7 @@ export async function runPreflightCheck(rootDir, options = {}) {
                 ...validateGovernedEvidenceRemovals(
                   rootDir,
                   event.pull_request?.base?.sha,
-                  content,
+                  task.relPath,
                 ),
               );
               const govFailures = validateTaskDesignGovernance(

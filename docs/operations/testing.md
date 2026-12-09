@@ -2263,3 +2263,10 @@ runtime evidence.
 Run authenticated Retail regressions in Foundation for affected shared layout or
 controller paths. Keep real horizontal/vertical scroll, skeleton/loaded/error
 alignment, and direct versus post-navigation route checks in the browser evidence.
+
+For a production Customer WP1 rollback, use the scoped adapter and renderer
+rollback from the [WP1 closure](../tasks/completed/NEXORA-085-table-platform-wp1.md).
+The WP0 comparison source and completed SPIKE evidence have retired from the
+current checkout. The [original experiment](https://github.com/dinhphuquy2k1/nexora/pull/84)
+remains in Git history for investigation. Production rollback preserves Customer
+data and volumes and does not require reintroducing or running the experiment.

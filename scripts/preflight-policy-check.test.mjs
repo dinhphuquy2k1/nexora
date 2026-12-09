@@ -917,6 +917,7 @@ test("skill scenario fixtures validate expected decisions", () => {
 import * as preflight from "./preflight-policy-check.mjs";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   copyFileSync,
   statSync,
   readdirSync,
@@ -1324,14 +1325,14 @@ test("PR retention guard validates historical removals against a real Git base",
       active: true,
       closure: true,
       hiddenEvidence: true,
-      error: /plan and evidence intact/i,
+      error: /historical Evidence rows/i,
     },
     {
       name: "historical FAIL cannot be detached from its Evidence table",
       active: true,
       closure: true,
       detachedEvidence: true,
-      error: /plan and evidence intact/i,
+      error: /historical Evidence rows/i,
     },
     {
       name: "regular evidence cannot be replaced by a symlink",
@@ -1354,6 +1355,16 @@ test("PR retention guard validates historical removals against a real Git base",
       classification: "SIGNIFICANT",
       audit: receipt(),
       error: /completed SPIKE/i,
+    },
+    {
+      name: "an indented code block cannot supply the retirement receipt",
+      audit: receipt().replace(/^\|.*$/gm, (line) => "    " + line),
+      error: /retirement audit/i,
+    },
+    {
+      name: "a literal HTML block cannot supply the retirement receipt",
+      audit: "<pre>\n" + receipt() + "</pre>\n",
+      error: /retirement audit/i,
     },
     { name: "missing scope audit fails closed", error: /retirement audit/i },
     {
@@ -1444,9 +1455,13 @@ test("PR retention guard validates historical removals against a real Git base",
           resolve(dir, "docs/tasks/active/NEXORA-901-dependent.md"),
           `## Design Review & Reuse Decision\n\nDesign Snapshot: ${snapshot}\n`,
         );
-      if (scenario.keep && !scenario.modify && !scenario.newRevision)
-        fixtureGit(dir, "commit", "--allow-empty", "-qm", "candidate");
-      else commitTaskTree(dir, "candidate");
+      const owner = writeRetirementTask(
+        dir,
+        "NEXORA-902",
+        [completed, snapshot],
+        scenario.audit ?? "",
+      );
+      commitTaskTree(dir, "candidate");
       if (scenario.missingBlob) {
         const object = fixtureGit(dir, "rev-parse", base + ":" + snapshot);
         rmSync(
@@ -1456,7 +1471,7 @@ test("PR retention guard validates historical removals against a real Git base",
       const failures = validateGovernedEvidenceRemovals(
         dir,
         scenario.baseOverride ?? base,
-        scenario.audit ?? "",
+        owner.task,
       );
       if (scenario.error) assert.match(failures.join("\n"), scenario.error);
       else assert.deepEqual(failures, []);
@@ -1468,7 +1483,6 @@ test("push preflight uses the complete main event range and accepts a merged aud
   const dir = liveRepoFixture(t);
   const completed = "docs/tasks/completed/NEXORA-908-spike.md";
   const snapshot = "docs/tasks/design-reviews/NEXORA-908-spike-v1.md";
-  const cleanup = "docs/tasks/active/NEXORA-027-customer-management-backend.md";
   rmSync(resolve(dir, "docs/tasks/completed"));
   mkdirSync(resolve(dir, "docs/tasks/completed"));
   writeFileSync(
@@ -1542,10 +1556,11 @@ test("push preflight uses the complete main event range and accepts a merged aud
         (await runPush(head)).failures.join("\n"),
         /retirement audit/i,
       );
-      writeFileSync(
-        resolve(dir, cleanup),
-        readFileSync(resolve(dir, cleanup), "utf8") +
-          `
+      writeRetirementTask(
+        dir,
+        "NEXORA-911",
+        [completed, snapshot],
+        `
 ## SPIKE retirement audit
 
 | Completed record | Retention scope | Open PR bindings | Historical permalink |
@@ -1565,24 +1580,12 @@ test("push preflight uses the complete main event range and accepts a merged aud
     "moving a cleanup task cannot make its stale receipt new",
     async () => {
       fixtureGit(dir, "checkout", "-qb", "close-old-audit", base);
-      const activeCleanup = resolve(
-        dir,
-        "docs/tasks/active/NEXORA-910-cleanup.md",
-      );
-      const closedCleanup = resolve(
-        dir,
-        "docs/tasks/completed/NEXORA-910-cleanup.md",
-      );
       const historicalPr = "https://github.com/dinhphuquy2k1/nexora/pull/908";
-      const audited = `Status: VERIFICATION PENDING
-
-## Design Review & Reuse Decision
-
-Task ID: NEXORA-910
-Classification: BOUNDED
-Plan revision: fixture-v1
-Reviewed baseline: base
-
+      const owner = writeRetirementTask(
+        dir,
+        "NEXORA-910",
+        [completed, snapshot],
+        `
 ## Evidence
 
 | Claim | Evidence | Date | Result |
@@ -1594,8 +1597,14 @@ Reviewed baseline: base
 | Completed record | Retention scope | Open PR bindings | Historical permalink |
 | --- | --- | --- | --- |
 | \`${completed}\` | ORDINARY SPIKE | NONE | ${historicalPr} |
-`;
-      writeFileSync(activeCleanup, audited);
+`,
+      );
+      const activeCleanup = resolve(dir, owner.task);
+      const closedCleanup = resolve(
+        dir,
+        owner.task.replace("/active/", "/completed/"),
+      );
+      const audited = owner.source;
       const auditedBase = commitTaskTree(dir, "previous audit already on main");
       writeFileSync(
         closedCleanup,
@@ -1623,4 +1632,275 @@ Reviewed baseline: base
       assert.equal(result.success, true, result.failures.join("\n"));
     },
   );
+});
+
+test("completed task edits preserve every historical Evidence cell and duplicate", async (t) => {
+  const file = "docs/tasks/completed/NEXORA-919-evidence.md";
+  const historicalPass =
+    "| Original success | CI receipt | 2026-12-08 | PASS |";
+  const historicalFail =
+    "| Original failure | CI receipt | 2026-12-08 | FAIL |";
+  const evidence = `## Evidence
+
+| Claim | Evidence | Date | Result |
+| --- | --- | --- | --- |
+${historicalPass}
+${historicalFail}
+${historicalFail}
+`;
+  const source = `Status: COMPLETED
+
+## Design Review & Reuse Decision
+
+Task ID: NEXORA-919
+Classification: BOUNDED
+Plan revision: fixture-v1
+Reviewed baseline: base
+
+${evidence}`;
+  const cases = [
+    ["unchanged", source],
+    [
+      "append a valid row",
+      source + "| New result | New receipt | 2026-12-09 | PASS |\n",
+    ],
+    ["append provenance", source + "\n## Provenance\n\nNew context.\n"],
+    [
+      "drop historical failure",
+      source.replaceAll(historicalFail + "\n", ""),
+      /historical evidence/i,
+    ],
+    [
+      "drop historical success",
+      source.replace(historicalPass + "\n", ""),
+      /historical evidence/i,
+    ],
+    [
+      "rewrite FAIL to PASS",
+      source.replace(historicalFail, historicalFail.replace("FAIL", "PASS")),
+      /historical evidence/i,
+    ],
+    [
+      "rewrite Claim",
+      source.replace("Original failure", "Changed claim"),
+      /historical evidence/i,
+    ],
+    [
+      "rewrite Evidence",
+      source.replace("CI receipt", "Replacement receipt"),
+      /historical evidence/i,
+    ],
+    [
+      "rewrite Date",
+      source.replace("2026-12-08", "2026-12-09"),
+      /historical evidence/i,
+    ],
+    [
+      "hide a row",
+      source.replace(historicalFail, "<!--\n" + historicalFail + "\n-->"),
+      /historical evidence/i,
+    ],
+    [
+      "detach a row",
+      source.replace(
+        "\n" + historicalFail + "\n",
+        "\n\n" + historicalFail + "\n",
+      ),
+      /historical evidence/i,
+    ],
+    [
+      "drop one duplicate",
+      source.replace(historicalFail + "\n", ""),
+      /historical evidence/i,
+    ],
+    [
+      "corrupt an appended row",
+      source + "| New | Reference | 2026-99-99 | FAIL |\n",
+      /invalid Evidence date/i,
+    ],
+    [
+      "corrupt table schema",
+      source.replace(
+        "| Claim | Evidence | Date | Result |",
+        "| Name | Evidence | Date | Result |",
+      ),
+      /Evidence table headers/i,
+    ],
+    [
+      "alter a completed plan",
+      source.replace("fixture-v1", "fixture-v2"),
+      /completed task.*identity/i,
+    ],
+    [
+      "indent the Evidence table as code",
+      source.replace(/^\|.*$/gm, (line) => "    " + line),
+      /historical Evidence rows/i,
+    ],
+    [
+      "place the Evidence table inside literal HTML",
+      source.replace("| Claim", "<pre>\n| Claim") + "</pre>\n",
+      /historical Evidence rows/i,
+    ],
+    [
+      "alter the completed provenance baseline",
+      source.replace("Reviewed baseline: base", "Reviewed baseline: changed"),
+      /completed task.*identity/i,
+    ],
+  ];
+  for (const [name, next, error] of cases) {
+    await t.test(name, (child) => {
+      const dir = mkdtempSync(resolve(tmpdir(), "nexora-completed-evidence-"));
+      child.after(() => rmSync(dir, { recursive: true, force: true }));
+      mkdirSync(resolve(dir, "docs/tasks/completed"), { recursive: true });
+      writeFileSync(resolve(dir, file), source);
+      fixtureGit(dir, "init", "-q");
+      const base = commitTaskTree(dir, "evidence on main");
+      writeFileSync(resolve(dir, file), next);
+      if (source === next)
+        fixtureGit(dir, "commit", "--allow-empty", "-qm", "unrelated change");
+      else commitTaskTree(dir, "candidate");
+      const failures = validateGovernedEvidenceRemovals(dir, base);
+      if (error) assert.match(failures.join("\n"), error);
+      else assert.deepEqual(failures, []);
+    });
+  }
+});
+
+test("completed task edits retain documented legacy status compatibility", (t) => {
+  const dir = mkdtempSync(resolve(tmpdir(), "nexora-legacy-evidence-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const completed = resolve(dir, "docs/tasks/completed");
+  mkdirSync(completed, { recursive: true });
+  const proseOnly = resolve(completed, "NEXORA-001-historical.md");
+  const legacyStatus = resolve(completed, "NEXORA-027-historical.md");
+  writeFileSync(proseOnly, "# Historical prose\n");
+  writeFileSync(legacyStatus, "Task: COMPLETED\n");
+  fixtureGit(dir, "init", "-q");
+  const base = commitTaskTree(dir, "legacy records");
+  appendFileSync(proseOnly, "\nAdditional provenance.\n");
+  appendFileSync(legacyStatus, "\nAdditional provenance.\n");
+  commitTaskTree(dir, "retained status and prose");
+  assert.deepEqual(validateGovernedEvidenceRemovals(dir, base), []);
+});
+
+function writeRetirementTask(
+  dir,
+  id,
+  scope,
+  audit,
+  wrapScope = (text) => text,
+) {
+  const rev = "rev-retirement-v1";
+  const snapshot = `docs/tasks/design-reviews/${id}-${rev}.md`;
+  const task = `docs/tasks/active/${id}-task.md`;
+  const immutable =
+    `# Plan\n\nTask ID: ${id}\nPlan revision: ${rev}\n` +
+    (scope.length
+      ? wrapScope(
+          "\n## SPIKE retirement scope\n\n" +
+            scope.map((file) => "- `" + file + "`").join("\n") +
+            "\n",
+        )
+      : "");
+  const fields = `Task ID: ${id}\nPlan revision: ${rev}\nDesign Snapshot: ${snapshot}\nDesign SHA-256: ${digestOf(Buffer.from(immutable))}\n`;
+  const source = `# Task\n\nStatus: VERIFICATION PENDING\nDocumentation Impact: REQUIRED\n\n## Design Review & Reuse Decision\n\n${fields}Classification: BOUNDED\nReviewed baseline: fixture\n\ncomponent existing implementations domain owner reuse alternatives selected approach rationale risks verification\n${audit}`;
+  writeFileSync(resolve(dir, snapshot), immutable);
+  writeFileSync(resolve(dir, task), source);
+  return { task, source, body: `Task Reference: ${task}\n${fields}` };
+}
+
+test("a retirement receipt requires the bound cleanup plan to own the deleted paths in PR and push", async (t) => {
+  const dir = liveRepoFixture(t);
+  const completed = "docs/tasks/completed/NEXORA-920-spike.md";
+  const snapshot = "docs/tasks/design-reviews/NEXORA-920-spike-v1.md";
+  rmSync(resolve(dir, "docs/tasks/completed"));
+  mkdirSync(resolve(dir, "docs/tasks/completed"));
+  writeFileSync(
+    resolve(dir, completed),
+    "Status: COMPLETED\n\n## Design Review & Reuse Decision\n\nTask ID: NEXORA-920\nClassification: SPIKE\nPlan revision: fixture-v1\nReviewed baseline: base\n\n## Evidence\n\n| Claim | Evidence | Date | Result |\n| --- | --- | --- | --- |\n| Historical | CI | 2026-12-08 | FAIL |\n",
+  );
+  writeFileSync(resolve(dir, snapshot), "# Old snapshot\n");
+  const owner = writeRetirementTask(
+    dir,
+    "NEXORA-922",
+    [completed, snapshot],
+    "",
+  );
+  const unrelated = writeRetirementTask(dir, "NEXORA-921", [], "");
+  const partial = writeRetirementTask(dir, "NEXORA-923", [completed], "");
+  const hidden = writeRetirementTask(
+    dir,
+    "NEXORA-924",
+    [completed, snapshot],
+    "",
+    (text) => "\n<pre>\n" + text + "</pre>\n",
+  );
+
+  fixtureGit(dir, "init", "-q");
+  const base = commitTaskTree(dir, "base");
+  const repository = { full_name: "dinhphuquy2k1/nexora" };
+  const audit = `
+## SPIKE retirement audit
+
+| Completed record | Retention scope | Open PR bindings | Historical permalink |
+| --- | --- | --- | --- |
+| \`${completed}\` | ORDINARY SPIKE | NONE | https://github.com/dinhphuquy2k1/nexora/pull/920 |
+`;
+  const cases = [
+    ["unrelated", unrelated, /retirement scope/i],
+    ["partial", partial, /retirement scope/i],
+    ["hidden-scope", hidden, /retirement scope/i],
+    ["owner", owner, undefined],
+    ["modify-evidence", owner, /historical Evidence rows/i],
+  ];
+  for (const [name, record, error] of cases) {
+    const accepted = !error;
+    await t.test(name, async () => {
+      fixtureGit(dir, "checkout", "-qb", name, base);
+      if (name === "modify-evidence") {
+        const evidence = readFileSync(resolve(dir, completed), "utf8");
+        writeFileSync(
+          resolve(dir, completed),
+          evidence.replace("| FAIL |", "| PASS |"),
+        );
+      } else {
+        rmSync(resolve(dir, completed));
+        rmSync(resolve(dir, snapshot));
+        writeFileSync(resolve(dir, record.task), record.source + audit);
+      }
+      const after = commitTaskTree(dir, "retire SPIKE");
+      const outcomes = [];
+      for (const [eventName, eventPayload] of [
+        [
+          "pull_request",
+          {
+            repository,
+            pull_request: {
+              number: 1,
+              base: { sha: base },
+              body: record.body,
+            },
+          },
+        ],
+        ["push", { repository, ref: "refs/heads/main", before: base, after }],
+      ]) {
+        const result = await runPreflightCheck(dir, {
+          isCi: true,
+          eventName,
+          eventPayload,
+        });
+        outcomes.push([eventName, result.success, result.failures.join("\n")]);
+      }
+      assert.deepEqual(
+        outcomes.map(([event, success]) => [event, success]),
+        [
+          ["pull_request", accepted],
+          ["push", accepted],
+        ],
+        JSON.stringify(outcomes),
+      );
+      if (!accepted)
+        for (const [, , failures] of outcomes) assert.match(failures, error);
+    });
+  }
 });
