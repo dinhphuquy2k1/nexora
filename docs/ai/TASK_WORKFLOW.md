@@ -120,12 +120,16 @@ design binding and historical evidence intact. Other evidence removal requires a
 completed SPIKE on the base and its unique audit row. A surviving active binding
 blocks snapshot deletion. A main push also checks its complete before/after range
 against the checked-out event identity. Its retirement receipt must enter or
-change in that range. Missing event and Git history fail the check.
+change in that range. A lifecycle move alone carries the previous audit. The
+receipt rows must be in the canonical table. Missing events or unreadable Git
+history fail the check.
 
 These checks verify local Git and receipt structure. The author and reviewer
 verify protected subjects, open PR bindings, runtime dependencies and the
 historical permalink. Main push checks run after the ref update. GitHub branch
-rules are the separate mechanism for preventing direct updates before review.
+rules are the separate mechanism for preventing direct updates before review. A
+writer who can update the ref can also change the repository-owned workflow and
+checker.
 
 Use the completed path in current documents. An immutable versioned plan can
 still name its own active task as history. For that same-task link only, docs

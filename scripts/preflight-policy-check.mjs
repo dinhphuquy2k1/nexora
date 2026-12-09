@@ -839,8 +839,9 @@ function retirementAuditRows(taskContent) {
     visibleTaskMarkdown(taskContent),
     "SPIKE retirement audit",
   );
-  const rows = receipt.source.split("\n").map(tableCells).filter(Boolean);
-  const [header, divider, ...entries] = rows;
+  const [heading, separator, ...lines] = receipt.source.trim().split("\n");
+  const header = tableCells(heading);
+  const divider = tableCells(separator ?? "");
   const expected = [
     "Completed record",
     "Retention scope",
@@ -854,7 +855,13 @@ function retirementAuditRows(taskContent) {
     !divider.every((cell) => /^:?-{3,}:?$/.test(cell))
   )
     return undefined;
-  return entries;
+  const rows = [];
+  for (const line of lines) {
+    const cells = tableCells(line);
+    if (cells?.length !== expected.length) break;
+    rows.push(cells);
+  }
+  return rows;
 }
 
 function pushedRetirementAuditRows(git, baseSha, active, completed) {
@@ -874,11 +881,27 @@ function pushedRetirementAuditRows(git, baseSha, active, completed) {
   for (let index = 0; index + 1 < changes.length; index += 2) {
     const [change, file] = [changes[index], changes[index + 1]];
     if (!file.endsWith(".md")) continue;
+    const mode = git(
+      "ls-tree",
+      "--format=%(objectmode)",
+      "HEAD",
+      "--",
+      file,
+    ).trim();
+    if (mode !== "100644" && mode !== "100755") continue;
     const after = retirementAuditRows(git("show", "HEAD:" + file));
     if (!after) continue;
+    // A lifecycle move carries the former active record's existing receipts.
+    const previousActive = active + "/" + basename(file);
+    const wasActive =
+      change === "A" &&
+      file.startsWith(completed + "/") &&
+      git("ls-tree", "--name-only", "-z", baseSha, "--", previousActive) ===
+        previousActive + "\0";
+    const previous = wasActive ? previousActive : file;
     const before =
-      change === "M"
-        ? (retirementAuditRows(git("show", baseSha + ":" + file)) ?? [])
+      change === "M" || wasActive
+        ? (retirementAuditRows(git("show", baseSha + ":" + previous)) ?? [])
         : [];
     const previousRows = new Set(before.map((row) => JSON.stringify(row)));
     rows.push(...after.filter((row) => !previousRows.has(JSON.stringify(row))));

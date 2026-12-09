@@ -77,6 +77,8 @@ Documentation Impact: REQUIRED
 | Relevant application tests             | Customer/Retail focused native test run reported 64/64 on `271b6c6`. Frozen install, Web typecheck and application boundaries passed with the pinned Node 24.19.0/pnpm 10.34.6 tools. No production sources changed after these runs.                                                                        | 2026-12-09 | PASS   |
 | Staff review regression                | Focused RED on the integrated branch reproduced accepted snapshot modifications, unchecked push ranges and the immutable link after task closure.                                                                                                                                                            | 2026-12-09 | FAIL   |
 | Staff review governance                | Focused Node suites passed 62/62 with real Git snapshots and pushes, successful closure, retired paths, and an exact same-task link check.                                                                                                                                                                   | 2026-12-09 | PASS   |
+| Independent edge-case regression       | Real Git reproduced a stale receipt becoming new after closure and an audit row parsed outside its table. Both new oracles failed before the correction.                                                                                                                                                     | 2026-12-09 | FAIL   |
+| Reviewed governance regression         | Focused Node suites passed 65/65 with both edge cases rejected, a fresh receipt through closure accepted, and a removed Git blob rejected.                                                                                                                                                                   | 2026-12-09 | PASS   |
 
 ## Integration, closure and governance
 
@@ -96,11 +98,13 @@ Preflight compares existing Markdown Git objects and rejects a modified immutabl
 snapshot or changed governed file type. The existing closure, receipt and active
 binding rules still govern deletions. The main push workflow verifies GitHub
 event identity and the complete before/after range, including a retirement
-receipt added or changed in that range. It fails when Git objects are unavailable.
+receipt added or changed in that range. Moving a receipt into a completed task
+does not renew it. It fails when Git objects are unavailable.
 The GitHub branch response reported `protected:false` and empty effective rules
 and rulesets. The detailed protection API denied this integration (403).
 Push-mode verification works after GitHub updates the ref. Pre-update prevention
-requires administrator-configured branch protection. No branch settings were changed.
+requires administrator-configured branch protection because an authorized ref
+writer can also change the checker. No branch settings were changed.
 
 The current docs link to the completed task. The historical WP1 v3 relative link
 has a same-task lifecycle resolution in docs validation. Its immutable bytes

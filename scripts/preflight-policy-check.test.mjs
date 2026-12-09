@@ -1357,6 +1357,15 @@ test("PR retention guard validates historical removals against a real Git base",
     },
     { name: "missing scope audit fails closed", error: /retirement audit/i },
     {
+      name: "a detached retirement row is not part of the receipt table",
+      audit: receipt().replace(
+        "| \`" + completed,
+        "\nUnrelated prose\n\n| \`" + completed,
+      ),
+      error: /retirement audit/i,
+    },
+
+    {
       name: "missing historical permalink fails closed",
       audit: receipt("ORDINARY SPIKE", "NONE", "unknown"),
       error: /historical permalink/i,
@@ -1371,6 +1380,12 @@ test("PR retention guard validates historical removals against a real Git base",
       name: "missing base fails closed",
       audit: receipt(),
       baseOverride: "",
+      error: /retention base/i,
+    },
+    {
+      name: "missing snapshot Git object fails closed",
+      audit: receipt(),
+      missingBlob: true,
       error: /retention base/i,
     },
     {
@@ -1432,6 +1447,12 @@ test("PR retention guard validates historical removals against a real Git base",
       if (scenario.keep && !scenario.modify && !scenario.newRevision)
         fixtureGit(dir, "commit", "--allow-empty", "-qm", "candidate");
       else commitTaskTree(dir, "candidate");
+      if (scenario.missingBlob) {
+        const object = fixtureGit(dir, "rev-parse", base + ":" + snapshot);
+        rmSync(
+          resolve(dir, ".git/objects", object.slice(0, 2), object.slice(2)),
+        );
+      }
       const failures = validateGovernedEvidenceRemovals(
         dir,
         scenario.baseOverride ?? base,
@@ -1537,6 +1558,68 @@ test("push preflight uses the complete main event range and accepts a merged aud
       fixtureGit(dir, "merge", "--no-ff", "--no-edit", "cleanup");
       const merged = fixtureGit(dir, "rev-parse", "HEAD");
       const result = await runPush(merged);
+      assert.equal(result.success, true, result.failures.join("\n"));
+    },
+  );
+  await t.test(
+    "moving a cleanup task cannot make its stale receipt new",
+    async () => {
+      fixtureGit(dir, "checkout", "-qb", "close-old-audit", base);
+      const activeCleanup = resolve(
+        dir,
+        "docs/tasks/active/NEXORA-910-cleanup.md",
+      );
+      const closedCleanup = resolve(
+        dir,
+        "docs/tasks/completed/NEXORA-910-cleanup.md",
+      );
+      const historicalPr = "https://github.com/dinhphuquy2k1/nexora/pull/908";
+      const audited = `Status: VERIFICATION PENDING
+
+## Design Review & Reuse Decision
+
+Task ID: NEXORA-910
+Classification: BOUNDED
+Plan revision: fixture-v1
+Reviewed baseline: base
+
+## Evidence
+
+| Claim | Evidence | Date | Result |
+| --- | --- | --- | --- |
+| Audit | Frozen result | 2026-12-09 | PASS |
+
+## SPIKE retirement audit
+
+| Completed record | Retention scope | Open PR bindings | Historical permalink |
+| --- | --- | --- | --- |
+| \`${completed}\` | ORDINARY SPIKE | NONE | ${historicalPr} |
+`;
+      writeFileSync(activeCleanup, audited);
+      const auditedBase = commitTaskTree(dir, "previous audit already on main");
+      writeFileSync(
+        closedCleanup,
+        audited.replace(/^Status: .*$/m, "Status: COMPLETED"),
+      );
+      rmSync(activeCleanup);
+      rmSync(resolve(dir, completed));
+      rmSync(resolve(dir, snapshot));
+      const retired = commitTaskTree(
+        dir,
+        "close cleanup and remove evidence after stale audit",
+      );
+      assert.match(
+        (await runPush(retired, { before: auditedBase })).failures.join("\n"),
+        /retirement audit/i,
+      );
+
+      const renewed = readFileSync(closedCleanup, "utf8").replace(
+        historicalPr,
+        "https://github.com/dinhphuquy2k1/nexora/commit/" + "a".repeat(40),
+      );
+      writeFileSync(closedCleanup, renewed);
+      const verified = commitTaskTree(dir, "record the new audit");
+      const result = await runPush(verified, { before: auditedBase });
       assert.equal(result.success, true, result.failures.join("\n"));
     },
   );
