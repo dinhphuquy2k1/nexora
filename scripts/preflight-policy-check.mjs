@@ -809,6 +809,31 @@ function validateStructuralTaskFile(rootDir, ref) {
   return failures;
 }
 
+function visibleTaskMarkdown(source) {
+  return withoutFencedCode(source).replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+}
+
+function visibleEvidenceRows(source) {
+  const lines = section(source, "Evidence").source.split("\n");
+  const header = lines.findIndex(
+    (line) => tableCells(line)?.join("|") === "Claim|Evidence|Date|Result",
+  );
+  const rows = [];
+  const divider = tableCells(lines[header + 1] ?? "");
+  if (
+    header < 0 ||
+    divider?.length !== 4 ||
+    !divider.every((cell) => /^:?-{3,}:?$/.test(cell))
+  )
+    return rows;
+  for (const line of lines.slice(header + 2)) {
+    const cells = tableCells(line);
+    if (cells?.length !== 4) break;
+    rows.push(JSON.stringify(cells));
+  }
+  return rows;
+}
+
 /** Review owns the scope and live PR dependency audit; Git proves prior closure. */
 export function validateGovernedEvidenceRemovals(
   rootDir,
@@ -841,8 +866,7 @@ export function validateGovernedEvidenceRemovals(
       .filter((entry) => /^100(?:644|755) .+\.md$/.test(entry))
       .map((entry) => entry.slice(7));
   const isCompleted = (source) => {
-    const statuses =
-      parseMetadata(withoutFencedCode(source)).get("status") ?? [];
+    const statuses = parseMetadata(source).get("status") ?? [];
     return statuses.length === 1 && statuses[0] === "COMPLETED";
   };
 
@@ -886,8 +910,8 @@ export function validateGovernedEvidenceRemovals(
         );
         continue;
       }
-      const before = withoutFencedCode(git("show", baseSha + ":" + file));
-      const after = withoutFencedCode(git("show", "HEAD:" + closed));
+      const before = visibleTaskMarkdown(git("show", baseSha + ":" + file));
+      const after = visibleTaskMarkdown(git("show", "HEAD:" + closed));
       const previousDesign = parseStructuredDesignRecord(before);
       const resultingDesign = parseStructuredDesignRecord(after);
       const planKeys = [
@@ -903,20 +927,11 @@ export function validateGovernedEvidenceRemovals(
           planKeys.every(
             (key) => previousDesign.fields[key] === resultingDesign.fields[key],
           ));
-      const evidenceRows = (source) =>
-        section(source, "Evidence")
-          .source.split("\n")
-          .map(tableCells)
-          .filter(
-            (cells) =>
-              cells && !cells.every((cell) => /^:?-{3,}:?$/.test(cell)),
-          )
-          .map((cells) => JSON.stringify(cells));
-      const closedEvidence = new Set(evidenceRows(after));
+      const closedEvidence = new Set(visibleEvidenceRows(after));
       if (
         !isCompleted(after) ||
         !samePlan ||
-        !evidenceRows(before).every((row) => closedEvidence.has(row))
+        !visibleEvidenceRows(before).every((row) => closedEvidence.has(row))
       )
         failures.push(
           `Removed active task ${file} must move to a completed record with its plan and evidence intact.`,
@@ -944,7 +959,7 @@ export function validateGovernedEvidenceRemovals(
     }
 
     const receipt = section(
-      withoutFencedCode(taskContent),
+      visibleTaskMarkdown(taskContent),
       "SPIKE retirement audit",
     );
     const rows = receipt.source.split("\n").map(tableCells).filter(Boolean);
@@ -979,7 +994,7 @@ export function validateGovernedEvidenceRemovals(
         );
         continue;
       }
-      const prior = withoutFencedCode(git("show", baseSha + ":" + priorPath));
+      const prior = visibleTaskMarkdown(git("show", baseSha + ":" + priorPath));
       const record = parseStructuredDesignRecord(prior);
       if (
         !isCompleted(prior) ||

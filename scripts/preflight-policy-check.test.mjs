@@ -1287,6 +1287,20 @@ test("PR retention guard validates historical removals against a real Git base",
       error: /plan and evidence intact/i,
     },
     {
+      name: "historical FAIL cannot be moved into an HTML comment",
+      active: true,
+      closure: true,
+      hiddenEvidence: true,
+      error: /plan and evidence intact/i,
+    },
+    {
+      name: "historical FAIL cannot be detached from its Evidence table",
+      active: true,
+      closure: true,
+      detachedEvidence: true,
+      error: /plan and evidence intact/i,
+    },
+    {
       name: "regular evidence cannot be replaced by a symlink",
       symlink: true,
       audit: receipt(),
@@ -1355,14 +1369,19 @@ test("PR retention guard validates historical removals against a real Git base",
       fixtureGit(dir, "init", "-q");
       const base = commitTaskTree(dir, "baseline");
       rmSync(original);
-      if (scenario.closure)
-        writeFileSync(
-          resolve(dir, completed),
-          scenario.tombstone
-            ? "Status: COMPLETED\n"
-            : source.replace("VERIFICATION PENDING", "COMPLETED"),
-        );
-      else rmSync(resolve(dir, snapshot));
+      if (scenario.closure) {
+        let closed = scenario.tombstone
+          ? "Status: COMPLETED\n"
+          : source.replace("VERIFICATION PENDING", "COMPLETED");
+        const failed =
+          "| Historical result | Executed test | 2026-12-09 | FAIL |";
+        const passed = "| Later result | Executed test | 2026-12-09 | PASS |";
+        if (scenario.hiddenEvidence)
+          closed = closed.replace(failed, `${passed}\n\n<!--\n${failed}\n-->`);
+        if (scenario.detachedEvidence)
+          closed = closed.replace(failed, `${passed}\n\n${failed}`);
+        writeFileSync(resolve(dir, completed), closed);
+      } else rmSync(resolve(dir, snapshot));
       if (scenario.symlink)
         symlinkSync("unavailable-target.md", resolve(dir, snapshot));
       if (scenario.binding)
