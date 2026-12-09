@@ -28,6 +28,12 @@ pinned host tools or the canonical Docker path when tooling differs.
   `node --test apps/web/test/<suite>.test.mjs` after its package build prerequisites.
   For Create Customer, use the Create drawer, Customer payload/model and
   mutation-reconciliation suites together as needed.
+  The authenticated Customer CDP phase checks the shared profile panel,
+  collapsed native email validation, disclosed field errors, actual label
+  choices and one Create submission. It holds the reconciliation GET to
+  verify that the action stays absent until the drawer settles. Reference
+  review records before/after captures and computed viewport checks separately
+  from authenticated runtime results.
 - For shared contracts, run the relevant `packages/ui` tests and Web
   `control-sizes.test.mjs` / `form-control-contracts.test.mjs`. Run the
   rendered Customer control probe for Web theme overrides and interactive

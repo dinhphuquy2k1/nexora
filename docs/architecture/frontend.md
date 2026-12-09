@@ -686,16 +686,21 @@ A settled access block is separate from an unresolved operation. A verified POST
 an authoritative read while write access stays blocked. Reconciliation failures
 retain the POST outcome.
 
-### Create Customer drawer (NEXORA-081)
+### Create and Edit Customer drawers
 
-Create Customer uses the native shared Overlay with a right-side
-`min(580px, 100vw)` panel and narrow layout through 600px. Its navy header
-and action footer stay outside the scrolling body. The footer presents Hủy,
-Tạo và xem hồ sơ, and Tạo khách hàng in visual and keyboard order. Native
-implicit Enter creates the customer without changing route. The separate
-open-profile action requests submission with its own same-form submitter and
-navigates only after the existing reconciliation. Both actions use the same
-validated creation command and mutation guard.
+Both profile drawers use the native shared Overlay, a right-side
+`min(580px, 100vw)` panel and 16px inline padding through 600px. The navy
+header and two-action footer stay outside the scrolling body. Create shows
+name, phone and initial address first. Its controlled country code is VN.
+Supplemental fields live in a collapsed disclosure that preserves the draft
+and reveals invalid fields before focusing them. Edit keeps its native status
+select and read-only saved address summary. Address-only drawers retain their
+independent presentation.
+
+Native Enter uses the sole Create submitter. A confirmed Create and its
+authoritative read produce one success notification with a link to the
+returned Customer ID. Navigation requires explicit activation. The existing
+unknown-write recovery does not offer a link without a confirmed identity.
 
 ## Web Table Platform
 

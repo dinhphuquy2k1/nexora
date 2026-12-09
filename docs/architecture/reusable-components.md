@@ -350,6 +350,11 @@ Controls export `ControlSize` (`default | medium | large`), typed native/ref pro
 
 Owner: packages/ui/src/Toast.tsx, toast-state.ts and Toast.module.css. Exports ToastProvider, useToast, ToastViewport, Toast and ToastMessage. Domain/transport-neutral bounded queue and live-region/dismissal/timeout behavior; actual consumers are Customer List/Detail read feedback and profile/address/default/delete/Power mutations. AppShell keys provider by verified user identity; native Overlay registers its optional active viewport. No API calls, Customer imports, raw HTML or browser persistence. See [Design System](design-system.md); static/SSR tests do not replace native dialog/focus/session/CDP acceptance.
 
+Toast messages may include an optional native action supplied by the feature.
+Action notifications stay available until dismissed or evicted by the bounded
+queue. Customer Create supplies its profile link only after the authoritative
+read completes. Ordinary notifications retain their existing timeout.
+
 Panel now supports optional standard/compact density and actions; Customer Detail
 uses compact panels for profile/addresses. Workspace frame CSS is shared by Header
 inner/main and is selected by canonical route metadata. ToastProvider/Viewport API

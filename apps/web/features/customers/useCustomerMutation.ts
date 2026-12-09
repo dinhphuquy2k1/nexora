@@ -125,7 +125,11 @@ export function useCustomerMutation(
     setError(undefined);
   }, [phase]);
 
-  async function run(operation: () => Promise<unknown>, success: () => void) {
+  async function run(
+    operation: () => Promise<unknown>,
+    success: () => void,
+    { announceSuccess = true }: { announceSuccess?: boolean } = {},
+  ) {
     if (lock.current || phase !== "idle") return;
     lock.current = true;
     writeOutcome.current = "confirmed";
@@ -208,11 +212,13 @@ export function useCustomerMutation(
 
       if (!mounted.current) return;
       writeOutcome.current = "confirmed";
-      toast.enqueue({
-        id: `${instance}-write-${id}`,
-        tone: "success",
-        message: "Đã lưu thay đổi.",
-      });
+      if (announceSuccess) {
+        toast.enqueue({
+          id: `${instance}-write-${id}`,
+          tone: "success",
+          message: "Đã lưu thay đổi.",
+        });
+      }
 
       // Defer saved/close until an authoritative GET, not merely HTTP 2xx.
       pendingSuccess.current = success;

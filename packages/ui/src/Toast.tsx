@@ -127,6 +127,7 @@ export function Toast({
   useEffect(() => {
     if (
       notification.tone === "error" ||
+      notification.action != null ||
       hovered ||
       focused ||
       hidden ||
@@ -142,7 +143,23 @@ export function Toast({
         remaining.current - (performance.now() - start),
       );
     };
-  }, [notification.id, notification.tone, dismiss, hovered, focused, hidden]);
+  }, [
+    notification.id,
+    notification.tone,
+    notification.action,
+    dismiss,
+    hovered,
+    focused,
+    hidden,
+  ]);
+  const message = (
+    <p
+      data-toast-message="true"
+      role={notification.tone === "error" ? "alert" : "status"}
+    >
+      {notification.message}
+    </p>
+  );
   return (
     <section
       className={`${styles.toast} ${styles[notification.tone]}`}
@@ -159,12 +176,14 @@ export function Toast({
           setFocused(false);
       }}
     >
-      <p
-        data-toast-message="true"
-        role={notification.tone === "error" ? "alert" : "status"}
-      >
-        {notification.message}
-      </p>
+      {notification.action == null ? (
+        message
+      ) : (
+        <div className={styles.actionContent}>
+          {message}
+          <div data-toast-action>{notification.action}</div>
+        </div>
+      )}
       <Button
         variant="ghost"
         icon

@@ -1,8 +1,8 @@
 # NEXORA-088 · Customer Create and Edit reference migration
 
-Status: PLANNED
-Capability: PLANNED
-Verification: NOT VERIFIED
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
@@ -56,6 +56,24 @@ Documentation Impact: REQUIRED
 
 ## Evidence
 
-| Claim                  | Evidence                                                                             | Date       | Result |
-| ---------------------- | ------------------------------------------------------------------------------------ | ---------- | ------ |
-| Reference and baseline | Exact ZIP SHA-256 matched and merged PR #87 was verified in GitHub and Git ancestry. | 2026-12-09 | PASS   |
+| Claim                  | Evidence                                                                                                                                                                                                                       | Date       | Result |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Reference and baseline | Exact ZIP SHA-256 matched and merged PR #87 was verified in GitHub and Git ancestry.                                                                                                                                           | 2026-12-09 | PASS   |
+| Targeted tests         | Create SSR, mutation reconciliation and Customer CDP helpers passed 29 tests. Three new assertions failed on the baseline before implementation.                                                                               | 2026-12-09 | PASS   |
+| Local Chromium         | Production Next Web build with a synthetic loopback upstream. Eight viewport assertions, native hidden email, server field feedback, held read, one confirmed Create and Edit PATCH, and Add Address Escape/focus restoration. | 2026-12-09 | PASS   |
+| Visual comparison      | Captured before/after PNGs and computed JSON. Manually reviewed Create, expanded and scrolled Create, Edit, mobile server error and standalone Add Address. The comparison below records the measured differences.             | 2026-12-09 | PASS   |
+
+Hosted real Backend runtime, address/delete regression and independent review
+remain tracked in the pull request.
+
+### Visual comparison
+
+| Element                | Reference/approved intent                                  | Actual Chromium measurement or observation                                                                                                                                                         | Result    |
+| ---------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| Drawer                 | 580 px desktop, flush right                                | Create and Edit both 580 px at 1366 × 768; 390/375 px at full-width phone sizes                                                                                                                    | MATCH     |
+| Header                 | Navy, orange icon, two lines                               | Native token colors `rgb(23, 43, 77)` and `rgb(245, 138, 36)`; 75 px high with the header held at y=0 during scrolling                                                                             | MATCH     |
+| Controls               | 36 px, 14 px, 8 px radius                                  | Exact dimensions in all eight viewports. Shared input background and placeholder use the Nexora palette, and the shared address textarea is 78 px high versus roughly 86 px in the reference image | DEVIATION |
+| Additional information | Light card, preserve draft, expand to see optional fields  | Light neutral card with 66 px summary and 16 px body inset; measured preset chip approximately 91 × 36 px. Card starts closed as specified in the brief                                            | MATCH     |
+| Footer                 | Anchored with Cancel and one submit                        | 61 px high at 1366 × 768; remains visible as the body scrolls, including at 390 × 420                                                                                                              | MATCH     |
+| Mobile                 | No clipping or horizontal overflow                         | 20 px padding at 601 px, 16 px at 600 px and below. No horizontal overflow at any tested width                                                                                                     | MATCH     |
+| Edit                   | Shared shell with native status and saved-address guidance | 580 px width, 75 px header, 61 px footer and native status select                                                                                                                                  | MATCH     |
