@@ -412,13 +412,23 @@ export async function verifyCustomerListPresentation({
         superseded: true,
       }),
     );
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 768,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     mode = "hold";
     await navigate("/customers?page=2");
+    await waitHeld();
     await until(
       "document.querySelectorAll('tbody tr[data-skeleton]').length===5",
     );
     await until(
       "document.querySelector('table').getAttribute('aria-busy')==='true'",
+    );
+    await until(
+      "(()=>{const v=document.querySelector('table').parentElement;return v.scrollWidth-v.clientWidth>=160})()",
     );
     await evaluate(
       "document.querySelector('table').parentElement.scrollLeft=160;true",
@@ -429,10 +439,6 @@ export async function verifyCustomerListPresentation({
       scrolledSkeleton.scroll > 0,
       "skeleton must actually scroll horizontally",
     );
-    // A rendered skeleton can precede the CDP requestPaused event.
-    for (let i = 0; i < 150 && held.length === 0; i++)
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.ok(held.length > 0);
     const loadingColumns = await verifyCustomerTableGeometry({ evaluate });
     mode = "ready";
     for (const p of held.splice(0)) await fulfill(p.requestId, p.request);
