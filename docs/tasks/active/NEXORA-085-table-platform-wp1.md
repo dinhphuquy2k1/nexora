@@ -12,16 +12,18 @@ Integrate pinned TanStack Table 9.3.1 into the Web workspace with Customer seven
 
 Task ID: NEXORA-085
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-09-table-platform-wp1-v3
+Plan revision: rev-2026-12-09-table-platform-wp1-v4
 Reviewed baseline: df2001847b057ff4582cdfdde75d19e6027b2bb5
-Design Snapshot: docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v3.md
-Design SHA-256: 72e17224b35fef30348e89e74641a5d95a2ca9e39f8636489b3592929eaf5e06
+Design Snapshot: docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v4.md
+Design SHA-256: a4b088fd51d2a49f2a0f5bc33980ce969fb86fc29a6a15be2766f786337ebcb7
 
 The versioned snapshot includes the mandatory eight-field reuse/design audit, exact file owners, state boundaries, alternatives, risk/security/compatibility, rollback and test-first plan. WP0 decision: `docs/decisions/table-platform-feasibility.md`, PR #84 merged at `df2001847b057ff4582cdfdde75d19e6027b2bb5`. No new domain contracts.
 
 The [recovery plan v2](../design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v2.md) records the independent draft audit, lock regeneration and added test ownership before the recovery code. During the read-only audit the remote advanced to `5b30c68`, which changed whitespace in the v1 snapshot and recorded digest. The recovery restores the [original v1 snapshot](../design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v1.md) bytes from `7240c85` under the path-specific format exception in v2. Its original digest is `c91ecabd053b2457883ca73e6c11113d20ab5173b88522ad3ef0ed3ec0c31a46`.
 
 The [staff review plan v3](../design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v3.md) records the six-finding assessment, eight-field reuse audit and conditional production bundle comparison before modifying the adapter. It reviews source `13d51a6d5a750a1708dd8f3e3ee462ff1a572e97` and preserves the v1/v2 snapshots.
+
+The [route-boundary amendment v4](../design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v4.md) records the verified Customer Detail import edge and the exact presentation files authorized for the fix.
 
 ## Documentation Impact
 
