@@ -8,7 +8,7 @@ import {
 } from "react";
 import listTable from "../../components/list/ListTable.module.css";
 import Link from "next/link";
-import { Button, Checkbox, StatusBadge, EmptyState } from "@nexora/ui";
+import { Button, Checkbox, EmptyState } from "@nexora/ui";
 import {
   Package,
   Share2,
@@ -19,7 +19,7 @@ import {
   Users,
   AlertCircle,
 } from "lucide-react";
-import { CustomerStatus, type CustomerStatusCode } from "@nexora/shared";
+import { CustomerStatus } from "@nexora/shared";
 import type { Summary } from "./types.ts";
 import type { customerError } from "./errors.ts";
 import { customerColumns, customerTableMinWidth } from "./columns.ts";
@@ -27,6 +27,7 @@ import {
   useCustomerTable,
   type CustomerColumnKey,
 } from "./customer-table-model.ts";
+import { CustomerBadge } from "./CustomerBadge.tsx";
 import { Feedback } from "./Feedback.tsx";
 import styles from "./customers.module.css";
 const columnClass: Partial<Record<CustomerColumnKey, string>> = {
@@ -80,35 +81,6 @@ function SkeletonCell({ column }: { column: CustomerColumnKey }) {
   );
 }
 
-const tones = {
-  [CustomerStatus.ACTIVE]: true,
-  [CustomerStatus.INACTIVE]: false,
-} satisfies Record<CustomerStatusCode, boolean>;
-export function CustomerBadge({
-  status,
-  statusLabel,
-}: {
-  status: Summary["status"];
-  statusLabel: Summary["statusLabel"];
-}) {
-  const active = status === CustomerStatus.ACTIVE;
-  return (
-    <StatusBadge
-      ok={tones[status]}
-      className={`${styles.statusChip} ${active ? styles.statusChipActive : styles.statusChipInactive}`}
-    >
-      <span
-        className={`${styles.chipDot} ${active ? styles.chipDotActive : styles.chipDotInactive}`}
-        aria-hidden="true"
-      />
-      <span>{statusLabel}</span>
-    </StatusBadge>
-  );
-}
-export function customerDate(value: string) {
-  const d = new Date(value);
-  return Number.isFinite(d.getTime()) ? d.toLocaleDateString("vi-VN") : "—";
-}
 export function CustomerTable({
   rows,
   onEdit,

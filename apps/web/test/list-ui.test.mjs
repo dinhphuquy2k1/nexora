@@ -211,10 +211,8 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
               rows: [],
             }),
           };
-        if (name === "./Feedback.tsx")
-          return loadComponent(
-            new URL("../features/customers/Feedback.tsx", import.meta.url),
-          );
+        if (name === "./CustomerBadge.tsx" || name === "./Feedback.tsx")
+          return loadComponent(new URL(name, file));
         if (name === "@nexora/ui")
           return loadComponent(
             new URL("../../../packages/ui/src/index.tsx", import.meta.url),

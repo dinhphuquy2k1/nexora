@@ -15,7 +15,7 @@ import { useReadNotice } from "./useReadNotice.ts";
 import { customerApi } from "./api.ts";
 import { useCustomerRead } from "./useCustomerRead.ts";
 import { useCustomerMutation } from "./useCustomerMutation.ts";
-import { CustomerBadge, customerDate } from "./CustomerTable.tsx";
+import { CustomerBadge } from "./CustomerBadge.tsx";
 import { CustomerDrawer, AddressDrawer } from "./CustomerDrawers.tsx";
 import { DeleteAddressModal } from "./DeleteAddressModal.tsx";
 import { Feedback } from "./Feedback.tsx";
@@ -29,6 +29,10 @@ function getMonogram(name: string) {
   if (parts.length === 0) return "KH";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+function customerDate(value: string) {
+  const d = new Date(value);
+  return Number.isFinite(d.getTime()) ? d.toLocaleDateString("vi-VN") : "—";
 }
 export function CustomerDetailPage({ id }: { id: string }) {
   const toast = useToast();
