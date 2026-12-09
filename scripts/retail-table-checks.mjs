@@ -1,5 +1,6 @@
 /* global document, getComputedStyle, innerWidth */
 import assert from "node:assert/strict";
+import { listFrames } from "./list-presentation-checks.mjs";
 import { pickerPointer } from "./retail-column-picker-checks.mjs";
 
 function tableGeometry() {
@@ -86,19 +87,14 @@ export async function inspectRetailStickyGeometry(evaluate) {
   }
   return m;
 }
-async function frames(evaluate) {
-  await evaluate(
-    "new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))",
-  );
-}
 async function settleViewport(evaluate) {
-  await frames(evaluate);
+  await listFrames(evaluate);
   // Resize can start finite AppShell transitions that change the scrollport.
   await evaluate(`Promise.all(document.getAnimations()
     .filter(animation => animation.playState === 'running' &&
       animation.effect?.getComputedTiming().endTime < Infinity)
     .map(animation => animation.finished.catch(() => {}))).then(() => true)`);
-  await frames(evaluate);
+  await listFrames(evaluate);
 }
 
 async function hoverSample(evaluate) {
@@ -132,14 +128,14 @@ export async function verifyRetailSticky({
       await evaluate(
         "document.querySelector('table').parentElement.scrollLeft=0;true",
       );
-      await frames(evaluate);
+      await listFrames(evaluate);
       const start = await inspectRetailStickyGeometry(evaluate);
       if (!start.visible) continue;
       for (const portion of [0.5, 1]) {
         const requested = await evaluate(
           `(()=>{const v=document.querySelector('table').parentElement;const target=(v.scrollWidth-v.clientWidth)*${portion};v.scrollLeft=target;return target;})()`,
         );
-        await frames(evaluate);
+        await listFrames(evaluate);
         const m = await inspectRetailStickyGeometry(evaluate);
         if (m.max > 0) {
           const travel = m.scroll - start.scroll;
@@ -173,7 +169,7 @@ export async function verifyRetailSticky({
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await frames(evaluate);
+  await listFrames(evaluate);
   // Optional index visibility is changed through the actual picker, not CSS mutation.
   await click("Tùy chỉnh cột hiển thị");
   await until("!!document.querySelector('[role=dialog]')");
@@ -191,7 +187,7 @@ export async function verifyRetailSticky({
   await evaluate(
     "document.querySelector('table').parentElement.scrollLeft=400;true",
   );
-  await frames(evaluate);
+  await listFrames(evaluate);
   const hidden = await inspectRetailStickyGeometry(evaluate);
   assert.equal(hidden.index, null);
   await click("Làm mới");
@@ -207,7 +203,7 @@ export async function verifyRetailSticky({
   await pickerPointer(send, evaluate, checkbox);
   await click("Đã xong");
   await until("!!document.querySelector('th[data-column=index]')");
-  await frames(evaluate);
+  await listFrames(evaluate);
   await inspectRetailStickyGeometry(evaluate);
   // Both real sidebar states at a desktop viewport.
   await send("Emulation.setDeviceMetricsOverride", {
@@ -216,13 +212,13 @@ export async function verifyRetailSticky({
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await frames(evaluate);
+  await listFrames(evaluate);
   for (let n = 0; n < 2; n++) {
     const toggle = await evaluate(
       "(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Thu gọn|Mở rộng) thanh điều hướng$/.test(b.getAttribute('aria-label')??''));if(!b)return null;b.click();return b.getAttribute('aria-label');})()",
     );
     if (!toggle) break;
-    await frames(evaluate);
+    await listFrames(evaluate);
     await inspectRetailStickyGeometry(evaluate);
   }
   // Native pointer hover, opaque backgrounds and mouse leave in both horizontal states.
@@ -230,7 +226,7 @@ export async function verifyRetailSticky({
     await evaluate(
       `(()=>{const v=document.querySelector('table').parentElement;v.scrollLeft=(v.scrollWidth-v.clientWidth)*${fraction};v.scrollTop=0;return true;})()`,
     );
-    await frames(evaluate);
+    await listFrames(evaluate);
     for (const target of ["normal", "index", "trackingCode"]) {
       const point = await evaluate(
         `(()=>{const table=document.querySelector('table'),v=table.parentElement,vr=v.getBoundingClientRect(),row=table.querySelector('tbody tr[data-package-id]'),keys=[...table.tHead.rows[0].cells].map(c=>c.dataset.column),sticky=row.cells[keys.indexOf('trackingCode')].getBoundingClientRect();let cell=targetPlaceholder;function point(c){const r=c.getBoundingClientRect();return{x:(Math.max(r.left,targetPlaceholder2)+Math.min(r.right,vr.right-2))/2,y:r.top+r.height/2};}return point(cell);})()`
@@ -270,7 +266,7 @@ export async function verifyRetailSticky({
     header.max > 0 && header.top > 0,
     "populated sticky fixture must actually scroll vertically",
   );
-  await frames(evaluate);
+  await listFrames(evaluate);
   assert.equal(
     await evaluate(
       "(()=>{const e=document.querySelector('th[data-column=trackingCode]'),r=e.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest('th')===e;})()",
@@ -280,7 +276,7 @@ export async function verifyRetailSticky({
   await evaluate(
     "document.querySelector('table').parentElement.scrollTop=0;true",
   );
-  await frames(evaluate);
+  await listFrames(evaluate);
   await click("Tùy chỉnh cột hiển thị");
   await until("!!document.querySelector('[role=dialog]')");
   assert.equal(
@@ -352,7 +348,7 @@ export async function verifyRetailNumeric({
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await frames(evaluate);
+  await listFrames(evaluate);
   const id = "00000000-0000-4000-8000-000000000102";
   const values = await evaluate(
     `(()=>{const row=document.querySelector('tr[data-package-id="${id}"]');if(!row)throw Error('FRACTIONAL_SOURCE_ROW_REQUIRED');const keys=[...row.closest('table').tHead.rows[0].cells].map(c=>c.dataset.column);return Object.fromEntries(keys.map((key,i)=>[key,row.cells[i].textContent.trim()]));})()`,
@@ -380,7 +376,7 @@ export async function verifyRetailNumeric({
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await frames(evaluate);
+  await listFrames(evaluate);
   const tracking = 'button[aria-label="Xem chi tiết kiện hàng FIXTURE0002"]';
   const card = `[data-mobile-shipment]:has(${tracking})`;
   const text = await evaluate(
@@ -435,7 +431,7 @@ export async function verifyRetailNumeric({
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await frames(evaluate);
+  await listFrames(evaluate);
   console.log(
     "RETAIL_NUMERIC_DISPLAY",
     JSON.stringify({

@@ -1,8 +1,8 @@
 # NEXORA-087 · Script lifecycle and test ownership
 
-Status: PLANNED
-Capability: PLANNED
-Verification: NOT VERIFIED
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
 
 ## Scope
 
@@ -64,6 +64,21 @@ Documentation Impact: REQUIRED
 
 ## Evidence
 
-| Claim                      | Evidence                                                                                                         | Date       | Result |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Prerequisites and baseline | GitHub merge status and Git ancestry confirm PR #85 at `257dace` and PR #86 at `5a1cc7d` in exact `origin/main`. | 2026-12-09 | PASS   |
+| Claim                         | Evidence                                                                                                                                                                                             | Date       | Result |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Prerequisites and baseline    | GitHub merge status and Git ancestry confirm PR #85 at `257dace` and PR #86 at `5a1cc7d` in exact `origin/main`.                                                                                     | 2026-12-09 | PASS   |
+| Focused coverage comparison   | Customer/shared-list SSR was 15/15 on the baseline and 14/14 after consolidation. Both detected five controlled sticky, width, edit, status and duplicate-link mutations with source bytes restored. | 2026-12-09 | PASS   |
+| Focused tooling and discovery | 73/73 across browser tooling syntax and geometry, discovery baseline membership and workflow contracts after the refactor.                                                                           | 2026-12-09 | PASS   |
+
+## Audit disposition
+
+The [recorded A–G decision](../design-reviews/NEXORA-087-rev-2026-12-09-scripts-lifecycle-v1.md)
+accounts for 141 tracked script files. Keep all files. Retire the duplicate
+SSR scenario after transferring its distinct hooks. Reuse the existing two
+frame wait in 16 Retail call sites. The manual M1 P2 probe stays INVESTIGATE
+pending genuine first-paint parity. No WP0 path or v8-only dependency remains.
+
+NEXORA-085 is closed. NEXORA-086 remains in verification pending. Its
+recorded external main-protection gate is still unmet, and its post-merge
+Foundation release initially failed Chromium startup. Final exact-source
+tests and independent review for NEXORA-087 are recorded on its PR.

@@ -292,6 +292,13 @@ All26 baseline API ordinary files (including test/infrastructure/identity.test.c
 
 Ordinary means no externally provisioned database/provider or Docker required by assertions; frozen dependencies, genuine Prisma/shared/API build artifacts and Web API_INTERNAL_URL build configuration remain prerequisites. Loopback mock servers and owned temporary fixtures remain allowed. Turbo retains test dependsOn build and test caching disabled. API test:customer alias is removed; tsconfig.customer-tests.json stays for existing type-negative regression. Native SQL selectors remain explicit because they require an owned disposable cluster.
 
+Package-local suites own their rendering and behavior. Shared browser and
+runtime probes join the existing Foundation lane through its current launcher.
+The manual `scripts/m1-p2-regression.mjs` probe covers first-paint geometry and
+layout shifts on an already running development fixture. The public host
+preflight runs against the target host per [Deployment](deployment.md).
+Both sit outside ordinary test discovery.
+
 Quality invokes ordinary tests once through pnpm test; static preflight/docs/lint/contracts remain separate enforcement commands. Focused test:lint/test:preflight/test:docs/test:operations aliases remain for debugging, not additional quality passes. The separate hosted Preflight workflow intentionally reruns governance tests as an independent least-privilege approval gate.
 
 Node orchestration replaces non-PTY Python for custody, guarded cleanup, isolated cluster lifecycle and controlled Docker regressions. Genuine SQL suites and assertions stay unchanged. Python3 remains a POSIX host prerequisite only for provisioning-tty-smoke.py and mfa-enrollment-tty-smoke.py: real PTY, hidden echo, Ctrl+C/EOF/backspace, terminal restoration and MFA commit/rollback behavior are not replaced with pipes. No native addon or additional dependency is introduced. Full quality-docker, runtime, HTTPS, persistence and development suites remain mandatory; controlled CLI tests are never genuine PostgreSQL evidence.
@@ -2244,9 +2251,11 @@ Reverting the Task 05 smoke and workflow changes restores the earlier verificati
 
 Run `node --test apps/web/test/customer-table.test.mjs apps/web/test/list-ui.test.mjs`,
 Web typecheck, `pnpm quality` and the authenticated Customer smoke in Foundation.
-The SSR suite exercises v9 model IDs, source-row identity across complete accepted
-pages in the core row model, and explicitly denied selection eligibility. The isolated ResizeObserver test verifies the
-native effect with the model projection supplied at its boundary.
+Customer SSR owns the seven-column and sticky markup, identity and named
+actions, v9 model IDs, accepted page ordering and denied selection. The
+shared list suite retains shared layout and the isolated ResizeObserver
+test. Browser checks verify the actual scroll and sticky geometry using the
+existing authenticated session.
 
 The canonical Customer presentation browser uses the seven shared tracks and
 a held GET to check real horizontal scroll and the same absolute header/body
