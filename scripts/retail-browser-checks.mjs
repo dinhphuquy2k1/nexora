@@ -563,7 +563,7 @@ export async function verifyRetailBrowser({
         const repeated = await inspectShell(520);
         await closeOverlay();
         checks.step("RETAIL_OVERLAY_DETAIL");
-        await click("Xem chi tiết kiện hàng FIXTURE0000");
+        await click("Xem chi tiết kiện FIXTURE0000");
         await until(
           "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
         );
@@ -833,6 +833,7 @@ export async function verifyRetailBrowser({
           }
         : undefined,
     });
+    await verifyListPresentation(evaluate, { requireRow: true });
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1280,
       height: 800,
