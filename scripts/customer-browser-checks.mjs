@@ -1403,6 +1403,7 @@ export async function verifyCustomerBrowser({
         'Array.from(document.querySelectorAll("dialog[open] button")).some(b=>b.textContent.trim()==="Thử lưu lại"&&!b.disabled)',
       );
       assert.equal(counts().responses, 1);
+      assert.equal(profilePatches - beforeDraft, 1);
       assert.equal(
         await evaluate(
           'document.querySelector("dialog[open] footer button[type=submit]")?.disabled === true',
@@ -1430,9 +1431,18 @@ export async function verifyCustomerBrowser({
       await until('!document.querySelector("dialog[open]")');
       await ready();
       assert.equal(counts().responses, 2, "Exactly one explicit user retry");
+      assert.equal(profilePatches - beforeDraft, 2);
     });
     const inactive = (await readDetail()).customer;
     assert.equal(inactive.status, "INACTIVE");
+    assert.equal(inactive.note, "Ghi chú thử nghiệm");
+    for (const field of ["id", "code", "name", "phone", "email"]) {
+      assert.equal(
+        inactive[field],
+        baselineDetail[field],
+        `Preserves ${field}`,
+      );
+    }
     assert.deepEqual(
       inactive.addresses,
       baselineDetail.addresses,
@@ -1490,9 +1500,14 @@ export async function verifyCustomerBrowser({
     await until('!document.querySelector("dialog[open]")');
     await ready();
     step("SET_DEFAULT");
+    const setDefaultSelector = `article[data-address-id="${added.id}"] button[aria-label^="Đặt làm mặc định: "]`;
+    const setDefaultName = await evaluate(
+      `document.querySelector(${JSON.stringify(setDefaultSelector)}).getAttribute("aria-label")`,
+    );
+    assert.equal(setDefaultName, "Đặt làm mặc định: Nhãn thử nghiệm");
     step("SET_DEFAULT_LOST_RESPONSE_RECOVERY");
     await loseOneCommittedResponse("PUT", async (counts) => {
-      await click("Đặt làm mặc định: Nhãn thử nghiệm");
+      await click(setDefaultName);
       await until(
         'Array.from(document.querySelectorAll("main button")).some(b=>b.textContent.trim()==="Đã kiểm tra xong"&&!b.disabled)',
       );

@@ -33,7 +33,7 @@ function getMonogram(name: string) {
 }
 const unnamedAddress = "Địa chỉ nhận hàng";
 function addressLabel(label: string | null) {
-  return label?.trim() || unnamedAddress;
+  return label?.replace(/\s+/gu, " ").trim() || unnamedAddress;
 }
 function customerDate(value: string) {
   const d = new Date(value);

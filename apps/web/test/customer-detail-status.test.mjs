@@ -169,6 +169,7 @@ test("all address buttons identify the persisted card, including duplicate and u
     null,
     null,
     "Kho hàng (2)",
+    "Kho  hàng",
   ].map((label, index) => ({
     id: "stored-" + index,
     label,
@@ -195,6 +196,7 @@ test("all address buttons identify the persisted card, including duplicate and u
     "Địa chỉ nhận hàng (4)",
     "Địa chỉ nhận hàng (5)",
     "Kho hàng (2)",
+    "Kho hàng (7)",
   ];
   for (const [index, [, , markup]] of cards.entries()) {
     const labels = [
