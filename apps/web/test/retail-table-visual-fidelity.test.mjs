@@ -123,6 +123,13 @@ test("Retail projects controlled selection for identical tracking codes by UUID"
     }),
   );
   assert.match(html, /aria-label="Chọn tất cả kiện trên trang này"/);
+  for (const position of [1, 2]) {
+    assert.ok(
+      html.includes(
+        `aria-label="Chọn kiện ${baseRow.trackingCode} (dòng ${position})"`,
+      ),
+    );
+  }
   assert.match(
     html,
     /<tr[^>]*data-package-id="00000000-0000-4000-8000-000000000292"[^>]*data-selected="false"/,
@@ -130,10 +137,8 @@ test("Retail projects controlled selection for identical tracking codes by UUID"
   assert.ok(
     html.includes(`data-package-id="${baseRow.id}" data-selected="true"`),
   );
-  assert.match(
-    html,
-    /disabled[^>]*aria-label="Chia sẻ kiện hàng chưa khả dụng"|aria-label="Chia sẻ kiện hàng chưa khả dụng"[^>]*disabled/,
-  );
+  assert.match(html, /aria-disabled="true"[^>]*aria-label="Chia sẻ kiện/);
+  assert.match(html, />Chia sẻ kiện hàng chưa khả dụng<\/span>/);
   assert.match(html, /statusUnknown[^"]*"[^>]*>[\s\S]*?Chưa xác định/);
   assert.match(html, /data-mobile-shipment[^>]*data-selected="true"/);
 });

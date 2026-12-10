@@ -276,7 +276,7 @@ export async function verifyRetailSticky({
     true,
   );
   await evaluate(
-    "document.querySelector('table').parentElement.scrollTop=0;true",
+    "document.querySelector('table').parentElement.scrollTo(0, 0);true",
   );
   await listFrames(evaluate);
   await click("Tùy chỉnh cột hiển thị");
@@ -293,6 +293,11 @@ export async function verifyRetailSticky({
     "tbody tr[data-package-id] td[data-column=actions] button:first-of-type",
     "tbody tr[data-package-id] td[data-column=trackingCode] button",
   ]) {
+    const hit = await evaluate(`(()=>{
+      const button=document.querySelector(${JSON.stringify(selector)}), rect=button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
+    })()`);
+    assert.equal(hit, true, `Detail pointer reaches ${selector}`);
     await pickerPointer(send, evaluate, selector);
     await until(
       "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
@@ -623,6 +628,18 @@ export async function verifyRetailSelection({
   await ready(1);
   await until(`document.querySelectorAll('${pageRows}').length===10`);
   assert.deepEqual(await selectedIds(), firstSelection);
+  const axWithDuplicateTracking = await send("Accessibility.getFullAXTree");
+  const duplicateNames = axWithDuplicateTracking.nodes
+    .filter(
+      (entry) =>
+        entry.role?.value === "checkbox" &&
+        entry.name?.value?.startsWith(firstTracking + " (dòng "),
+    )
+    .map((entry) => entry.name.value);
+  assert.deepEqual(duplicateNames, [
+    firstTracking + " (dòng 1)",
+    firstTracking + " (dòng 6)",
+  ]);
 
   await viewport(390, 420);
   await capture?.("mobile-low", 390, 420);
@@ -719,6 +736,9 @@ export async function verifyRetailSelection({
   await expectCount(2);
   await click("Bỏ chọn tất cả");
   await expectCount(0);
+  await until(
+    `document.activeElement.matches('select[aria-label="Số dòng mỗi trang"]') && document.querySelector('[data-retail-selection-announcement]').textContent === 'Chưa chọn kiện nào.'`,
+  );
   assert.deepEqual(await selectedIds(), []);
   await click("Trang trước");
   await ready(1);

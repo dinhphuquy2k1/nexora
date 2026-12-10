@@ -190,18 +190,31 @@ export function RetailPackageTable({
     },
     [someSelected, allSelected],
   );
-  const renderSelection = (row: (typeof rows)[number]) => (
-    <span data-retail-row-selection>
-      <Checkbox
-        className={styles.selectionCheckbox}
-        aria-label={`Chọn kiện ${row.original.trackingCode}`}
-        checked={row.getIsSelected()}
-        disabled={!selectionEnabled || !row.getCanSelect()}
-        onChange={(event) => row.toggleSelected(event.currentTarget.checked)}
-      />
-    </span>
-  );
+  const trackingLabel = (trackingCode: string) =>
+    trackingCode.trim().replace(/\s+/gu, " ");
+  const trackingCounts = new Map<string, number>();
+  for (const row of rows) {
+    const label = trackingLabel(row.original.trackingCode);
+    trackingCounts.set(label, (trackingCounts.get(label) ?? 0) + 1);
+  }
+  const renderSelection = (row: (typeof rows)[number]) => {
+    const label = trackingLabel(row.original.trackingCode);
+    const position =
+      (trackingCounts.get(label) ?? 0) > 1 ? ` (dòng ${row.index + 1})` : "";
+    return (
+      <span data-retail-row-selection>
+        <Checkbox
+          className={styles.selectionCheckbox}
+          aria-label={`Chọn kiện ${label}${position}`}
+          checked={row.getIsSelected()}
+          disabled={!selectionEnabled || !row.getCanSelect()}
+          onChange={(event) => row.toggleSelected(event.currentTarget.checked)}
+        />
+      </span>
+    );
+  };
   const customerAssignmentDescriptionId = useId();
+  const shareDescriptionId = useId();
   const renderCustomer = (row: RetailRow, mobile = false) => (
     <CustomerCell
       row={row}
@@ -240,6 +253,9 @@ export function RetailPackageTable({
   // In horizontal overflow the fixed-layout colgroup uses its configured widths.
   return (
     <>
+      <span id={shareDescriptionId} className={styles.srOnly}>
+        {shareUnavailable}
+      </span>
       {busy && (
         <span role="status" className={styles.srOnly}>
           Đang tải danh sách kiện lẻ…
@@ -402,8 +418,10 @@ export function RetailPackageTable({
                               <Button
                                 presentation="compact"
                                 tone="subtle"
-                                disabled
-                                aria-label={shareUnavailable}
+                                className={styles.shareAction}
+                                aria-disabled="true"
+                                aria-label={`Chia sẻ kiện ${pkg.trackingCode}`}
+                                aria-describedby={shareDescriptionId}
                                 title={shareUnavailable}
                               >
                                 <Share2 aria-hidden="true" />

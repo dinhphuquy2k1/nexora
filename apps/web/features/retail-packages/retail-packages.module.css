@@ -233,6 +233,15 @@
   gap: var(--space-1);
 }
 
+.rowActions button.shareAction[aria-disabled="true"] {
+  background: transparent;
+  color: var(--color-table-action-text-subtle);
+  cursor: not-allowed;
+}
+.shareAction svg {
+  opacity: 0.45;
+}
+
 /* Empty and error states */
 .emptyState {
   flex: 1 1 auto;

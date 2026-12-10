@@ -483,6 +483,6 @@ accent indicator only within Retail. Selection and Tracking are the sticky
 leading tracks. The 40px system track defines the Tracking offset during
 horizontal overflow, and the 184px Tracking column keeps Copy accessible.
 Actions can be hidden through the existing picker. Eye is interactive and
-Share uses the disabled compact Button. Selected table cells and mobile cards
+Share uses a focusable, unavailable compact Button with a described state. Selected table cells and mobile cards
 use the same light accent surface, including pinned cells. Canonical stage text
 accompanies badge colors, and unknown status uses a separate neutral variant.

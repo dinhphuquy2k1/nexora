@@ -56,12 +56,13 @@ and geometry, plus browser coverage.
 
 ## Evidence
 
-| Claim                       | Evidence                                                                                                                                                                                               | Date       | Result |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
-| Source provenance           | Fetched main d50044687ed01ef65f0849185c6db33f4064ef84 and verified the supplied ZIP checksum against the contract.                                                                                     | 2026-12-10 | PASS   |
-| Test-first baseline         | Three targeted SSR assertions failed on the original product code. Chromium fixture baseline rendered the original index/Eye track and no row checkboxes.                                              | 2026-12-10 | FAIL   |
-| Focused Retail tests        | The 183 Retail Node tests passed after the implementation and migration of physical column-count assertions.                                                                                           | 2026-12-10 | PASS   |
-| Selection browser scenarios | Real Chromium with the isolated Retail fixture passed cross-page accumulation and page-local toggles, held-read gating, native mixed state, UUID identity, search, session/API and mobile interaction. | 2026-12-10 | PASS   |
+| Claim                           | Evidence                                                                                                                                                                                               | Date       | Result |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Source provenance               | Fetched main d50044687ed01ef65f0849185c6db33f4064ef84 and verified the supplied ZIP checksum against the contract.                                                                                     | 2026-12-10 | PASS   |
+| Test-first baseline             | Three targeted SSR assertions failed on the original product code. Chromium fixture baseline rendered the original index/Eye track and no row checkboxes.                                              | 2026-12-10 | FAIL   |
+| Focused Retail tests            | The 183 Retail Node tests passed after the implementation and migration of physical column-count assertions.                                                                                           | 2026-12-10 | PASS   |
+| Selection browser scenarios     | Real Chromium with the isolated Retail fixture passed cross-page accumulation and page-local toggles, held-read gating, native mixed state, UUID identity, search, session/API and mobile interaction. | 2026-12-10 | PASS   |
+| Independent review reproduction | The narrow SSR assertions first reproduced identical checkbox names for equal codes and the native disabled Share control, then passed with distinct accessible names and the described control.       | 2026-12-10 | PASS   |
 
 Exact-source build provenance, screenshots, independent review and hosted
 checks are recorded in the pull request. Generated artifacts stay outside Git.

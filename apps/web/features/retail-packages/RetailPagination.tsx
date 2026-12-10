@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { ListPaginationFooter } from "../../components/list/ListPaginationFooter.tsx";
 import listLayout from "../../components/list/ListLayout.module.css";
 import { Button, Pager, Select } from "@nexora/ui";
@@ -29,12 +30,23 @@ export function RetailPagination({
   selectedCount?: number;
   onClearSelection?: () => void;
 }) {
+  const pageSizeRef = useRef<HTMLSelectElement>(null);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
   const rangeDisplay = unavailable || page > pages ? "—" : `${start}–${end}`;
   return (
     <ListPaginationFooter>
+      <span
+        className={styles.srOnly}
+        role="status"
+        aria-atomic="true"
+        data-retail-selection-announcement
+      >
+        {selectedCount > 0
+          ? `Đã chọn ${selectedCount} kiện`
+          : "Chưa chọn kiện nào."}
+      </span>
       <Pager
         page={page}
         pages={pageWindow(page, pages)}
@@ -85,6 +97,7 @@ export function RetailPagination({
             <label className={listLayout.pageSizeLabel}>
               <span>Số dòng:</span>
               <Select
+                ref={pageSizeRef}
                 aria-label="Số dòng mỗi trang"
                 value={pageSize}
                 onChange={(e) => onSize(Number(e.target.value))}
@@ -98,17 +111,16 @@ export function RetailPagination({
             </label>
             {selectedCount > 0 && (
               <div className={styles.selectionSummary}>
-                <span
-                  role="status"
-                  aria-atomic="true"
-                  data-retail-selected-count={selectedCount}
-                >
+                <span data-retail-selected-count={selectedCount}>
                   Đã chọn <strong>{selectedCount}</strong> kiện
                 </span>
                 <Button
                   presentation="inline"
                   tone="accent-strong"
-                  onClick={onClearSelection}
+                  onClick={() => {
+                    onClearSelection?.();
+                    pageSizeRef.current?.focus();
+                  }}
                 >
                   Bỏ chọn tất cả
                 </Button>

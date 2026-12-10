@@ -1051,13 +1051,14 @@ export async function verifyRetailBrowser({
     const assign =
       "tbody tr[data-package-id]:last-of-type [data-column=customer] button";
     const eyeButton = `${rowPrefix} [data-column=actions] button:first-of-type`;
-    const shareButton = `${rowPrefix} [data-column=actions] button:disabled`;
+    const shareButton = `${rowPrefix} [data-column=actions] button[aria-disabled=true]`;
     const trackingButton = `${rowPrefix} [data-column=trackingCode] button:first-of-type`;
     const focusTargets = [
       `${rowPrefix} [data-column=selection] input`,
       trackingButton,
       copyButton,
       eyeButton,
+      shareButton,
       `${rowPrefix} [data-column=customer] a`,
       pencil,
       moreButton,
@@ -1089,7 +1090,7 @@ export async function verifyRetailBrowser({
     );
     for (const [selector, name, disabled] of [
       [eyeButton, `Xem chi tiết kiện ${trackingCode}`, false],
-      [shareButton, "Chia sẻ kiện hàng chưa khả dụng", true],
+      [shareButton, `Chia sẻ kiện ${trackingCode}`, true],
       [focusTargets[1], `Xem lộ trình: ${trackingCode}`, false],
       [copyButton, `Sao chép mã vận đơn ${trackingCode}`, false],
       [pencil, `Thay đổi khách hàng liên kết cho kiện ${trackingCode}`, false],
@@ -1103,6 +1104,9 @@ export async function verifyRetailBrowser({
       const action = await actionAX(selector);
       assert.equal(action.name, name);
       assert.equal(action.disabled, disabled);
+      if (selector === shareButton) {
+        assert.equal(action.description, "Chia sẻ kiện hàng chưa khả dụng");
+      }
       assert.doesNotMatch(String(action.description ?? ""), /Chưa triển khai/);
     }
     const contrast = {
@@ -1167,6 +1171,22 @@ export async function verifyRetailBrowser({
         return b.left-ring>=port.left&&b.right+ring<=port.right&&e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
       })()`);
       assert.equal(focused, true, `visible compact focus ${target}`);
+      if (target === shareButton) {
+        const requests = await evaluate("window.__retailFixture.events.length");
+        await key("Enter");
+        await key(" ");
+        await pickerPointer(send, evaluate, shareButton);
+        assert.equal(
+          await evaluate("window.__retailFixture.events.length"),
+          requests,
+        );
+        assert.equal(
+          await evaluate(
+            "!!document.querySelector('dialog[open], [data-retail-share-popover]')",
+          ),
+          false,
+        );
+      }
       if (target === copyButton || target === moreButton) {
         const state = await evaluate(browserContrastExpression(target));
         assert.equal(state.color, subtleForeground);
@@ -2550,6 +2570,31 @@ export async function verifyRetailBrowser({
         SYNTHETIC_PACKAGES.filter((p) => !p[field]).length,
       );
     }
+    const badgeColors = [];
+    for (let index = 0; index < referenceCells.length; index++) {
+      const selector = `tbody tr[data-package-id]:nth-of-type(${index + 1}) [class*="statusBadge"]`;
+      const badge = await evaluate(browserContrastExpression(selector));
+      assert.ok(
+        badge.ratio >= 4.5,
+        `Status text contrast for ${referenceCells[index].status}`,
+      );
+      assert.ok(parseFloat(badge.height) >= 16, "Status badge height");
+      badgeColors.push({
+        status: referenceCells[index].status,
+        background: badge.backgroundColor,
+        ratio: badge.ratio,
+        height: badge.height,
+      });
+    }
+    assert.ok(
+      new Set(badgeColors.map(({ background }) => background)).size >= 5,
+    );
+    assert.notEqual(
+      badgeColors.find(({ status }) => status === "Chưa xác định")?.background,
+      badgeColors.find(({ status }) => status === "Đang đến kho gửi")
+        ?.background,
+    );
+    console.log("RETAIL_STATUS_BADGES_PASS", JSON.stringify(badgeColors));
     await snapshot("reference-sample");
 
     // =========================================================================
