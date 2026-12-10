@@ -1410,6 +1410,13 @@ export async function verifyCustomerBrowser({
         ),
         true,
       );
+      assert.equal(
+        await evaluate(
+          'document.querySelector("dialog[open] [role=status][aria-atomic=true]").textContent.trim()',
+        ),
+        "",
+        "Unknown writes are explained by the recovery notice, not by the draft advisory",
+      );
       await capturePng(`${prefix}-edit-recovery-disabled.png`);
       await click("Thử lưu lại");
       await until(

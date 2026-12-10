@@ -706,7 +706,8 @@ and reveals invalid fields before focusing them. Edit uses native status
 radios for the controlled draft and saves through the existing profile PATCH.
 When an active Customer is about to be deactivated, the Edit drawer announces
 the unsaved change and labels submit “Lưu và ngừng hoạt động”. Reverting the
-radio clears the advisory. Changing a radio alone sends no request.
+radio clears the advisory. The advisory is hidden while a write is pending or
+being reconciled. Changing a radio alone sends no request.
 The supplemental card reports when the email or note is populated.
 A short notice explains that saved addresses are managed on Customer Detail.
 Address-only drawers retain their independent presentation.

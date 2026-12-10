@@ -424,7 +424,7 @@ export function CustomerDrawer({
               />
               {customer && (
                 <div role="status" aria-atomic="true">
-                  {deactivating && (
+                  {deactivating && mutation.phase === "idle" && (
                     <p
                       className={`${styles.notice} ${styles.deactivationNotice}`}
                     >
