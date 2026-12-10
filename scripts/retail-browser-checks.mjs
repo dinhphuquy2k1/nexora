@@ -2909,7 +2909,8 @@ export async function verifyRetailBrowser({
     // INT06 pending search immediately disables triggers
     await click("Làm mới dữ liệu");
     await until(
-      "document.querySelectorAll('[data-customer-projection=\"inconsistent\"]').length===0",
+      `${readyExpr} && document.querySelectorAll('[data-customer-projection="inconsistent"]').length===0 &&
+        document.querySelector('${row2Prefix} [data-column=customer] button')?.disabled===false`,
     );
     await type("Tìm kiếm kiện lẻ", "FIXTURE");
     assert.equal(
