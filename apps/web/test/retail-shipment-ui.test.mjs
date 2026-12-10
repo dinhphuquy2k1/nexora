@@ -85,7 +85,7 @@ test("Retail page uses authoritative rows/counts and only allowed disabled/UNKNO
   );
   assert.match(html, /Chưa xác định/);
   assert.doesNotMatch(html, /Tài khoản chính|Shipment API chưa khả dụng/);
-  assert.equal((html.match(/<col /g) || []).length, 20);
+  assert.equal((html.match(/<col /g) || []).length, 21);
   assert.match(
     html.match(/<button[^>]*id="retail-tab-disputed"[^>]*>/)[0],
     /title="Chưa hỗ trợ"/,
@@ -130,7 +130,7 @@ test("Retail loading/error/empty states remain inside the existing table layout"
       React.createElement(RetailPackageListPage, { api: {} }),
     );
     assert.ok(html.includes(text), text);
-    assert.equal((html.match(/<col /g) || []).length, 20);
+    assert.equal((html.match(/<col /g) || []).length, 21);
   }
 });
 test("Retail drawer reads exact item price, fee lines and observed history without fictitious steps", () => {
@@ -218,10 +218,10 @@ test("Retail loading uses five semantic visible-column skeleton rows and mobile 
   const rows = html.match(/<tr[^>]*data-skeleton="true"[\s\S]*?<\/tr>/g);
   for (const row of rows) {
     assert.match(row, /aria-hidden="true"/);
-    assert.equal((row.match(/<td/g) || []).length, 20);
+    assert.equal((row.match(/<td/g) || []).length, 21);
     assert.doesNotMatch(row, /data-column="carrier"/);
   }
-  assert.equal((html.match(/<th /g) || []).length, 20);
+  assert.equal((html.match(/<th /g) || []).length, 21);
 });
 
 test("Retail skeleton follows arbitrary visible-column order; retained rows remain pending", () => {
@@ -241,8 +241,8 @@ test("Retail skeleton follows arbitrary visible-column order; retained rows rema
   const html = render(
     React.createElement(RetailPackageTable, { ...props, paginated: [] }),
   );
-  assert.equal((html.match(/<td /g) || []).length, 10);
-  assert.equal((html.match(/<col /g) || []).length, 2);
+  assert.equal((html.match(/<td /g) || []).length, 15);
+  assert.equal((html.match(/<col /g) || []).length, 3);
   const { RetailPackageListPage } = loaded("RetailPackageListPage", {
     data,
     status: "loading",
@@ -265,7 +265,7 @@ test("UNKNOWN warning lives below the persistent header and outside decorative s
     refresh() {},
   });
   const html = render(React.createElement(RetailPackageListPage, { api: {} }));
-  assert.match(html, /<tbody><tr data-read-notice="true"><td colSpan="20"><p/);
+  assert.match(html, /<tbody><tr data-read-notice="true"><td colSpan="21"><p/);
   assert.match(html, /5 kiện có trạng thái chưa xác định từ hãng/);
   assert.equal((html.match(/<tr[^>]*data-skeleton="true"/g) || []).length, 5);
 });

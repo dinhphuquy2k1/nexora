@@ -17,21 +17,22 @@ const base = {
   assignmentDisabled: true,
   onAssignCustomer: () => {},
 };
-const index = RETAIL_PACKAGE_COLUMNS.find((c) => c.id === "index"),
+const actions = RETAIL_PACKAGE_COLUMNS.find((c) => c.id === "actions"),
   tracking = RETAIL_PACKAGE_COLUMNS.find((c) => c.id === "trackingCode");
 const html = (props) =>
   render(React.createElement(RetailPackageTable, { ...base, ...props }));
-test("Retail sticky header/body share configured index offset and preserve optional index", () => {
-  for (const width of [index.width, 72]) {
-    const s = html({ visibleColumns: [{ ...index, width }, tracking] });
-    assert.ok(s.includes(`--_retail-tracking-offset:${width}px`));
+test("Retail always pins the 40px system selection track next to Tracking", () => {
+  assert.ok(actions);
+  for (const visibleColumns of [[tracking, actions], [tracking]]) {
+    const s = html({ visibleColumns });
+    assert.ok(s.includes("--_retail-tracking-offset:40px"));
     assert.match(
       s,
-      /<th[^>]*data-column="index"[^>]*class="[^"]*stickyIndex[^"]*alignCenter/,
+      /<th[^>]*data-column="selection"[^>]*class="[^"]*stickySelection/,
     );
     assert.match(
       s,
-      /<td[^>]*data-column="index"[^>]*class="[^"]*indexCell[^"]*alignCenter[^"]*stickyIndex/,
+      /<td[^>]*data-column="selection"[^>]*class="[^"]*stickySelection/,
     );
     assert.match(
       s,
@@ -41,26 +42,26 @@ test("Retail sticky header/body share configured index offset and preserve optio
       s,
       /<td[^>]*data-column="trackingCode"[^>]*class="[^"]*stickyTracking/,
     );
+    assert.doesNotMatch(s, /data-column="actions"[^>]*sticky/);
   }
-  const hidden = html({ visibleColumns: [tracking] });
-  assert.ok(hidden.includes("--_retail-tracking-offset:0px"));
-  assert.doesNotMatch(hidden, /data-column="index"/);
-  assert.equal(index.required, undefined);
   assert.equal(tracking.required, true);
+  assert.equal(RETAIL_PACKAGE_COLUMNS.length, 21);
+  assert.ok(!RETAIL_PACKAGE_COLUMNS.some((c) => c.id === "selection"));
 });
-test("Retail five-row skeleton shares both sticky classes; notices and empty colspans stay ordinary", () => {
+test("Retail five-row skeleton shares both sticky tracks and counts the system column", () => {
   const s = html({
-    visibleColumns: [index, tracking],
+    visibleColumns: [tracking, actions ?? tracking],
     loading: true,
     paginated: [],
     notice: React.createElement("p", null, "Notice"),
   });
   assert.equal((s.match(/data-skeleton="true"/g) ?? []).length, 5);
-  assert.equal((s.match(/class="[^"]*stickyIndex/g) ?? []).length, 6);
+  assert.equal((s.match(/class="[^"]*stickySelection/g) ?? []).length, 6);
   assert.equal((s.match(/class="[^"]*stickyTracking/g) ?? []).length, 6);
-  assert.match(s, /<tr data-read-notice="true"><td colSpan="2"><p>Notice/);
-  assert.match(s, /data-placeholder="index"/);
+  assert.match(s, /<tr data-read-notice="true"><td colSpan="3"><p>Notice/);
+  assert.match(s, /data-placeholder="selection"/);
   assert.match(s, /data-placeholder="trackingCode"/);
-  const empty = html({ visibleColumns: [index, tracking], paginated: [] });
-  assert.equal((empty.match(/class="[^"]*stickyIndex/g) ?? []).length, 1);
+  const empty = html({ visibleColumns: [tracking], paginated: [] });
+  assert.equal((empty.match(/class="[^"]*stickySelection/g) ?? []).length, 1);
+  assert.match(empty, /<td colSpan="2"/);
 });

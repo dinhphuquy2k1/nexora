@@ -165,12 +165,13 @@ export async function verifyRetailLoading({
     if (width >= 768) {
       for (const offset of [0, 180]) {
         const sticky = await evaluate(
-          `(()=>{const scroll=document.querySelector('[class*="tableScroll"]');scroll.scrollLeft=${offset};const th=scroll.querySelector('th[data-column="trackingCode"]'),body=scroll.querySelector('tr[data-package-id] td[data-column="trackingCode"]');return{indexWidth:scroll.querySelector('th[data-column="index"]')?.getBoundingClientRect().width??0,left:th.getBoundingClientRect().left-scroll.getBoundingClientRect().left,position:getComputedStyle(th).position,shadow:getComputedStyle(th).boxShadow,bodyShadow:getComputedStyle(body).boxShadow}})()`,
+          `(()=>{const scroll=document.querySelector('[class*="tableScroll"]');scroll.scrollLeft=${offset};const th=scroll.querySelector('th[data-column="trackingCode"]'),body=scroll.querySelector('tr[data-package-id] td[data-column="trackingCode"]');return{selectionWidth:scroll.querySelector('th[data-column="selection"]')?.getBoundingClientRect().width??0,left:th.getBoundingClientRect().left-scroll.getBoundingClientRect().left,position:getComputedStyle(th).position,shadow:getComputedStyle(th).boxShadow,bodyShadow:getComputedStyle(body).boxShadow}})()`,
         );
         assert.equal(sticky.position, "sticky");
         assert.equal(sticky.shadow, "none");
         assert.notEqual(sticky.bodyShadow, "none");
-        if (offset) assert.ok(Math.abs(sticky.left - sticky.indexWidth) < 2);
+        if (offset)
+          assert.ok(Math.abs(sticky.left - sticky.selectionWidth) < 2);
       }
     }
     let prior = await measure();

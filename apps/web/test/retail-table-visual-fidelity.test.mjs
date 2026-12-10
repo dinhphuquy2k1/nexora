@@ -26,7 +26,7 @@ const linkedRow = {
 };
 
 const cols = RETAIL_PACKAGE_COLUMNS.filter((c) =>
-  ["index", "trackingCode", "customer", "carrier", "productName"].includes(
+  ["actions", "trackingCode", "customer", "carrier", "productName"].includes(
     c.id,
   ),
 );
@@ -94,4 +94,46 @@ test("linked and unlinked Retail rows expose distinct customer actions", () => {
       ),
     ),
   );
+});
+
+test("Retail projects controlled selection for identical tracking codes by UUID", () => {
+  const second = {
+    ...baseRow,
+    id: "00000000-0000-4000-8000-000000000292",
+    status: null,
+    statusText: "Chưa xác định",
+  };
+  const html = render(
+    React.createElement(RetailPackageTable, {
+      paginated: [second, baseRow],
+      visibleColumns: [
+        ...cols,
+        RETAIL_PACKAGE_COLUMNS.find((c) => c.id === "status"),
+      ],
+      rowSelection: {
+        [baseRow.id]: true,
+        "00000000-0000-4000-8000-000000000293": true,
+      },
+      selectionEnabled: true,
+      onRowSelectionChange() {},
+      onDetail() {},
+      unavailable: false,
+      assignmentDisabled: true,
+      onAssignCustomer() {},
+    }),
+  );
+  assert.match(html, /aria-label="Chọn tất cả kiện trên trang này"/);
+  assert.match(
+    html,
+    /<tr[^>]*data-package-id="00000000-0000-4000-8000-000000000292"[^>]*data-selected="false"/,
+  );
+  assert.ok(
+    html.includes(`data-package-id="${baseRow.id}" data-selected="true"`),
+  );
+  assert.match(
+    html,
+    /disabled[^>]*aria-label="Chia sẻ kiện hàng chưa khả dụng"|aria-label="Chia sẻ kiện hàng chưa khả dụng"[^>]*disabled/,
+  );
+  assert.match(html, /statusUnknown[^"]*"[^>]*>[\s\S]*?Chưa xác định/);
+  assert.match(html, /data-mobile-shipment[^>]*data-selected="true"/);
 });

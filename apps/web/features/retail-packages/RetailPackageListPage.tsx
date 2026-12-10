@@ -37,6 +37,8 @@ import {
   type TabBarItem,
   type CssTokenReference,
 } from "@nexora/ui";
+import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import { emptyRetailRowSelection } from "./retail-table-model.ts";
 import type { ColumnVisibility, RetailRow, RetailTabKey } from "./types.ts";
 import {
   STATUS_TABS,
@@ -119,6 +121,7 @@ export function RetailPackageListPage({
 
   const assignment = useShipmentCustomerAssignment({ api });
   const requiredReadRevision = useRef(0);
+  const selectionAdmissionRef = useRef<object | null>(null);
   const overlayReservationRef = useRef<"assignment" | "detail" | null>(null);
   const committedAdmissionRef = useRef<{
     workspaceEpoch: number;
@@ -145,6 +148,7 @@ export function RetailPackageListPage({
   const refresh = read.refresh;
   const handleRefresh = useCallback(() => {
     committedAdmissionRef.current = null;
+    selectionAdmissionRef.current = null;
     const revision = refresh();
     requiredReadRevision.current = revision;
     setDetailRevision((c) => c + 1);
@@ -167,6 +171,14 @@ export function RetailPackageListPage({
     api: ShipmentApi;
     revision: number;
   } | null>(null);
+  const [selection, setSelection] = useState<{
+    scope: string | null;
+    api: ShipmentApi;
+    ids: RowSelectionState;
+  }>({ scope: null, api, ids: emptyRetailRowSelection });
+  const clearSelection = useCallback(() => {
+    setSelection((current) => ({ ...current, ids: emptyRetailRowSelection }));
+  }, []);
   const manualLock = useRef(false);
   const manualRefreshing =
     manualIntent !== null &&
@@ -187,9 +199,18 @@ export function RetailPackageListPage({
     if (manualLock.current || invalid || read.loading || read.status === "idle")
       return;
     manualLock.current = true;
+    clearSelection();
     const revision = handleRefresh();
     setManualIntent({ identity, api, revision });
-  }, [invalid, read.loading, read.status, handleRefresh, identity, api]);
+  }, [
+    invalid,
+    read.loading,
+    read.status,
+    handleRefresh,
+    identity,
+    api,
+    clearSelection,
+  ]);
   useEffect(() => {
     if (!manualIntent) return;
     if (
@@ -272,6 +293,7 @@ export function RetailPackageListPage({
 
   const handleSearchChange = (value: string) => {
     committedAdmissionRef.current = null;
+    selectionAdmissionRef.current = null;
     const val = value.slice(0, 200);
     setSearchDraft(val);
     if (debounceTimerRef.current) {
@@ -345,6 +367,55 @@ export function RetailPackageListPage({
       denied: listAccessDenied,
     };
   }, [currentEpoch, api, listAccessDenied]);
+
+  // Server page and size belong to read identity, not to selection scope.
+  const selectionScope =
+    invalid || listAccessDenied
+      ? null
+      : JSON.stringify([currentEpoch, query.status, query.search]);
+  const sameSelectionScope =
+    selection.scope === selectionScope && selection.api === api;
+  if (!sameSelectionScope) {
+    setSelection({ scope: selectionScope, api, ids: emptyRetailRowSelection });
+  }
+  const selectionVisible =
+    sameSelectionScope &&
+    selectionScope !== null &&
+    !navigationError &&
+    searchDraft === query.search;
+  const rowSelection = selectionVisible
+    ? selection.ids
+    : emptyRetailRowSelection;
+  const selectionEnabled =
+    selectionVisible && hasAuthorizedReadyRead && !manualRefreshing;
+  const selectionAdmission = useMemo(
+    () =>
+      selectionEnabled ? { key: read.key, revision: read.revision } : null,
+    [selectionEnabled, read.key, read.revision],
+  );
+  useLayoutEffect(() => {
+    selectionAdmissionRef.current = selectionAdmission;
+    return () => {
+      selectionAdmissionRef.current = null;
+    };
+  }, [selectionAdmission]);
+  const changeSelection: OnChangeFn<RowSelectionState> = (updater) => {
+    if (
+      !selectionAdmission ||
+      selectionAdmissionRef.current !== selectionAdmission ||
+      selectionAdmission.revision < requiredReadRevision.current ||
+      currentEpoch !== getCurrentSessionEpoch()
+    ) {
+      return;
+    }
+    setSelection((current) => {
+      if (current.scope !== selectionScope || current.api !== api)
+        return current;
+      const ids =
+        typeof updater === "function" ? updater(current.ids) : updater;
+      return { ...current, ids };
+    });
+  };
 
   const canRequestAssignment = useCallback(() => {
     const access = listAccessRef.current;
@@ -929,6 +1000,9 @@ export function RetailPackageListPage({
         )}
         <RetailPackageTable
           paginated={rows}
+          rowSelection={rowSelection}
+          onRowSelectionChange={changeSelection}
+          selectionEnabled={selectionEnabled}
           visibleColumns={visibleColumns(visibility)}
           onDetail={handleOpenDetail}
           customerMenuId={customerMenuId}
@@ -959,6 +1033,8 @@ export function RetailPackageListPage({
           unavailable={unavailable}
           onPage={(page) => change({ page })}
           onSize={(pageSize) => change({ pageSize, page: 1 })}
+          selectedCount={Object.keys(rowSelection).length}
+          onClearSelection={clearSelection}
         />
       </section>
       {activeMenu && (

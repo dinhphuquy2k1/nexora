@@ -475,3 +475,14 @@ follow each column's alignment and retain the existing loading policy.
 - **Base UI Floating Sizing**: `SearchableCombobox.module.css` consumes Base UI runtime variables (`--anchor-width`, `--available-width`, `--available-height`) scoped exclusively inside `packages/ui/src/SearchableCombobox.module.css` (registered in `apps/web/test/form-control-contracts.test.mjs` and `apps/web/test/shared-ui.test.mjs`) so closed width follows container constraints, open popup matches anchor width cleanly up to `--available-width`, and long text truncates safely.
 - **Option and feedback geometry**. Each Base UI option uses the public 36/40/48 px minimum with 8 px vertical and 12 px horizontal padding. Rows and rich selected content grow with content. The list owns 4 px padding at each scroll edge within the 224 px viewport. The footer and pagination feedback sit outside the scroll region.
 - **Option states**. Unselected hover and highlight use surface-muted. Selection uses accent-light and the shared Check. Base UI keyboard highlight adds the full inset focus-ring token, and pointer hover over a selected row adds no decoration. The option divider uses surface-subtle. The approved `#eef2f6` default option avatar background alias (`--_assignment-option-avatar-bg`) and `--color-border-subtle` metadata dot exception live strictly in the NEXORA-079 reference fixture (`apps/web/test/fixtures/searchable-combobox-reference.module.css`) and production `apps/web/features/customers/CustomerPicker.module.css` (reused by the Task 01 modal fixture), while white initials sit on the selected orange avatar and all other production modules stay strictly token-based.
+
+### Retail row selection — NEXORA-091
+
+The native shared Checkbox keeps its default target size and receives the
+accent indicator only within Retail. Selection and Tracking are the sticky
+leading tracks. The 40px system track defines the Tracking offset during
+horizontal overflow, and the 184px Tracking column keeps Copy accessible.
+Actions can be hidden through the existing picker. Eye is interactive and
+Share uses the disabled compact Button. Selected table cells and mobile cards
+use the same light accent surface, including pinned cells. Canonical stage text
+accompanies badge colors, and unknown status uses a separate neutral variant.

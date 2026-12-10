@@ -1,6 +1,6 @@
 import { ListPaginationFooter } from "../../components/list/ListPaginationFooter.tsx";
 import listLayout from "../../components/list/ListLayout.module.css";
-import { Pager, Select } from "@nexora/ui";
+import { Button, Pager, Select } from "@nexora/ui";
 import {
   ChevronsLeft,
   ChevronLeft,
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { pageWindow } from "../../lib/pagination.ts";
 import { PAGE_SIZE_OPTIONS } from "./columns.ts";
+import styles from "./retail-packages.module.css";
 export function RetailPagination({
   page,
   pageSize,
@@ -16,6 +17,8 @@ export function RetailPagination({
   unavailable,
   onPage,
   onSize,
+  selectedCount = 0,
+  onClearSelection,
 }: {
   page: number;
   pageSize: number;
@@ -23,6 +26,8 @@ export function RetailPagination({
   unavailable: boolean;
   onPage: (page: number) => void;
   onSize: (size: number) => void;
+  selectedCount?: number;
+  onClearSelection?: () => void;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -91,6 +96,24 @@ export function RetailPagination({
                 ))}
               </Select>
             </label>
+            {selectedCount > 0 && (
+              <div className={styles.selectionSummary}>
+                <span
+                  role="status"
+                  aria-atomic="true"
+                  data-retail-selected-count={selectedCount}
+                >
+                  Đã chọn <strong>{selectedCount}</strong> kiện
+                </span>
+                <Button
+                  presentation="inline"
+                  tone="accent-strong"
+                  onClick={onClearSelection}
+                >
+                  Bỏ chọn tất cả
+                </Button>
+              </div>
+            )}
           </>
         }
       />

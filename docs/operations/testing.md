@@ -2296,3 +2296,14 @@ The WP0 comparison source and completed SPIKE evidence have retired from the
 current checkout. The [original experiment](https://github.com/dinhphuquy2k1/nexora/pull/84)
 remains in Git history for investigation. Production rollback preserves Customer
 data and volumes and does not require reintroducing or running the experiment.
+
+## NEXORA-091 Retail row selection acceptance
+
+The existing Retail browser fixture exercises native mixed state, isolated
+UUID identity and selection across real server-style pages. It checks pending
+page controls, page-size changes, current-page select/deselect, clear-all,
+search debounce and commit, status, denied/error handling, manual refresh,
+session/API changes and touch/keyboard propagation to the mobile detail card.
+The table CDP geometry oracle keeps the system track pinned when Actions is
+hidden. Existing authenticated Release Operations scenarios retain ownership
+of shipment reads and Customer Assignment/recovery verification.

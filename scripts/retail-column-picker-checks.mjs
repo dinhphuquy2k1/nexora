@@ -30,7 +30,7 @@ export const columnPickerVisualExpression = `(()=>{
   checklist:{max:cs.maxHeight,height:choices.clientHeight,scrollHeight:choices.scrollHeight,overflow:cs.overflowY,scrollTop:choices.scrollTop,rect:cr,rows},
   footer:{size:getComputedStyle(count).fontSize,text:count.textContent,rect:rect(footer),count:rect(count),button:rect(done),bg:getComputedStyle(done).backgroundColor,color:getComputedStyle(done).color,divider:getComputedStyle(footer).borderTopWidth,padding:getComputedStyle(footer).paddingTop},
   expected:{controlSizeDefault:parseFloat(root.getPropertyValue('--control-size-default')),primary:token('--color-primary'),unselected:token('--color-colpicker-option-unselected-text'),badge:token('--brand-orange-text'),badgeBg:token('--amber-50'),badgeBorder:token('--amber-200'),surface:token('--color-surface'),border:token('--color-border'),shadow:token('--shadow-lg','boxShadow'),muted:token('--color-surface-muted'),focus:token('--control-focus-border'),focusRing:token('--control-focus-ring'),white:token('--color-white'),navy:token('--brand-navy')},
-  count:document.querySelectorAll('colgroup col').length,headerPadding:getComputedStyle(header).paddingBottom,
+  count:document.querySelectorAll('thead th[data-column]:not([data-column=selection])').length,systemTracks:document.querySelectorAll('thead th[data-column=selection]').length,headerPadding:getComputedStyle(header).paddingBottom,
  };
  }finally{probe.remove();}
 })()`;
@@ -79,6 +79,7 @@ export async function inspectRetailColumnPicker(evaluate) {
     m.presets.findIndex((p) => p.pressed === "true")
   ];
   if (presetCount !== undefined) assert.equal(m.count, presetCount);
+  assert.equal(m.systemTracks, 1);
   assert.equal(Math.round(m.search.rect.height), m.expected.controlSizeDefault);
   assert.equal(
     m.search.bg,

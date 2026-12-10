@@ -742,5 +742,25 @@ colgroup, headers, body, skeleton and empty span. Dynamic sizing, reorder,
 pinning, persisted preferences and bulk actions are outside WP1. Server
 sorting and grouping require separate feature and API contracts.
 
-Retail uses its own columns, presets, native sticky layout and mobile cards. The
-Customer list is the sole Table Platform consumer. See the [engine decision](../decisions/table-platform-feasibility.md).
+### NEXORA-091 Retail table consumer
+
+Retail uses the same v9 registry and a Retail adapter for UUID row projection
+and selection mechanics. One accepted server page feeds the core row model.
+The list page controls one ID record across page and page-size changes.
+The header checkbox operates on the current server page and uses the native
+indeterminate state. Desktop rows and mobile cards read the same selection.
+The footer counts IDs across pages and can clear them all.
+
+Selection is scoped by workspace epoch, API identity, committed search and
+status. The draft masks selection while it differs from the committed search.
+Returning to the committed text before a new commit exposes the same selection.
+Read readiness, query identity and revision gate interaction. Manual refresh,
+committed scope changes and lost authorization clear the selection. Pending
+paging, an ordinary read error and background assignment refresh retain
+same-scope IDs. Legacy filter chips have no effect on the current server read.
+
+Retail owns configurable columns, picker presets, physical geometry and server
+pagination. Selection is a separate system column. Share is disabled and
+bulk operations and all-matching selection are outside this delivery. The
+existing shipment API and mutation recovery are used as before.
+See the [engine decision](../decisions/table-platform-feasibility.md).

@@ -143,11 +143,6 @@
   text-align: center;
 }
 
-.indexCell {
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .productName {
   max-width: 220px;
   overflow: hidden;
@@ -188,7 +183,7 @@
   align-items: center;
   gap: var(--space-1);
   padding: 3px var(--space-2);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);
   white-space: nowrap;
@@ -196,6 +191,7 @@
 }
 
 .statusDot {
+  background: currentColor;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -203,65 +199,33 @@
 }
 
 .statusToOrigin {
-  background: var(--color-status-pending-bg);
-  color: var(--color-status-pending-text);
-  border: 1px solid var(--color-status-pending-border);
+  background: var(--color-retail-tab-to-origin-icon);
+  color: var(--color-text-on-dark);
 }
-
-.statusToOrigin .statusDot {
-  background: var(--color-status-pending-dot);
-}
-
 .statusAtOrigin {
-  background: var(--brand-orange-light);
-  color: var(--brand-orange-text);
-  border: 1px solid var(--brand-orange);
+  background: var(--color-retail-tab-at-origin-icon);
+  color: var(--color-text-on-dark);
 }
-
-.statusAtOrigin .statusDot {
-  background: var(--brand-orange);
-}
-
 .statusInTransit {
-  background: var(--color-status-pending-bg);
-  color: var(--color-primary);
-  border: 1px solid var(--color-border);
+  background: var(--color-retail-tab-in-transit-icon);
+  color: var(--color-text-on-dark);
 }
-
-.statusInTransit .statusDot {
-  background: var(--color-primary);
-}
-
 .statusAtDest {
-  background: var(--emerald-50);
-  color: var(--emerald-700);
-  border: 1px solid var(--emerald-200);
+  background: var(--color-retail-tab-at-dest-icon);
+  color: var(--color-text-on-dark);
 }
-
-.statusAtDest .statusDot {
-  background: var(--emerald-500);
-}
-
 .statusDelivered {
-  background: var(--color-status-success-bg);
-  color: var(--color-status-success-text);
-  border: 1px solid var(--color-status-success-border);
+  background: var(--color-retail-tab-delivered-icon);
+  color: var(--color-text-on-dark);
 }
-
-.statusDelivered .statusDot {
-  background: var(--color-status-success-dot);
-}
-
 .statusDisputed {
   background: var(--color-status-error-bg);
   color: var(--color-status-error-text);
-  border: 1px solid var(--color-status-error-border);
 }
-
-.statusDisputed .statusDot {
-  background: var(--color-status-pending-dot);
+.statusUnknown {
+  background: var(--color-status-pending-bg);
+  color: var(--color-status-pending-text);
 }
-
 /* Row action buttons */
 .rowActions {
   display: inline-flex;
@@ -1012,12 +976,16 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 
 .mobileCardHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
 }
 
 .mobileCardTracking {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: transparent;
@@ -1096,23 +1064,23 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   margin: 0;
   color: var(--color-text-muted);
 }
-.stickyIndex,
+.stickySelection,
 .stickyTracking {
   position: sticky;
   z-index: 2;
 }
-.stickyIndex {
+.stickySelection {
   left: 0;
 }
 .stickyTracking {
   left: var(--_retail-tracking-offset);
   box-shadow: var(--shadow-sm);
 }
-.tableRow .stickyIndex,
+.tableRow .stickySelection,
 .tableRow .stickyTracking {
   background-color: var(--_list-row-background);
 }
-.tableHead .stickyIndex,
+.tableHead .stickySelection,
 .tableHead .stickyTracking {
   z-index: 4;
   background: var(--color-primary);
@@ -1165,8 +1133,9 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .trackingActions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
+  justify-content: space-between;
 }
 .trackingAction {
   flex: 0 1 auto;
@@ -1186,18 +1155,14 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   text-underline-offset: 2px;
 }
 .trackingMeta {
-  font-size: 10.5px;
-  line-height: 1.25;
-  margin-top: 2px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-tight);
+  margin-top: var(--space-1);
   font-weight: var(--font-weight-semibold);
-  color: var(--gray-700);
+  color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.tableRow .indexCell {
-  padding-block: var(--space-2);
-  padding-inline: var(--space-1);
 }
 .modalTitleRow {
   flex: 1;
@@ -1249,7 +1214,7 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .skeletonRow .skeletonMeta {
   margin-block-start: var(--space-1);
 }
-.skeletonCell[data-placeholder="index"] {
+.skeletonCell[data-placeholder="selection"] {
   width: 24px;
   height: 24px;
 }
@@ -1333,4 +1298,55 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 
 .mobileCard [data-mobile-customer] .skeletonCell {
   margin-inline: 0;
+}
+
+.table .tableHead .stickySelection,
+.table .tableRow .selectionCell {
+  padding-block: 0;
+  padding-inline: 0;
+}
+.selectionCheckbox {
+  justify-content: center;
+  min-width: var(--control-size-default);
+  gap: 0;
+}
+.selectionCheckbox input {
+  accent-color: var(--color-accent);
+}
+.table :is(th, td)[data-column="actions"] {
+  padding-inline: var(--space-2);
+}
+.tableRow[data-selected="true"],
+.mobileCard[data-selected="true"] {
+  --_list-row-background: var(--color-accent-light);
+  background-color: var(--_list-row-background);
+}
+.tableRow[data-selected="true"]:hover,
+.mobileCard[data-selected="true"]:hover {
+  --_list-row-background: color-mix(
+    in srgb,
+    var(--color-accent) 16%,
+    var(--color-surface)
+  );
+}
+.selectionSummary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text);
+}
+.selectionSummary strong {
+  color: var(--color-accent-text);
+}
+
+.mobileSelectionSkeleton {
+  display: grid;
+  flex: 0 0 var(--control-size-default);
+  height: var(--control-size-default);
+  place-items: center;
+}
+.mobileSelectionSkeleton > span {
+  width: var(--checkbox-indicator-default);
+  height: var(--checkbox-indicator-default);
 }
