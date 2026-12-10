@@ -13,10 +13,10 @@ images while preserving Create, address, read and reconciliation contracts.
 
 Task ID: NEXORA-089
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-09-customer-detail-edit-v1
-Reviewed baseline: 6d69e15f59a668783cbb023b0a0e1137297a082d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-089-rev-2026-12-09-customer-detail-edit-v1.md
-Design SHA-256: b0007814cd4c0f75699a719229c069d09424df5b26333b0ce25f20ea014178f9
+Plan revision: rev-2026-12-10-pre-merge-review-v2
+Reviewed baseline: b54e511984793e316752fab4da5a3f13ad71f6c5
+Design Snapshot: docs/tasks/design-reviews/NEXORA-089-rev-2026-12-10-pre-merge-review-v2.md
+Design SHA-256: cb9c837a0921fa3d5b6842c9123355506c70b1cb424a123eb604fcac4e4db02d
 
 | Component | Existing implementations                                            | Domain owner     | Reuse alternatives                             | Selected approach                                | Rationale                                | Risks                                   | Verification                     |
 | --------- | ------------------------------------------------------------------- | ---------------- | ---------------------------------------------- | ------------------------------------------------ | ---------------------------------------- | --------------------------------------- | -------------------------------- |
@@ -26,6 +26,10 @@ Design SHA-256: b0007814cd4c0f75699a719229c069d09424df5b26333b0ce25f20ea014178f9
 
 The [versioned plan](../design-reviews/NEXORA-089-rev-2026-12-09-customer-detail-edit-v1.md) contains the data, visual
 and unsupported-feature matrices, reuse audit and verification strategy.
+
+The [pre-merge revision](../design-reviews/NEXORA-089-rev-2026-12-10-pre-merge-review-v2.md)
+covers contextual address names and the draft-only deactivation notice.
+Finding C is deferred to [NEXORA-090](NEXORA-090-customer-date-display-contract.md).
 
 ## Domain invariants and Tactical DDD boundaries
 
