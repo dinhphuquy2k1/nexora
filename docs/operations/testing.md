@@ -50,6 +50,11 @@ pinned host tools or the canonical Docker path when tooling differs.
   `artifacts/ci/timing.jsonl` and hosted source receipts with like-for-like
   commands. The changed-file plan stays advisory with `mandatoryFull: true`;
   final HEAD runs full Foundation and Preflight.
+  The same authenticated harness checks Customer Detail identity and one edit
+  entrypoint, 5:7 and stacked panel geometry, address actions by persisted ID,
+  and native Edit radio keyboard selection in both directions. Profile edits
+  verify that saved addresses remain unchanged. The existing recovery case
+  still requires authoritative reads after response loss.
 
 Cloud-only overrides may be supplied as `NEXORA_COMPOSE_OVERRIDE=/absolute/path/platform.yml`. Set `NEXORA_QUALITY_NO_BUILD=1` only when matching dev/migration images were already built and verified; the default builds images. Neither option skips quality or integration checks.
 
@@ -395,6 +400,12 @@ Before correction, task031 records pinned reference section→component→gap→
 Browser selectors follow accessible action names and stable heading identity rather than copy/PII. Native input resolves the open dialog scope before global page fields, respects inherited :disabled, verifies focus/value with booleans/lengths only. Expected-error readiness requires an alert; successful readiness still forbids one. Actual empty-list baseline captures precede form entry; capture-only manifests/partial PNGs never certify the flow. Preserve the pre300ms reload-draft, same-key/history/stale/finally/reconciliation regressions. Token override verifies each actual Input/Button/Select differs from baseline and equals its override, then restores exact values/priorities and checks computed baseline; detached-consumer negative test remains.
 
 User interaction tests prioritize genuine CDP pointer (`Input.dispatchMouseEvent`) and keyboard events on actual rendered, visible, and enabled controls. When an intentional helper uses programmatic focus + click, it must explicitly verify trigger visibility, enabled state, and activeElement focus before opening the dialog. Dialog dismissal via Escape verifies that focus is restored to the exact trigger element identity and accessible name without relying on fixed sleeps; if the trigger was removed from the DOM, focus reliably falls back to the live page heading (`main h1`). Modal Tab and Shift+Tab navigation strictly enforce focus containment within the open dialog.
+
+Customer Detail coverage checks contextual Edit, Delete and Set Default names
+against persisted address cards, duplicate/unnamed labels and last-address
+guards. The Edit flow uses ArrowLeft/ArrowRight and a real CDP pointer to verify
+the deactivation draft, revert, no early PATCH, blocked recovery and an
+unchanged saved-address list after the profile write.
 
 Post-mutation UI verification adheres to a strict settled contract: backend confirmation (e.g. via direct API GET) does not guarantee that the page's separate asynchronous refresh and React reconciliation have rendered. Assertions require awaiting an explicit UI settled condition: correct route pathname, dialog closure, clearance of loading and pending reconciliation indicators (`[role=status]`), absence of error alerts, exact remaining card cardinality matching stable DOM identity (`data-address-id`), correct default status, and disabled single-card delete action. Independent assertions on committed backend state and UI DOM properties are evaluated strictly after the settled condition passes.
 

@@ -243,6 +243,15 @@ CustomerListPage composes filters, CustomerStatsBar, semantic scrollable table a
 
 Customer mutation reconciliation treats a transport/malformed-response/5xx write failure as an unknown outcome, not a proven rejection. In particular, a missing response to default-address PUT or address DELETE requires authoritative GET before the user may determine what committed; no automatic PUT/DELETE retry is permitted. Explicit 4xx rejection and local draft validation remain deterministic. Retain page-level unresolved protection and safe user-driven recovery. The unresolved page guard and the active Customer/Address Drawer hook must settle together: only a fresh accepted owner-scoped GET in the original mutation query key, at or beyond its reconciliation request generation, plus explicit user acknowledgement/discard can release both guards; closing a drawer alone never releases the page guard. On the List page, the guard remembers the original filter key and last settled read at write-failure time: an unrelated filtered GET or older cached response never authorizes page-level acknowledgement. For a known customer ID, both the open Customer Drawer and the List page after the Drawer closes additionally perform a fresh owner-scoped `GET /api/customers/:id` immediately before an explicit recovery decision; a failed read or mismatched ID retains the write guard, and the GET proves the customer identity/snapshot, not whether the lost write committed. A CREATE whose response was lost may not supply an ID, so it retains conservative keyed-list reconciliation and explicit user judgement; do not guess the customer ID from fields or automatically repeat POST. Partial default-address replacement followed by a failed/ambiguous DELETE must not auto-unlock on a successful GET; it requires explicit acknowledgement after re-reading the affected customer. The page's own mutation must use explicit resolution, not a reset that rejects unknown outcomes. Rejected 403/404/409 writes require GET revalidation of concurrent ownership/address changes before unlocking UI controls; they remain proven rejected, distinct from an unknown write, and do not trigger an automatic repeated write.
 
+CustomerDetailPage presents one profile edit action in its identity header.
+The 5:7 contact/address panels stack at 1000px and below. Contact data and
+address metadata come from the accepted Detail response. The page highlights
+the stored default and uses each persisted address ID for its own actions.
+Address Edit, Delete and Set Default names identify the target by its label
+and distinguish duplicate or unnamed addresses using the displayed position.
+Sharing, clipboard actions and shipment counts
+require authoritative integrations before they can appear on this route.
+
 CustomerDetailPage composes profile and real addresses. Shared AddressForm serves initial creation/add/edit; shared profile fields serve Create/Edit. Explicit payload allowlists preserve nullable clearing, backend recipient fallback and200/2000 text bounds. Editing baseline remains immutable while drafts survive errors/refresh. Generated AddressPatchDto requires countryCode; send current/edited countryCode only alongside a real edit, no no-op PATCH or replacement DTO.
 
 Mutations serialize in each active parent surface, retain forms on failure and gate retries while reconciliation is pending/failed. Confirmed commits trigger refetch; refresh failure does not retract the committed save. Default deletion is explicit PUT default then DELETE, never atomic across requests; PUT failure forbids DELETE, partial/ambiguous results reconcile without reverse rollback. Legacy zero/no-default remains honest and owner-directed. HTTP401 alone triggers sanitized Login;403 is not session expiry,400/404/409 and unknown errors retain safe distinct feedback without PII logging.
@@ -693,9 +702,15 @@ Both profile drawers use the native shared Overlay, a right-side
 header and two-action footer stay outside the scrolling body. Create shows
 name, phone and initial address first. Its controlled country code is VN.
 Supplemental fields live in a collapsed disclosure that preserves the draft
-and reveals invalid fields before focusing them. Edit keeps its native status
-select and read-only saved address summary. Address-only drawers retain their
-independent presentation.
+and reveals invalid fields before focusing them. Edit uses native status
+radios for the controlled draft and saves through the existing profile PATCH.
+When an active Customer is about to be deactivated, the Edit drawer announces
+the unsaved change and labels submit “Lưu và ngừng hoạt động”. Reverting the
+radio clears the advisory. The advisory is hidden while a write is pending or
+being reconciled. Changing a radio alone sends no request.
+The supplemental card reports when the email or note is populated.
+A short notice explains that saved addresses are managed on Customer Detail.
+Address-only drawers retain their independent presentation.
 
 Native Enter uses the sole Create submitter. A confirmed Create and its
 authoritative read produce one success notification with a link to the

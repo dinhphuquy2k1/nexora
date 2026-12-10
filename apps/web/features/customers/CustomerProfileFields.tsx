@@ -1,4 +1,5 @@
-import { TextInput, Textarea, Select } from "@nexora/ui";
+import { Check } from "lucide-react";
+import { TextInput, Textarea } from "@nexora/ui";
 import {
   CustomerInputLimits,
   CustomerStatus,
@@ -112,24 +113,38 @@ export function CustomerProfileFields({
         </CustomerFieldFeedback>
       )}
       {edit && !optional && (
-        <label>
-          Trạng thái khách hàng
-          <Select
-            name="status"
-            value={value.status}
-            onChange={(e) => change("status", e.target.value)}
-            aria-invalid={errorField === "status" || undefined}
-            aria-describedby={
-              errorField === "status" ? "customer-field-error" : undefined
-            }
-          >
+        <fieldset
+          className={styles.statusField}
+          aria-describedby={
+            errorField === "status" ? "customer-field-error" : undefined
+          }
+        >
+          <legend>Trạng thái khách hàng</legend>
+          <div className={styles.statusOptions}>
             {Object.values(CustomerStatus).map((code) => (
-              <option key={code} value={code}>
+              <label
+                className={styles.statusOption}
+                data-active={code === CustomerStatus.ACTIVE}
+                key={code}
+              >
+                <input
+                  className={styles.srOnly}
+                  type="radio"
+                  name="status"
+                  value={code}
+                  checked={value.status === code}
+                  onChange={() => change("status", code)}
+                  aria-invalid={errorField === "status" || undefined}
+                />
+                <span className={styles.statusDot} aria-hidden="true" />
                 {CustomerStatusLabelsVi[code]}
-              </option>
+                {value.status === code && (
+                  <Check size={14} aria-hidden="true" />
+                )}
+              </label>
             ))}
-          </Select>
-        </label>
+          </div>
+        </fieldset>
       )}
     </div>
   );

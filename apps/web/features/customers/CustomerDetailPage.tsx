@@ -8,9 +8,10 @@ import {
   Plus,
   Edit3,
   Trash2,
+  RefreshCw,
   Star,
 } from "lucide-react";
-import { Button, Panel, useToast } from "@nexora/ui";
+import { Button, Panel, buttonClassName, useToast } from "@nexora/ui";
 import { useReadNotice } from "./useReadNotice.ts";
 import { customerApi } from "./api.ts";
 import { useCustomerRead } from "./useCustomerRead.ts";
@@ -26,9 +27,13 @@ type Mode =
   | { kind: "address" | "delete"; id: string };
 function getMonogram(name: string) {
   const parts = name.trim().split(/\s+/);
-  if (parts.length === 0) return "KH";
+  if (!parts[0]) return "KH";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+const unnamedAddress = "Địa chỉ nhận hàng";
+function addressLabel(label: string | null) {
+  return label?.replace(/\s+/gu, " ").trim() || unnamedAddress;
 }
 function customerDate(value: string) {
   const d = new Date(value);
@@ -45,6 +50,26 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [notice, setNotice] = useState("");
   const c = read.data;
+  const addressLabelCounts = new Map<string, number>();
+  for (const address of c?.addresses ?? []) {
+    const label = addressLabel(address.label);
+    addressLabelCounts.set(label, (addressLabelCounts.get(label) ?? 0) + 1);
+  }
+  const addressNames = new Map(
+    c?.addresses.map((address, index) => {
+      const label = addressLabel(address.label);
+      if (address.label?.trim() && addressLabelCounts.get(label) === 1) {
+        return [address.id, label] as const;
+      }
+      const position = index + 1;
+      let name = `${label} (${position})`;
+      // A user-supplied label can already contain the position suffix.
+      for (let suffix = 2; addressLabelCounts.has(name); suffix++) {
+        name = `${label} (${position}, ${suffix})`;
+      }
+      return [address.id, name] as const;
+    }),
+  );
   const [retained, setRetained] = useState(c);
   useEffect(() => {
     if (c) setRetained(c);
@@ -85,52 +110,38 @@ export function CustomerDetailPage({ id }: { id: string }) {
       aria-busy={read.loading || mutation.busy}
       data-stale={!!c && (read.loading || mutation.busy || !!read.error)}
     >
-      <div className={styles.toolbar}>
-        <div className={`${styles.titleGroup} ${styles.detailHeading}`}>
+      <header className={styles.detailHeader}>
+        <div className={styles.detailIdentity}>
           <Link
-            className={styles.backLink}
+            className={buttonClassName("secondary")}
             href="/customers"
-            aria-label="Danh sách khách hàng"
-            title="Quay lại danh sách khách hàng"
+            aria-label="Quay lại danh sách khách hàng"
           >
             <ArrowLeft size={16} aria-hidden="true" />
-            <span>Quay lại danh sách</span>
+            <span>Quay lại</span>
           </Link>
-          <span className={styles.toolbarDivider} aria-hidden="true" />
           {c && (
             <div className={styles.monogramAvatar} aria-hidden="true">
               {getMonogram(c.name)}
             </div>
           )}
-          <div>
-            <div className={styles.detailTitleRow}>
-              <h1
-                id="customer-heading"
-                tabIndex={-1}
-                className={styles.detailTitle}
-              >
-                {c?.name ?? "Chi tiết khách hàng"}
-              </h1>
-              {c && <span className={styles.codeBadge}>{c.code}</span>}
-              {c && (
-                <CustomerBadge status={c.status} statusLabel={c.statusLabel} />
-              )}
-            </div>
+          <div className={styles.detailHeading}>
+            <h1
+              id="customer-heading"
+              tabIndex={-1}
+              className={styles.detailTitle}
+            >
+              {c?.name ?? "Chi tiết khách hàng"}
+            </h1>
             {c && (
-              <p className={styles.detailSubtitle}>
-                SĐT: {c.phone} {c.email ? `· Email: ${c.email}` : ""}
-              </p>
+              <div className={styles.detailTitleRow}>
+                <span className={styles.codeBadge}>{c.code}</span>
+                <CustomerBadge status={c.status} statusLabel={c.statusLabel} />
+              </div>
             )}
           </div>
         </div>
         <div className={styles.actions}>
-          <Button
-            variant="secondary"
-            onClick={read.refresh}
-            aria-label="Tải lại"
-          >
-            Tải lại
-          </Button>
           {c && (
             <Button
               variant="emphasis"
@@ -138,11 +149,20 @@ export function CustomerDetailPage({ id }: { id: string }) {
               onClick={() => setMode({ kind: "profile" })}
             >
               <Edit3 size={15} aria-hidden="true" />
-              <span>Chỉnh sửa thông tin</span>
+              <span>Sửa thông tin khách hàng</span>
             </Button>
           )}
+          <Button
+            variant="secondary"
+            icon
+            onClick={read.refresh}
+            aria-label="Tải lại"
+            title="Tải lại"
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+          </Button>
         </div>
-      </div>
+      </header>
       {writeUnresolved && (
         <div role="status" className={styles.notice}>
           <p>
@@ -190,50 +210,33 @@ export function CustomerDetailPage({ id }: { id: string }) {
         <div className={styles.detailGrid}>
           <Panel
             density="compact"
+            className={styles.detailPanel}
             title={
-              <span className={styles.titleGroup}>
+              <span className={styles.detailPanelTitle}>
                 <span className={styles.brandIcon}>
                   <UserRound size={16} aria-hidden="true" />
                 </span>
-                THÔNG TIN KHÁCH HÀNG
+                THÔNG TIN LIÊN HỆ & HỒ SƠ
               </span>
-            }
-            actions={
-              <Button
-                variant="ghost"
-                disabled={mutationDisabled}
-                onClick={() => setMode({ kind: "profile" })}
-              >
-                Sửa
-              </Button>
             }
           >
             <dl className={styles.profile}>
-              {[
-                ["Mã khách hàng", c.code],
-                ["Họ và tên", c.name],
-                ["Số điện thoại", c.phone],
-                ["Email", c.email ?? "—"],
-                ["Trạng thái", c.status],
-                ["Ngày đăng ký hồ sơ", customerDate(c.createdAt)],
-                ["Số địa chỉ nhận hàng", `${c.addresses.length} địa chỉ`],
-              ].map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {label === "Mã khách hàng" ? (
-                      <span className={styles.codeText}>{value}</span>
-                    ) : label === "Trạng thái" ? (
-                      <CustomerBadge
-                        status={c.status}
-                        statusLabel={c.statusLabel}
-                      />
-                    ) : (
-                      value
-                    )}
-                  </dd>
-                </div>
-              ))}
+              <div>
+                <dt>Số điện thoại</dt>
+                <dd className={styles.recipientPhone}>{c.phone}</dd>
+              </div>
+              <div>
+                <dt>Email</dt>
+                <dd>{c.email ?? "—"}</dd>
+              </div>
+              <div>
+                <dt>Ngày tạo</dt>
+                <dd>{customerDate(c.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Số địa chỉ nhận hàng</dt>
+                <dd>{c.addresses.length} địa chỉ</dd>
+              </div>
             </dl>
             <div className={styles.profileNote}>
               <h3>Ghi chú nội bộ</h3>
@@ -248,8 +251,9 @@ export function CustomerDetailPage({ id }: { id: string }) {
           </Panel>
           <Panel
             density="compact"
+            className={styles.detailPanel}
             title={
-              <span className={styles.titleGroup}>
+              <span className={styles.detailPanelTitle}>
                 <span className={styles.brandIcon}>
                   <MapPin size={16} aria-hidden="true" />
                 </span>
@@ -277,10 +281,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                   <MapPin size={24} aria-hidden="true" />
                 </div>
                 <h3>Khách hàng chưa có địa chỉ nhận hàng.</h3>
-                <p>
-                  Thêm địa chỉ giao hàng để hệ thống tự động gán vào kiện hàng
-                  TMĐT và xử lý giao nhận nhanh chóng.
-                </p>
+                <p>Thêm thông tin người nhận và địa chỉ giao hàng.</p>
                 <Button
                   variant="secondary"
                   disabled={mutationDisabled}
@@ -303,17 +304,14 @@ export function CustomerDetailPage({ id }: { id: string }) {
             )}
             {c.addresses.map((a) => (
               <article
-                aria-label={
-                  a.isDefault ? "Địa chỉ mặc định" : "Địa chỉ nhận hàng"
-                }
+                aria-label={a.isDefault ? "Địa chỉ mặc định" : unnamedAddress}
                 className={`${styles.address} ${a.isDefault ? styles.defaultAddress : ""}`}
                 key={a.id}
                 data-address-id={a.id}
               >
-                <div className={styles.toolbar}>
-                  <div className={styles.titleGroup}>
-                    <MapPin size={16} aria-hidden="true" />
-                    <h3>{a.label ?? "Địa chỉ nhận hàng"}</h3>
+                <div className={styles.addressHeader}>
+                  <div className={styles.addressTitle}>
+                    <h3>{a.label ?? unnamedAddress}</h3>
                     {a.isDefault && (
                       <span className={styles.defaultBadge}>
                         <Star
@@ -329,6 +327,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     {!a.isDefault && (
                       <Button
                         variant="secondary"
+                        aria-label={`Đặt làm mặc định: ${addressNames.get(a.id)}`}
                         disabled={mutationDisabled || !!mode}
                         onClick={() =>
                           void mutation.run(
@@ -337,24 +336,22 @@ export function CustomerDetailPage({ id }: { id: string }) {
                           )
                         }
                       >
-                        <Star size={14} aria-hidden="true" />
                         <span>Đặt làm mặc định</span>
                       </Button>
                     )}
                     <Button
-                      variant="ghost"
-                      icon
-                      aria-label="Sửa địa chỉ"
-                      title="Chỉnh sửa địa chỉ"
+                      variant="secondary"
+                      aria-label={`Sửa địa chỉ ${addressNames.get(a.id)}`}
                       disabled={mutationDisabled}
                       onClick={() => setMode({ kind: "address", id: a.id })}
                     >
-                      <Edit3 size={15} />
+                      <Edit3 size={15} aria-hidden="true" />
+                      <span>Sửa</span>
                     </Button>
                     <Button
                       variant="ghost"
                       icon
-                      aria-label="Xóa địa chỉ"
+                      aria-label={`Xóa địa chỉ ${addressNames.get(a.id)}`}
                       disabled={
                         mutationDisabled || !!mode || c.addresses.length <= 1
                       }
@@ -365,7 +362,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                       }
                       onClick={() => setMode({ kind: "delete", id: a.id })}
                     >
-                      <Trash2 size={15} />
+                      <Trash2 size={15} aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -373,7 +370,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                   <strong className={styles.recipientName}>
                     {a.recipientName}
                   </strong>
-                  <span>·</span>
+                  <span aria-hidden="true">·</span>
                   <span className={styles.recipientPhone}>
                     {a.recipientPhone}
                   </span>
@@ -381,6 +378,9 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 <p className={styles.addressText}>{a.addressText}</p>
                 <p className={styles.addressCountry}>
                   Quốc gia: {a.countryCode}
+                  {a.createdAt && (
+                    <> · Ngày thêm: {customerDate(a.createdAt)}</>
+                  )}
                 </p>
               </article>
             ))}

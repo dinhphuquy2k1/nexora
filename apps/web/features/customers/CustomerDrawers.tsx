@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { CustomerStatus } from "@nexora/shared";
 import { Button, Overlay, buttonClassName, useToast } from "@nexora/ui";
 import { X, UserPlus, Edit3, MapPin, ChevronDown } from "lucide-react";
 import type {
@@ -277,8 +278,14 @@ export function CustomerDrawer({
     }
   }, [error, submitDisabled, additionalOpen]);
 
+  const deactivating =
+    customer?.status === CustomerStatus.ACTIVE &&
+    profile.status === CustomerStatus.INACTIVE;
   const submitCopy = customer
-    ? { idle: "Lưu khách hàng", writing: "Đang lưu…" }
+    ? {
+        idle: deactivating ? "Lưu và ngừng hoạt động" : "Lưu khách hàng",
+        writing: "Đang lưu…",
+      }
     : { idle: "Tạo khách hàng", writing: "Đang tạo…" };
   const recoveryLock = useRef(false);
   const [recoveryPending, setRecoveryPending] = useState(false);
@@ -415,6 +422,22 @@ export function CustomerDrawer({
                 errorField={mutation.error?.field}
                 feedback={fieldFeedback}
               />
+              {customer && (
+                <div role="status" aria-atomic="true">
+                  {deactivating && mutation.phase === "idle" && (
+                    <p
+                      className={`${styles.notice} ${styles.deactivationNotice}`}
+                    >
+                      <strong>Thay đổi chưa được lưu</strong>
+                      <span>
+                        Sau khi lưu, khách hàng sẽ không thể được chọn để gắn
+                        cho kiện hàng mới. Hồ sơ, địa chỉ và các liên kết hiện
+                        có vẫn được giữ nguyên.
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
             {!customer && (
               <section className={styles.formSection}>
@@ -441,10 +464,18 @@ export function CustomerDrawer({
                   onClick={() => setAdditionalOpen((open) => !open)}
                 >
                   <span>
-                    <span>Thông tin bổ sung</span>
+                    <span className={styles.additionalTitle}>
+                      Thông tin bổ sung
+                      {customer &&
+                        (profile.email.trim() || profile.note.trim()) && (
+                          <span className={styles.additionalPresence}>
+                            Có thông tin
+                          </span>
+                        )}
+                    </span>
                     <span className={styles.drawerHelp}>
                       {customer
-                        ? "Email, ghi chú"
+                        ? "Email và ghi chú khách hàng"
                         : "Email, ghi chú, nhãn địa chỉ, người nhận khác"}
                     </span>
                   </span>
@@ -474,25 +505,14 @@ export function CustomerDrawer({
             </div>
           </fieldset>
           {customer && (
-            <section className={styles.formSection}>
-              <h3 className={styles.muted}>Địa chỉ nhận hàng</h3>
-              <p className={styles.muted}>
-                Sửa hồ sơ không thay đổi người nhận của các địa chỉ đã lưu.
-              </p>
-              {"addresses" in customer &&
-                customer.addresses.map((a) => (
-                  <p className={styles.targetSummary} key={a.id}>
-                    {a.label ?? "Địa chỉ"}
-                    {a.isDefault ? " · Mặc định" : ""}
-                    <br />
-                    {a.addressText}
-                  </p>
-                ))}
-              {!mutation.busy && !reconciling && (
-                <Link href={`/customers/${encodeURIComponent(customer.id)}`}>
-                  Mở hồ sơ để quản lý địa chỉ
-                </Link>
-              )}
+            <section className={styles.editAddressNotice}>
+              <div>
+                <h3>Thông tin địa chỉ được quản lý riêng</h3>
+                <p className={styles.drawerHelp}>
+                  Thay đổi hồ sơ không cập nhật thông tin người nhận hoặc địa
+                  chỉ đã lưu.
+                </p>
+              </div>
             </section>
           )}
           {(reconciling || mutation.phase === "blocked") && (
