@@ -199,13 +199,21 @@ export function RetailPackageTable({
   }
   const renderSelection = (row: (typeof rows)[number]) => {
     const label = trackingLabel(row.original.trackingCode);
-    const position =
-      (trackingCounts.get(label) ?? 0) > 1 ? ` (dòng ${row.index + 1})` : "";
+    let name = label;
+    if (!label || (trackingCounts.get(label) ?? 0) > 1) {
+      const position = row.index + 1;
+      const prefix = label ? `${label} ` : "";
+      name = `${prefix}(dòng ${position})`;
+      // A literal tracking code may contain the same ordinal suffix.
+      for (let suffix = 2; trackingCounts.has(name); suffix++) {
+        name = `${prefix}(dòng ${position}, ${suffix})`;
+      }
+    }
     return (
       <span data-retail-row-selection>
         <Checkbox
           className={styles.selectionCheckbox}
-          aria-label={`Chọn kiện ${label}${position}`}
+          aria-label={`Chọn kiện ${name}`}
           checked={row.getIsSelected()}
           disabled={!selectionEnabled || !row.getCanSelect()}
           onChange={(event) => row.toggleSelected(event.currentTarget.checked)}

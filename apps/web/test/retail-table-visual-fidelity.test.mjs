@@ -105,7 +105,20 @@ test("Retail projects controlled selection for identical tracking codes by UUID"
   };
   const html = render(
     React.createElement(RetailPackageTable, {
-      paginated: [second, baseRow],
+      paginated: [
+        second,
+        baseRow,
+        {
+          ...baseRow,
+          id: "00000000-0000-4000-8000-000000000294",
+          trackingCode: `${baseRow.trackingCode} (dòng 1)`,
+        },
+        {
+          ...baseRow,
+          id: "00000000-0000-4000-8000-000000000295",
+          trackingCode: " ",
+        },
+      ],
       visibleColumns: [
         ...cols,
         RETAIL_PACKAGE_COLUMNS.find((c) => c.id === "status"),
@@ -123,13 +136,18 @@ test("Retail projects controlled selection for identical tracking codes by UUID"
     }),
   );
   assert.match(html, /aria-label="Chọn tất cả kiện trên trang này"/);
-  for (const position of [1, 2]) {
-    assert.ok(
-      html.includes(
-        `aria-label="Chọn kiện ${baseRow.trackingCode} (dòng ${position})"`,
-      ),
-    );
-  }
+  const names = [...html.matchAll(/aria-label="(Chọn kiện [^"]+)"/g)].map(
+    ([, name]) => name,
+  );
+  assert.ok(names.includes(`Chọn kiện ${baseRow.trackingCode} (dòng 1, 2)`));
+  assert.ok(names.includes(`Chọn kiện ${baseRow.trackingCode} (dòng 2)`));
+  assert.ok(names.includes("Chọn kiện (dòng 4)"));
+  assert.equal(
+    names.filter(
+      (name) => name === `Chọn kiện ${baseRow.trackingCode} (dòng 1)`,
+    ).length,
+    2,
+  );
   assert.match(
     html,
     /<tr[^>]*data-package-id="00000000-0000-4000-8000-000000000292"[^>]*data-selected="false"/,
