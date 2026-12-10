@@ -18,7 +18,7 @@ export function assertCustomerDetailGeometry(value) {
 export async function verifyCustomerDetailGeometry({ evaluate }) {
   const value = await evaluate(`(() => {
     const profile=document.querySelector('main dl');
-    const back=document.querySelector('main a[aria-label="Danh sách khách hàng"] span');
+    const back=document.querySelector('main a[aria-label="Quay lại danh sách khách hàng"] span');
     const hero=document.querySelector('main h1')?.closest('header');
     if(!profile||!back||!hero)return null;
     const left=profile.closest('section'), right=left.nextElementSibling;

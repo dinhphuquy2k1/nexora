@@ -109,6 +109,10 @@ test("Detail composes real contact, one profile action and distinctly named pers
   });
   assert.equal((html.match(/Sửa thông tin khách hàng/g) ?? []).length, 1);
   assert.match(html, /THÔNG TIN LIÊN HỆ &amp; HỒ SƠ/);
+  assert.match(
+    html,
+    /<a(?=[^>]*href="\/customers")(?=[^>]*aria-label="Quay lại danh sách khách hàng")[^>]*>.*<span>Quay lại<\/span><\/a>/,
+  );
   assert.match(html, />TA<\/div>/);
   assert.match(html, /<h1[^>]*>Trần Minh An<\/h1>/);
   assert.match(html, /KH123456/);

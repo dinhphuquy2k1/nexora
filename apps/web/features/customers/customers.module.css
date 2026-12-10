@@ -1060,11 +1060,17 @@
   outline: 2px solid var(--focus-ring-on-light);
   outline-offset: 2px;
 }
-.statusOption:has(:disabled) {
+.statusOptions .statusOption:has([aria-invalid="true"]) {
+  border-color: var(--control-invalid-border);
+}
+.statusOptions .statusOption:has(:disabled) {
   background: var(--control-disabled-bg);
   color: var(--control-disabled-text);
   border-color: var(--control-disabled-border);
   cursor: not-allowed;
+}
+.statusOption:has(:disabled) .statusDot {
+  background: var(--control-disabled-text);
 }
 .additionalTitle {
   display: flex;

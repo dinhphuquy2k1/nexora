@@ -91,8 +91,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
           <Link
             className={buttonClassName("secondary")}
             href="/customers"
-            aria-label="Danh sách khách hàng"
-            title="Quay lại danh sách khách hàng"
+            aria-label="Quay lại danh sách khách hàng"
           >
             <ArrowLeft size={16} aria-hidden="true" />
             <span>Quay lại</span>
