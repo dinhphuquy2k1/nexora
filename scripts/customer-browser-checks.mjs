@@ -1391,6 +1391,7 @@ export async function verifyCustomerBrowser({
       "Profile PATCH preserves every saved address",
     );
     step("PROFILE_REACTIVATION");
+    await dismissCustomerToasts({ evaluate });
     await click("Sửa thông tin khách hàng");
     await until(`${selectedStatus}?.value === "INACTIVE"`);
     await evaluate(`${selectedStatus}.focus();true`);
@@ -1405,6 +1406,7 @@ export async function verifyCustomerBrowser({
     assert.equal(reactivated.status, "ACTIVE");
     assert.deepEqual(reactivated.addresses, baselineDetail.addresses);
     step("ADD_ADDRESS");
+    await dismissCustomerToasts({ evaluate });
     await click("Thêm địa chỉ");
     await until(
       '!!document.querySelector("dialog[open] textarea[name=addressText]")',

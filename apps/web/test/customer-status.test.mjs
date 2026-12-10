@@ -124,7 +124,7 @@ test("shared root exports bundle for a browser without Node/server dependencies"
   }
 });
 
-test("actual profile dropdown and statistics retain shared labels and canonical status codes", async () => {
+test("actual profile status choices and statistics retain shared labels and canonical status codes", async () => {
   const { loadComponent, React, render } = await import(
     "./helpers/render-component.mjs"
   );
@@ -150,17 +150,22 @@ test("actual profile dropdown and statistics retain shared labels and canonical 
         onChange() {},
       }),
     );
-    for (const code of Object.values(CustomerStatus)) {
-      assert.match(
-        fields,
-        new RegExp(
-          `<option value="${code}"[^>]*>${CustomerStatusLabelsVi[code]}</option>`,
-        ),
+    const options = [...fields.matchAll(/<label\b[^>]*>(.*?)<\/label>/gs)]
+      .map(([, label]) => label)
+      .filter((label) =>
+        /<input(?=[^>]*type="radio")(?=[^>]*name="status")/.test(label),
       );
+    assert.equal(options.length, Object.values(CustomerStatus).length);
+    for (const code of Object.values(CustomerStatus)) {
+      const option = options.find((label) =>
+        new RegExp(`<input[^>]*value="${code}"`).test(label),
+      );
+      assert.ok(option, `native status choice ${code}`);
+      assert.ok(option.includes(`>${CustomerStatusLabelsVi[code]}`));
+      assert.equal(/<input[^>]*checked=""/.test(option), code === status);
       assert.ok(stats.includes(CustomerStatusLabelsVi[code]));
       assert.ok(stats.includes(`id="customer-tab-${code}"`));
     }
-    assert.match(fields, new RegExp(`<option value="${status}" selected=""`));
     assert.match(
       stats,
       new RegExp(`id="customer-tab-${status}"[^>]*aria-selected="true"`),
