@@ -158,7 +158,7 @@ export async function verifyCustomerEditGeometry({ evaluate }) {
     body.scrollTop=position;
     const radio=dialog.querySelector('input[name=status]:checked');
     const choice=radio.closest('label'), style=getComputedStyle(field);
-    return {viewport:innerWidth,width:bounds(dialog).width,right:bounds(dialog).right,header:bounds(header).height,
+    return {viewport:innerWidth,viewportHeight:innerHeight,width:bounds(dialog).width,right:bounds(dialog).right,header:bounds(header).height,
       footer:bounds(footer).height,anchors:after,stationary:before.every((item,i)=>item===after[i]),
       scroll,overflow:body.scrollWidth>body.clientWidth,control:bounds(field).height,font:style.fontSize,radius:style.borderRadius,
       choiceHeight:bounds(choice).height,choiceRadius:getComputedStyle(choice).borderRadius,selected:radio.value,
@@ -169,6 +169,8 @@ export async function verifyCustomerEditGeometry({ evaluate }) {
   assert.equal(value.overflow, false);
   assert.equal(value.stationary, true);
   assert.equal(value.anchors[0], 0);
+  assert.equal(value.anchors[1], value.viewportHeight);
+  if (value.viewportHeight <= 420) assert.ok(value.scroll > 0);
   assert.equal(value.control, 36);
   assert.equal(value.font, "14px");
   assert.equal(value.radius, "8px");
