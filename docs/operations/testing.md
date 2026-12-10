@@ -2307,3 +2307,11 @@ session/API changes and touch/keyboard propagation to the mobile detail card.
 The table CDP geometry oracle keeps the system track pinned when Actions is
 hidden. Existing authenticated Release Operations scenarios retain ownership
 of shipment reads and Customer Assignment/recovery verification.
+
+The review regression toggles a fourth row after restoring committed search,
+including same-value and batched input delivery. It checks legacy filter chip
+removal, invalid queries, off-page retry and explicit refresh independently.
+The Retail runner checks the disabled Share AX description, hover treatment
+and Tab sequence. Its scale fixture uses 100 rows per page, reaches 1,000
+selected UUIDs and logs interaction elapsed time and post-GC heap samples.
+These measurements describe the tested browser and fixture.

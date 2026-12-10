@@ -753,14 +753,19 @@ The footer counts IDs across pages and can clear them all.
 
 Selection is scoped by workspace epoch, API identity, committed search and
 status. The draft masks selection while it differs from the committed search.
-Returning to the committed text before a new commit exposes the same selection.
+Returning to the committed text before a new commit restores the same selection and enables interaction on an admitted page. A synchronous draft check fences callbacks even when React batches away the intermediate render.
 Read readiness, query identity and revision gate interaction. Manual refresh,
 committed scope changes and lost authorization clear the selection. Pending
 paging, an ordinary read error and background assignment refresh retain
-same-scope IDs. Legacy filter chips have no effect on the current server read.
+same-scope IDs. The scope follows the effective server dataset. Legacy filter
+chips are presentation-only and neither change the server query nor reset
+selection. Selected IDs represent user intent. Only accepted reads establish
+current server-authorized records. Future actions must separately validate
+ownership, eligibility and current state at execution time.
 
 Retail owns configurable columns, picker presets, physical geometry and server
-pagination. Selection is a separate system column. Share is disabled and
-bulk operations and all-matching selection are outside this delivery. The
+pagination. Selection is a separate system column. Share remains visible with
+native disabled semantics, an accessible explanation and no Tab stop. Bulk
+operations and all-matching selection are outside this delivery. The
 existing shipment API and mutation recovery are used as before.
 See the [engine decision](../decisions/table-platform-feasibility.md).

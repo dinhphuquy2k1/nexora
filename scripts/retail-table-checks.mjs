@@ -495,7 +495,16 @@ export async function verifyRetailSelection({
     );
 
   await viewport(1440, 900);
-  await navigate(origin + "/fixture?fixtureMode=selection&pageSize=5");
+  const legacyFilters = encodeURIComponent(
+    JSON.stringify([
+      { field: "originWarehouseDate", operator: "before", value: "2026-02-15" },
+    ]),
+  );
+  await navigate(
+    origin +
+      "/fixture?fixtureMode=selection&pageSize=5&filters=" +
+      legacyFilters,
+  );
   await ready(1);
   await until(`${header}?.disabled===false`);
   await capture?.("default", 1440, 900);
@@ -540,6 +549,14 @@ export async function verifyRetailSelection({
     await listCalls(),
     pageOneReads,
     "Selecting rows makes no list requests",
+  );
+  await click("Xóa tất cả");
+  await ready(1);
+  assert.deepEqual(await selectedIds(), firstSelection);
+  assert.equal(
+    await listCalls(),
+    pageOneReads,
+    "Presentation-only chips do not reload the API",
   );
   const firstTracking = await evaluate(
     `${node(rowInput(1))}.getAttribute("aria-label")`,
@@ -671,24 +688,51 @@ export async function verifyRetailSelection({
   assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"));
   await viewport(1440, 900);
 
-  await type("Tìm kiếm kiện lẻ", "R");
-  await until(`${header}.disabled && !${count}`);
-  for (const event of ["keyDown", "keyUp"]) {
-    await send("Input.dispatchKeyEvent", {
-      type: event,
-      key: "Backspace",
-      code: "Backspace",
-      windowsVirtualKeyCode: 8,
-    });
-  }
-  await expectCount(3);
-  await until(`!${header}.disabled`);
   await type("Tìm kiếm kiện lẻ", "REFRESH");
   await key("Enter");
+  await until("new URLSearchParams(location.search).get('search')==='REFRESH'");
+  await ready(1);
+  await expectCount(0);
+  for (const position of [1, 2, 3]) await press(rowInput(position));
+  await expectCount(3);
+  const searchInput = node('input[aria-label="Tìm kiếm kiện lẻ"]');
+  const enterDrafts = (values) =>
+    evaluate(`(() => {
+    const input = ${searchInput};
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    for (const value of ${JSON.stringify(values)}) {
+      set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return true;
+  })()`);
+  const readsBeforeRevert = await listCalls();
+  await enterDrafts(["REFRESH"]);
+  await press(rowInput(4));
+  await expectCount(4);
+  await press(rowInput(4));
+  await expectCount(3);
+  await enterDrafts(["REFRESH9"]);
+  await until(`${header}.disabled && !${count}`);
+  await enterDrafts(["REFRESH"]);
+  await expectCount(3);
+  await until(`!${header}.disabled`);
+  await press(rowInput(4));
+  await expectCount(4);
+  await enterDrafts(["REFRESH8", "REFRESH7", "REFRESH"]);
+  await press(rowInput(5));
+  await expectCount(5);
+  assert.equal(await listCalls(), readsBeforeRevert);
+  await type("Tìm kiếm kiện lẻ", "REFRESH-0");
+  await key("Enter");
+  await until(
+    "new URLSearchParams(location.search).get('search')==='REFRESH-0'",
+  );
   await ready(1);
   await expectCount(0);
   await press(rowInput(1));
   await expectCount(1);
+  console.log("RETAIL_SEARCH_ADMISSION_PASS");
   await press("#retail-tab-at_origin");
   await ready(1);
   await expectCount(0);
@@ -709,14 +753,19 @@ export async function verifyRetailSelection({
   await click("Thử lại");
   await ready(2);
   await expectCount(1);
+  await click("Trang trước");
+  await ready(1);
+  assert.equal((await selectedIds()).length, 1);
 
   await evaluate("window.__retailFixture.fail('denied');true");
-  await click("Trang trước");
+  await click("Trang sau");
   await until(`${listState}.dataset.readState==='error' && ${header}.disabled`);
   await expectCount(0);
   await evaluate(
     "window.__retailFixture.fail(false); window.__retailFixture.bumpWorkspaceEpoch();true",
   );
+  await ready(2);
+  await click("Trang trước");
   await ready(1);
   await press(rowInput(1));
   await expectCount(1);
@@ -743,5 +792,149 @@ export async function verifyRetailSelection({
   await click("Trang trước");
   await ready(1);
   assert.deepEqual(await selectedIds(), []);
+  await press(rowInput(1));
+  await expectCount(1);
+  await evaluate(
+    "history.pushState(null, '', '?page=0');window.dispatchEvent(new PopStateEvent('popstate'));true",
+  );
+  await expectCount(0);
+  await until("!document.querySelector('tbody tr[data-package-id]')");
   console.log("RETAIL_CROSS_PAGE_SELECTION_PASS");
+
+  await navigate(origin + "/fixture?fixtureMode=selection-scale&pageSize=100");
+  await ready(1);
+  await until(`document.querySelectorAll('${pageRows}').length===100`);
+  const disabledShares =
+    await evaluate(`[...document.querySelectorAll('tbody [data-column=actions] button[aria-label^="Chia sẻ kiện"]')]
+    .map(button => button.disabled && button.getBoundingClientRect().width > 0)`);
+  assert.equal(disabledShares.length, 100);
+  assert.ok(disabledShares.every(Boolean));
+  for (const position of [1, 100]) {
+    const current = `${pageRows}:nth-child(${position})`;
+    await evaluate(
+      `${node(current + " [data-column=actions] button:first-of-type")}.focus();true`,
+    );
+    await key("Tab");
+    assert.equal(
+      await evaluate(
+        `document.activeElement===${node(current + " [data-column=customer] button")}`,
+      ),
+      true,
+    );
+  }
+  const actionsToggle =
+    '[role=dialog] [aria-label="Danh sách cột hiển thị"] label:nth-child(2) input[type=checkbox]';
+  await click("Tùy chỉnh cột hiển thị");
+  await press(actionsToggle);
+  await click("Đã xong");
+  await until("!document.querySelector('th[data-column=actions]')");
+  const first = `${pageRows}:first-child`;
+  await evaluate(
+    `${node(first + " [data-column=trackingCode] button:nth-of-type(2)")}.focus();true`,
+  );
+  await key("Tab");
+  assert.equal(
+    await evaluate(
+      `document.activeElement===${node(first + " [data-column=customer] button")}`,
+    ),
+    true,
+  );
+  await click("Tùy chỉnh cột hiển thị");
+  await press(actionsToggle);
+  await click("Đã xong");
+  await until("!!document.querySelector('th[data-column=actions]')");
+
+  await viewport(1440, 900);
+  const measurements = [];
+  const sample = async (operation, act, verify) => {
+    const start = Date.now();
+    await act();
+    await verify();
+    await settleViewport(evaluate);
+    measurements.push({ operation, elapsedMs: Date.now() - start });
+  };
+  const heap = async () => {
+    await send("HeapProfiler.collectGarbage");
+    return (await send("Runtime.getHeapUsage")).usedSize;
+  };
+  const initialHeap = await heap();
+  for (let page = 1; page <= 10; page++) {
+    if (page > 1) {
+      await click("Trang sau");
+      await ready(page);
+    }
+    const listCount = await listCalls();
+    await sample(
+      `select current page ${page}`,
+      () => press(headerSelector),
+      () => expectCount(page * 100),
+    );
+    assert.equal(await listCalls(), listCount);
+  }
+  const fullHeap = await heap();
+  const noSelectionReads = await listCalls();
+  await sample(
+    "toggle at 1000",
+    () => press(rowInput(1)),
+    () => expectCount(999),
+  );
+  await sample(
+    "restore row",
+    () => press(rowInput(1)),
+    () => expectCount(1000),
+  );
+  await sample(
+    "deselect page",
+    () => press(headerSelector),
+    () => expectCount(900),
+  );
+  await sample(
+    "reselect page",
+    () => press(headerSelector),
+    () => expectCount(1000),
+  );
+  assert.equal(await listCalls(), noSelectionReads);
+  await sample(
+    "change page size",
+    () => select("Số dòng mỗi trang", "50"),
+    async () => {
+      await until(
+        `${listState}.dataset.readState==='ready' && document.querySelectorAll('${pageRows}').length===50`,
+      );
+      await expectCount(1000);
+    },
+  );
+  await sample(
+    "mobile switch",
+    () => viewport(390, 420),
+    async () => {
+      await until(
+        "document.querySelector('[data-mobile-shipment][data-selected=true] input')?.checked===true",
+      );
+      await expectCount(1000);
+    },
+  );
+  const beforeClearReads = await listCalls();
+  await sample(
+    "clear all",
+    () => click("Bỏ chọn tất cả"),
+    () => expectCount(0),
+  );
+  assert.equal(await listCalls(), beforeClearReads);
+  const clearedHeap = await heap();
+  assert.ok(
+    await evaluate(
+      "window.__retailFixture.events.every(event => event.method==='list' || event.method==='abort')",
+    ),
+  );
+  console.log(
+    "RETAIL_SELECTION_SCALE_PASS",
+    JSON.stringify({
+      rowsPerPage: 100,
+      peakSelection: 1000,
+      measurements,
+      heapUsedBytes: { initialHeap, fullHeap, clearedHeap },
+    }),
+  );
+  await viewport(1440, 900);
 }

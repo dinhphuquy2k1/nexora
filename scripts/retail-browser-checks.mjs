@@ -1086,14 +1086,13 @@ export async function verifyRetailBrowser({
     const assign =
       "tbody tr[data-package-id]:last-of-type [data-column=customer] button";
     const eyeButton = `${rowPrefix} [data-column=actions] button:first-of-type`;
-    const shareButton = `${rowPrefix} [data-column=actions] button[aria-disabled=true]`;
+    const shareButton = `${rowPrefix} [data-column=actions] button[disabled]`;
     const trackingButton = `${rowPrefix} [data-column=trackingCode] button:first-of-type`;
     const focusTargets = [
       `${rowPrefix} [data-column=selection] input`,
       trackingButton,
       copyButton,
       eyeButton,
-      shareButton,
       `${rowPrefix} [data-column=customer] a`,
       pencil,
       moreButton,
@@ -1206,22 +1205,6 @@ export async function verifyRetailBrowser({
         return b.left-ring>=port.left&&b.right+ring<=port.right&&e===document.activeElement&&e.matches(':focus-visible')&&s.outlineStyle!=='none'&&b.left-ring>=outer.left&&b.right+ring<=outer.right&&b.top-ring>=outer.top&&b.bottom+ring<=outer.bottom;
       })()`);
       assert.equal(focused, true, `visible compact focus ${target}`);
-      if (target === shareButton) {
-        const requests = await evaluate("window.__retailFixture.events.length");
-        await key("Enter");
-        await key(" ");
-        await pickerPointer(send, evaluate, shareButton);
-        assert.equal(
-          await evaluate("window.__retailFixture.events.length"),
-          requests,
-        );
-        assert.equal(
-          await evaluate(
-            "!!document.querySelector('dialog[open], [data-retail-share-popover]')",
-          ),
-          false,
-        );
-      }
       if (target === copyButton || target === moreButton) {
         const state = await evaluate(browserContrastExpression(target));
         assert.equal(state.color, subtleForeground);
@@ -1229,6 +1212,63 @@ export async function verifyRetailBrowser({
       }
       await captureCustomer(`focus-${i}`);
     }
+    const actionStyle = (selector) =>
+      evaluate(`(async () => {
+      const button = document.querySelector(${JSON.stringify(selector)});
+      await Promise.all(button.getAnimations().map(animation => animation.finished));
+      const style = getComputedStyle(button);
+      return {
+        color: style.color, background: style.backgroundColor,
+        opacity: style.opacity, cursor: style.cursor, hover: button.matches(":hover"),
+      };
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    const shareIdle = await actionStyle(shareButton);
+    const eyeIdle = await actionStyle(eyeButton);
+    await pickerPointer(send, evaluate, shareButton, "hover");
+    const shareHover = await actionStyle(shareButton);
+    assert.equal(shareHover.hover, true);
+    assert.deepEqual(shareHover, { ...shareIdle, hover: true });
+    assert.equal(shareHover.cursor, "not-allowed");
+    await pickerPointer(send, evaluate, eyeButton, "hover");
+    const eyeHover = await actionStyle(eyeButton);
+    assert.equal(eyeHover.hover, true);
+    assert.notEqual(eyeHover.background, eyeIdle.background);
+    const requestsBeforeShare = await evaluate(
+      "window.__retailFixture.events.length",
+    );
+    const currentPath = await evaluate("location.href");
+    assert.equal(
+      await evaluate(`(() => {
+      const share = document.querySelector(${JSON.stringify(shareButton)});
+      share.focus();
+      share.click();
+      return document.activeElement === share;
+    })()`),
+      false,
+    );
+    await evaluate("document.activeElement.blur();true");
+    await key("Enter");
+    await key(" ");
+    await pickerPointer(send, evaluate, shareButton);
+    assert.equal(
+      await evaluate("window.__retailFixture.events.length"),
+      requestsBeforeShare,
+    );
+    assert.equal(await evaluate("location.href"), currentPath);
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('dialog[open], [data-retail-share-popover], [data-toast-id]')",
+      ),
+      false,
+    );
+    console.log(
+      "RETAIL_SHARE_DISABLED_PASS",
+      JSON.stringify({ shareIdle, shareHover, eyeIdle, eyeHover }),
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(moreButton)}).focus();true`,
+    );
     contrast.focusVisibleMore = await evaluate(
       browserContrastExpression(moreButton),
     );

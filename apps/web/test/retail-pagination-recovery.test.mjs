@@ -30,6 +30,7 @@ function recover({
   responseSize = 20,
   data = true,
   sequence,
+  seedSelection = false,
 } = {}) {
   const calls = [],
     effects = [],
@@ -57,15 +58,33 @@ function recover({
     status: "at_origin",
     filters: [],
   };
+  let selection = {
+    scope: JSON.stringify([1, query.status, query.search]),
+    api,
+    ids: {},
+  };
   const require = createRequire(import.meta.url);
   const module = { exports: {} };
   vm.runInNewContext(source, {
     module,
     exports: module.exports,
+    setTimeout: () => 1,
+    clearTimeout: () => {},
     require: (name) => {
       if (name === "react")
         return {
-          useState: (initial) => [state++ === 3 ? draft : initial, () => {}],
+          useState: (initial) => {
+            const index = state++;
+            if (seedSelection && initial?.scope === null && "ids" in initial)
+              return [
+                selection,
+                (update) => {
+                  selection =
+                    typeof update === "function" ? update(selection) : update;
+                },
+              ];
+            return [index === 3 ? draft : initial, () => {}];
+          },
           useLayoutEffect: (fn) => {
             if (sequence) layout.push(fn);
           },
@@ -218,6 +237,11 @@ function recover({
         refresh: find(tree, (props) => props.ariaLabel === "Làm mới dữ liệu")
           ?.onClick,
         requests: () => requests,
+        search: find(
+          tree,
+          (props) => props["aria-label"] === "Tìm kiếm kiện lẻ",
+        )?.onChange,
+        selected: () => Object.keys(selection.ids),
         flushReceipt: queuedReceipt,
         receiptCalls,
       };
@@ -357,6 +381,37 @@ test("Task 05 page receipt effect ignores a pending prior epoch after workspace 
       });
       current.flushReceipt();
       assert.deepEqual(current.receiptCalls, ["acknowledge"]);
+    },
+  });
+});
+
+test("F02: same-value and batched search revert preserve a usable selection admission", () => {
+  recover({
+    page: 1,
+    seedSelection: true,
+    sequence(render, shipment) {
+      const page = render({ editor: false });
+      assert.equal(page.table.selectionEnabled, true);
+      const input = (value) => page.search({ target: { value } });
+      const toggle = () =>
+        page.table.onRowSelectionChange({ [shipment.id]: true });
+      input("REFRESH");
+      toggle();
+      assert.deepEqual(page.selected(), [shipment.id]);
+
+      page.table.onRowSelectionChange({});
+      input("REFRESH-A");
+      toggle();
+      assert.deepEqual(page.selected(), []);
+      input("REFRESH-B");
+      input("REFRESH");
+      toggle();
+      assert.deepEqual(page.selected(), [shipment.id]);
+
+      page.table.onRowSelectionChange({});
+      render({ editor: false, epoch: 2 });
+      toggle();
+      assert.deepEqual(page.selected(), []);
     },
   });
 });

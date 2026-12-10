@@ -13,7 +13,9 @@ for the current ownership contract.
 
 Customer selection remains disabled. Retail supplies one server page to the
 engine for stable Shipment UUIDs and current-page selection. Retail controls
-the cross-page selection record, rendering and column visibility. Sorting,
+the cross-page selection record, rendering and column visibility. Off-page
+selected UUIDs record user intent in the same effective server dataset. They
+carry no authoritative permission or eligibility for a future action. Sorting,
 grouping, bulk actions, persisted layout and interactive resizing, pinning or
 reorder require separate integration and verification. Customer Detail uses
 the feature-local badge independently of the list renderer.

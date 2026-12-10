@@ -427,7 +427,7 @@ export function RetailPackageTable({
                                 presentation="compact"
                                 tone="subtle"
                                 className={styles.shareAction}
-                                aria-disabled="true"
+                                disabled
                                 aria-label={`Chia sẻ kiện ${pkg.trackingCode}`}
                                 aria-describedby={shareDescriptionId}
                                 title={shareUnavailable}

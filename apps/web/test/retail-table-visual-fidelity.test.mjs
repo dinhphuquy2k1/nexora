@@ -155,7 +155,10 @@ test("Retail projects controlled selection for identical tracking codes by UUID"
   assert.ok(
     html.includes(`data-package-id="${baseRow.id}" data-selected="true"`),
   );
-  assert.match(html, /aria-disabled="true"[^>]*aria-label="Chia sẻ kiện/);
+  assert.match(
+    html,
+    /<button(?=[^>]*\bdisabled="")(?=[^>]*aria-label="Chia sẻ kiện)(?=[^>]*aria-describedby=)[^>]*>/,
+  );
   assert.match(html, />Chia sẻ kiện hàng chưa khả dụng<\/span>/);
   assert.match(html, /statusUnknown[^"]*"[^>]*>[\s\S]*?Chưa xác định/);
   assert.match(html, /data-mobile-shipment[^>]*data-selected="true"/);

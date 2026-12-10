@@ -48,12 +48,15 @@ const ASSIGNMENT_CUSTOMERS = {
   },
 };
 // Mutable synthetic population exists only in the explicitly selected review fixture.
-const reviewDetails = Array.from({ length: 100 }, (_, i) => ({
-  ...structuredClone(FIXTURE_DETAILS[0]),
-  id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
-  logisticsStage: "AT_ORIGIN_WAREHOUSE" as const,
-  trackingCode: `REFRESH-${String(mode === "selection" && i === 94 ? 100 : i + 1).padStart(3, "0")}`,
-}));
+const reviewDetails = Array.from(
+  { length: mode === "selection-scale" ? 1000 : 100 },
+  (_, i) => ({
+    ...structuredClone(FIXTURE_DETAILS[0]),
+    id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    logisticsStage: "AT_ORIGIN_WAREHOUSE" as const,
+    trackingCode: `REFRESH-${String(mode === "selection" && i === 94 ? 100 : i + 1).padStart(3, "0")}`,
+  }),
+);
 const population = [...reviewDetails];
 const assignmentDetails = structuredClone(FIXTURE_DETAILS);
 assignmentDetails[0]!.customerId = null;
@@ -250,7 +253,7 @@ const fixtureApi = createRetailFixtureApi(
     ? REFERENCE_DETAILS
     : mode === "customer"
       ? customerDetails
-      : mode === "refresh" || mode === "selection"
+      : mode === "refresh" || mode === "selection" || mode === "selection-scale"
         ? population
         : mode === "assignment"
           ? assignmentDetails

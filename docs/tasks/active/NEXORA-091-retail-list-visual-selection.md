@@ -13,10 +13,10 @@ selection on one server-paginated Retail list.
 
 Task ID: NEXORA-091
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-10-retail-list-v1
-Reviewed baseline: d50044687ed01ef65f0849185c6db33f4064ef84
-Design Snapshot: docs/tasks/design-reviews/NEXORA-091-rev-2026-12-10-retail-list-v1.md
-Design SHA-256: 6c8302446976033f63e05cc9d9728ede580ea2edd17714eb887f482d214038f3
+Plan revision: rev-2026-12-10-retail-list-v2
+Reviewed baseline: bf6d8210ecddf2335bfa6b3ba4104fbe77132524
+Design Snapshot: docs/tasks/design-reviews/NEXORA-091-rev-2026-12-10-retail-list-v2.md
+Design SHA-256: 027c3f534dcf29fce42f1891156a6236f1f516358741272c614b1fb20761c1af
 
 | Component | Existing implementations                | Domain owner     | Reuse alternatives           | Selected approach             | Rationale                  | Risks                        | Verification                     |
 | --------- | --------------------------------------- | ---------------- | ---------------------------- | ----------------------------- | -------------------------- | ---------------------------- | -------------------------------- |
@@ -66,3 +66,14 @@ and geometry, plus browser coverage.
 
 Exact-source build provenance, screenshots, independent review and hosted
 checks are recorded in the pull request. Generated artifacts stay outside Git.
+
+## Review iteration v2
+
+The baseline failed the native Share button SSR assertion and the direct
+page-handler regression for a same-value search event, leaving an enabled
+row unable to update selection. The focused Node suites passed after the fixes
+(19/19). The [v2 review](../design-reviews/NEXORA-091-rev-2026-12-10-retail-list-v2.md)
+binds the review findings to the baseline.
+
+Final browser and CI evidence is recorded on PR #90. Independent review on
+the new HEAD and main branch protection remain separate owner checkpoints.

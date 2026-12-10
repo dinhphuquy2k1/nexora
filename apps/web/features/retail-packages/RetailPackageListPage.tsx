@@ -145,6 +145,7 @@ export function RetailPackageListPage({
   } | null>(null);
 
   const [searchDraft, setSearchDraft] = useState(query.search);
+  const latestSearchDraft = useRef(query.search);
   const refresh = read.refresh;
   const handleRefresh = useCallback(() => {
     committedAdmissionRef.current = null;
@@ -252,6 +253,7 @@ export function RetailPackageListPage({
 
   // Sync searchDraft when query.search changes externally (popstate, direct URL changes)
   useEffect(() => {
+    latestSearchDraft.current = query.search;
     setSearchDraft(query.search);
   }, [query.search]);
 
@@ -293,8 +295,8 @@ export function RetailPackageListPage({
 
   const handleSearchChange = (value: string) => {
     committedAdmissionRef.current = null;
-    selectionAdmissionRef.current = null;
     const val = value.slice(0, 200);
+    latestSearchDraft.current = val;
     setSearchDraft(val);
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
@@ -402,6 +404,7 @@ export function RetailPackageListPage({
   const changeSelection: OnChangeFn<RowSelectionState> = (updater) => {
     if (
       !selectionAdmission ||
+      latestSearchDraft.current !== query.search ||
       selectionAdmissionRef.current !== selectionAdmission ||
       selectionAdmission.revision < requiredReadRevision.current ||
       currentEpoch !== getCurrentSessionEpoch()
