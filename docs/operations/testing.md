@@ -401,6 +401,12 @@ Browser selectors follow accessible action names and stable heading identity rat
 
 User interaction tests prioritize genuine CDP pointer (`Input.dispatchMouseEvent`) and keyboard events on actual rendered, visible, and enabled controls. When an intentional helper uses programmatic focus + click, it must explicitly verify trigger visibility, enabled state, and activeElement focus before opening the dialog. Dialog dismissal via Escape verifies that focus is restored to the exact trigger element identity and accessible name without relying on fixed sleeps; if the trigger was removed from the DOM, focus reliably falls back to the live page heading (`main h1`). Modal Tab and Shift+Tab navigation strictly enforce focus containment within the open dialog.
 
+Customer Detail coverage checks contextual Edit, Delete and Set Default names
+against persisted address cards, duplicate/unnamed labels and last-address
+guards. The Edit flow uses ArrowLeft/ArrowRight and a real CDP pointer to verify
+the deactivation draft, revert, no early PATCH, blocked recovery and an
+unchanged saved-address list after the profile write.
+
 Post-mutation UI verification adheres to a strict settled contract: backend confirmation (e.g. via direct API GET) does not guarantee that the page's separate asynchronous refresh and React reconciliation have rendered. Assertions require awaiting an explicit UI settled condition: correct route pathname, dialog closure, clearance of loading and pending reconciliation indicators (`[role=status]`), absence of error alerts, exact remaining card cardinality matching stable DOM identity (`data-address-id`), correct default status, and disabled single-card delete action. Independent assertions on committed backend state and UI DOM properties are evaluated strictly after the settled condition passes.
 
 ### v3 shared control size contract migration

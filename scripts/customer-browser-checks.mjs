@@ -312,8 +312,7 @@ export async function verifyCustomerBrowser({
   }
   const button = (text) =>
     `Array.from(document.querySelectorAll('button')).find(b=>b.getClientRects().length&&(b.getAttribute('aria-label')??b.textContent.trim())===${JSON.stringify(text)})`;
-  async function clickPointer(text) {
-    const expr = button(text);
+  async function clickPointer(text, expr = button(text)) {
     await until(
       `${expr} && !${expr}.disabled && !${expr}.matches(':disabled') && ${expr}.getAttribute('aria-disabled') !== 'true'`,
     );
@@ -1324,7 +1323,27 @@ export async function verifyCustomerBrowser({
     const beforeDraft = profilePatches;
     const selectedStatus =
       'document.querySelector("dialog[open] input[name=status]:checked")';
+    const assertDeactivationDraft = async (deactivating) => {
+      const state = await evaluate(`(()=>{
+        const drawer=document.querySelector('dialog[open]');
+        const advisory=drawer.querySelector('[role=status][aria-atomic=true]');
+        return {submit:drawer.querySelector('footer button[type=submit]').textContent.trim(),
+          heading:advisory?.querySelector('strong')?.textContent ?? null,
+          text:advisory?.querySelector('span')?.textContent ?? null};
+      })()`);
+      assert.deepEqual(
+        state,
+        deactivating
+          ? {
+              submit: "Lưu và ngừng hoạt động",
+              heading: "Thay đổi chưa được lưu",
+              text: "Sau khi lưu, khách hàng sẽ không thể được chọn để gắn cho kiện hàng mới. Hồ sơ, địa chỉ và các liên kết hiện có vẫn được giữ nguyên.",
+            }
+          : { submit: "Lưu khách hàng", heading: null, text: null },
+      );
+    };
     await until(`${selectedStatus}?.value === "ACTIVE"`);
+    await assertDeactivationDraft(false);
     await capturePng(`${prefix}-edit-collapsed.png`);
     await setAdditional(true);
     await fill("note", "Ghi chú thử nghiệm");
@@ -1361,24 +1380,39 @@ export async function verifyCustomerBrowser({
       "status selection changes only the draft",
     );
     assert.equal((await readDetail()).customer.status, "ACTIVE");
+    await assertDeactivationDraft(true);
+    await listKey(send, "ArrowLeft", 37);
+    await until(`${selectedStatus}?.value === "ACTIVE"`);
+    await assertDeactivationDraft(false);
+    await clickPointer(
+      "Ngừng hoạt động",
+      `document.querySelector('dialog[open] label:has(input[name=status][value=INACTIVE])')`,
+    );
+    await until(`${selectedStatus}?.value === "INACTIVE"`);
+    await assertDeactivationDraft(true);
+    assert.equal(
+      profilePatches,
+      beforeDraft,
+      "Reverting and changing the draft again sends no PATCH",
+    );
     await snapshot("edit");
     step("PROFILE_LOST_RESPONSE_RECOVERY");
     await loseOneCommittedResponse("PATCH", async (counts) => {
-      await click("Lưu khách hàng");
+      await click("Lưu và ngừng hoạt động");
       await until(
         'Array.from(document.querySelectorAll("dialog[open] button")).some(b=>b.textContent.trim()==="Thử lưu lại"&&!b.disabled)',
       );
       assert.equal(counts().responses, 1);
       assert.equal(
         await evaluate(
-          'Array.from(document.querySelectorAll("dialog[open] button")).find(b=>b.textContent.trim()==="Lưu khách hàng")?.disabled === true',
+          'document.querySelector("dialog[open] footer button[type=submit]")?.disabled === true',
         ),
         true,
       );
       await capturePng(`${prefix}-edit-recovery-disabled.png`);
       await click("Thử lưu lại");
       await until(
-        'Array.from(document.querySelectorAll("dialog[open] button")).some(b=>b.textContent.trim()==="Lưu khách hàng"&&!b.disabled)',
+        'document.querySelector("dialog[open] footer button[type=submit]")?.disabled === false',
       );
       assert.ok(
         counts().detailReads >= 2,
@@ -1389,7 +1423,10 @@ export async function verifyCustomerBrowser({
         1,
         "No automatic retry of the committed PATCH",
       );
-      await click("Lưu khách hàng");
+      const retryLabel = await evaluate(
+        'document.querySelector("dialog[open] footer button[type=submit]").textContent.trim()',
+      );
+      await click(retryLabel);
       await until('!document.querySelector("dialog[open]")');
       await ready();
       assert.equal(counts().responses, 2, "Exactly one explicit user retry");
@@ -1405,9 +1442,11 @@ export async function verifyCustomerBrowser({
     await dismissCustomerToasts({ evaluate });
     await click("Sửa thông tin khách hàng");
     await until(`${selectedStatus}?.value === "INACTIVE"`);
+    await assertDeactivationDraft(false);
     await evaluate(`${selectedStatus}.focus();true`);
     await listKey(send, "ArrowLeft", 37);
     await until(`${selectedStatus}?.value === "ACTIVE"`);
+    await assertDeactivationDraft(false);
     const beforeReactivation = profilePatches;
     await click("Lưu khách hàng");
     await until('!document.querySelector("dialog[open]")');
@@ -1453,7 +1492,7 @@ export async function verifyCustomerBrowser({
     step("SET_DEFAULT");
     step("SET_DEFAULT_LOST_RESPONSE_RECOVERY");
     await loseOneCommittedResponse("PUT", async (counts) => {
-      await click("Đặt làm mặc định");
+      await click("Đặt làm mặc định: Nhãn thử nghiệm");
       await until(
         'Array.from(document.querySelectorAll("main button")).some(b=>b.textContent.trim()==="Đã kiểm tra xong"&&!b.disabled)',
       );
@@ -1490,11 +1529,11 @@ export async function verifyCustomerBrowser({
     const currentDefault = added.id;
     step("DELETE_DEFAULT_READY");
     await until(
-      `(()=>{const card=document.querySelector('article[aria-label="Địa chỉ mặc định"]');const action=card?.querySelector('button[aria-label="Xóa địa chỉ"]');return !!action&&!action.disabled&&card.textContent.includes('Địa chỉ thay thế tổng hợp');})()`,
+      `(()=>{const card=document.querySelector('article[aria-label="Địa chỉ mặc định"]');const action=card?.querySelector('button[aria-label^="Xóa địa chỉ "]');return !!action&&!action.disabled&&card.textContent.includes('Địa chỉ thay thế tổng hợp');})()`,
     );
     step("DELETE_DEFAULT_OPEN");
     await evaluate(
-      `document.querySelector('article[aria-label="Địa chỉ mặc định"] button[aria-label="Xóa địa chỉ"]').click();true`,
+      `document.querySelector('article[aria-label="Địa chỉ mặc định"] button[aria-label^="Xóa địa chỉ "]').click();true`,
     );
     await until(
       '!!document.querySelector("dialog[open] select[name=replacement]")',
@@ -1566,10 +1605,10 @@ export async function verifyCustomerBrowser({
       await click("Bỏ qua và đóng");
       await until('!document.querySelector("dialog[open]")');
       await until(
-        'Array.from(document.querySelectorAll("button[aria-label]")).some(b=>b.getAttribute("aria-label")==="Xóa địa chỉ"&&!b.disabled)',
+        'Array.from(document.querySelectorAll("button[aria-label]")).some(b=>b.getAttribute("aria-label")?.startsWith("Xóa địa chỉ ")&&!b.disabled)',
       );
       await evaluate(
-        `document.querySelector('article[aria-label="Địa chỉ mặc định"] button[aria-label="Xóa địa chỉ"]').click();true`,
+        `document.querySelector('article[aria-label="Địa chỉ mặc định"] button[aria-label^="Xóa địa chỉ "]').click();true`,
       );
       await until(
         '!!document.querySelector("dialog[open] select[name=replacement]")',
@@ -1604,10 +1643,10 @@ export async function verifyCustomerBrowser({
       await click("Bỏ qua và đóng");
       await until('!document.querySelector("dialog[open]")');
       await until(
-        `!document.querySelector('article[data-address-id="${currentDefault}"] button[aria-label="Xóa địa chỉ"]').disabled`,
+        `!document.querySelector('article[data-address-id="${currentDefault}"] button[aria-label^="Xóa địa chỉ "]').disabled`,
       );
       await evaluate(
-        `document.querySelector('article[data-address-id="${currentDefault}"] button[aria-label="Xóa địa chỉ"]').click();true`,
+        `document.querySelector('article[data-address-id="${currentDefault}"] button[aria-label^="Xóa địa chỉ "]').click();true`,
       );
       await until('!!document.querySelector("dialog[open]")');
       await click("Xác nhận xóa");
@@ -1645,7 +1684,7 @@ export async function verifyCustomerBrowser({
       const card = cards[0];
       if (card.getAttribute('data-address-id') !== ${JSON.stringify(replacement)}) return false;
       if (card.getAttribute('aria-label') !== 'Địa chỉ mặc định') return false;
-      const delButtons = Array.from(document.querySelectorAll('button[aria-label="Xóa địa chỉ"]'));
+      const delButtons = Array.from(document.querySelectorAll('button[aria-label^="Xóa địa chỉ "]'));
       if (delButtons.length !== 1) return false;
       return delButtons[0].disabled === true;
     })()`);
@@ -1653,7 +1692,7 @@ export async function verifyCustomerBrowser({
     step("DELETE_LAST_ACTION_DISABLED");
     const uiStatus = await evaluate(`(()=>{
       const cards = Array.from(document.querySelectorAll('main article[data-address-id]'));
-      const delButtons = Array.from(document.querySelectorAll('button[aria-label="Xóa địa chỉ"]'));
+      const delButtons = Array.from(document.querySelectorAll('button[aria-label^="Xóa địa chỉ "]'));
       const card = cards[0];
       return {
         cardCount: cards.length,
@@ -1691,7 +1730,7 @@ export async function verifyCustomerBrowser({
     );
     step("DELETE_LOST_RESPONSE_DRAWER_OPEN");
     await evaluate(
-      `document.querySelector('article[data-address-id="${toDelete.id}"] button[aria-label="Xóa địa chỉ"]').click();true`,
+      `document.querySelector('article[data-address-id="${toDelete.id}"] button[aria-label^="Xóa địa chỉ "]').click();true`,
     );
     await until('!!document.querySelector("dialog[open]")');
     await loseOneCommittedResponse("DELETE", async (counts) => {

@@ -205,3 +205,21 @@ test("Create field help describes each invalid input independently", () => {
     assert.ok(markup.includes(message));
   }
 });
+
+test("opening either stored status never presents an unsaved deactivation", () => {
+  for (const status of ["ACTIVE", "INACTIVE"]) {
+    const markup = renderDrawer({
+      id: "id",
+      code: "KH1",
+      name: "Customer",
+      phone: "0912345678",
+      status,
+    });
+    assert.match(markup, /<div role="status" aria-atomic="true"><\/div>/);
+    assert.match(markup, /type="submit"[^>]*>Lưu khách hàng<\/button>/);
+    assert.doesNotMatch(
+      markup,
+      /Thay đổi chưa được lưu|Lưu và ngừng hoạt động/,
+    );
+  }
+});

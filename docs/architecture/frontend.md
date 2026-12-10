@@ -247,8 +247,9 @@ CustomerDetailPage presents one profile edit action in its identity header.
 The 5:7 contact/address panels stack at 1000px and below. Contact data and
 address metadata come from the accepted Detail response. The page highlights
 the stored default and uses each persisted address ID for its own actions.
-The address edit button includes its record label and displayed position
-in its accessible name. Sharing, clipboard actions and shipment counts
+Address Edit, Delete and Set Default names identify the target by its label
+and distinguish duplicate or unnamed addresses using the displayed position.
+Sharing, clipboard actions and shipment counts
 require authoritative integrations before they can appear on this route.
 
 CustomerDetailPage composes profile and real addresses. Shared AddressForm serves initial creation/add/edit; shared profile fields serve Create/Edit. Explicit payload allowlists preserve nullable clearing, backend recipient fallback and200/2000 text bounds. Editing baseline remains immutable while drafts survive errors/refresh. Generated AddressPatchDto requires countryCode; send current/edited countryCode only alongside a real edit, no no-op PATCH or replacement DTO.
@@ -703,6 +704,9 @@ name, phone and initial address first. Its controlled country code is VN.
 Supplemental fields live in a collapsed disclosure that preserves the draft
 and reveals invalid fields before focusing them. Edit uses native status
 radios for the controlled draft and saves through the existing profile PATCH.
+When an active Customer is about to be deactivated, the Edit drawer announces
+the unsaved change and labels submit “Lưu và ngừng hoạt động”. Reverting the
+radio clears the advisory. Changing a radio alone sends no request.
 The supplemental card reports when the email or note is populated.
 A short notice explains that saved addresses are managed on Customer Detail.
 Address-only drawers retain their independent presentation.

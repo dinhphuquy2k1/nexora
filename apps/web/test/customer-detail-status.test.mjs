@@ -129,7 +129,7 @@ test("Detail composes real contact, one profile action and distinctly named pers
     /data-address-id="record-b".*Sửa địa chỉ Kho trùng nhãn \(1\).*data-address-id="record-a".*Sửa địa chỉ Kho trùng nhãn \(2\)/s,
   );
   assert.equal((html.match(/MẶC ĐỊNH/g) ?? []).length, 1);
-  assert.equal((html.match(/Đặt làm mặc định/g) ?? []).length, 1);
+  assert.equal((html.match(/>Đặt làm mặc định<\/span>/g) ?? []).length, 1);
   assert.match(html, /Ngày thêm: 27\/10\/2026/);
 });
 
@@ -155,8 +155,55 @@ test("Detail preserves empty and legacy no-default presentations", () => {
   assert.match(legacy, /Không thể xóa địa chỉ cuối cùng/);
   assert.match(
     legacy,
-    /<button(?=[^>]*disabled)(?=[^>]*aria-label="Xóa địa chỉ")/,
+    /<button(?=[^>]*disabled)(?=[^>]*aria-label="Xóa địa chỉ Địa chỉ nhận hàng \(1\)")/,
   );
   assert.match(legacy, /Quốc gia: GB/);
   assert.doesNotMatch(legacy, /MẶC ĐỊNH|Ngày thêm/);
+});
+
+test("all address buttons identify the persisted card, including duplicate and unnamed addresses", () => {
+  const addresses = [
+    "Cửa hàng",
+    "Kho hàng",
+    "Kho hàng",
+    null,
+    null,
+    "Kho hàng (2)",
+  ].map((label, index) => ({
+    id: "stored-" + index,
+    label,
+    isDefault: index === 0,
+    recipientName: "Người nhận tổng hợp",
+    recipientPhone: "+84900000001",
+    addressText: "Địa chỉ tổng hợp",
+    countryCode: "VN",
+  }));
+  const html = renderDetail("ACTIVE", "API label", { addresses });
+  const cards = [
+    ...html.matchAll(
+      /<article[^>]*data-address-id="([^"]+)"[^>]*>(.*?)<\/article>/gs,
+    ),
+  ];
+  assert.deepEqual(
+    cards.map(([, id]) => id),
+    addresses.map((a) => a.id),
+  );
+  const targets = [
+    "Cửa hàng",
+    "Kho hàng (2, 2)",
+    "Kho hàng (3)",
+    "Địa chỉ nhận hàng (4)",
+    "Địa chỉ nhận hàng (5)",
+    "Kho hàng (2)",
+  ];
+  for (const [index, [, , markup]] of cards.entries()) {
+    const labels = [
+      ...markup.matchAll(/<button[^>]*aria-label="([^"]+)"/g),
+    ].map(([, name]) => name);
+    assert.deepEqual(labels, [
+      ...(index === 0 ? [] : [`Đặt làm mặc định: ${targets[index]}`]),
+      `Sửa địa chỉ ${targets[index]}`,
+      `Xóa địa chỉ ${targets[index]}`,
+    ]);
+  }
 });

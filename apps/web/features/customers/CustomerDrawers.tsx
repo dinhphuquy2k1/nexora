@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { CustomerStatus } from "@nexora/shared";
 import { Button, Overlay, buttonClassName, useToast } from "@nexora/ui";
 import { X, UserPlus, Edit3, MapPin, ChevronDown } from "lucide-react";
 import type {
@@ -277,8 +278,14 @@ export function CustomerDrawer({
     }
   }, [error, submitDisabled, additionalOpen]);
 
+  const deactivating =
+    customer?.status === CustomerStatus.ACTIVE &&
+    profile.status === CustomerStatus.INACTIVE;
   const submitCopy = customer
-    ? { idle: "Lưu khách hàng", writing: "Đang lưu…" }
+    ? {
+        idle: deactivating ? "Lưu và ngừng hoạt động" : "Lưu khách hàng",
+        writing: "Đang lưu…",
+      }
     : { idle: "Tạo khách hàng", writing: "Đang tạo…" };
   const recoveryLock = useRef(false);
   const [recoveryPending, setRecoveryPending] = useState(false);
@@ -415,6 +422,22 @@ export function CustomerDrawer({
                 errorField={mutation.error?.field}
                 feedback={fieldFeedback}
               />
+              {customer && (
+                <div role="status" aria-atomic="true">
+                  {deactivating && (
+                    <p
+                      className={`${styles.notice} ${styles.deactivationNotice}`}
+                    >
+                      <strong>Thay đổi chưa được lưu</strong>
+                      <span>
+                        Sau khi lưu, khách hàng sẽ không thể được chọn để gắn
+                        cho kiện hàng mới. Hồ sơ, địa chỉ và các liên kết hiện
+                        có vẫn được giữ nguyên.
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )}
             </section>
             {!customer && (
               <section className={styles.formSection}>

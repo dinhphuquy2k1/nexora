@@ -31,6 +31,10 @@ function getMonogram(name: string) {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
+const unnamedAddress = "Địa chỉ nhận hàng";
+function addressLabel(label: string | null) {
+  return label?.trim() || unnamedAddress;
+}
 function customerDate(value: string) {
   const d = new Date(value);
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString("vi-VN") : "—";
@@ -46,6 +50,26 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [notice, setNotice] = useState("");
   const c = read.data;
+  const addressLabelCounts = new Map<string, number>();
+  for (const address of c?.addresses ?? []) {
+    const label = addressLabel(address.label);
+    addressLabelCounts.set(label, (addressLabelCounts.get(label) ?? 0) + 1);
+  }
+  const addressNames = new Map(
+    c?.addresses.map((address, index) => {
+      const label = addressLabel(address.label);
+      if (address.label?.trim() && addressLabelCounts.get(label) === 1) {
+        return [address.id, label] as const;
+      }
+      const position = index + 1;
+      let name = `${label} (${position})`;
+      // A user-supplied label can already contain the position suffix.
+      for (let suffix = 2; addressLabelCounts.has(name); suffix++) {
+        name = `${label} (${position}, ${suffix})`;
+      }
+      return [address.id, name] as const;
+    }),
+  );
   const [retained, setRetained] = useState(c);
   useEffect(() => {
     if (c) setRetained(c);
@@ -278,18 +302,16 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 Không thể xóa địa chỉ cuối cùng. Hãy thêm một địa chỉ trước.
               </p>
             )}
-            {c.addresses.map((a, index) => (
+            {c.addresses.map((a) => (
               <article
-                aria-label={
-                  a.isDefault ? "Địa chỉ mặc định" : "Địa chỉ nhận hàng"
-                }
+                aria-label={a.isDefault ? "Địa chỉ mặc định" : unnamedAddress}
                 className={`${styles.address} ${a.isDefault ? styles.defaultAddress : ""}`}
                 key={a.id}
                 data-address-id={a.id}
               >
                 <div className={styles.addressHeader}>
                   <div className={styles.addressTitle}>
-                    <h3>{a.label ?? "Địa chỉ nhận hàng"}</h3>
+                    <h3>{a.label ?? unnamedAddress}</h3>
                     {a.isDefault && (
                       <span className={styles.defaultBadge}>
                         <Star
@@ -305,6 +327,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     {!a.isDefault && (
                       <Button
                         variant="secondary"
+                        aria-label={`Đặt làm mặc định: ${addressNames.get(a.id)}`}
                         disabled={mutationDisabled || !!mode}
                         onClick={() =>
                           void mutation.run(
@@ -318,7 +341,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     )}
                     <Button
                       variant="secondary"
-                      aria-label={`Sửa địa chỉ ${a.label ?? "Địa chỉ nhận hàng"} (${index + 1})`}
+                      aria-label={`Sửa địa chỉ ${addressNames.get(a.id)}`}
                       disabled={mutationDisabled}
                       onClick={() => setMode({ kind: "address", id: a.id })}
                     >
@@ -328,7 +351,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     <Button
                       variant="ghost"
                       icon
-                      aria-label="Xóa địa chỉ"
+                      aria-label={`Xóa địa chỉ ${addressNames.get(a.id)}`}
                       disabled={
                         mutationDisabled || !!mode || c.addresses.length <= 1
                       }
