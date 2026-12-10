@@ -193,8 +193,24 @@ function emptyGeometry() {
     viewport = visibleTable ? table.parentElement : state.parentElement;
   const r = state.getBoundingClientRect(),
     v = viewport.getBoundingClientRect(),
-    th = table?.querySelector("th"),
-    s = th ? getComputedStyle(th) : null;
+    headerCells = Array.from(table?.tHead?.rows[0]?.cells ?? []);
+  function naturalCellHeight(cell) {
+    const style = getComputedStyle(cell);
+    const contentHeight = Math.max(
+      parseFloat(style.lineHeight),
+      ...Array.from(
+        cell.children,
+        (child) => child.getBoundingClientRect().height,
+      ),
+    );
+    return (
+      contentHeight +
+      parseFloat(style.paddingTop) +
+      parseFloat(style.paddingBottom) +
+      parseFloat(style.borderTopWidth) +
+      parseFloat(style.borderBottomWidth)
+    );
+  }
   return {
     center: r.left + r.width / 2,
     viewportCenter: v.left + viewport.clientLeft + viewport.clientWidth / 2,
@@ -202,13 +218,9 @@ function emptyGeometry() {
     viewportWidth: viewport.clientWidth,
     scroll: viewport.scrollLeft,
     max: viewport.scrollWidth - viewport.clientWidth,
-    header: visibleTable ? th.getBoundingClientRect().height : null,
+    header: visibleTable ? headerCells[0].getBoundingClientRect().height : null,
     naturalHeader: visibleTable
-      ? parseFloat(s.lineHeight) +
-        parseFloat(s.paddingTop) +
-        parseFloat(s.paddingBottom) +
-        parseFloat(s.borderTopWidth) +
-        parseFloat(s.borderBottomWidth)
+      ? Math.max(...headerCells.map(naturalCellHeight))
       : null,
     noOverflow: document.documentElement.scrollWidth <= innerWidth,
   };
