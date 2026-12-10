@@ -2912,13 +2912,28 @@ export async function verifyRetailBrowser({
       `${readyExpr} && document.querySelectorAll('[data-customer-projection="inconsistent"]').length===0 &&
         document.querySelector('${row2Prefix} [data-column=customer] button')?.disabled===false`,
     );
+    const pendingSearchTrigger = `${row2Prefix} [data-column=customer] button`;
+    await evaluate(`(()=>{
+      const button=document.querySelector(${JSON.stringify(pendingSearchTrigger)});
+      const query=location.search;
+      const calls=${listCountExpr};
+      window.__retailPendingSearchProof=new Promise(resolve=>{
+        const observer=new MutationObserver(()=>{
+          if(!button.disabled)return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          resolve({present:button.isConnected, sameQuery:location.search===query, noRead:${listCountExpr}===calls});
+        });
+        const timeout=setTimeout(()=>{observer.disconnect();resolve(null);},2000);
+        observer.observe(button,{attributes:true,attributeFilter:['disabled']});
+      });
+      return true;
+    })()`);
     await type("Tìm kiếm kiện lẻ", "FIXTURE");
-    assert.equal(
-      await evaluate(
-        `document.querySelector('${row2Prefix} [data-column=customer] button').disabled`,
-      ),
-      true,
-      "INT06 pending search draft disables triggers before debounce completes",
+    assert.deepEqual(
+      await evaluate("window.__retailPendingSearchProof"),
+      { present: true, sameQuery: true, noRead: true },
+      "INT06 the accepted trigger is disabled before the draft commits or requests data",
     );
     await evaluate(`(()=>{
       const el=document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]');
