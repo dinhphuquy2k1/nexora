@@ -1111,6 +1111,9 @@
   .detailPanelTitle {
     font-size: var(--type-small-size);
   }
+  .fields .statusOption {
+    padding-inline: var(--space-1);
+  }
   .profileOverlay .drawerHeader,
   .profileOverlay .drawerFooter {
     padding-inline: var(--space-4);

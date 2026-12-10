@@ -157,11 +157,15 @@ export async function verifyCustomerEditGeometry({ evaluate }) {
     const after=[bounds(header).top,bounds(footer).bottom], scroll=body.scrollTop;
     body.scrollTop=position;
     const radio=dialog.querySelector('input[name=status]:checked');
-    const choice=radio.closest('label'), style=getComputedStyle(field);
+    const choices=Array.from(dialog.querySelectorAll('input[name=status]'),input=>{
+      const label=input.closest('label');
+      return {status:input.value,height:bounds(label).height,radius:getComputedStyle(label).borderRadius};
+    });
+    const style=getComputedStyle(field);
     return {viewport:innerWidth,viewportHeight:innerHeight,width:bounds(dialog).width,right:bounds(dialog).right,header:bounds(header).height,
       footer:bounds(footer).height,anchors:after,stationary:before.every((item,i)=>item===after[i]),
       scroll,overflow:body.scrollWidth>body.clientWidth,control:bounds(field).height,font:style.fontSize,radius:style.borderRadius,
-      choiceHeight:bounds(choice).height,choiceRadius:getComputedStyle(choice).borderRadius,selected:radio.value,
+      choices,selected:radio.value,
       headerColor:getComputedStyle(header).backgroundColor};
   })()`);
   assert.equal(value.width, Math.min(580, value.viewport));
@@ -174,8 +178,15 @@ export async function verifyCustomerEditGeometry({ evaluate }) {
   assert.equal(value.control, 36);
   assert.equal(value.font, "14px");
   assert.equal(value.radius, "8px");
-  assert.equal(value.choiceHeight, value.control);
-  assert.equal(value.choiceRadius, value.radius);
+  assert.equal(value.choices.length, 2);
+  for (const choice of value.choices) {
+    assert.equal(
+      choice.height,
+      value.control,
+      `${choice.status} at ${value.viewport}×${value.viewportHeight}`,
+    );
+    assert.equal(choice.radius, value.radius);
+  }
   return value;
 }
 
