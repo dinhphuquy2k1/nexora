@@ -804,6 +804,40 @@ export async function verifyRetailBrowser({
     await until(
       "!!document.querySelector('[data-retail-fixture]')&&document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
     );
+    checks.step("RETAIL_UNKNOWN_STATUS_BADGE");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const unknownBadge = 'tbody tr[data-package-id] [class*="statusUnknown"]';
+    const arrivalBadge = 'tbody tr[data-package-id] [class*="statusToOrigin"]';
+    await until(
+      `!!document.querySelector(${JSON.stringify(unknownBadge)}) && !!document.querySelector(${JSON.stringify(arrivalBadge)})`,
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(unknownBadge)}).textContent.trim()`,
+      ),
+      "Chưa xác định",
+    );
+    const unknownStyle = await evaluate(
+      browserContrastExpression(unknownBadge),
+    );
+    const arrivalStyle = await evaluate(
+      browserContrastExpression(arrivalBadge),
+    );
+    assert.ok(unknownStyle.ratio >= 4.5);
+    assert.notEqual(unknownStyle.backgroundColor, arrivalStyle.backgroundColor);
+    console.log(
+      "RETAIL_UNKNOWN_STATUS_BADGE_PASS",
+      JSON.stringify({
+        unknown: unknownStyle.backgroundColor,
+        toOrigin: arrivalStyle.backgroundColor,
+        contrast: unknownStyle.ratio,
+      }),
+    );
     checks.step("RETAIL_CROSS_PAGE_SELECTION");
     await verifyRetailSelection({
       send,
@@ -2589,11 +2623,6 @@ export async function verifyRetailBrowser({
     }
     assert.ok(
       new Set(badgeColors.map(({ background }) => background)).size >= 5,
-    );
-    assert.notEqual(
-      badgeColors.find(({ status }) => status === "Chưa xác định")?.background,
-      badgeColors.find(({ status }) => status === "Đang đến kho gửi")
-        ?.background,
     );
     console.log("RETAIL_STATUS_BADGES_PASS", JSON.stringify(badgeColors));
     await snapshot("reference-sample");
