@@ -93,7 +93,14 @@ export function CustomerCell({
             <span>Gắn khách hàng</span>
           </Button>
         </span>
-        <span className={styles.secondary}>Chưa liên kết</span>
+        <span className={`${styles.secondary} ${styles.unlinked}`}>
+          <span
+            className={styles.unlinkedDot}
+            aria-hidden="true"
+            data-retail-unlinked-dot
+          />
+          Chưa liên kết
+        </span>
       </div>
     );
 

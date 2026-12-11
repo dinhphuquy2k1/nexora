@@ -19,6 +19,7 @@ export function RetailPagination({
   onPage,
   onSize,
   selectedCount = 0,
+  currentPageSelectedCount,
   onClearSelection,
 }: {
   page: number;
@@ -28,9 +29,14 @@ export function RetailPagination({
   onPage: (page: number) => void;
   onSize: (size: number) => void;
   selectedCount?: number;
+  currentPageSelectedCount?: number;
   onClearSelection?: () => void;
 }) {
   const pageSizeRef = useRef<HTMLSelectElement>(null);
+  const otherPagesSelectedCount =
+    currentPageSelectedCount === undefined
+      ? 0
+      : selectedCount - currentPageSelectedCount;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const start = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const end = Math.min(page * pageSize, total);
@@ -111,10 +117,28 @@ export function RetailPagination({
             </label>
             {selectedCount > 0 && (
               <div className={styles.selectionSummary}>
+                <span
+                  className={listLayout.paginationDivider}
+                  aria-hidden="true"
+                >
+                  |
+                </span>
                 <span data-retail-selected-count={selectedCount}>
                   Đã chọn <strong>{selectedCount}</strong> kiện
                 </span>
+                {otherPagesSelectedCount > 0 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      data-retail-off-page-selected={otherPagesSelectedCount}
+                    >
+                      {otherPagesSelectedCount} ở trang khác
+                    </span>
+                  </>
+                )}
+                <span aria-hidden="true">·</span>
                 <Button
+                  aria-label="Bỏ chọn tất cả"
                   presentation="inline"
                   tone="accent-strong"
                   onClick={() => {
@@ -122,7 +146,7 @@ export function RetailPagination({
                     pageSizeRef.current?.focus();
                   }}
                 >
-                  Bỏ chọn tất cả
+                  Bỏ chọn
                 </Button>
               </div>
             )}

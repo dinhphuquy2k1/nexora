@@ -315,11 +315,23 @@ export async function verifyRetailBrowser({
         await evaluate("document.querySelectorAll('colgroup col').length"),
         21,
       );
-      assert.equal(
-        await evaluate(
-          "document.querySelector('button[aria-label=\"Tạo kiện lẻ mới\"]').disabled",
-        ),
-        true,
+      assert.deepEqual(
+        await evaluate(`[...document.querySelectorAll('button[data-retail-bulk-action]')].map(button => ({
+          label: button.textContent.trim(), disabled: button.disabled,
+          description: document.getElementById(button.getAttribute('aria-describedby'))?.textContent.trim(),
+        }))`),
+        [
+          {
+            label: "Chia sẻ kiện hàng",
+            disabled: true,
+            description: "Tính năng hàng loạt chưa khả dụng.",
+          },
+          {
+            label: "Cập nhật khách hàng hàng loạt",
+            disabled: true,
+            description: "Tính năng hàng loạt chưa khả dụng.",
+          },
+        ],
       );
       assert.equal(
         await evaluate(
@@ -907,7 +919,22 @@ export async function verifyRetailBrowser({
       const link=a.querySelector('a');
       const tracking = a.parentElement.querySelector('[data-column=trackingCode]');
       const selection = a.parentElement.querySelector('[data-column=selection]');
+      const dot = c.querySelector('[data-retail-unlinked-dot]');
+      const dotBounds = bounds(dot);
+      const pending = dot.parentElement;
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = 'var(--color-accent)';
+      document.body.append(sample);
+      const expectedDot = getComputedStyle(sample).backgroundColor;
+      sample.remove();
       return {
+        dot: {
+          size: [dotBounds.width, dotBounds.height],
+          radius: getComputedStyle(dot).borderRadius,
+          colorMatches: getComputedStyle(dot).backgroundColor === expectedDot,
+          centered: Math.abs(dotBounds.y + dotBounds.height / 2 - (bounds(pending).y + bounds(pending).height / 2)) < 1,
+          count: [a,b,c].map(cell => cell.querySelectorAll('[data-retail-unlinked-dot][aria-hidden=true]').length),
+        },
         width:bounds(a).width, rowHeight:bounds(a.parentElement).height,
         trackingWidth:bounds(tracking).width,
         unlinkedRowHeight:bounds(c.parentElement).height,
@@ -945,6 +972,13 @@ export async function verifyRetailBrowser({
     ]);
     assert.equal(new Set(customerGeometry.hrefs).size, 2);
     assert.equal(customerGeometry.unlinked, true);
+    assert.deepEqual(customerGeometry.dot, {
+      size: [6, 6],
+      radius: "50%",
+      colorMatches: true,
+      centered: true,
+      count: [0, 0, 1],
+    });
     assert.equal(
       await evaluate(
         "document.querySelector('[data-mobile-customer]').closest('[role=button],button,a') === null",
@@ -1097,8 +1131,8 @@ export async function verifyRetailBrowser({
       pencil,
       moreButton,
     ];
-    const { root: axRoot } = await send("DOM.getDocument");
     const actionAX = async (selector) => {
+      const { root: axRoot } = await send("DOM.getDocument");
       const { nodeId } = await send("DOM.querySelector", {
         nodeId: axRoot.nodeId,
         selector,
@@ -1687,11 +1721,14 @@ export async function verifyRetailBrowser({
         viewport.bottom <= viewport.height - 9,
     );
     const mobileGeometry = await evaluate(`(()=>{
+      const mobileDot = document.querySelector('[data-mobile-customer] [data-retail-unlinked-dot][aria-hidden=true]');
+      const dot = mobileDot.getBoundingClientRect();
       const actions=[...document.querySelector('[data-mobile-customer]').querySelectorAll('button')];
       const r=actions.map(e=>e.getBoundingClientRect());
-      return {targets:r.map(e=>[e.width,e.height]),gap:r[1].left-r[0].right,icons:actions.map(e=>e.querySelector('svg').getBoundingClientRect().width)};
+      return {dot: [dot.width, dot.height], targets:r.map(e=>[e.width,e.height]),gap:r[1].left-r[0].right,icons:actions.map(e=>e.querySelector('svg').getBoundingClientRect().width)};
     })()`);
     assert.deepEqual(mobileGeometry, {
+      dot: [6, 6],
       targets: [
         [36, 36],
         [36, 36],
@@ -2427,18 +2464,19 @@ export async function verifyRetailBrowser({
       ),
       true,
     );
-    assert.equal(
-      await evaluate(
-        "document.querySelector('button[aria-label=\"Tạo kiện lẻ mới\"]').disabled",
-      ),
-      true,
-    );
-    assert.equal(
-      await evaluate(
-        "document.querySelector('button[aria-label=\"Tạo kiện lẻ mới\"]').title",
-      ),
-      "Chưa hỗ trợ",
-    );
+    for (const [selector, name] of [
+      ['button[data-retail-bulk-action="share"]', "Chia sẻ kiện hàng"],
+      [
+        'button[data-retail-bulk-action="customer"]',
+        "Cập nhật khách hàng hàng loạt",
+      ],
+    ]) {
+      assert.deepEqual(await actionAX(selector), {
+        name,
+        description: "Tính năng hàng loạt chưa khả dụng.",
+        disabled: true,
+      });
+    }
     assert.equal(
       await evaluate("!!document.querySelector('dialog[open]')"),
       false,

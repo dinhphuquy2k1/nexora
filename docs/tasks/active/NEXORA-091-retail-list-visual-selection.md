@@ -63,6 +63,7 @@ and geometry, plus browser coverage.
 | Focused Retail tests            | The 183 Retail Node tests passed after the implementation and migration of physical column-count assertions.                                                                                           | 2026-12-10 | PASS   |
 | Selection browser scenarios     | Real Chromium with the isolated Retail fixture passed cross-page accumulation and page-local toggles, held-read gating, native mixed state, UUID identity, search, session/API and mobile interaction. | 2026-12-10 | PASS   |
 | Independent review reproduction | The narrow SSR assertions first reproduced identical checkbox names for equal codes and the native disabled Share control, then passed with distinct accessible names and the described control.       | 2026-12-10 | PASS   |
+| Merge and hosted verification   | PR #90 merged as ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546. Preflight 48715069676, Foundation 48715069724 and release job 149747465795 passed on the merged code.                                       | 2026-12-11 | PASS   |
 
 Exact-source build provenance, screenshots, independent review and hosted
 checks are recorded in the pull request. Generated artifacts stay outside Git.
@@ -103,7 +104,3 @@ runs passed at that revision, including release job 149747465795. The
 independent review on the final PR head has no recorded result. The task
 remains active with that limitation. The new visual scope is tracked in
 [NEXORA-092](NEXORA-092-retail-visual-fidelity-follow-up.md).
-
-| Claim                         | Evidence                                                                                                                                                         | Date       | Result |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Merge and hosted verification | PR #90 merged as ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546. Preflight 48715069676, Foundation 48715069724 and release job 149747465795 passed on the merged code. | 2026-12-11 | PASS   |

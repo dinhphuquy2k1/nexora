@@ -16,7 +16,8 @@ import {
 import {
   Package,
   Search,
-  Plus,
+  Link2,
+  Share2,
   FileSpreadsheet,
   X,
   Layers,
@@ -159,6 +160,7 @@ export function RetailPackageListPage({
   const currentEpoch = getCurrentSessionEpoch();
   const identity = JSON.stringify([currentEpoch, query]);
   const customerMenuId = useId();
+  const bulkUnavailableId = useId();
   const [menu, setMenu] = useState<
     (CustomerMenuAnchor & { identity: string }) | null
   >(null);
@@ -389,6 +391,10 @@ export function RetailPackageListPage({
     : emptyRetailRowSelection;
   const selectionEnabled =
     selectionVisible && hasAuthorizedReadyRead && !manualRefreshing;
+  const totalSelectedCount = Object.keys(rowSelection).length;
+  const currentPageSelectedCount = selectionEnabled
+    ? rows.filter((row) => rowSelection[row.id]).length
+    : undefined;
   const selectionAdmission = useMemo(
     () =>
       selectionEnabled ? { key: read.key, revision: read.revision } : null,
@@ -779,6 +785,12 @@ export function RetailPackageListPage({
       action={emptyAction}
     />
   );
+  const shareLabel = totalSelectedCount
+    ? `Chia sẻ (${totalSelectedCount})`
+    : "Chia sẻ kiện hàng";
+  const bulkCustomerLabel = totalSelectedCount
+    ? `Cập nhật khách hàng hàng loạt (${totalSelectedCount})`
+    : "Cập nhật khách hàng hàng loạt";
   return (
     <div
       className={styles.listPage}
@@ -803,14 +815,30 @@ export function RetailPackageListPage({
               <span className={styles.exportLabel}>Xuất Excel</span>
             </Button>
             <Button
-              variant="emphasis"
+              variant="secondary"
+              className={styles.sharePlaceholder}
               disabled
-              aria-label="Tạo kiện lẻ mới"
-              title="Chưa hỗ trợ"
+              data-retail-bulk-action="share"
+              aria-describedby={bulkUnavailableId}
+              title="Chia sẻ kiện hàng chưa khả dụng"
             >
-              <Plus size={16} />
-              TẠO MỚI KIỆN HÀNG
+              <Share2 aria-hidden="true" />
+              {shareLabel}
             </Button>
+            <Button
+              variant="emphasis"
+              className={styles.bulkCustomerPlaceholder}
+              disabled
+              data-retail-bulk-action="customer"
+              aria-describedby={bulkUnavailableId}
+              title="Cập nhật khách hàng hàng loạt chưa khả dụng"
+            >
+              <Link2 aria-hidden="true" />
+              {bulkCustomerLabel}
+            </Button>
+            <span className={styles.srOnly} id={bulkUnavailableId}>
+              Tính năng hàng loạt chưa khả dụng.
+            </span>
           </>
         }
         tabs={
@@ -1040,7 +1068,8 @@ export function RetailPackageListPage({
           unavailable={unavailable}
           onPage={(page) => change({ page })}
           onSize={(pageSize) => change({ pageSize, page: 1 })}
-          selectedCount={Object.keys(rowSelection).length}
+          selectedCount={totalSelectedCount}
+          currentPageSelectedCount={currentPageSelectedCount}
           onClearSelection={clearSelection}
         />
       </section>

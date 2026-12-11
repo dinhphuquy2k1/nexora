@@ -464,7 +464,14 @@ export function RetailPackageTable({
                                 text={pkg.trackingCode}
                               />
                             </div>
-                            <div className={styles.trackingMeta}>
+                            <div
+                              className={styles.trackingMeta}
+                              title={
+                                pkg.carrierLabel === "—"
+                                  ? undefined
+                                  : pkg.carrierLabel
+                              }
+                            >
                               {pkg.carrierLabel}
                             </div>
                           </td>

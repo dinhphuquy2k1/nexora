@@ -2325,3 +2325,16 @@ shipment writes during this read-only interaction. Its Share probe dispatches
 a touch event on the desktop table button. The card layout keeps its existing
 action set. Physical-device and manual screen-reader evidence is tracked
 separately.
+
+### NEXORA-092 Retail visual follow-up
+
+The shared Retail Chromium fixture checks dark and light checkbox geometry,
+native mixed state, checked and mixed mark colors, disabled and focus
+presentation, and the selected sticky surfaces. It checks the unlinked dot
+in desktop and mobile Customer cells, and the disabled header labels against
+the global selection total through the 1,000-ID case. The footer asserts
+off-page counts on accepted pages, withheld breakdowns during pending and
+failed reads, retry, and Clear All focus. The nine-viewport sweep checks
+header and footer fit. Existing tracking, Copy, Detail, Column Picker,
+touch, keyboard and authenticated Customer Assignment checks remain in
+their existing runners and artifact locations.

@@ -774,3 +774,22 @@ native disabled semantics, an accessible explanation and no Tab stop. Bulk
 operations and all-matching selection are outside this delivery. The
 existing shipment API and mutation recovery are used as before.
 See the [engine decision](../decisions/table-platform-feasibility.md).
+
+### Retail visual fidelity follow-up
+
+The Retail command deck shows the disabled Excel, Share and Bulk Customer
+Update actions in that order. Share and Bulk Customer Update read the same
+global TanStack selected count as the footer. They have native disabled
+semantics and an accessible explanation at every count.
+
+The footer derives off-page selections by subtracting accepted-page selected
+IDs from the global total. Pending or failed reads retain the total when
+the selection scope is still valid and omit the off-page breakdown.
+One live region announces the total. Clear All returns focus to the adjacent
+page-size control when the inline clear action disappears.
+
+Tracking displays the provider label from the Shipment summary and exposes
+the full label if truncated. The internal Shipment–Carrier Connection link
+is absent from the list projection, so the Retail list has no authoritative
+account display name. Account metadata requires a separate owner-scoped
+read contract.
