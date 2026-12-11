@@ -2034,6 +2034,12 @@ export async function verifyRetailBrowser({
     );
     checks.step("RETAIL_COLUMNS_PRESET_DEFAULT");
     await click("Tùy chỉnh cột hiển thị");
+    await until(
+      "document.activeElement?.matches('[role=dialog] input[aria-label=\"Tìm tên cột\"]')",
+    );
+    await evaluate(
+      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+    );
     await snapshot("column-picker");
     assert.equal(
       await evaluate(
