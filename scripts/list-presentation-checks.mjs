@@ -48,7 +48,11 @@ function presentation() {
     t = cs(title),
     bar = cs(toolbar),
     head = cs(th);
-  const customer = th.dataset.column === "selection";
+  const customer = Boolean(table.closest("#customer-results"));
+  const retail = Boolean(table.closest("#retail-packages-list-page"));
+  if (!customer && !retail) throw Error("KNOWN_LIST_SURFACE_REQUIRED");
+  const tracking = table.querySelector('th[data-column="trackingCode"]');
+  const trackingStyle = tracking ? cs(tracking) : null;
   const row = table.querySelector(
       customer ? "tbody tr[data-customer-id]" : "tbody tr[data-package-id]",
     ),
@@ -85,6 +89,12 @@ function presentation() {
       inline: parseFloat(head.paddingLeft),
       collapse: cs(table).borderCollapse,
     },
+    trackingHeading: trackingStyle
+      ? {
+          block: parseFloat(trackingStyle.paddingTop),
+          inline: parseFloat(trackingStyle.paddingLeft),
+        }
+      : null,
     body: cells.map((c) => ({
       column: c.dataset.column,
       block: parseFloat(cs(c).paddingTop),
@@ -155,20 +165,27 @@ export async function verifyListPresentation(
   assert.deepEqual(m.table, {
     size: m.expected.body,
     heading: m.expected.heading,
-    block: m.expected.gap,
-    inline: m.customer ? m.expected.compact : m.expected.block,
+    block: m.customer ? m.expected.gap : 0,
+    inline: m.customer ? m.expected.compact : 0,
     collapse: "separate",
   });
+  if (!m.customer) {
+    assert.deepEqual(m.trackingHeading, {
+      block: m.expected.gap,
+      inline: m.expected.block,
+    });
+  }
   if (requireRow) assert.ok(m.body.length > 0, "a loaded list row is required");
   for (const cell of m.body) {
-    assert.equal(cell.block, m.expected.gap);
-    assert.equal(
-      cell.inline,
-      cell.column === "index" ||
-        (m.customer && ["selection", "actions"].includes(cell.column))
-        ? m.expected.compact
-        : m.expected.block,
-    );
+    const systemCheckbox = !m.customer && cell.column === "selection";
+    let inline = m.expected.block;
+    if (systemCheckbox) inline = 0;
+    if (cell.column === "actions") {
+      inline = m.customer ? m.expected.compact : m.expected.gap;
+    }
+    if (m.customer && cell.column === "selection") inline = m.expected.compact;
+    assert.equal(cell.block, systemCheckbox ? 0 : m.expected.gap, cell.column);
+    assert.equal(cell.inline, inline, cell.column);
   }
   for (const height of m.controls) assert.equal(height, m.expected.control);
   assert.ok(m.badges.length >= 3);
@@ -193,8 +210,24 @@ function emptyGeometry() {
     viewport = visibleTable ? table.parentElement : state.parentElement;
   const r = state.getBoundingClientRect(),
     v = viewport.getBoundingClientRect(),
-    th = table?.querySelector("th"),
-    s = th ? getComputedStyle(th) : null;
+    headerCells = Array.from(table?.tHead?.rows[0]?.cells ?? []);
+  function naturalCellHeight(cell) {
+    const style = getComputedStyle(cell);
+    const contentHeight = Math.max(
+      parseFloat(style.lineHeight),
+      ...Array.from(
+        cell.children,
+        (child) => child.getBoundingClientRect().height,
+      ),
+    );
+    return (
+      contentHeight +
+      parseFloat(style.paddingTop) +
+      parseFloat(style.paddingBottom) +
+      parseFloat(style.borderTopWidth) +
+      parseFloat(style.borderBottomWidth)
+    );
+  }
   return {
     center: r.left + r.width / 2,
     viewportCenter: v.left + viewport.clientLeft + viewport.clientWidth / 2,
@@ -202,13 +235,9 @@ function emptyGeometry() {
     viewportWidth: viewport.clientWidth,
     scroll: viewport.scrollLeft,
     max: viewport.scrollWidth - viewport.clientWidth,
-    header: visibleTable ? th.getBoundingClientRect().height : null,
+    header: visibleTable ? headerCells[0].getBoundingClientRect().height : null,
     naturalHeader: visibleTable
-      ? parseFloat(s.lineHeight) +
-        parseFloat(s.paddingTop) +
-        parseFloat(s.paddingBottom) +
-        parseFloat(s.borderTopWidth) +
-        parseFloat(s.borderBottomWidth)
+      ? Math.max(...headerCells.map(naturalCellHeight))
       : null,
     noOverflow: document.documentElement.scrollWidth <= innerWidth,
   };

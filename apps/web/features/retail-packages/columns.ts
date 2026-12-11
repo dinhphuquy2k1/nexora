@@ -11,21 +11,21 @@ import type { ColumnConfig } from "./types.ts";
 /** All available columns in the retail packages table. */
 export const RETAIL_PACKAGE_COLUMNS: readonly ColumnConfig[] = [
   {
-    id: "index",
-    width: 40,
-    basic: true,
-    label: "#",
-    defaultVisible: true,
-    align: "center",
-  },
-  {
     id: "trackingCode",
-    width: 150,
+    width: 184,
     basic: true,
     label: "MÃ VẬN ĐƠN",
     defaultVisible: true,
     required: true,
     align: "left",
+  },
+  {
+    id: "actions",
+    width: 76,
+    basic: true,
+    label: "THAO TÁC",
+    defaultVisible: true,
+    align: "center",
   },
   {
     id: "customer",

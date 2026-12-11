@@ -24,12 +24,12 @@ function tableGeometry() {
   };
   const column = (id) =>
     [...header.cells].findIndex((c) => c.dataset.column === id);
-  const index = column("index"),
+  const selection = column("selection"),
     tracking = column("trackingCode");
   const ordinary = [...header.cells].findIndex(
-    (c) => !["index", "trackingCode"].includes(c.dataset.column),
+    (c) => !["selection", "trackingCode"].includes(c.dataset.column),
   );
-  const i = index >= 0 ? row?.cells[index] : null,
+  const i = selection >= 0 ? row?.cells[selection] : null,
     t = row?.cells[tracking];
   return {
     visible: !!table.getBoundingClientRect().width,
@@ -37,14 +37,14 @@ function tableGeometry() {
     scroll: viewport.scrollLeft,
     max: viewport.scrollWidth - viewport.clientWidth,
     maxY: viewport.scrollHeight - viewport.clientHeight,
-    index: rect(i),
+    selection: rect(i),
     tracking: rect(t),
-    indexHeader: rect(index >= 0 ? header.cells[index] : null),
+    selectionHeader: rect(selection >= 0 ? header.cells[selection] : null),
     trackingHeader: rect(header.cells[tracking]),
     ordinary: rect(row?.cells[ordinary]),
-    indexPosition: i ? getComputedStyle(i).position : null,
+    selectionPosition: i ? getComputedStyle(i).position : null,
     trackingPosition: t ? getComputedStyle(t).position : null,
-    indexOpaque: i
+    selectionOpaque: i
       ? getComputedStyle(i).backgroundColor !== "rgba(0, 0, 0, 0)"
       : null,
     opaque: t
@@ -69,21 +69,23 @@ export async function inspectRetailStickyGeometry(evaluate) {
     m.trackingHeader.left,
     "tracking header/body alignment",
   );
-  if (m.index) {
-    assert.equal(m.indexOpaque, true);
-    assert.equal(m.indexPosition, "sticky");
-    near(m.index.left, m.viewport.left, "index pinned at viewport");
-    near(m.index.left, m.indexHeader.left, "index header/body alignment");
-    near(m.tracking.left, m.index.right, "tracking adjacent to actual index");
-  } else
-    near(
-      m.tracking.left,
-      m.viewport.left,
-      "tracking pins at zero when index hidden",
-    );
+  assert.ok(m.selection && m.selectionHeader);
+  assert.equal(m.selectionOpaque, true);
+  assert.equal(m.selectionPosition, "sticky");
+  near(m.selection.left, m.viewport.left, "selection pinned at viewport");
+  near(
+    m.selection.left,
+    m.selectionHeader.left,
+    "selection header/body alignment",
+  );
+  near(
+    m.tracking.left,
+    m.selection.right,
+    "tracking adjacent to actual selection",
+  );
   if (m.max > 0) {
-    if (m.index) near(m.index.width, 40, "existing index width in overflow");
-    near(m.tracking.width, 150, "existing tracking width in overflow");
+    near(m.selection.width, 40, "selection width in overflow");
+    near(m.tracking.width, 184, "tracking width in overflow");
   }
   return m;
 }
@@ -99,7 +101,7 @@ async function settleViewport(evaluate) {
 
 async function hoverSample(evaluate) {
   return evaluate(
-    `(async()=>{const row=document.querySelector('tbody tr[data-package-id]');if(!row)throw Error('ACTUAL_RETAIL_ROW_REQUIRED');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await Promise.all(row.getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));const table=row.closest('table'),keys=[...table.tHead.rows[0].cells].map(c=>c.dataset.column),probe=document.createElement('span');document.body.append(probe);function token(t){probe.style.backgroundColor='var('+t+')';return getComputedStyle(probe).backgroundColor;}function effective(e){while(e){const color=getComputedStyle(e).backgroundColor;if(color!=='rgba(0, 0, 0, 0)'&&color!=='transparent')return color;e=e.parentElement;}return null;}try{return{hovered:row.matches(':hover'),row:getComputedStyle(row).backgroundColor,index:effective(row.cells[keys.indexOf('index')]),tracking:effective(row.cells[keys.indexOf('trackingCode')]),normal:effective(row.cells[keys.findIndex(k=>!['index','trackingCode'].includes(k))]),trackingOpaque:getComputedStyle(row.cells[keys.indexOf('trackingCode')]).backgroundColor!=='rgba(0, 0, 0, 0)',expected:token(row.matches(':hover')?'--color-surface-subtle':'--color-surface')};}finally{probe.remove();}})()`,
+    `(async()=>{const row=document.querySelector('tbody tr[data-package-id]');if(!row)throw Error('ACTUAL_RETAIL_ROW_REQUIRED');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));await Promise.all(row.getAnimations({subtree:true}).filter(a=>a.playState==='running'&&a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{})));const table=row.closest('table'),keys=[...table.tHead.rows[0].cells].map(c=>c.dataset.column),probe=document.createElement('span');document.body.append(probe);function token(t){probe.style.backgroundColor='var('+t+')';return getComputedStyle(probe).backgroundColor;}function effective(e){while(e){const color=getComputedStyle(e).backgroundColor;if(color!=='rgba(0, 0, 0, 0)'&&color!=='transparent')return color;e=e.parentElement;}return null;}try{return{hovered:row.matches(':hover'),row:getComputedStyle(row).backgroundColor,selection:effective(row.cells[keys.indexOf('selection')]),tracking:effective(row.cells[keys.indexOf('trackingCode')]),normal:effective(row.cells[keys.findIndex(k=>!['selection','trackingCode'].includes(k))]),trackingOpaque:getComputedStyle(row.cells[keys.indexOf('trackingCode')]).backgroundColor!=='rgba(0, 0, 0, 0)',expected:token(row.matches(':hover')?'--color-surface-subtle':'--color-surface')};}finally{probe.remove();}})()`,
   );
 }
 export async function verifyRetailSticky({
@@ -157,7 +159,7 @@ export async function verifyRetailSticky({
           width,
           scroll: m.scroll,
           max: m.max,
-          indexWidth: m.index?.width,
+          selectionWidth: m.selection?.width,
           offset: m.tracking.left - m.viewport.left,
         });
       }
@@ -170,11 +172,11 @@ export async function verifyRetailSticky({
     mobile: false,
   });
   await listFrames(evaluate);
-  // Optional index visibility is changed through the actual picker, not CSS mutation.
+  // Actions visibility is changed through the picker while Selection stays pinned.
   await click("Tùy chỉnh cột hiển thị");
   await until("!!document.querySelector('[role=dialog]')");
   const checkbox =
-    '[role=dialog] [aria-label="Danh sách cột hiển thị"] label:first-child input[type=checkbox]';
+    '[role=dialog] [aria-label="Danh sách cột hiển thị"] label:nth-child(2) input[type=checkbox]';
   assert.equal(
     await evaluate(
       `document.querySelector(${JSON.stringify(checkbox)}).checked`,
@@ -183,26 +185,26 @@ export async function verifyRetailSticky({
   );
   await pickerPointer(send, evaluate, checkbox);
   await click("Đã xong");
-  await until("!document.querySelector('th[data-column=index]')");
+  await until("!document.querySelector('th[data-column=actions]')");
   await evaluate(
     "document.querySelector('table').parentElement.scrollLeft=400;true",
   );
   await listFrames(evaluate);
   const hidden = await inspectRetailStickyGeometry(evaluate);
-  assert.equal(hidden.index, null);
+  assert.ok(hidden.selection);
   await click("Làm mới");
   await until(
     "document.querySelector('[data-read-state]')?.dataset.readState==='ready'",
   );
   assert.equal(
-    await evaluate("!!document.querySelector('th[data-column=index]')"),
+    await evaluate("!!document.querySelector('th[data-column=actions]')"),
     false,
     "visibility survives refresh",
   );
   await click("Tùy chỉnh cột hiển thị");
   await pickerPointer(send, evaluate, checkbox);
   await click("Đã xong");
-  await until("!!document.querySelector('th[data-column=index]')");
+  await until("!!document.querySelector('th[data-column=actions]')");
   await listFrames(evaluate);
   await inspectRetailStickyGeometry(evaluate);
   // Both real sidebar states at a desktop viewport.
@@ -227,7 +229,7 @@ export async function verifyRetailSticky({
       `(()=>{const v=document.querySelector('table').parentElement;v.scrollLeft=(v.scrollWidth-v.clientWidth)*${fraction};v.scrollTop=0;return true;})()`,
     );
     await listFrames(evaluate);
-    for (const target of ["normal", "index", "trackingCode"]) {
+    for (const target of ["normal", "selection", "trackingCode"]) {
       const point = await evaluate(
         `(()=>{const table=document.querySelector('table'),v=table.parentElement,vr=v.getBoundingClientRect(),row=table.querySelector('tbody tr[data-package-id]'),keys=[...table.tHead.rows[0].cells].map(c=>c.dataset.column),sticky=row.cells[keys.indexOf('trackingCode')].getBoundingClientRect();let cell=targetPlaceholder;function point(c){const r=c.getBoundingClientRect();return{x:(Math.max(r.left,targetPlaceholder2)+Math.min(r.right,vr.right-2))/2,y:r.top+r.height/2};}return point(cell);})()`
           .replace(
@@ -237,14 +239,14 @@ export async function verifyRetailSticky({
           .replace(
             "targetPlaceholder",
             target === "normal"
-              ? "[...row.cells].find((c,i)=>!['index','trackingCode'].includes(keys[i])&&c.getBoundingClientRect().right>sticky.right+4&&c.getBoundingClientRect().left<vr.right-4)"
+              ? "[...row.cells].find((c,i)=>!['selection','trackingCode'].includes(keys[i])&&c.getBoundingClientRect().right>sticky.right+4&&c.getBoundingClientRect().left<vr.right-4)"
               : `row.cells[keys.indexOf(${JSON.stringify(target)})]`,
           ),
       );
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...point });
       const m = await hoverSample(evaluate);
       assert.equal(m.hovered, true);
-      for (const color of [m.row, m.index, m.tracking, m.normal])
+      for (const color of [m.row, m.selection, m.tracking, m.normal])
         assert.equal(
           color,
           m.expected,
@@ -255,7 +257,7 @@ export async function verifyRetailSticky({
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 2, y: 2 });
     const m = await hoverSample(evaluate);
     assert.equal(m.hovered, false);
-    for (const color of [m.row, m.index, m.tracking, m.normal])
+    for (const color of [m.row, m.selection, m.tracking, m.normal])
       assert.equal(color, m.expected);
   }
   // Header intersections remain on top after real vertical scrolling; no no-op PASS.
@@ -274,7 +276,7 @@ export async function verifyRetailSticky({
     true,
   );
   await evaluate(
-    "document.querySelector('table').parentElement.scrollTop=0;true",
+    "document.querySelector('table').parentElement.scrollTo(0, 0);true",
   );
   await listFrames(evaluate);
   await click("Tùy chỉnh cột hiển thị");
@@ -288,9 +290,14 @@ export async function verifyRetailSticky({
   );
   await click("Đã xong");
   for (const selector of [
-    "tbody tr[data-package-id] td[data-column=index] button",
+    "tbody tr[data-package-id] td[data-column=actions] button:first-of-type",
     "tbody tr[data-package-id] td[data-column=trackingCode] button",
   ]) {
+    const hit = await evaluate(`(()=>{
+      const button=document.querySelector(${JSON.stringify(selector)}), rect=button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
+    })()`);
+    assert.equal(hit, true, `Detail pointer reaches ${selector}`);
     await pickerPointer(send, evaluate, selector);
     await until(
       "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
@@ -441,4 +448,493 @@ export async function verifyRetailNumeric({
       currencyPreserved: true,
     }),
   );
+}
+
+export async function verifyRetailSelection({
+  send,
+  evaluate,
+  until,
+  navigate,
+  click,
+  select,
+  type,
+  key,
+  origin,
+  capture,
+}) {
+  const viewport = (width, height) =>
+    send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+  const node = (selector) =>
+    `document.querySelector(${JSON.stringify(selector)})`;
+  const header = node("thead [data-column=selection] input");
+  const pageRows = "tbody tr[data-package-id]";
+  const rowInput = (position) =>
+    `${pageRows}:nth-child(${position}) [data-column=selection] input`;
+  const count = node("[data-retail-selected-count]");
+  const listState = node("[data-read-state]");
+  const ready = (page) =>
+    until(
+      `${listState}?.dataset.readState==='ready' && Number(new URLSearchParams(location.search).get('page') ?? 1) === ${page}`,
+    );
+  const expectCount = (number) =>
+    until(`Number(${count}?.dataset.retailSelectedCount ?? 0)===${number}`);
+  const selectedIds = () =>
+    evaluate(
+      `[...document.querySelectorAll('${pageRows}[data-selected=true]')].map(row=>row.dataset.packageId)`,
+    );
+  const press = (selector) => pickerPointer(send, evaluate, selector);
+  const headerSelector = "thead [data-column=selection] input";
+  const listCalls = () =>
+    evaluate(
+      "window.__retailFixture.events.filter(e=>e.method==='list').length",
+    );
+
+  await viewport(1440, 900);
+  const legacyFilters = encodeURIComponent(
+    JSON.stringify([
+      { field: "originWarehouseDate", operator: "before", value: "2026-02-15" },
+    ]),
+  );
+  await navigate(
+    origin +
+      "/fixture?fixtureMode=selection&pageSize=5&filters=" +
+      legacyFilters,
+  );
+  await ready(1);
+  await until(`${header}?.disabled===false`);
+  await capture?.("default", 1440, 900);
+  const checkedColumns = await evaluate(
+    "[...document.querySelectorAll('thead th')].slice(0,4).map(th=>th.dataset.column)",
+  );
+  assert.deepEqual(checkedColumns, [
+    "selection",
+    "trackingCode",
+    "actions",
+    "customer",
+  ]);
+  const pageOneReads = await listCalls();
+  await press(rowInput(1));
+  await expectCount(1);
+  await until(`${header}.indeterminate && !${header}.checked`);
+  await capture?.("one-and-native-mixed", 1440, 900);
+  const { root } = await send("DOM.getDocument");
+  const { nodeId } = await send("DOM.querySelector", {
+    nodeId: root.nodeId,
+    selector: headerSelector,
+  });
+  const {
+    nodes: [accessibleHeader],
+  } = await send("Accessibility.getPartialAXTree", {
+    nodeId,
+    fetchRelatives: false,
+  });
+  assert.equal(accessibleHeader.role.value, "checkbox");
+  assert.equal(accessibleHeader.name.value, "Chọn tất cả kiện trên trang này");
+  assert.equal(
+    accessibleHeader.properties.find(({ name }) => name === "checked")?.value
+      .value,
+    "mixed",
+  );
+  await press(rowInput(2));
+  await press(rowInput(3));
+  await expectCount(3);
+  const firstSelection = await selectedIds();
+  assert.equal(firstSelection.length, 3);
+  assert.equal(
+    await listCalls(),
+    pageOneReads,
+    "Selecting rows makes no list requests",
+  );
+  await click("Xóa tất cả");
+  await ready(1);
+  assert.deepEqual(await selectedIds(), firstSelection);
+  assert.equal(
+    await listCalls(),
+    pageOneReads,
+    "Presentation-only chips do not reload the API",
+  );
+  const firstTracking = await evaluate(
+    `${node(rowInput(1))}.getAttribute("aria-label")`,
+  );
+  await evaluate("window.__retailFixture.hold();true");
+  await click("Trang sau");
+  await until(
+    `${listState}.dataset.readState==='loading' && ${header}.disabled`,
+  );
+  await expectCount(3);
+  await capture?.("pending-page", 1440, 900);
+  await evaluate("window.__retailFixture.release();true");
+  await ready(2);
+  assert.deepEqual(await selectedIds(), []);
+  assert.equal(
+    await evaluate(`${node(rowInput(1))}.getAttribute("aria-label")`),
+    firstTracking,
+  );
+  for (const position of [1, 2, 3, 4]) await press(rowInput(position));
+  await expectCount(7);
+  assert.equal(await selectedIds().then((ids) => ids.length), 4);
+  await capture?.("across-pages", 1440, 900);
+  const viewportEvidence = [];
+  for (const [width, height] of [
+    [1440, 900],
+    [1366, 768],
+    [1280, 800],
+    [1024, 768],
+    [768, 1024],
+    [600, 650],
+    [390, 844],
+    [375, 667],
+    [390, 420],
+  ]) {
+    await viewport(width, height);
+    await settleViewport(evaluate);
+    const measured = await evaluate(`(()=>{
+      const desktop=document.querySelector('table').getBoundingClientRect().width>0;
+      const chosen = desktop
+        ? document.querySelector('tr[data-selected=true][data-package-id]')
+        : document.querySelector('[data-selected=true][data-mobile-shipment]');
+      const checkbox=chosen.querySelector('input[type=checkbox]'), label=checkbox.closest('label'),
+        footer=document.querySelector('[data-list-pagination-footer]'),
+        summary=footer.querySelector('[data-retail-selected-count]'),
+        rect=(e)=>e.getBoundingClientRect();
+      const background=getComputedStyle(chosen).backgroundColor;
+      return {
+        desktop, background, rowHeight:rect(chosen).height,
+        indicator:rect(checkbox).width, target:rect(label).height,
+        footerWidth:rect(footer).width,
+        summaryFits:rect(summary).left>=0 && rect(summary).right<=innerWidth,
+        noOverflow:document.documentElement.scrollWidth<=innerWidth,
+        pinnedBackgrounds:desktop?[...chosen.querySelectorAll('[data-column=selection],[data-column=trackingCode]')].map(cell=>getComputedStyle(cell).backgroundColor):[],
+      };
+    })()`);
+    assert.ok(measured.summaryFits && measured.noOverflow);
+    assert.equal(measured.indicator, 16);
+    assert.equal(measured.target, 36);
+    assert.ok(
+      measured.pinnedBackgrounds.every(
+        (color) => color === measured.background,
+      ),
+    );
+    const sticky = await inspectRetailStickyGeometry(evaluate);
+    viewportEvidence.push({ width, height, ...measured, sticky });
+    await capture?.("selection-viewport", width, height);
+  }
+  console.log("RETAIL_SELECTION_VIEWPORTS", JSON.stringify(viewportEvidence));
+  await viewport(1440, 900);
+  await press(headerSelector);
+  await expectCount(8);
+  await until(`${header}.checked && !${header}.indeterminate`);
+  await capture?.("full-page-left", 1440, 900);
+  await evaluate(
+    "document.querySelector('table').parentElement.scrollLeft=100000; true",
+  );
+  await inspectRetailStickyGeometry(evaluate);
+  await capture?.("full-page-right", 1440, 900);
+  await press(headerSelector);
+  await expectCount(3);
+  assert.deepEqual(await selectedIds(), []);
+  await click("Trang trước");
+  await ready(1);
+  assert.deepEqual(await selectedIds(), firstSelection);
+  await select("Số dòng mỗi trang", "10");
+  await ready(1);
+  await until(`document.querySelectorAll('${pageRows}').length===10`);
+  assert.deepEqual(await selectedIds(), firstSelection);
+  const axWithDuplicateTracking = await send("Accessibility.getFullAXTree");
+  const duplicateNames = axWithDuplicateTracking.nodes
+    .filter(
+      (entry) =>
+        entry.role?.value === "checkbox" &&
+        entry.name?.value?.startsWith(firstTracking + " (dòng "),
+    )
+    .map((entry) => entry.name.value);
+  assert.deepEqual(duplicateNames, [
+    firstTracking + " (dòng 1)",
+    firstTracking + " (dòng 6)",
+  ]);
+
+  await viewport(390, 420);
+  await capture?.("mobile-low", 390, 420);
+  const mobileCard = "[data-mobile-shipment]:first-child";
+  const mobileLabel = `${mobileCard} [data-retail-row-selection] label`;
+  const mobileInput = mobileLabel + " input";
+  assert.ok(
+    await evaluate(`${node(mobileInput)}.checked`),
+    "same selection on mobile",
+  );
+  const point = await evaluate(`(()=>{
+    const label=${node(mobileLabel)};label.scrollIntoView({block:'center'});const r=label.getBoundingClientRect();
+    return {id:1,x:r.left+3,y:r.top+r.height/2};
+  })()`);
+  await send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [point],
+  });
+  await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expectCount(2);
+  await evaluate(`${node(mobileInput)}.focus();true`);
+  await key(" ");
+  await expectCount(3);
+  await key("Enter");
+  assert.equal(
+    await evaluate("!!document.querySelector('dialog[open]')"),
+    false,
+  );
+  assert.ok(await evaluate("document.documentElement.scrollWidth<=innerWidth"));
+  await viewport(1440, 900);
+
+  await type("Tìm kiếm kiện lẻ", "REFRESH");
+  await key("Enter");
+  await until("new URLSearchParams(location.search).get('search')==='REFRESH'");
+  await ready(1);
+  await expectCount(0);
+  for (const position of [1, 2, 3]) await press(rowInput(position));
+  await expectCount(3);
+  const searchInput = node('input[aria-label="Tìm kiếm kiện lẻ"]');
+  const enterDrafts = (values) =>
+    evaluate(`(() => {
+    const input = ${searchInput};
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    for (const value of ${JSON.stringify(values)}) {
+      set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return true;
+  })()`);
+  const readsBeforeRevert = await listCalls();
+  await enterDrafts(["REFRESH"]);
+  await press(rowInput(4));
+  await expectCount(4);
+  await press(rowInput(4));
+  await expectCount(3);
+  await enterDrafts(["REFRESH9"]);
+  await until(`${header}.disabled && !${count}`);
+  await enterDrafts(["REFRESH"]);
+  await expectCount(3);
+  await until(`!${header}.disabled`);
+  await press(rowInput(4));
+  await expectCount(4);
+  await enterDrafts(["REFRESH8", "REFRESH7", "REFRESH"]);
+  await press(rowInput(5));
+  await expectCount(5);
+  assert.equal(await listCalls(), readsBeforeRevert);
+  await type("Tìm kiếm kiện lẻ", "REFRESH-0");
+  await key("Enter");
+  await until(
+    "new URLSearchParams(location.search).get('search')==='REFRESH-0'",
+  );
+  await ready(1);
+  await expectCount(0);
+  await press(rowInput(1));
+  await expectCount(1);
+  console.log("RETAIL_SEARCH_ADMISSION_PASS");
+  await press("#retail-tab-at_origin");
+  await ready(1);
+  await expectCount(0);
+  await press(rowInput(1));
+  await expectCount(1);
+  await click("Làm mới dữ liệu");
+  await ready(1);
+  await expectCount(0);
+
+  await press(rowInput(1));
+  await expectCount(1);
+  await evaluate("window.__retailFixture.fail('transport');true");
+  await click("Trang sau");
+  await until(`${listState}.dataset.readState==='error' && ${header}.disabled`);
+  await expectCount(1);
+  await capture?.("ordinary-error", 1440, 900);
+  await evaluate("window.__retailFixture.fail(false);true");
+  await click("Thử lại");
+  await ready(2);
+  await expectCount(1);
+  await click("Trang trước");
+  await ready(1);
+  assert.equal((await selectedIds()).length, 1);
+
+  await evaluate("window.__retailFixture.fail('denied');true");
+  await click("Trang sau");
+  await until(`${listState}.dataset.readState==='error' && ${header}.disabled`);
+  await expectCount(0);
+  await evaluate(
+    "window.__retailFixture.fail(false); window.__retailFixture.bumpWorkspaceEpoch();true",
+  );
+  await ready(2);
+  await click("Trang trước");
+  await ready(1);
+  await press(rowInput(1));
+  await expectCount(1);
+  await evaluate("window.__retailFixture.bumpWorkspaceEpoch();true");
+  await ready(1);
+  await expectCount(0);
+  await press(rowInput(1));
+  await expectCount(1);
+  await evaluate("window.__retailFixture.replaceApi();true");
+  await ready(1);
+  await expectCount(0);
+  await press(rowInput(1));
+  await expectCount(1);
+  await click("Trang sau");
+  await ready(2);
+  await press(rowInput(1));
+  await expectCount(2);
+  await click("Bỏ chọn tất cả");
+  await expectCount(0);
+  await until(
+    `document.activeElement.matches('select[aria-label="Số dòng mỗi trang"]') && document.querySelector('[data-retail-selection-announcement]').textContent === 'Chưa chọn kiện nào.'`,
+  );
+  assert.deepEqual(await selectedIds(), []);
+  await click("Trang trước");
+  await ready(1);
+  assert.deepEqual(await selectedIds(), []);
+  await press(rowInput(1));
+  await expectCount(1);
+  await evaluate(
+    "history.pushState(null, '', '?page=0');window.dispatchEvent(new PopStateEvent('popstate'));true",
+  );
+  await expectCount(0);
+  await until("!document.querySelector('tbody tr[data-package-id]')");
+  console.log("RETAIL_CROSS_PAGE_SELECTION_PASS");
+
+  await navigate(origin + "/fixture?fixtureMode=selection-scale&pageSize=100");
+  await ready(1);
+  await until(`document.querySelectorAll('${pageRows}').length===100`);
+  const disabledShares =
+    await evaluate(`[...document.querySelectorAll('tbody [data-column=actions] button[aria-label^="Chia sẻ kiện"]')]
+    .map(button => button.disabled && button.getBoundingClientRect().width > 0)`);
+  assert.equal(disabledShares.length, 100);
+  assert.ok(disabledShares.every(Boolean));
+  for (const position of [1, 100]) {
+    const current = `${pageRows}:nth-child(${position})`;
+    await evaluate(
+      `${node(current + " [data-column=actions] button:first-of-type")}.focus();true`,
+    );
+    await key("Tab");
+    assert.equal(
+      await evaluate(
+        `document.activeElement===${node(current + " [data-column=customer] button")}`,
+      ),
+      true,
+    );
+  }
+  const actionsToggle =
+    '[role=dialog] [aria-label="Danh sách cột hiển thị"] label:nth-child(2) input[type=checkbox]';
+  await click("Tùy chỉnh cột hiển thị");
+  await press(actionsToggle);
+  await click("Đã xong");
+  await until("!document.querySelector('th[data-column=actions]')");
+  const first = `${pageRows}:first-child`;
+  await evaluate(
+    `${node(first + " [data-column=trackingCode] button:nth-of-type(2)")}.focus();true`,
+  );
+  await key("Tab");
+  assert.equal(
+    await evaluate(
+      `document.activeElement===${node(first + " [data-column=customer] button")}`,
+    ),
+    true,
+  );
+  await click("Tùy chỉnh cột hiển thị");
+  await press(actionsToggle);
+  await click("Đã xong");
+  await until("!!document.querySelector('th[data-column=actions]')");
+
+  await viewport(1440, 900);
+  const measurements = [];
+  const sample = async (operation, act, verify) => {
+    const start = Date.now();
+    await act();
+    await verify();
+    await settleViewport(evaluate);
+    measurements.push({ operation, elapsedMs: Date.now() - start });
+  };
+  const heap = async () => {
+    await send("HeapProfiler.collectGarbage");
+    return (await send("Runtime.getHeapUsage")).usedSize;
+  };
+  const initialHeap = await heap();
+  for (let page = 1; page <= 10; page++) {
+    if (page > 1) {
+      await click("Trang sau");
+      await ready(page);
+    }
+    const listCount = await listCalls();
+    await sample(
+      `select current page ${page}`,
+      () => press(headerSelector),
+      () => expectCount(page * 100),
+    );
+    assert.equal(await listCalls(), listCount);
+  }
+  const fullHeap = await heap();
+  const noSelectionReads = await listCalls();
+  await sample(
+    "toggle at 1000",
+    () => press(rowInput(1)),
+    () => expectCount(999),
+  );
+  await sample(
+    "restore row",
+    () => press(rowInput(1)),
+    () => expectCount(1000),
+  );
+  await sample(
+    "deselect page",
+    () => press(headerSelector),
+    () => expectCount(900),
+  );
+  await sample(
+    "reselect page",
+    () => press(headerSelector),
+    () => expectCount(1000),
+  );
+  assert.equal(await listCalls(), noSelectionReads);
+  await sample(
+    "change page size",
+    () => select("Số dòng mỗi trang", "50"),
+    async () => {
+      await until(
+        `${listState}.dataset.readState==='ready' && document.querySelectorAll('${pageRows}').length===50`,
+      );
+      await expectCount(1000);
+    },
+  );
+  await sample(
+    "mobile switch",
+    () => viewport(390, 420),
+    async () => {
+      await until(
+        "document.querySelector('[data-mobile-shipment][data-selected=true] input')?.checked===true",
+      );
+      await expectCount(1000);
+    },
+  );
+  const beforeClearReads = await listCalls();
+  await sample(
+    "clear all",
+    () => click("Bỏ chọn tất cả"),
+    () => expectCount(0),
+  );
+  assert.equal(await listCalls(), beforeClearReads);
+  const clearedHeap = await heap();
+  assert.ok(
+    await evaluate(
+      "window.__retailFixture.events.every(event => event.method==='list' || event.method==='abort')",
+    ),
+  );
+  console.log(
+    "RETAIL_SELECTION_SCALE_PASS",
+    JSON.stringify({
+      rowsPerPage: 100,
+      peakSelection: 1000,
+      measurements,
+      heapUsedBytes: { initialHeap, fullHeap, clearedHeap },
+    }),
+  );
+  await viewport(1440, 900);
 }

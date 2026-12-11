@@ -1,22 +1,37 @@
 "use client";
 import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import listTable from "../../components/list/ListTable.module.css";
-import { Button, EmptyState } from "@nexora/ui";
+import { Button, Checkbox, EmptyState } from "@nexora/ui";
 import { ShipmentWeightUnit } from "@nexora/shared/shipment";
 import {
   type ReactNode,
   type CSSProperties,
+  useCallback,
   useId,
   useState,
   useRef,
   useLayoutEffect,
 } from "react";
-import { Copy, Check, Eye, AlertTriangle } from "lucide-react";
+import { Copy, Check, Eye, AlertTriangle, Share2 } from "lucide-react";
 import { CustomerCell, type CustomerMenuAnchor } from "./CustomerCell.tsx";
+import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
+import {
+  emptyRetailRowSelection,
+  useRetailTable,
+} from "./retail-table-model.ts";
 import type { RetailRow, ColumnConfig } from "./types.ts";
 import styles from "./retail-packages.module.css";
+const selectionColumn: ColumnConfig = {
+  id: "selection",
+  width: 40,
+  label: "",
+  align: "center",
+  defaultVisible: true,
+};
+const shareUnavailable = "Chia sẻ kiện hàng chưa khả dụng";
+
 function getStickyColumnClass(id: ColumnConfig["id"]): string | undefined {
-  if (id === "index") return styles.stickyIndex;
+  if (id === "selection") return styles.stickySelection;
   if (id === "trackingCode") return styles.stickyTracking;
   return undefined;
 }
@@ -36,7 +51,7 @@ function getStatusClass(status: string | null): string {
     case "disputed":
       return styles.statusDisputed ?? "";
     default:
-      return styles.statusToOrigin ?? "";
+      return styles.statusUnknown ?? "";
   }
 }
 
@@ -126,6 +141,9 @@ function StatusBadge({
 export function RetailPackageTable({
   paginated,
   visibleColumns,
+  rowSelection = emptyRetailRowSelection,
+  onRowSelectionChange,
+  selectionEnabled = false,
   onDetail,
   customerMenuId,
   customerMenuAnchor,
@@ -143,6 +161,9 @@ export function RetailPackageTable({
 }: {
   paginated: readonly RetailRow[];
   visibleColumns: readonly ColumnConfig[];
+  rowSelection?: RowSelectionState;
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>;
+  selectionEnabled?: boolean;
   onDetail: (p: RetailRow) => void;
   customerMenuId: string;
   customerMenuAnchor: CustomerMenuAnchor | null;
@@ -158,7 +179,50 @@ export function RetailPackageTable({
   failed?: boolean;
   notice?: ReactNode;
 }) {
+  const table = useRetailTable(paginated, rowSelection, onRowSelectionChange);
+  const rows = table.getCoreRowModel().rows;
+  const columns = [selectionColumn, ...visibleColumns];
+  const allSelected = table.getIsAllPageRowsSelected();
+  const someSelected = table.getIsSomePageRowsSelected();
+  const setPageCheckbox = useCallback(
+    (input: HTMLInputElement | null) => {
+      if (input) input.indeterminate = someSelected && !allSelected;
+    },
+    [someSelected, allSelected],
+  );
+  const trackingLabel = (trackingCode: string) =>
+    trackingCode.trim().replace(/\s+/gu, " ");
+  const trackingCounts = new Map<string, number>();
+  for (const row of rows) {
+    const label = trackingLabel(row.original.trackingCode);
+    trackingCounts.set(label, (trackingCounts.get(label) ?? 0) + 1);
+  }
+  const renderSelection = (row: (typeof rows)[number]) => {
+    const label = trackingLabel(row.original.trackingCode);
+    let name = label;
+    if (!label || (trackingCounts.get(label) ?? 0) > 1) {
+      const position = row.index + 1;
+      const prefix = label ? `${label} ` : "";
+      name = `${prefix}(dòng ${position})`;
+      // A literal tracking code may contain the same ordinal suffix.
+      for (let suffix = 2; trackingCounts.has(name); suffix++) {
+        name = `${prefix}(dòng ${position}, ${suffix})`;
+      }
+    }
+    return (
+      <span data-retail-row-selection>
+        <Checkbox
+          className={styles.selectionCheckbox}
+          aria-label={`Chọn kiện ${name}`}
+          checked={row.getIsSelected()}
+          disabled={!selectionEnabled || !row.getCanSelect()}
+          onChange={(event) => row.toggleSelected(event.currentTarget.checked)}
+        />
+      </span>
+    );
+  };
   const customerAssignmentDescriptionId = useId();
+  const shareDescriptionId = useId();
   const renderCustomer = (row: RetailRow, mobile = false) => (
     <CustomerCell
       row={row}
@@ -188,21 +252,25 @@ export function RetailPackageTable({
   const skeleton = shouldShowListSkeleton({
     loading,
     manualRefreshing,
-    hasRows: paginated.length > 0,
+    hasRows: rows.length > 0,
   });
-  const minTableWidth = visibleColumns.reduce((n, c) => n + c.width, 0);
-  // Colgroup widths are exact in measured overflow states; expansion has natural flow.
-  const configuredIndexWidth =
-    visibleColumns.find((column) => column.id === "index")?.width ?? 0;
+  const minTableWidth = columns.reduce(
+    (width, column) => width + column.width,
+    0,
+  );
+  // In horizontal overflow the fixed-layout colgroup uses its configured widths.
   return (
     <>
+      <span id={shareDescriptionId} className={styles.srOnly}>
+        {shareUnavailable}
+      </span>
       {busy && (
         <span role="status" className={styles.srOnly}>
           Đang tải danh sách kiện lẻ…
         </span>
       )}
       {showCustomer &&
-        paginated.length > 0 &&
+        rows.length > 0 &&
         !skeleton &&
         assignmentDisabled &&
         assignmentDisabledReason && (
@@ -217,22 +285,22 @@ export function RetailPackageTable({
             {
               width: "100%",
               minWidth: minTableWidth,
-              "--_retail-tracking-offset": `${configuredIndexWidth}px`,
+              "--_retail-tracking-offset": `${selectionColumn.width}px`,
             } as CSSProperties
           }
-          className={`${listTable.table} ${styles.table} ${!skeleton && paginated.length === 0 ? styles.tableEmpty : ""}`}
+          className={`${listTable.table} ${styles.table} ${!skeleton && rows.length === 0 ? styles.tableEmpty : ""}`}
           aria-label="Danh sách kiện lẻ TMĐT"
           aria-busy={busy}
-          data-stale={paginated.length > 0 && (loading || failed)}
+          data-stale={rows.length > 0 && (loading || failed)}
         >
           <colgroup>
-            {visibleColumns.map((col) => (
+            {columns.map((col) => (
               <col key={col.id} style={{ width: col.width }} />
             ))}
           </colgroup>
           <thead className={styles.tableHead}>
             <tr>
-              {visibleColumns.map((col) => (
+              {columns.map((col) => (
                 <th
                   key={col.id}
                   data-column={col.id}
@@ -245,7 +313,25 @@ export function RetailPackageTable({
                     .filter(Boolean)
                     .join(" ")}
                 >
-                  {col.label}
+                  {col.id === "selection" ? (
+                    <Checkbox
+                      className={styles.selectionCheckbox}
+                      aria-label="Chọn tất cả kiện trên trang này"
+                      ref={setPageCheckbox}
+                      checked={allSelected}
+                      disabled={
+                        !selectionEnabled ||
+                        !rows.some((row) => row.getCanSelect())
+                      }
+                      onChange={(event) =>
+                        table.toggleAllPageRowsSelected(
+                          event.currentTarget.checked,
+                        )
+                      }
+                    />
+                  ) : (
+                    col.label
+                  )}
                 </th>
               ))}
             </tr>
@@ -253,7 +339,7 @@ export function RetailPackageTable({
           <tbody>
             {notice && (
               <tr data-read-notice="true">
-                <td colSpan={visibleColumns.length}>{notice}</td>
+                <td colSpan={columns.length}>{notice}</td>
               </tr>
             )}
             {skeleton ? (
@@ -264,14 +350,16 @@ export function RetailPackageTable({
                   data-skeleton="true"
                   aria-hidden="true"
                 >
-                  {visibleColumns.map((col) => (
+                  {columns.map((col) => (
                     <td
                       key={col.id}
                       data-column={col.id}
                       data-align={col.align ?? "left"}
                       className={[
                         getStickyColumnClass(col.id),
-                        col.id === "index" ? styles.indexCell : undefined,
+                        col.id === "selection"
+                          ? styles.selectionCell
+                          : undefined,
                         col.align === "center" ? styles.alignCenter : undefined,
                         col.align === "right" ? styles.alignRight : undefined,
                       ]
@@ -291,46 +379,62 @@ export function RetailPackageTable({
                   ))}
                 </tr>
               ))
-            ) : paginated.length === 0 ? (
+            ) : rows.length === 0 ? (
               <tr>
-                <td
-                  colSpan={visibleColumns.length}
-                  className={styles.stateCell}
-                >
+                <td colSpan={columns.length} className={styles.stateCell}>
                   <div className={styles.statePanel}>{state}</div>
                 </td>
               </tr>
             ) : (
-              paginated.map((pkg) => (
+              rows.map((row) => (
                 <tr
-                  key={pkg.id}
+                  key={row.id}
                   className={`${listTable.row} ${styles.tableRow}`}
-                  data-package-id={pkg.id}
+                  data-package-id={row.id}
+                  data-selected={row.getIsSelected()}
                 >
-                  {visibleColumns.map((col) => {
+                  {columns.map((col) => {
+                    const pkg = row.original;
                     switch (col.id) {
-                      case "index":
+                      case "selection":
                         return (
                           <td
                             key={col.id}
                             data-column={col.id}
-                            className={[
-                              styles.indexCell,
-                              styles.alignCenter,
-                              getStickyColumnClass(col.id),
-                            ]
-                              .filter(Boolean)
-                              .join(" ")}
+                            className={`${styles.selectionCell} ${styles.alignCenter} ${styles.stickySelection}`}
                           >
-                            <Button
-                              presentation="compact"
-                              tone="muted"
-                              onClick={() => onDetail(pkg)}
-                              aria-label={`Xem lộ trình: ${pkg.trackingCode}`}
-                              title="Xem chi tiết kiện hàng"
-                            >
-                              <Eye aria-hidden="true" />
-                            </Button>
+                            {renderSelection(row)}
+                          </td>
+                        );
+                      case "actions":
+                        return (
+                          <td
+                            key={col.id}
+                            data-column={col.id}
+                            className={styles.alignCenter}
+                          >
+                            <div className={styles.rowActions}>
+                              <Button
+                                presentation="compact"
+                                tone="muted"
+                                onClick={() => onDetail(pkg)}
+                                aria-label={`Xem chi tiết kiện ${pkg.trackingCode}`}
+                                title="Xem chi tiết kiện hàng"
+                              >
+                                <Eye aria-hidden="true" />
+                              </Button>
+                              <Button
+                                presentation="compact"
+                                tone="subtle"
+                                className={styles.shareAction}
+                                disabled
+                                aria-label={`Chia sẻ kiện ${pkg.trackingCode}`}
+                                aria-describedby={shareDescriptionId}
+                                title={shareUnavailable}
+                              >
+                                <Share2 aria-hidden="true" />
+                              </Button>
+                            </div>
                           </td>
                         );
                       case "trackingCode":
@@ -632,7 +736,7 @@ export function RetailPackageTable({
         className={styles.mobileCards}
         aria-label="Danh sách kiện lẻ TMĐT (thẻ)"
         aria-busy={busy}
-        data-stale={paginated.length > 0 && (loading || failed)}
+        data-stale={rows.length > 0 && (loading || failed)}
       >
         {notice}
         {skeleton ? (
@@ -644,6 +748,12 @@ export function RetailPackageTable({
               aria-hidden="true"
             >
               <div className={styles.mobileCardHeader}>
+                <span className={styles.mobileSelectionSkeleton}>
+                  <span
+                    className={listTable.skeleton}
+                    data-placeholder="selection"
+                  />
+                </span>
                 <span
                   className={`${listTable.skeleton} ${styles.skeletonCell}`}
                   data-placeholder="trackingCode"
@@ -692,56 +802,66 @@ export function RetailPackageTable({
               </div>
             </div>
           ))
-        ) : paginated.length === 0 ? (
+        ) : rows.length === 0 ? (
           <div className={styles.mobileState}>{state}</div>
         ) : (
-          paginated.map((pkg) => (
-            <div
-              key={pkg.id}
-              className={styles.mobileCard}
-              data-mobile-shipment
-              onClick={(event) => {
-                if (
-                  event.target instanceof Element &&
-                  !event.target.closest("[data-mobile-customer]")
-                )
-                  onDetail(pkg);
-              }}
-            >
-              <div className={styles.mobileCardHeader}>
-                <button
-                  type="button"
-                  className={styles.mobileCardTracking}
-                  aria-label={`Xem chi tiết kiện hàng ${pkg.trackingCode}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
+          rows.map((row) => {
+            const pkg = row.original;
+            return (
+              <div
+                key={pkg.id}
+                className={styles.mobileCard}
+                data-mobile-shipment
+                data-selected={row.getIsSelected()}
+                onClick={(event) => {
+                  if (
+                    event.target instanceof Element &&
+                    !event.target.closest(
+                      "[data-mobile-customer], [data-retail-row-selection]",
+                    )
+                  )
                     onDetail(pkg);
-                  }}
-                >
-                  {pkg.trackingCode}
-                </button>
-                <StatusBadge status={pkg.status} label={pkg.statusText} />
+                }}
+              >
+                <div className={styles.mobileCardHeader}>
+                  {renderSelection(row)}
+                  <button
+                    type="button"
+                    className={styles.mobileCardTracking}
+                    aria-label={`Xem chi tiết kiện hàng ${pkg.trackingCode}`}
+                    title={pkg.trackingCode}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDetail(pkg);
+                    }}
+                  >
+                    {pkg.trackingCode}
+                  </button>
+                  <StatusBadge status={pkg.status} label={pkg.statusText} />
+                </div>
+                <p className={styles.mobileCardProduct}>{pkg.productName}</p>
+                {showCustomer && (
+                  <div data-mobile-customer>{renderCustomer(pkg, true)}</div>
+                )}
+                <div className={styles.mobileCardMeta}>
+                  <span>{pkg.carrierLabel}</span>
+                  <span>
+                    {pkg.weightKg !== "—"
+                      ? `${pkg.weightKg} ${ShipmentWeightUnit.KILOGRAM}`
+                      : "—"}
+                  </span>
+                  <span>
+                    {pkg.packageCount !== "—"
+                      ? `${pkg.packageCount} kiện`
+                      : "—"}
+                  </span>
+                </div>
+                <div className={styles.mobileCardAmount}>
+                  {pkg.totalAmountVND}
+                </div>
               </div>
-              <p className={styles.mobileCardProduct}>{pkg.productName}</p>
-              {showCustomer && (
-                <div data-mobile-customer>{renderCustomer(pkg, true)}</div>
-              )}
-              <div className={styles.mobileCardMeta}>
-                <span>{pkg.carrierLabel}</span>
-                <span>
-                  {pkg.weightKg !== "—"
-                    ? `${pkg.weightKg} ${ShipmentWeightUnit.KILOGRAM}`
-                    : "—"}
-                </span>
-                <span>
-                  {pkg.packageCount !== "—" ? `${pkg.packageCount} kiện` : "—"}
-                </span>
-              </div>
-              <div className={styles.mobileCardAmount}>
-                {pkg.totalAmountVND}
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </>

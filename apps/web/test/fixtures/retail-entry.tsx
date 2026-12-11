@@ -48,12 +48,15 @@ const ASSIGNMENT_CUSTOMERS = {
   },
 };
 // Mutable synthetic population exists only in the explicitly selected review fixture.
-const reviewDetails = Array.from({ length: 100 }, (_, i) => ({
-  ...structuredClone(FIXTURE_DETAILS[0]),
-  id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
-  logisticsStage: "AT_ORIGIN_WAREHOUSE" as const,
-  trackingCode: `REFRESH-${String(i + 1).padStart(3, "0")}`,
-}));
+const reviewDetails = Array.from(
+  { length: mode === "selection-scale" ? 1000 : 100 },
+  (_, i) => ({
+    ...structuredClone(FIXTURE_DETAILS[0]),
+    id: `10000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`,
+    logisticsStage: "AT_ORIGIN_WAREHOUSE" as const,
+    trackingCode: `REFRESH-${String(mode === "selection" && i === 94 ? 100 : i + 1).padStart(3, "0")}`,
+  }),
+);
 const population = [...reviewDetails];
 const assignmentDetails = structuredClone(FIXTURE_DETAILS);
 assignmentDetails[0]!.customerId = null;
@@ -68,6 +71,7 @@ let holdAssignment = false;
 let releaseAssignmentFn: (() => void) | null = null;
 let corruptRows = false;
 let bumpEpochRender: (() => void) | null = null;
+let replaceFixtureApi: (() => void) | null = null;
 const events: { method: string; query?: unknown; aborted?: boolean }[] = [];
 const assignmentCalls: unknown[] = [];
 let assignmentSettlements = 0;
@@ -217,6 +221,7 @@ Object.assign(window, {
     setCorruptRows: (value: boolean) => {
       corruptRows = value;
     },
+    replaceApi: () => replaceFixtureApi?.(),
     bumpWorkspaceEpoch: () => {
       startNewWorkspaceSession();
       bumpEpochRender?.();
@@ -248,7 +253,7 @@ const fixtureApi = createRetailFixtureApi(
     ? REFERENCE_DETAILS
     : mode === "customer"
       ? customerDetails
-      : mode === "refresh"
+      : mode === "refresh" || mode === "selection" || mode === "selection-scale"
         ? population
         : mode === "assignment"
           ? assignmentDetails
@@ -430,11 +435,15 @@ const api = {
 
 function FixtureHost() {
   const [epochTick, setEpochTick] = useState(0);
+  const [activeApi, setActiveApi] = useState(api);
+  replaceFixtureApi = () => setActiveApi((current) => ({ ...current }));
   bumpEpochRender = () => setEpochTick((n) => n + 1);
   useEffect(() => {
     if (receiptCase === "epoch" && epochTick > 0) trace("workspace-effects");
   }, [epochTick]);
-  const page = <RetailPackageListPage api={api} initialSearch={"?" + search} />;
+  const page = (
+    <RetailPackageListPage api={activeApi} initialSearch={"?" + search} />
+  );
   return (
     <ToastProvider>
       <div

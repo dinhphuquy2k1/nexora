@@ -97,8 +97,8 @@ describe("Retail Packages — column configuration", () => {
   it("has 21 columns (matching reference ZIP)", () => {
     assert.strictEqual(RETAIL_PACKAGE_COLUMNS.length, 21);
     assert.deepEqual(
-      RETAIL_PACKAGE_COLUMNS.slice(1, 3).map(({ id }) => id),
-      ["trackingCode", "customer"],
+      RETAIL_PACKAGE_COLUMNS.slice(0, 3).map(({ id }) => id),
+      ["trackingCode", "actions", "customer"],
     );
     assert.equal(RETAIL_PACKAGE_COLUMNS[2].width, 210);
     for (const preset of ["all", "basic", "default"]) {
@@ -336,7 +336,7 @@ it("production availability cannot become fake data, while available-empty prese
   assert.match(unavailable, /Đang tải danh sách kiện lẻ/);
   assert.doesNotMatch(unavailable, /data-package-id/);
   assert.equal((unavailable.match(/role="tab"/g) || []).length, 7);
-  assert.equal((unavailable.match(/<col(?=[\s/>])/g) || []).length, 20);
+  assert.equal((unavailable.match(/<col(?=[\s/>])/g) || []).length, 21);
   assert.doesNotMatch(unavailable, /NEXORA Linehaul|1900 8829/);
   // Default count badge presentation when unavailable displays em-dash with honest tooltip and sr-only label
   assert.match(
@@ -606,7 +606,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
       // Basic preset (7 columns)
       const basicVisibility = columnPreset("basic");
       const basicCols = visibleColumns(basicVisibility);
-      const minBasicWidth = basicCols.reduce((n, c) => n + c.width, 0);
+      const minBasicWidth = basicCols.reduce((n, c) => n + c.width, 40);
 
       const html = render(
         React.createElement(RetailPackageTable, {

@@ -6,6 +6,7 @@ import {
 import {
   verifyRetailSticky,
   verifyRetailNumeric,
+  verifyRetailSelection,
 } from "./retail-table-checks.mjs";
 import {
   createRetailFixtureApi,
@@ -312,7 +313,7 @@ export async function verifyRetailBrowser({
       );
       assert.equal(
         await evaluate("document.querySelectorAll('colgroup col').length"),
-        20,
+        21,
       );
       assert.equal(
         await evaluate(
@@ -562,7 +563,7 @@ export async function verifyRetailBrowser({
         const repeated = await inspectShell(520);
         await closeOverlay();
         checks.step("RETAIL_OVERLAY_DETAIL");
-        await click("Xem chi tiết kiện hàng FIXTURE0000");
+        await click("Xem chi tiết kiện FIXTURE0000");
         await until(
           "!!document.querySelector('dialog[open] [data-detail-state=ready]')",
         );
@@ -803,6 +804,70 @@ export async function verifyRetailBrowser({
     await until(
       "!!document.querySelector('[data-retail-fixture]')&&document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
     );
+    checks.step("RETAIL_UNKNOWN_STATUS_BADGE");
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1440,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const unknownBadge = 'tbody tr[data-package-id] [class*="statusUnknown"]';
+    const arrivalBadge = 'tbody tr[data-package-id] [class*="statusToOrigin"]';
+    await until(
+      `!!document.querySelector(${JSON.stringify(unknownBadge)}) && !!document.querySelector(${JSON.stringify(arrivalBadge)})`,
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector(${JSON.stringify(unknownBadge)}).textContent.trim()`,
+      ),
+      "Chưa xác định",
+    );
+    const unknownStyle = await evaluate(
+      browserContrastExpression(unknownBadge),
+    );
+    const arrivalStyle = await evaluate(
+      browserContrastExpression(arrivalBadge),
+    );
+    assert.ok(unknownStyle.ratio >= 4.5);
+    assert.notEqual(unknownStyle.backgroundColor, arrivalStyle.backgroundColor);
+    console.log(
+      "RETAIL_UNKNOWN_STATUS_BADGE_PASS",
+      JSON.stringify({
+        unknown: unknownStyle.backgroundColor,
+        toOrigin: arrivalStyle.backgroundColor,
+        contrast: unknownStyle.ratio,
+      }),
+    );
+    checks.step("RETAIL_CROSS_PAGE_SELECTION");
+    await verifyRetailSelection({
+      send,
+      evaluate,
+      until,
+      navigate,
+      click,
+      select,
+      type,
+      key,
+      origin: fixtureOrigin,
+      capture: evidenceDirectory
+        ? async (name, width, height) => {
+            await mkdir(evidenceDirectory, { recursive: true });
+            const shot = await send("Page.captureScreenshot", {
+              format: "png",
+            });
+            const file = `${prefix}-selection-${name}-${width}x${height}.png`;
+            const bytes = Buffer.from(shot.data, "base64");
+            await writeFile(resolve(evidenceDirectory, file), bytes);
+            records.push({
+              file,
+              width,
+              height,
+              sha256: createHash("sha256").update(bytes).digest("hex"),
+            });
+          }
+        : undefined,
+    });
+    await verifyListPresentation(evaluate, { requireRow: true });
     await send("Emulation.setDeviceMetricsOverride", {
       width: 1280,
       height: 800,
@@ -840,13 +905,15 @@ export async function verifyRetailBrowser({
       const [a,b,c]=document.querySelectorAll(${JSON.stringify(cell)});
       const bounds=e=>e.getBoundingClientRect();
       const link=a.querySelector('a');
+      const tracking = a.parentElement.querySelector('[data-column=trackingCode]');
+      const selection = a.parentElement.querySelector('[data-column=selection]');
       return {
         width:bounds(a).width, rowHeight:bounds(a.parentElement).height,
-        trackingWidth:bounds(a.previousElementSibling).width,
+        trackingWidth:bounds(tracking).width,
         unlinkedRowHeight:bounds(c.parentElement).height,
         codeVisible:!!a.querySelector('[title=KH000001]')?.getClientRects().length,
         noOverflow:a.firstElementChild.scrollWidth===a.firstElementChild.clientWidth,
-        stickyOffset:bounds(a.previousElementSibling).left-bounds(a.previousElementSibling.previousElementSibling).left,
+        stickyOffset:bounds(tracking).left-bounds(selection).left,
         title:link.title, clipped:link.scrollWidth>link.clientWidth,
         hrefs:[a,b].map(e=>e.querySelector('a').getAttribute('href')),
         icons:[...a.querySelectorAll('button')].map(e=>[bounds(e).width,bounds(e).height,!!e.querySelector('svg'),bounds(e).right<=bounds(a).right]),
@@ -857,7 +924,7 @@ export async function verifyRetailBrowser({
       };
     })()`);
     assert.equal(customerGeometry.width, 210);
-    assert.equal(customerGeometry.trackingWidth, 150);
+    assert.equal(customerGeometry.trackingWidth, 184);
     assert.equal(customerGeometry.clipped, true);
     assert.ok(
       customerGeometry.rowHeight >= 48 && customerGeometry.rowHeight <= 56,
@@ -910,12 +977,12 @@ export async function verifyRetailBrowser({
       const aside=rect(assign), second=rect(label);
       const customer=rows[0].querySelector('[data-column=customer]'), [pencil,more]=customer.querySelectorAll('button');
       const linkedRects=[customer.querySelector('a'),pencil,more].map(rect);
-      const eye=rows[0].cells[0].querySelector('button');
+      const eye=rows[0].querySelector('[data-column=actions] button');
       const [detail,copy]=rows[0].querySelector('[data-column=trackingCode]').querySelectorAll('button');
       const actions=[assign,pencil,more,eye,detail,copy].map(e=>[
         e.localName,e.type,e.dataset.presentation,e.dataset.tone,e.dataset.compactSize??null,rect(e).width,
       ]);
-      return {heading,tracking,actions,body:[...rows[0].cells].map(border),indexPadding:getComputedStyle(rows[0].cells[0]).paddingInlineStart,
+      return {heading,tracking,actions,body:[...rows[0].cells].map(border),selectionPadding:getComputedStyle(rows[0].cells[0]).paddingInlineStart,
         unlinked:{aligned:Math.abs(aside.left-second.left)<=1,padding:getComputedStyle(assign).paddingInlineStart,space:getComputedStyle(assign).whiteSpace,icon:rect(assign.querySelector('svg')).width,disabled:assign.disabled,below:second.top>=aside.bottom,contained:second.bottom<=rect(unlinked).bottom},
         customerInset:linkedRects[0].left-rect(customer).left,
         linked:{separate:linkedRects[0].right<=linkedRects[1].left && linkedRects[1].right<=linkedRects[2].left,icons:[pencil,more].map(e=>rect(e.querySelector('svg')).width)}};
@@ -936,7 +1003,14 @@ export async function verifyRetailBrowser({
     for (const heading of denseGeometry.heading) {
       assert.equal(heading.font, "12px");
       assert.equal(heading.spacing, "normal");
-      assert.deepEqual(heading.padding, ["8px", "12px"]);
+      const headingPadding = {
+        selection: ["0px", "0px"],
+        actions: ["8px", "8px"],
+      };
+      assert.deepEqual(
+        heading.padding,
+        headingPadding[heading.id] ?? ["8px", "12px"],
+      );
       assert.ok(heading.contained, `header ${heading.id} overflow`);
       assert.equal(
         heading.border[0],
@@ -960,7 +1034,7 @@ export async function verifyRetailBrowser({
     );
     for (const tracking of denseGeometry.tracking) {
       assert.ok(Math.abs(tracking.align) <= 1);
-      assert.ok(Math.abs(tracking.gap - 6) <= 0.25);
+      assert.ok(tracking.gap >= 8 - 0.25, "code keeps an inset from Copy");
       assert.equal(tracking.copyWidth, 20);
       assert.equal(tracking.contained, true);
       assert.equal(tracking.font, "12px");
@@ -973,8 +1047,10 @@ export async function verifyRetailBrowser({
       assert.equal(tracking.ellipsis, "ellipsis");
     }
     assert.ok(
-      denseGeometry.tracking[0].remaining >
-        denseGeometry.tracking.at(-1).remaining,
+      Math.abs(
+        denseGeometry.tracking[0].remaining -
+          denseGeometry.tracking.at(-1).remaining,
+      ) <= 0.25,
     );
     assert.equal(denseGeometry.tracking[1].clipped, true);
     assert.equal(denseGeometry.tracking.at(-1).clipped, true);
@@ -986,7 +1062,7 @@ export async function verifyRetailBrowser({
     assert.equal(denseGeometry.unlinked.disabled, false);
     assert.equal(denseGeometry.unlinked.below, true);
     assert.equal(denseGeometry.unlinked.contained, true);
-    assert.equal(denseGeometry.indexPadding, "4px");
+    assert.equal(denseGeometry.selectionPadding, "0px");
     await captureCustomer("column");
     await evaluate(
       "document.querySelector('table').parentElement.scrollLeft=180;true",
@@ -1009,10 +1085,14 @@ export async function verifyRetailBrowser({
     const pencil = `${rowPrefix} [data-column=customer] button[aria-label^="Thay đổi khách hàng"]`;
     const assign =
       "tbody tr[data-package-id]:last-of-type [data-column=customer] button";
+    const eyeButton = `${rowPrefix} [data-column=actions] button:first-of-type`;
+    const shareButton = `${rowPrefix} [data-column=actions] button[disabled]`;
+    const trackingButton = `${rowPrefix} [data-column=trackingCode] button:first-of-type`;
     const focusTargets = [
-      `${rowPrefix} [data-column=index] button`,
-      `${rowPrefix} [data-column=trackingCode] button:first-of-type`,
+      `${rowPrefix} [data-column=selection] input`,
+      trackingButton,
       copyButton,
+      eyeButton,
       `${rowPrefix} [data-column=customer] a`,
       pencil,
       moreButton,
@@ -1043,7 +1123,8 @@ export async function verifyRetailBrowser({
       `document.querySelector(${JSON.stringify(focusTargets[1])}).textContent.trim()`,
     );
     for (const [selector, name, disabled] of [
-      [focusTargets[0], `Xem lộ trình: ${trackingCode}`, false],
+      [eyeButton, `Xem chi tiết kiện ${trackingCode}`, false],
+      [shareButton, `Chia sẻ kiện ${trackingCode}`, true],
       [focusTargets[1], `Xem lộ trình: ${trackingCode}`, false],
       [copyButton, `Sao chép mã vận đơn ${trackingCode}`, false],
       [pencil, `Thay đổi khách hàng liên kết cho kiện ${trackingCode}`, false],
@@ -1057,10 +1138,13 @@ export async function verifyRetailBrowser({
       const action = await actionAX(selector);
       assert.equal(action.name, name);
       assert.equal(action.disabled, disabled);
+      if (selector === shareButton) {
+        assert.equal(action.description, "Chia sẻ kiện hàng chưa khả dụng");
+      }
       assert.doesNotMatch(String(action.description ?? ""), /Chưa triển khai/);
     }
     const contrast = {
-      enabledEye: await evaluate(browserContrastExpression(focusTargets[0])),
+      enabledEye: await evaluate(browserContrastExpression(eyeButton)),
       enabledTracking: await evaluate(
         browserContrastExpression(focusTargets[1]),
       ),
@@ -1128,6 +1212,63 @@ export async function verifyRetailBrowser({
       }
       await captureCustomer(`focus-${i}`);
     }
+    const actionStyle = (selector) =>
+      evaluate(`(async () => {
+      const button = document.querySelector(${JSON.stringify(selector)});
+      await Promise.all(button.getAnimations().map(animation => animation.finished));
+      const style = getComputedStyle(button);
+      return {
+        color: style.color, background: style.backgroundColor,
+        opacity: style.opacity, cursor: style.cursor, hover: button.matches(":hover"),
+      };
+    })()`);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+    const shareIdle = await actionStyle(shareButton);
+    const eyeIdle = await actionStyle(eyeButton);
+    await pickerPointer(send, evaluate, shareButton, "hover");
+    const shareHover = await actionStyle(shareButton);
+    assert.equal(shareHover.hover, true);
+    assert.deepEqual(shareHover, { ...shareIdle, hover: true });
+    assert.equal(shareHover.cursor, "not-allowed");
+    await pickerPointer(send, evaluate, eyeButton, "hover");
+    const eyeHover = await actionStyle(eyeButton);
+    assert.equal(eyeHover.hover, true);
+    assert.notEqual(eyeHover.background, eyeIdle.background);
+    const requestsBeforeShare = await evaluate(
+      "window.__retailFixture.events.length",
+    );
+    const currentPath = await evaluate("location.href");
+    assert.equal(
+      await evaluate(`(() => {
+      const share = document.querySelector(${JSON.stringify(shareButton)});
+      share.focus();
+      share.click();
+      return document.activeElement === share;
+    })()`),
+      false,
+    );
+    await evaluate("document.activeElement.blur();true");
+    await key("Enter");
+    await key(" ");
+    await pickerPointer(send, evaluate, shareButton);
+    assert.equal(
+      await evaluate("window.__retailFixture.events.length"),
+      requestsBeforeShare,
+    );
+    assert.equal(await evaluate("location.href"), currentPath);
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('dialog[open], [data-retail-share-popover], [data-toast-id]')",
+      ),
+      false,
+    );
+    console.log(
+      "RETAIL_SHARE_DISABLED_PASS",
+      JSON.stringify({ shareIdle, shareHover, eyeIdle, eyeHover }),
+    );
+    await evaluate(
+      `document.querySelector(${JSON.stringify(moreButton)}).focus();true`,
+    );
     contrast.focusVisibleMore = await evaluate(
       browserContrastExpression(moreButton),
     );
@@ -1419,6 +1560,35 @@ export async function verifyRetailBrowser({
     try {
       assert.equal(await evaluate("innerWidth"), 1280);
       assert.equal(await evaluate("navigator.maxTouchPoints"), 1);
+      const shareRequests = await evaluate(
+        "window.__retailFixture.events.length",
+      );
+      const shareLocation = await evaluate("location.href");
+      assert.equal(
+        await evaluate(`(() => {
+        const button=document.querySelector(${JSON.stringify(shareButton)});
+        button.scrollIntoView({block:"nearest",inline:"nearest"});
+        const r=button.getBoundingClientRect();
+        return button.disabled && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      })()`),
+        true,
+      );
+      await tap(shareButton);
+      await evaluate(
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+      );
+      assert.equal(
+        await evaluate("window.__retailFixture.events.length"),
+        shareRequests,
+      );
+      assert.equal(await evaluate("location.href"), shareLocation);
+      assert.equal(
+        await evaluate(
+          "!!document.querySelector('dialog[open], [data-retail-share-popover], [data-toast-id]')",
+        ),
+        false,
+      );
+
       await pickerPointer(send, evaluate, pencil);
       await until(
         "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Thay đổi khách hàng'",
@@ -1529,6 +1699,16 @@ export async function verifyRetailBrowser({
       gap: 2,
       icons: [14, 14],
     });
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('[data-mobile-shipment] button[aria-label^=\"Chia sẻ kiện\"]')",
+      ),
+      false,
+      "Existing mobile cards do not expose the desktop Share action",
+    );
+    console.log(
+      "RETAIL_SHARE_TOUCH_PASS desktop disabled; mobile cards omit Share",
+    );
     console.log("RETAIL_MOBILE_TARGETS", JSON.stringify(mobileGeometry));
     await captureCustomer("mobile");
     await send("Emulation.setTouchEmulationEnabled", { enabled: false });
@@ -1854,6 +2034,12 @@ export async function verifyRetailBrowser({
     );
     checks.step("RETAIL_COLUMNS_PRESET_DEFAULT");
     await click("Tùy chỉnh cột hiển thị");
+    await until(
+      "document.activeElement?.matches('[role=dialog] input[aria-label=\"Tìm tên cột\"]')",
+    );
+    await evaluate(
+      "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+    );
     await snapshot("column-picker");
     assert.equal(
       await evaluate(
@@ -1863,7 +2049,7 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      20,
+      21,
     );
 
     await inspectRetailColumnPicker(evaluate);
@@ -1872,7 +2058,7 @@ export async function verifyRetailBrowser({
     await click("Cơ bản");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      8,
+      9,
     );
     assert.equal(
       await evaluate(
@@ -1885,7 +2071,7 @@ export async function verifyRetailBrowser({
     await snapshot("picker-basic");
     checks.step("RETAIL_COLUMNS_BASIC_GEOMETRY_WIDE");
     await send("Emulation.setDeviceMetricsOverride", {
-      width: 1280,
+      width: 1366,
       height: 800,
       deviceScaleFactor: 1,
       mobile: false,
@@ -1924,10 +2110,10 @@ export async function verifyRetailBrowser({
 
     checks.step("RETAIL_COLUMNS_PRESET_ALL");
     await click("Tất cả");
-    await until("document.querySelectorAll('colgroup col').length===21");
+    await until("document.querySelectorAll('colgroup col').length===22");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      21,
+      22,
     );
     assert.equal(
       await evaluate(
@@ -2074,7 +2260,7 @@ export async function verifyRetailBrowser({
     await click("Tất cả");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      21,
+      22,
     );
     await type("Tìm tên cột", "HÃNG VẬN CHUYỂN");
     await evaluate(
@@ -2083,7 +2269,7 @@ export async function verifyRetailBrowser({
     await type("Tìm tên cột", "");
     assert.equal(
       await evaluate("document.querySelectorAll('colgroup col').length"),
-      20,
+      21,
       "unchecking column in search filter preserves all out-of-filter columns",
     );
 
@@ -2175,10 +2361,10 @@ export async function verifyRetailBrowser({
       mobile: false,
     });
     const sticky = await evaluate(
-      `(()=>{const viewport=document.querySelector('table').parentElement,cell=document.querySelector('tbody td[data-column=trackingCode]');viewport.scrollLeft=600;const r=cell.getBoundingClientRect(),v=viewport.getBoundingClientRect();return{left:r.left- v.left,indexWidth:document.querySelector('tbody td[data-column=index]')?.getBoundingClientRect().width??0,width:r.width,opaque:getComputedStyle(cell).backgroundColor!=='rgba(0, 0, 0, 0)'};})()`,
+      `(()=>{const viewport=document.querySelector('table').parentElement,cell=document.querySelector('tbody td[data-column=trackingCode]');viewport.scrollLeft=600;const r=cell.getBoundingClientRect(),v=viewport.getBoundingClientRect();return{left:r.left- v.left,selectionWidth:document.querySelector('tbody td[data-column=selection]')?.getBoundingClientRect().width??0,width:r.width,opaque:getComputedStyle(cell).backgroundColor!=='rgba(0, 0, 0, 0)'};})()`,
     );
-    assert.ok(Math.abs(sticky.left - sticky.indexWidth) < 2);
-    assert.equal(sticky.width, 150);
+    assert.ok(Math.abs(sticky.left - sticky.selectionWidth) < 2);
+    assert.equal(sticky.width, 184);
     assert.equal(sticky.opaque, true);
     await snapshot("horizontal-scroll");
     await evaluate(
@@ -2504,6 +2690,26 @@ export async function verifyRetailBrowser({
         SYNTHETIC_PACKAGES.filter((p) => !p[field]).length,
       );
     }
+    const badgeColors = [];
+    for (let index = 0; index < referenceCells.length; index++) {
+      const selector = `tbody tr[data-package-id]:nth-of-type(${index + 1}) [class*="statusBadge"]`;
+      const badge = await evaluate(browserContrastExpression(selector));
+      assert.ok(
+        badge.ratio >= 4.5,
+        `Status text contrast for ${referenceCells[index].status}`,
+      );
+      assert.ok(parseFloat(badge.height) >= 16, "Status badge height");
+      badgeColors.push({
+        status: referenceCells[index].status,
+        background: badge.backgroundColor,
+        ratio: badge.ratio,
+        height: badge.height,
+      });
+    }
+    assert.ok(
+      new Set(badgeColors.map(({ background }) => background)).size >= 5,
+    );
+    console.log("RETAIL_STATUS_BADGES_PASS", JSON.stringify(badgeColors));
     await snapshot("reference-sample");
 
     // =========================================================================
@@ -2544,13 +2750,6 @@ export async function verifyRetailBrowser({
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await navigate(
-      fixtureOrigin + "/fixture?fixtureMode=assignment&pageSize=10&status=all",
-    );
-    await until(
-      "document.querySelectorAll('tbody [data-package-id]').length===10",
-    );
-    const pickerHttpBeforeInt01 = pickerHttpRequests.length;
     const row0Id = "00000000-0000-4000-8000-000000000100";
     const row1Id = "00000000-0000-4000-8000-000000000101";
     const row2Id = "00000000-0000-4000-8000-000000000102";
@@ -2570,6 +2769,100 @@ export async function verifyRetailBrowser({
     const lan = "00000000-0000-4000-8000-000000000125";
     const long = "00000000-0000-4000-8000-000000000126";
     const assignRow0Sel = `${row0Prefix} [data-column=customer] button`;
+    const linkedSearchTrigger = `${row1Prefix} [data-column=customer] button[aria-label^="Thay đổi khách hàng"]`;
+    const f09Fixture =
+      fixtureOrigin + "/fixture?fixtureMode=assignment&pageSize=10&status=all";
+    await navigate(f09Fixture + "&search=FIXTURE");
+    const triggerReady = (selector) =>
+      until(
+        `${readyExpr} && document.querySelector(${JSON.stringify(selector)})?.disabled===false`,
+      );
+    await triggerReady(assignRow0Sel);
+    const draft = (values, revertWhenLocked = false) =>
+      evaluate(`(() => {
+      const input = document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const enter = (value) => {
+        set.call(input,value);
+        input.dispatchEvent(new Event("input",{bubbles:true}));
+      };
+      const trigger = document.querySelector(${JSON.stringify(assignRow0Sel)});
+      const original = input.value;
+      const query = location.search;
+      const proof = ${revertWhenLocked} ? new Promise(resolve => {
+        const observer = new MutationObserver(() => {
+          if (!trigger.disabled) return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          const blocked = !document.querySelector('dialog[open]');
+          const unchangedQuery = location.search === query;
+          enter(original);
+          resolve({blocked, unchangedQuery});
+        });
+        const timeout = setTimeout(() => {observer.disconnect();resolve(null);}, 2000);
+        observer.observe(trigger, {attributes:true,attributeFilter:['disabled']});
+      }) : null;
+      for (const value of ${JSON.stringify(values)}) enter(value);
+      if (${revertWhenLocked}) trigger.click();
+      return proof;
+    })()`);
+    const selectedCount = (total) =>
+      until(
+        `Number(document.querySelector('[data-retail-selected-count]')?.dataset.retailSelectedCount ?? 0)===${total}`,
+      );
+    const chooseRow = (row) =>
+      pickerPointer(send, evaluate, `${row} [data-column=selection] input`);
+    const seeEditor = async (selector, label, tracking) => {
+      await triggerReady(selector);
+      await pickerPointer(send, evaluate, selector);
+      await until(`document.querySelector('dialog[open]')?.getAttribute('aria-label')===${JSON.stringify(label)} &&
+        document.querySelector('dialog[open] dl')?.textContent.includes(${JSON.stringify(tracking)})`);
+      assert.equal(
+        await evaluate(
+          "document.querySelector('dialog[open] button[type=submit]').disabled",
+        ),
+        true,
+      );
+      await clickDialogButton("Hủy");
+      await until("!document.querySelector('dialog[open]')");
+    };
+    await chooseRow(row0Prefix);
+    await selectedCount(1);
+    const beforeDraftReads = await evaluate(listCountExpr);
+    const beforeDraftGets = await evaluate(getCountExpr);
+    assert.deepEqual(await draft(["FIXTURE-A"], true), {
+      blocked: true,
+      unchangedQuery: true,
+    });
+    await triggerReady(assignRow0Sel);
+    await selectedCount(1);
+    await chooseRow(row1Prefix);
+    await selectedCount(2);
+    await seeEditor(assignRow0Sel, "Gắn khách hàng", "FIXTURE0000");
+    await draft(["FIXTURE-A", "FIXTURE-B", "FIXTURE"]);
+    await seeEditor(linkedSearchTrigger, "Thay đổi khách hàng", "FIXTURE0001");
+    await selectedCount(2);
+    assert.equal(await evaluate(listCountExpr), beforeDraftReads);
+    assert.equal(await evaluate(getCountExpr), beforeDraftGets);
+    assert.equal(await evaluate(postCountExpr), 0);
+
+    await type("Tìm kiếm kiện lẻ", "FIXTURE0001");
+    await key("Enter");
+    await until(
+      "new URLSearchParams(location.search).get('search')==='FIXTURE0001'",
+    );
+    await triggerReady(linkedSearchTrigger);
+    await until(`!document.querySelector(${JSON.stringify(row0Prefix)})`);
+    await selectedCount(0);
+    await seeEditor(linkedSearchTrigger, "Thay đổi khách hàng", "FIXTURE0001");
+    assert.equal(await evaluate(postCountExpr), 0);
+    console.log(
+      "RETAIL_ASSIGNMENT_SEARCH_REVERT_PASS linked/unlinked; zero shipment writes",
+    );
+
+    await navigate(f09Fixture);
+    await triggerReady(assignRow0Sel);
+    const pickerHttpBeforeInt01 = pickerHttpRequests.length;
     await pickerPointer(send, evaluate, assignRow0Sel);
     await until(
       "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Gắn khách hàng'",
@@ -2788,15 +3081,31 @@ export async function verifyRetailBrowser({
     // INT06 pending search immediately disables triggers
     await click("Làm mới dữ liệu");
     await until(
-      "document.querySelectorAll('[data-customer-projection=\"inconsistent\"]').length===0",
+      `${readyExpr} && document.querySelectorAll('[data-customer-projection="inconsistent"]').length===0 &&
+        document.querySelector('${row2Prefix} [data-column=customer] button')?.disabled===false`,
     );
+    const pendingSearchTrigger = `${row2Prefix} [data-column=customer] button`;
+    await evaluate(`(()=>{
+      const button=document.querySelector(${JSON.stringify(pendingSearchTrigger)});
+      const query=location.search;
+      const calls=${listCountExpr};
+      window.__retailPendingSearchProof=new Promise(resolve=>{
+        const observer=new MutationObserver(()=>{
+          if(!button.disabled)return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          resolve({present:button.isConnected, sameQuery:location.search===query, noRead:${listCountExpr}===calls});
+        });
+        const timeout=setTimeout(()=>{observer.disconnect();resolve(null);},2000);
+        observer.observe(button,{attributes:true,attributeFilter:['disabled']});
+      });
+      return true;
+    })()`);
     await type("Tìm kiếm kiện lẻ", "FIXTURE");
-    assert.equal(
-      await evaluate(
-        `document.querySelector('${row2Prefix} [data-column=customer] button').disabled`,
-      ),
-      true,
-      "INT06 pending search draft disables triggers before debounce completes",
+    assert.deepEqual(
+      await evaluate("window.__retailPendingSearchProof"),
+      { present: true, sameQuery: true, noRead: true },
+      "INT06 the accepted trigger is disabled before the draft commits or requests data",
     );
     await evaluate(`(()=>{
       const el=document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]');
@@ -2946,7 +3255,7 @@ export async function verifyRetailBrowser({
     await pickerPointer(
       send,
       evaluate,
-      `${row0Prefix} [data-column=index] button`,
+      `${row0Prefix} [data-column=actions] button:first-of-type`,
     );
     await until(
       "!!document.querySelector('dialog[open] [data-detail-state=ready]')",

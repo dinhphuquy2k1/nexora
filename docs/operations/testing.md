@@ -2296,3 +2296,32 @@ The WP0 comparison source and completed SPIKE evidence have retired from the
 current checkout. The [original experiment](https://github.com/dinhphuquy2k1/nexora/pull/84)
 remains in Git history for investigation. Production rollback preserves Customer
 data and volumes and does not require reintroducing or running the experiment.
+
+## NEXORA-091 Retail row selection acceptance
+
+The existing Retail browser fixture exercises native mixed state, isolated
+UUID identity and selection across real server-style pages. It checks pending
+page controls, page-size changes, current-page select/deselect, clear-all,
+search debounce and commit, status, denied/error handling, manual refresh,
+session/API changes and touch/keyboard propagation to the mobile detail card.
+The table CDP geometry oracle keeps the system track pinned when Actions is
+hidden. Existing authenticated Release Operations scenarios retain ownership
+of shipment reads and Customer Assignment/recovery verification.
+
+The review regression toggles a fourth row after restoring committed search,
+including same-value and batched input delivery. It checks legacy filter chip
+removal, invalid queries, off-page retry and explicit refresh independently.
+The Retail runner checks the disabled Share AX description, hover treatment
+and Tab sequence. Its scale fixture uses 100 rows per page, reaches 1,000
+selected UUIDs and logs interaction elapsed time and post-GC heap samples.
+These measurements describe the tested browser and fixture.
+
+The final NEXORA-091 regression invokes the actual assignment handler with
+same-value and batched revert inputs. It checks retained callbacks against
+draft edits, URL changes, detached and disabled controls, pending and denied
+reads, and workspace/API or overlay replacement. The Retail Chromium runner
+opens both assign and reassign editors after a search revert and verifies zero
+shipment writes during this read-only interaction. Its Share probe dispatches
+a touch event on the desktop table button. The card layout keeps its existing
+action set. Physical-device and manual screen-reader evidence is tracked
+separately.
