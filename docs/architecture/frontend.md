@@ -753,7 +753,12 @@ The footer counts IDs across pages and can clear them all.
 
 Selection is scoped by workspace epoch, API identity, committed search and
 status. The draft masks selection while it differs from the committed search.
-Returning to the committed text before a new commit restores the same selection and enables interaction on an admitted page. A synchronous draft check fences callbacks even when React batches away the intermediate render.
+Returning to the committed text before a new commit restores the same selection
+and enables interaction on an admitted page. Both selection and Customer
+Assignment check the current draft synchronously at their action boundary.
+The accepted read, URL, epoch, revision and overlay checks still govern
+assignment. Calling the search handler with the committed value, or batching a
+draft change and revert, preserves an otherwise valid assignment token.
 Read readiness, query identity and revision gate interaction. Manual refresh,
 committed scope changes and lost authorization clear the selection. Pending
 paging, an ordinary read error and background assignment refresh retain

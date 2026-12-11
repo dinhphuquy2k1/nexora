@@ -31,6 +31,7 @@ function recover({
   data = true,
   sequence,
   seedSelection = false,
+  liveLocation,
 } = {}) {
   const calls = [],
     effects = [],
@@ -48,6 +49,7 @@ function recover({
     productName: "Fixture",
   };
   let requests = 0;
+  const opened = [];
   const receiptCalls = [];
   let queuedReceipt;
   let state = 0;
@@ -70,6 +72,8 @@ function recover({
     exports: module.exports,
     setTimeout: () => 1,
     clearTimeout: () => {},
+    URLSearchParams,
+    window: liveLocation ? { location: liveLocation } : undefined,
     require: (name) => {
       if (name === "react")
         return {
@@ -123,8 +127,9 @@ function recover({
             unresolvedOperation: null,
             completion: currentRead?.completion ?? null,
             accessBlock: null,
-            openSession() {
+            openSession(row) {
               requests += 1;
+              opened.push(row);
               return false;
             },
             closeSession() {
@@ -183,7 +188,9 @@ function recover({
             },
             data: data
               ? {
-                  shipments: currentRead?.editor === false ? [shipment] : [],
+                  shipments:
+                    currentRead?.rows ??
+                    (currentRead?.editor === false ? [shipment] : []),
                   pagination: {
                     page: responsePage,
                     pageSize: responseSize,
@@ -228,7 +235,9 @@ function recover({
       refIndex = 0;
       layout.length = 0;
       queuedReceipt = undefined;
-      const tree = module.exports.RetailPackageListPage({ api });
+      const tree = module.exports.RetailPackageListPage({
+        api: snapshot.api ?? api,
+      });
       for (const effect of layout) effect();
       // Deliberately omit passive read effects so a raw flag gap remains observable.
       return {
@@ -237,6 +246,7 @@ function recover({
         refresh: find(tree, (props) => props.ariaLabel === "Làm mới dữ liệu")
           ?.onClick,
         requests: () => requests,
+        opened,
         search: find(
           tree,
           (props) => props["aria-label"] === "Tìm kiếm kiện lẻ",
@@ -412,6 +422,88 @@ test("F02: same-value and batched search revert preserve a usable selection admi
       render({ editor: false, epoch: 2 });
       toggle();
       assert.deepEqual(page.selected(), []);
+    },
+  });
+});
+
+const assignmentTrigger = {
+  isConnected: true,
+  disabled: false,
+  getClientRects: () => [{}],
+  closest: () => null,
+};
+
+for (const [name, drafts] of [
+  ["same-value input", ["REFRESH"]],
+  ["batched revert", ["REFRESH-A", "REFRESH-B", "REFRESH"]],
+]) {
+  test(`F09 assignment retains accepted admission after ${name}`, () => {
+    recover({
+      page: 1,
+      sequence(render, shipment) {
+        const linked = {
+          ...shipment,
+          customerId: "00000000-0000-4000-8000-000000000125",
+          customer: {
+            id: "00000000-0000-4000-8000-000000000125",
+            code: "KH000125",
+            name: "Khách hàng",
+            status: "ACTIVE",
+          },
+        };
+        const page = render({ editor: false, rows: [shipment] });
+        assert.equal(page.table.assignmentDisabled, false);
+        for (const draft of drafts) page.search({ target: { value: draft } });
+        page.table.onAssignCustomer(shipment, assignmentTrigger);
+        assert.deepEqual(
+          page.opened.map((row) => row.id),
+          [shipment.id],
+        );
+        const current = render({ editor: false, rows: [linked] });
+        for (const draft of drafts)
+          current.search({ target: { value: draft } });
+        current.table.onAssignCustomer(linked, assignmentTrigger);
+        assert.equal(current.opened[1], linked);
+      },
+    });
+  });
+}
+
+test("F09 retained assignment action fences draft, URL, detached controls, and replaced reads", () => {
+  const liveLocation = { search: "?status=at_origin&search=REFRESH" };
+  recover({
+    page: 1,
+    liveLocation,
+    sequence(render, shipment) {
+      const ready = render({ editor: false });
+      const retained = ready.table.onAssignCustomer;
+      ready.search({ target: { value: "REFRESH-A" } });
+      retained(shipment, assignmentTrigger);
+      assert.equal(ready.requests(), 0);
+      ready.search({ target: { value: "REFRESH" } });
+      liveLocation.search = "?status=at_origin&search=REFRESH-A";
+      retained(shipment, assignmentTrigger);
+      assert.equal(ready.requests(), 0);
+      liveLocation.search = "?status=at_origin&search=REFRESH";
+      for (const trigger of [
+        { ...assignmentTrigger, isConnected: false },
+        { ...assignmentTrigger, disabled: true },
+        { ...assignmentTrigger, getClientRects: () => [] },
+        { ...assignmentTrigger, closest: () => ({}) },
+      ])
+        retained(shipment, trigger);
+      assert.equal(ready.requests(), 0);
+      for (const replacement of [
+        { editor: false, status: "loading" },
+        { editor: false, denied: true },
+        { editor: false, epoch: 2 },
+        { editor: false, api: {} },
+        { editor: true },
+      ]) {
+        render(replacement);
+        retained(shipment, assignmentTrigger);
+        assert.equal(ready.requests(), 0);
+      }
     },
   });
 });

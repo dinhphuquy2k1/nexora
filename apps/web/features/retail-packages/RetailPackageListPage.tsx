@@ -294,7 +294,6 @@ export function RetailPackageListPage({
   );
 
   const handleSearchChange = (value: string) => {
-    committedAdmissionRef.current = null;
     const val = value.slice(0, 200);
     latestSearchDraft.current = val;
     setSearchDraft(val);
@@ -509,7 +508,11 @@ export function RetailPackageListPage({
   const openSession = assignment.openSession;
   const handleAssignCustomer = useCallback(
     (clickedRow: RetailRow, trigger: HTMLButtonElement) => {
-      if (!renderAdmission.allowed) return;
+      if (
+        !renderAdmission.allowed ||
+        latestSearchDraft.current !== query.search
+      )
+        return;
       if (getCurrentSessionEpoch() !== renderAdmission.workspaceEpoch) return;
       if (committedAdmissionRef.current !== renderAdmission) return;
       if (typeof window !== "undefined") {
@@ -562,6 +565,7 @@ export function RetailPackageListPage({
     },
     [
       renderAdmission,
+      query.search,
       assignment.isOpen,
       detail,
       openSession,

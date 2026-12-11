@@ -1560,6 +1560,35 @@ export async function verifyRetailBrowser({
     try {
       assert.equal(await evaluate("innerWidth"), 1280);
       assert.equal(await evaluate("navigator.maxTouchPoints"), 1);
+      const shareRequests = await evaluate(
+        "window.__retailFixture.events.length",
+      );
+      const shareLocation = await evaluate("location.href");
+      assert.equal(
+        await evaluate(`(() => {
+        const button=document.querySelector(${JSON.stringify(shareButton)});
+        button.scrollIntoView({block:"nearest",inline:"nearest"});
+        const r=button.getBoundingClientRect();
+        return button.disabled && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      })()`),
+        true,
+      );
+      await tap(shareButton);
+      await evaluate(
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))",
+      );
+      assert.equal(
+        await evaluate("window.__retailFixture.events.length"),
+        shareRequests,
+      );
+      assert.equal(await evaluate("location.href"), shareLocation);
+      assert.equal(
+        await evaluate(
+          "!!document.querySelector('dialog[open], [data-retail-share-popover], [data-toast-id]')",
+        ),
+        false,
+      );
+
       await pickerPointer(send, evaluate, pencil);
       await until(
         "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Thay đổi khách hàng'",
@@ -1670,6 +1699,16 @@ export async function verifyRetailBrowser({
       gap: 2,
       icons: [14, 14],
     });
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('[data-mobile-shipment] button[aria-label^=\"Chia sẻ kiện\"]')",
+      ),
+      false,
+      "Existing mobile cards do not expose the desktop Share action",
+    );
+    console.log(
+      "RETAIL_SHARE_TOUCH_PASS desktop disabled; mobile cards omit Share",
+    );
     console.log("RETAIL_MOBILE_TARGETS", JSON.stringify(mobileGeometry));
     await captureCustomer("mobile");
     await send("Emulation.setTouchEmulationEnabled", { enabled: false });
@@ -2705,13 +2744,6 @@ export async function verifyRetailBrowser({
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await navigate(
-      fixtureOrigin + "/fixture?fixtureMode=assignment&pageSize=10&status=all",
-    );
-    await until(
-      "document.querySelectorAll('tbody [data-package-id]').length===10",
-    );
-    const pickerHttpBeforeInt01 = pickerHttpRequests.length;
     const row0Id = "00000000-0000-4000-8000-000000000100";
     const row1Id = "00000000-0000-4000-8000-000000000101";
     const row2Id = "00000000-0000-4000-8000-000000000102";
@@ -2731,6 +2763,100 @@ export async function verifyRetailBrowser({
     const lan = "00000000-0000-4000-8000-000000000125";
     const long = "00000000-0000-4000-8000-000000000126";
     const assignRow0Sel = `${row0Prefix} [data-column=customer] button`;
+    const linkedSearchTrigger = `${row1Prefix} [data-column=customer] button[aria-label^="Thay đổi khách hàng"]`;
+    const f09Fixture =
+      fixtureOrigin + "/fixture?fixtureMode=assignment&pageSize=10&status=all";
+    await navigate(f09Fixture + "&search=FIXTURE");
+    const triggerReady = (selector) =>
+      until(
+        `${readyExpr} && document.querySelector(${JSON.stringify(selector)})?.disabled===false`,
+      );
+    await triggerReady(assignRow0Sel);
+    const draft = (values, revertWhenLocked = false) =>
+      evaluate(`(() => {
+      const input = document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]');
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const enter = (value) => {
+        set.call(input,value);
+        input.dispatchEvent(new Event("input",{bubbles:true}));
+      };
+      const trigger = document.querySelector(${JSON.stringify(assignRow0Sel)});
+      const original = input.value;
+      const query = location.search;
+      const proof = ${revertWhenLocked} ? new Promise(resolve => {
+        const observer = new MutationObserver(() => {
+          if (!trigger.disabled) return;
+          observer.disconnect();
+          clearTimeout(timeout);
+          const blocked = !document.querySelector('dialog[open]');
+          const unchangedQuery = location.search === query;
+          enter(original);
+          resolve({blocked, unchangedQuery});
+        });
+        const timeout = setTimeout(() => {observer.disconnect();resolve(null);}, 2000);
+        observer.observe(trigger, {attributes:true,attributeFilter:['disabled']});
+      }) : null;
+      for (const value of ${JSON.stringify(values)}) enter(value);
+      if (${revertWhenLocked}) trigger.click();
+      return proof;
+    })()`);
+    const selectedCount = (total) =>
+      until(
+        `Number(document.querySelector('[data-retail-selected-count]')?.dataset.retailSelectedCount ?? 0)===${total}`,
+      );
+    const chooseRow = (row) =>
+      pickerPointer(send, evaluate, `${row} [data-column=selection] input`);
+    const seeEditor = async (selector, label, tracking) => {
+      await triggerReady(selector);
+      await pickerPointer(send, evaluate, selector);
+      await until(`document.querySelector('dialog[open]')?.getAttribute('aria-label')===${JSON.stringify(label)} &&
+        document.querySelector('dialog[open] dl')?.textContent.includes(${JSON.stringify(tracking)})`);
+      assert.equal(
+        await evaluate(
+          "document.querySelector('dialog[open] button[type=submit]').disabled",
+        ),
+        true,
+      );
+      await clickDialogButton("Hủy");
+      await until("!document.querySelector('dialog[open]')");
+    };
+    await chooseRow(row0Prefix);
+    await selectedCount(1);
+    const beforeDraftReads = await evaluate(listCountExpr);
+    const beforeDraftGets = await evaluate(getCountExpr);
+    assert.deepEqual(await draft(["FIXTURE-A"], true), {
+      blocked: true,
+      unchangedQuery: true,
+    });
+    await triggerReady(assignRow0Sel);
+    await selectedCount(1);
+    await chooseRow(row1Prefix);
+    await selectedCount(2);
+    await seeEditor(assignRow0Sel, "Gắn khách hàng", "FIXTURE0000");
+    await draft(["FIXTURE-A", "FIXTURE-B", "FIXTURE"]);
+    await seeEditor(linkedSearchTrigger, "Thay đổi khách hàng", "FIXTURE0001");
+    await selectedCount(2);
+    assert.equal(await evaluate(listCountExpr), beforeDraftReads);
+    assert.equal(await evaluate(getCountExpr), beforeDraftGets);
+    assert.equal(await evaluate(postCountExpr), 0);
+
+    await type("Tìm kiếm kiện lẻ", "FIXTURE0001");
+    await key("Enter");
+    await until(
+      "new URLSearchParams(location.search).get('search')==='FIXTURE0001'",
+    );
+    await triggerReady(linkedSearchTrigger);
+    await until(`!document.querySelector(${JSON.stringify(row0Prefix)})`);
+    await selectedCount(0);
+    await seeEditor(linkedSearchTrigger, "Thay đổi khách hàng", "FIXTURE0001");
+    assert.equal(await evaluate(postCountExpr), 0);
+    console.log(
+      "RETAIL_ASSIGNMENT_SEARCH_REVERT_PASS linked/unlinked; zero shipment writes",
+    );
+
+    await navigate(f09Fixture);
+    await triggerReady(assignRow0Sel);
+    const pickerHttpBeforeInt01 = pickerHttpRequests.length;
     await pickerPointer(send, evaluate, assignRow0Sel);
     await until(
       "document.querySelector('dialog[open]')?.getAttribute('aria-label')==='Gắn khách hàng'",

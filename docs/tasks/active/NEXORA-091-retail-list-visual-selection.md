@@ -77,3 +77,19 @@ binds the review findings to the baseline.
 
 Final browser and CI evidence is recorded on PR #90. Independent review on
 the new HEAD and main branch protection remain separate owner checkpoints.
+
+## Final admission remediation
+
+F09 uses the existing v2 accepted-read contract. The search handler previously
+cleared the assignment token on every input. A same-value event or a batched
+change and revert could leave the rendered action enabled with an empty token
+and no layout transition to restore it. Assignment now checks the current
+draft synchronously at the action boundary. Existing URL, epoch, revision,
+trigger, projection and overlay checks remain in force.
+
+| Claim                     | Evidence                                                                                                                      | Date       | Result |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| F09 baseline reproduction | The actual page handler failed to open the accepted assignment in both direct same-value and batched revert tests on 23175b6. | 2026-12-11 | FAIL   |
+
+Final source identity, executed checks, and independent-review disposition
+are recorded on [PR #90](https://github.com/dinhphuquy2k1/nexora/pull/90).
