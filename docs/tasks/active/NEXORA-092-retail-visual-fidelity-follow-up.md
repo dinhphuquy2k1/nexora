@@ -76,6 +76,8 @@ the scoped association and acceptance criteria.
 | Checkbox contrast and narrow reflow | Chromium measured a 3.59:1 enabled body boundary and 3.08:1 white mark. With 100 selected at native 400% zoom, the bulk button ended at x286 inside the x302 deck edge. Automated CDP exercised 1,000 IDs at 320 CSS px.                         | 2026-12-11 | PASS   |
 | Narrow search RED                   | At 320 CSS px, Chromium on 2e8a2a9 measured 16px of typing space next to the disabled filter, against 86.84px for a normal fixture tracking code.                                                                                                | 2026-12-11 | FAIL   |
 | Narrow search GREEN                 | The same Chromium probe measured 198px of typing space after the Retail search field wrapped.                                                                                                                                                    | 2026-12-11 | PASS   |
+| Zoomed toolbar RED                  | Native 200% Chromium zoom on 00060ba left Search 51px of typing space at a 650 CSS px viewport because the toolbar-end controls competed for the row.                                                                                            | 2026-12-11 | FAIL   |
+| Zoomed toolbar GREEN                | With the toolbar allowed to wrap when its own row is constrained, Chromium native zoom measured 233px at 200% and 203px at 400% for the search value.                                                                                            | 2026-12-11 | PASS   |
 
 ## Release review
 

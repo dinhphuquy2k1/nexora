@@ -708,6 +708,7 @@ export async function verifyRetailSelection({
     [1280, 800],
     [1024, 768],
     [768, 1024],
+    [650, 420],
     [600, 650],
     [390, 844],
     [375, 667],
@@ -756,11 +757,10 @@ export async function verifyRetailSelection({
       measured.summaryFits && measured.noOverflow,
       `Retail reflow at ${width}×${height}`,
     );
-    if (width === 320)
-      assert.ok(
-        measured.searchCodeFits,
-        "search has room for a tracking code at 320 CSS px",
-      );
+    assert.ok(
+      measured.searchCodeFits,
+      `search has room for a tracking code at ${width} CSS px`,
+    );
     assert.equal(measured.headerControls.length, 2);
     for (const control of measured.headerControls) {
       assert.ok(control.fits && control.height >= measured.controlTarget);
