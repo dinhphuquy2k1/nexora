@@ -93,3 +93,17 @@ trigger, projection and overlay checks remain in force.
 
 Final source identity, executed checks, and independent-review disposition
 are recorded on [PR #90](https://github.com/dinhphuquy2k1/nexora/pull/90).
+
+## Post-merge verification
+
+PR #90 merged on 2026-12-11 as `ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546`.
+The main-branch [Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/48715069676)
+and [Foundation](https://github.com/dinhphuquy2k1/nexora/actions/runs/48715069724)
+runs passed at that revision, including release job 149747465795. The
+independent review on the final PR head has no recorded result. The task
+remains active with that limitation. The new visual scope is tracked in
+[NEXORA-092](NEXORA-092-retail-visual-fidelity-follow-up.md).
+
+| Claim                         | Evidence                                                                                                                                                         | Date       | Result |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Merge and hosted verification | PR #90 merged as ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546. Preflight 48715069676, Foundation 48715069724 and release job 149747465795 passed on the merged code. | 2026-12-11 | PASS   |
