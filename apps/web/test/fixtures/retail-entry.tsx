@@ -230,7 +230,12 @@ Object.assign(window, {
 });
 const customerDetails = FIXTURE_DETAILS.slice(0, 3).map((shipment, index) => {
   if (index === 2)
-    return { ...shipment, trackingCode: "LONG-" + "1234567890".repeat(12) };
+    return {
+      ...shipment,
+      trackingCode: "LONG-" + "1234567890".repeat(12),
+      provider:
+        "Hãng kiểm thử có tên đầy đủ dài để kiểm tra tooltip của cột vận chuyển",
+    };
 
   const id = `10000000-0000-4000-8000-00000000010${index}`;
   return {

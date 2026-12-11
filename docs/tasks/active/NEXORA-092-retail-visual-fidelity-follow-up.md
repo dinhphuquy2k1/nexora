@@ -14,10 +14,10 @@ show provider-only tracking metadata.
 
 Task ID: NEXORA-092
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-11-retail-visual-follow-up-v1
-Reviewed baseline: ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546
-Design Snapshot: docs/tasks/design-reviews/NEXORA-092-rev-2026-12-11-retail-visual-follow-up-v1.md
-Design SHA-256: 21d84d77d9b5352f38f9c228877a7d1359722667ea6faad2a092ed030dde3799
+Plan revision: rev-2026-12-11-retail-review-v2
+Reviewed baseline: a90c65f1a4b1376eeb9025f39db0c622f9e35bfb
+Design Snapshot: docs/tasks/design-reviews/NEXORA-092-rev-2026-12-11-retail-review-v2.md
+Design SHA-256: 9662a03e9e429d16a7e9c2bdac244fe352e188d75a0a949f4c6b210682c0b165
 
 | Component        | Existing implementations                                | Domain owner             | Reuse alternatives                        | Selected approach                          | Rationale                                  | Risks                   | Verification                   |
 | ---------------- | ------------------------------------------------------- | ------------------------ | ----------------------------------------- | ------------------------------------------ | ------------------------------------------ | ----------------------- | ------------------------------ |
@@ -27,6 +27,9 @@ Design SHA-256: 21d84d77d9b5352f38f9c228877a7d1359722667ea6faad2a092ed030dde3799
 
 The [visual comparison and reuse audit](../design-reviews/NEXORA-092-rev-2026-12-11-retail-visual-follow-up-v1.md)
 records scope, invariants, risks and the verification plan.
+
+The [strict review plan](../design-reviews/NEXORA-092-rev-2026-12-11-retail-review-v2.md)
+records the membership, reflow and accessibility checks on the reviewed HEAD.
 
 ## Documentation Impact
 
@@ -54,18 +57,26 @@ customer label has a presentation-only dot.
 
 The DTO, SDK and owner-scoped Shipment read contain the provider label source
 but no account display name or connection key. Tracking keeps the provider
-line with truncation and a title. A separate data-contract follow-up would
-need an authoritative nullable label and same-owner association, including
-missing-link and same-provider multiple-account verification.
+line with truncation and a title. The Shipment read-model maintainer owns
+[NEXORA-093](NEXORA-093-shipment-carrier-account-projection.md), which tracks
+the scoped association and acceptance criteria.
 
 ## Evidence
 
-| Claim                | Evidence                                                                                                  | Date       | Result |
-| -------------------- | --------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Reference provenance | Verified the supplied ZIP SHA-256 and compared the two PO images to rendered baseline desktop and mobile. | 2026-12-11 | PASS   |
-| Baseline Retail Node | Five existing Retail suites passed 91/91 on a source tree identical to ff547f0.                           | 2026-12-11 | PASS   |
+| Claim                               | Evidence                                                                                                                                                                                                                                         | Date       | Result |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Reference provenance                | Verified the supplied ZIP SHA-256 and compared the two PO images to rendered baseline desktop and mobile.                                                                                                                                        | 2026-12-11 | PASS   |
+| Baseline Retail Node                | Five existing Retail suites passed 91/91 on a source tree identical to ff547f0.                                                                                                                                                                  | 2026-12-11 | PASS   |
+| Follow-up RED                       | Four new rendered/SSR expectations failed against ff547f0 for tracking metadata title, unlinked dot, deck actions and accepted-page summary.                                                                                                     | 2026-12-11 | FAIL   |
+| Follow-up GREEN                     | Focused Retail presentation suites passed 15/15 after implementation. Retail Node passed 188/188 and Shared UI passed 54/54.                                                                                                                     | 2026-12-11 | PASS   |
+| CSS token policy RED                | Hosted Foundation 48744596433 rejected local checkbox aliases and incorrect semantic token roles in the Web suite.                                                                                                                               | 2026-12-11 | FAIL   |
+| CSS token policy GREEN              | Replaced the aliases with existing surface, border and foreground tokens. The unmodified form-control contract suite passed 12/12.                                                                                                               | 2026-12-11 | PASS   |
+| Strict review RED                   | On a90c65f duplicate rows counted as three current-page selections out of two selected IDs. An explicit false flag counted as selected. Chromium rendered a 325px document at 320 CSS px with 100 selected and a 1.48:1 unchecked body boundary. | 2026-12-11 | FAIL   |
+| Selection and token checks          | The two actual-page membership regressions passed after the fix. The existing control token suite passed 12/12.                                                                                                                                  | 2026-12-11 | PASS   |
+| Checkbox contrast and narrow reflow | Chromium measured a 3.59:1 enabled body boundary and 3.08:1 white mark. With 100 selected at native 400% zoom, the bulk button ended at x286 inside the x302 deck edge. Automated CDP exercised 1,000 IDs at 320 CSS px.                         | 2026-12-11 | PASS   |
 
-| Follow-up RED | Four new rendered/SSR expectations failed against ff547f0 for tracking metadata title, unlinked dot, deck actions and accepted-page summary. | 2026-12-11 | FAIL |
-| Follow-up GREEN | Focused Retail presentation suites passed 15/15 after implementation. Retail Node passed 188/188 and Shared UI passed 54/54. | 2026-12-11 | PASS |
-| CSS token policy RED | Hosted Foundation 48744596433 rejected local checkbox aliases and incorrect semantic token roles in the Web suite. | 2026-12-11 | FAIL |
-| CSS token policy GREEN | Replaced the aliases with existing surface, border and foreground tokens. The unmodified form-control contract suite passed 12/12. | 2026-12-11 | PASS |
+## Release review
+
+The supplied PO brief records the disabled actions and permits removing the
+disabled Create placeholder. GitHub has no separate approval receipt or
+independent review on the inspected source. Owner merge review remains due.

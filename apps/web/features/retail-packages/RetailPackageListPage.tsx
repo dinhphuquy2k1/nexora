@@ -391,9 +391,13 @@ export function RetailPackageListPage({
     : emptyRetailRowSelection;
   const selectionEnabled =
     selectionVisible && hasAuthorizedReadyRead && !manualRefreshing;
-  const totalSelectedCount = Object.keys(rowSelection).length;
+  const totalSelectedCount = Object.values(rowSelection).filter(Boolean).length;
   const currentPageSelectedCount = selectionEnabled
-    ? rows.filter((row) => rowSelection[row.id]).length
+    ? new Set(
+        rows
+          .filter((row) => rowSelection[row.id] === true)
+          .map((row) => row.id),
+      ).size
     : undefined;
   const selectionAdmission = useMemo(
     () =>
@@ -834,7 +838,7 @@ export function RetailPackageListPage({
               title="Cập nhật khách hàng hàng loạt chưa khả dụng"
             >
               <Link2 aria-hidden="true" />
-              {bulkCustomerLabel}
+              <span>{bulkCustomerLabel}</span>
             </Button>
             <span className={styles.srOnly} id={bulkUnavailableId}>
               Tính năng hàng loạt chưa khả dụng.

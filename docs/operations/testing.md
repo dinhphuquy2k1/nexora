@@ -2338,3 +2338,12 @@ failed reads, retry, and Clear All focus. The nine-viewport sweep checks
 header and footer fit. Existing tracking, Copy, Detail, Column Picker,
 touch, keyboard and authenticated Customer Assignment checks remain in
 their existing runners and artifact locations.
+
+The strict NEXORA-092 review adds distinct-ID and false-entry coverage to
+the page harness. The CDP viewport sweep includes 320 CSS px and checks
+reflow with 1,000 selections while keeping the pager reachable. The
+checkbox assertions measure the rendered enabled boundary and white mark
+contrast, keeping decorative probes separate from native state and
+keyboard checks. Carrier truncation keeps the full DOM label and title.
+Chromium's accessibility tree documents native states and semantics.
+Manual assistive-technology verification is separate.

@@ -480,8 +480,9 @@ follow each column's alignment and retain the existing loading policy.
 
 Retail styles the native shared Checkbox in its feature module while
 retaining the default 36px target and 16px indicator. The table header uses
-the on-dark surface and focus ring. Table rows and cards use the light
-surface and focus ring. Checked and mixed inputs use the darker brand orange
+the on-dark surface and focus ring. Table rows and cards use a light
+surface, a focus ring and an enabled unchecked border with at least
+3:1 contrast under the default theme. Checked and mixed inputs use the darker brand orange
 with a white check or minus. Forced-colors uses native appearance. Selection
 and Tracking are the sticky leading tracks. The 40px system track defines the Tracking offset during
 horizontal overflow, and the 184px Tracking column keeps Copy accessible.
@@ -490,5 +491,6 @@ Share uses a native disabled compact Button with an accessible description.
 Selected table cells and mobile cards use the same light accent surface,
 including pinned cells. The Retail command deck uses the default 36px
 secondary and emphasis Buttons for disabled Share and Bulk Customer Update.
-The valid unlinked Customer hint has a decorative accent dot. Canonical stage text
+The bulk customer label can wrap as the viewport narrows and keeps the
+standard minimum control height. The valid unlinked Customer hint has a decorative accent dot. Canonical stage text
 accompanies badge colors, and unknown status uses a separate neutral variant.

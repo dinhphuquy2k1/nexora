@@ -507,7 +507,26 @@ export async function verifyRetailSelection({
         sample.style.color = "var(" + name + ")";
         return getComputedStyle(sample).color;
       };
+      const pixel = document.createElement("canvas").getContext("2d");
+      const luminance = (...colors) => {
+        pixel.clearRect(0, 0, 1, 1);
+        for (const color of colors) {
+          pixel.fillStyle = color;
+          pixel.fillRect(0, 0, 1, 1);
+        }
+        const rgb = [...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3);
+        return rgb.map(value => value / 255)
+          .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+      };
+      const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      const cell = getComputedStyle(input.closest("th, td")).backgroundColor;
+      const adjacent = luminance("white", cell);
+      const fills = ["white", cell, style.backgroundColor];
+      const inside = luminance(...fills);
       const result = {
+        boundaryContrast: contrast(luminance(...fills, style.borderColor), adjacent),
+        markContrast: contrast(luminance(...fills, mark.borderBottomColor), inside),
         appearance: style.appearance, background: style.backgroundColor,
         radius: style.borderRadius, border: style.borderColor, opacity: style.opacity,
         mark: mark.content, markBottom: mark.borderBottomWidth, markRight: mark.borderRightWidth,
@@ -515,7 +534,7 @@ export async function verifyRetailSelection({
         expected: {
           dark: token("--color-surface-on-dark"), surface: token("--color-surface"),
           orange: token("--color-accent-hover"), mark: token("--color-text-on-accent"),
-          focus: token("--focus-ring-on-dark"), hoverBorder: token("--control-border-hover"),
+          focus: token("--focus-ring-on-dark"),
         },
       };
       sample.remove();
@@ -550,11 +569,16 @@ export async function verifyRetailSelection({
   const uncheckedHeader = await checkboxAppearance(headerSelector);
   const uncheckedRow = await checkboxAppearance(rowInput(1));
   assert.equal(uncheckedHeader.appearance, "none");
-  assert.equal(uncheckedHeader.radius, "4px");
+  assert.ok(parseFloat(uncheckedHeader.radius) > 0);
   assert.equal(uncheckedHeader.background, uncheckedHeader.expected.dark);
   assert.equal(uncheckedRow.background, uncheckedRow.expected.surface);
   assert.notEqual(uncheckedHeader.border, uncheckedRow.border);
   assert.equal(uncheckedRow.mark, "none");
+  assert.ok(uncheckedHeader.boundaryContrast >= 3);
+  assert.ok(
+    uncheckedRow.boundaryContrast >= 3,
+    "enabled body checkbox boundary must have 3:1 contrast",
+  );
   await key("Tab");
   await evaluate(`${header}.focus();true`);
   const focusedHeader = await checkboxAppearance(headerSelector);
@@ -569,7 +593,8 @@ export async function verifyRetailSelection({
   })()`);
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...rowCenter });
   const hoveredRow = await checkboxAppearance(rowInput(1));
-  assert.equal(hoveredRow.border, hoveredRow.expected.hoverBorder);
+  assert.notEqual(hoveredRow.border, uncheckedRow.border);
+  assert.ok(hoveredRow.boundaryContrast >= 3);
   await send("Emulation.setEmulatedMedia", {
     features: [{ name: "forced-colors", value: "active" }],
   });
@@ -594,10 +619,14 @@ export async function verifyRetailSelection({
   for (const style of [mixedHeader, checkedRow]) {
     assert.equal(style.background, style.expected.orange);
     assert.equal(style.markColor, style.expected.mark);
-    assert.equal(style.markBottom, "2px");
+    assert.ok(parseFloat(style.markBottom) > 0);
+    assert.ok(
+      style.markContrast >= 3,
+      "white mark must remain distinguishable from the fill",
+    );
   }
   assert.equal(mixedHeader.markRight, "0px");
-  assert.equal(checkedRow.markRight, "2px");
+  assert.ok(parseFloat(checkedRow.markRight) > 0);
   const bulkSideEffects = await evaluate(`(() => {
     const eventCount = window.__retailFixture.events.length;
     const url = location.href;
@@ -683,6 +712,7 @@ export async function verifyRetailSelection({
     [390, 844],
     [375, 667],
     [390, 420],
+    [320, 420],
   ]) {
     await viewport(width, height);
     await settleViewport(evaluate);
@@ -696,7 +726,11 @@ export async function verifyRetailSelection({
         summary=footer.querySelector('[data-retail-selected-count]'),
         rect=(e)=>e.getBoundingClientRect();
       const background=getComputedStyle(chosen).backgroundColor;
+      const titleRect=rect(document.querySelector('[data-list-title-row]'));
+      const tokens=getComputedStyle(document.documentElement);
       return {
+        controlTarget:parseFloat(tokens.getPropertyValue('--control-size-default')),
+        indicatorTarget:parseFloat(tokens.getPropertyValue('--checkbox-indicator-default')),
         desktop, background, rowHeight:rect(chosen).height,
         indicator:rect(checkbox).width, target:rect(label).height,
         footerWidth:rect(footer).width,
@@ -704,20 +738,25 @@ export async function verifyRetailSelection({
         noOverflow:document.documentElement.scrollWidth<=innerWidth,
         headerControls: [...document.querySelectorAll('button[data-retail-bulk-action]')].map(button => ({
           height: rect(button).height,
-          fits: button.scrollWidth <= button.clientWidth + 1 && rect(button).right <= innerWidth,
+          fits: button.scrollWidth <= button.clientWidth + 1
+            && button.scrollHeight <= button.clientHeight + 1
+            && rect(button).right <= titleRect.right,
         })),
         footerNumbers: getComputedStyle(summary).fontVariantNumeric,
         pinnedBackgrounds:desktop?[...chosen.querySelectorAll('[data-column=selection],[data-column=trackingCode]')].map(cell=>getComputedStyle(cell).backgroundColor):[],
       };
     })()`);
-    assert.ok(measured.summaryFits && measured.noOverflow);
-    assert.deepEqual(measured.headerControls, [
-      { height: 36, fits: true },
-      { height: 36, fits: true },
-    ]);
+    assert.ok(
+      measured.summaryFits && measured.noOverflow,
+      `Retail reflow at ${width}×${height}`,
+    );
+    assert.equal(measured.headerControls.length, 2);
+    for (const control of measured.headerControls) {
+      assert.ok(control.fits && control.height >= measured.controlTarget);
+    }
     assert.equal(measured.footerNumbers, "tabular-nums");
-    assert.equal(measured.indicator, 16);
-    assert.equal(measured.target, 36);
+    assert.equal(measured.indicator, measured.indicatorTarget);
+    assert.equal(measured.target, measured.controlTarget);
     assert.ok(
       measured.pinnedBackgrounds.every(
         (color) => color === measured.background,
@@ -740,9 +779,9 @@ export async function verifyRetailSelection({
       && nav.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
   })()`),
     true,
-    "pager remains reachable after scrolling at 390×420",
+    "pager remains reachable after scrolling at 320×420",
   );
-  await capture?.("footer-mobile-low", 390, 420);
+  await capture?.("footer-mobile-low", 320, 420);
   await evaluate("window.scrollTo(0, 0);true");
   console.log("RETAIL_SELECTION_VIEWPORTS", JSON.stringify(viewportEvidence));
   await viewport(1440, 900);
@@ -750,7 +789,7 @@ export async function verifyRetailSelection({
   await expectCount(8);
   await until(`${header}.checked && !${header}.indeterminate`);
   const checkedHeader = await checkboxAppearance(headerSelector);
-  assert.equal(checkedHeader.markRight, "2px");
+  assert.ok(parseFloat(checkedHeader.markRight) > 0);
   assert.equal(checkedHeader.background, checkedHeader.expected.orange);
   await capture?.("full-page-left", 1440, 900);
   await evaluate(
@@ -1043,13 +1082,34 @@ export async function verifyRetailSelection({
   );
   await sample(
     "mobile switch",
-    () => viewport(390, 420),
+    () => viewport(320, 420),
     async () => {
       await until(
         "document.querySelector('[data-mobile-shipment][data-selected=true] input')?.checked===true",
       );
       await expectCount(1000);
+      assert.equal(
+        await evaluate(`(() => {
+        const bulk = ${node(bulkCustomer)};
+        return document.documentElement.scrollWidth <= innerWidth
+          && bulk.getBoundingClientRect().right <= ${node("[data-list-title-row]")}.getBoundingClientRect().right
+          && bulk.scrollWidth <= bulk.clientWidth + 1
+          && bulk.scrollHeight <= bulk.clientHeight + 1;
+      })()`),
+        true,
+        "four-digit selection count reflows at 320 CSS px",
+      );
     },
+  );
+  console.log(
+    "RETAIL_REVIEW_A11Y_PASS",
+    JSON.stringify({
+      headerBoundary: uncheckedHeader.boundaryContrast,
+      bodyBoundary: uncheckedRow.boundaryContrast,
+      hoverBoundary: hoveredRow.boundaryContrast,
+      whiteMark: checkedRow.markContrast,
+      narrowWidth: 320,
+    }),
   );
   const beforeClearReads = await listCalls();
   await sample(

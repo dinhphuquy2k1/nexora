@@ -918,6 +918,7 @@ export async function verifyRetailBrowser({
       const bounds=e=>e.getBoundingClientRect();
       const link=a.querySelector('a');
       const tracking = a.parentElement.querySelector('[data-column=trackingCode]');
+      const carrier = c.parentElement.querySelector('[data-column=trackingCode] [class*=trackingMeta]');
       const selection = a.parentElement.querySelector('[data-column=selection]');
       const dot = c.querySelector('[data-retail-unlinked-dot]');
       const dotBounds = bounds(dot);
@@ -934,6 +935,12 @@ export async function verifyRetailBrowser({
           colorMatches: getComputedStyle(dot).backgroundColor === expectedDot,
           centered: Math.abs(dotBounds.y + dotBounds.height / 2 - (bounds(pending).y + bounds(pending).height / 2)) < 1,
           count: [a,b,c].map(cell => cell.querySelectorAll('[data-retail-unlinked-dot][aria-hidden=true]').length),
+        },
+        carrier: {
+          clipped: carrier.scrollWidth > carrier.clientWidth,
+          titleMatches: carrier.title === carrier.textContent.trim(),
+          text: carrier.textContent.trim(),
+          tabIndex: carrier.tabIndex,
         },
         width:bounds(a).width, rowHeight:bounds(a.parentElement).height,
         trackingWidth:bounds(tracking).width,
@@ -952,6 +959,10 @@ export async function verifyRetailBrowser({
     })()`);
     assert.equal(customerGeometry.width, 210);
     assert.equal(customerGeometry.trackingWidth, 184);
+    assert.equal(customerGeometry.carrier.clipped, true);
+    assert.equal(customerGeometry.carrier.titleMatches, true);
+    assert.match(customerGeometry.carrier.text, /^Hãng kiểm thử/);
+    assert.equal(customerGeometry.carrier.tabIndex, -1);
     assert.equal(customerGeometry.clipped, true);
     assert.ok(
       customerGeometry.rowHeight >= 48 && customerGeometry.rowHeight <= 56,
