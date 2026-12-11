@@ -1134,6 +1134,9 @@ button.colPickerDoneBtn:hover:not(:disabled) {
     flex-basis: 100%;
     flex-wrap: wrap;
   }
+  .searchWrapper {
+    flex-basis: min(100%, 8rem);
+  }
   .filterPanel {
     left: auto;
     right: 0;

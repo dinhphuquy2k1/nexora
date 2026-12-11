@@ -728,7 +728,13 @@ export async function verifyRetailSelection({
       const background=getComputedStyle(chosen).backgroundColor;
       const titleRect=rect(document.querySelector('[data-list-title-row]'));
       const tokens=getComputedStyle(document.documentElement);
+      const search=document.querySelector('input[aria-label="Tìm kiếm kiện lẻ"]');
+      const searchStyle=getComputedStyle(search);
+      const fontProbe=document.createElement('canvas').getContext('2d');
+      fontProbe.font=searchStyle.fontSize+' '+searchStyle.fontFamily;
+      const textRoom=search.clientWidth-parseFloat(searchStyle.paddingLeft)-parseFloat(searchStyle.paddingRight);
       return {
+        searchCodeFits:textRoom>=fontProbe.measureText('REFRESH-100').width,
         controlTarget:parseFloat(tokens.getPropertyValue('--control-size-default')),
         indicatorTarget:parseFloat(tokens.getPropertyValue('--checkbox-indicator-default')),
         desktop, background, rowHeight:rect(chosen).height,
@@ -750,6 +756,11 @@ export async function verifyRetailSelection({
       measured.summaryFits && measured.noOverflow,
       `Retail reflow at ${width}×${height}`,
     );
+    if (width === 320)
+      assert.ok(
+        measured.searchCodeFits,
+        "search has room for a tracking code at 320 CSS px",
+      );
     assert.equal(measured.headerControls.length, 2);
     for (const control of measured.headerControls) {
       assert.ok(control.fits && control.height >= measured.controlTarget);

@@ -74,6 +74,8 @@ the scoped association and acceptance criteria.
 | Strict review RED                   | On a90c65f duplicate rows counted as three current-page selections out of two selected IDs. An explicit false flag counted as selected. Chromium rendered a 325px document at 320 CSS px with 100 selected and a 1.48:1 unchecked body boundary. | 2026-12-11 | FAIL   |
 | Selection and token checks          | The two actual-page membership regressions passed after the fix. The existing control token suite passed 12/12.                                                                                                                                  | 2026-12-11 | PASS   |
 | Checkbox contrast and narrow reflow | Chromium measured a 3.59:1 enabled body boundary and 3.08:1 white mark. With 100 selected at native 400% zoom, the bulk button ended at x286 inside the x302 deck edge. Automated CDP exercised 1,000 IDs at 320 CSS px.                         | 2026-12-11 | PASS   |
+| Narrow search RED                   | At 320 CSS px, Chromium on 2e8a2a9 measured 16px of typing space next to the disabled filter, against 86.84px for a normal fixture tracking code.                                                                                                | 2026-12-11 | FAIL   |
+| Narrow search GREEN                 | The same Chromium probe measured 198px of typing space after the Retail search field wrapped.                                                                                                                                                    | 2026-12-11 | PASS   |
 
 ## Release review
 

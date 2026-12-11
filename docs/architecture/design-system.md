@@ -492,5 +492,8 @@ Selected table cells and mobile cards use the same light accent surface,
 including pinned cells. The Retail command deck uses the default 36px
 secondary and emphasis Buttons for disabled Share and Bulk Customer Update.
 The bulk customer label can wrap as the viewport narrows and keeps the
-standard minimum control height. The valid unlinked Customer hint has a decorative accent dot. Canonical stage text
-accompanies badge colors, and unknown status uses a separate neutral variant.
+standard minimum control height. On a narrow toolbar, Search wraps onto a
+separate line when sharing a row would leave too little typing space.
+The valid unlinked Customer hint has a decorative accent dot. Canonical
+stage text accompanies badge colors, and unknown status uses a separate
+neutral variant.
