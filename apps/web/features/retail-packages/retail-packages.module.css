@@ -30,7 +30,11 @@
   border-color: var(--control-disabled-border);
 }
 .listPage .bulkCustomerPlaceholder:disabled {
-  background: var(--color-border);
+  background: color-mix(
+    in srgb,
+    var(--color-surface-subtle) 92%,
+    var(--color-primary)
+  );
 }
 
 @media (max-width: 639px) {
@@ -1330,42 +1334,39 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   justify-content: center;
   min-width: var(--control-size-default);
   gap: 0;
-  --_selection-surface: var(--color-surface);
-  --_selection-border: var(--control-border);
-  --_selection-hover-border: var(--control-border-hover);
-  --_selection-focus: var(--focus-ring-on-light);
-  --_selection-fill: var(--color-accent-hover);
-}
-.tableHead .selectionCheckbox {
-  --_selection-surface: var(--color-surface-on-dark);
-  --_selection-border: color-mix(
-    in srgb,
-    var(--color-text-on-dark) 45%,
-    transparent
-  );
-  --_selection-hover-border: var(--color-text-on-dark);
-  --_selection-focus: var(--focus-ring-on-dark);
 }
 .selectionCheckbox input[type="checkbox"] {
   appearance: none;
   box-sizing: border-box;
   display: grid;
   place-content: center;
-  background: var(--_selection-surface);
-  border: 1px solid var(--_selection-border);
+  background: var(--color-surface);
+  border: 1px solid var(--control-border);
   border-radius: var(--radius-xs);
+}
+.tableHead
+  .selectionCheckbox
+  input[type="checkbox"]:not(:checked, :indeterminate) {
+  background: var(--color-surface-on-dark);
+  border-color: color-mix(in srgb, var(--color-white) 45%, transparent);
 }
 .selectionCheckbox:hover
   input:not(:disabled):not(:checked):not(:indeterminate) {
-  border-color: var(--_selection-hover-border);
+  border-color: var(--control-border-hover);
+}
+.tableHead
+  .selectionCheckbox:hover
+  input:not(:disabled):not(:checked):not(:indeterminate) {
+  border-color: var(--color-white);
 }
 .selectionCheckbox input:is(:checked, :indeterminate) {
-  background: var(--_selection-fill);
-  border-color: var(--_selection-fill);
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
 }
 .selectionCheckbox input:is(:checked, :indeterminate)::before {
   content: "";
-  border: solid var(--color-text-on-accent);
+  color: var(--color-text-on-accent);
+  border: solid currentColor;
   border-width: 0 2px 2px 0;
   width: 4px;
   height: 8px;
@@ -1378,7 +1379,10 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   transform: none;
 }
 .selectionCheckbox input[type="checkbox"]:focus-visible {
-  outline-color: var(--_selection-focus);
+  outline-color: var(--focus-ring-on-light);
+}
+.tableHead .selectionCheckbox input[type="checkbox"]:focus-visible {
+  outline-color: var(--focus-ring-on-dark);
 }
 .selectionCheckbox:has(input:disabled),
 .selectionCheckbox input:disabled {

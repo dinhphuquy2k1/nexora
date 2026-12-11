@@ -67,3 +67,5 @@ missing-link and same-provider multiple-account verification.
 
 | Follow-up RED | Four new rendered/SSR expectations failed against ff547f0 for tracking metadata title, unlinked dot, deck actions and accepted-page summary. | 2026-12-11 | FAIL |
 | Follow-up GREEN | Focused Retail presentation suites passed 15/15 after implementation. Retail Node passed 188/188 and Shared UI passed 54/54. | 2026-12-11 | PASS |
+| CSS token policy RED | Hosted Foundation 48744596433 rejected local checkbox aliases and incorrect semantic token roles in the Web suite. | 2026-12-11 | FAIL |
+| CSS token policy GREEN | Replaced the aliases with existing surface, border and foreground tokens. The unmodified form-control contract suite passed 12/12. | 2026-12-11 | PASS |
