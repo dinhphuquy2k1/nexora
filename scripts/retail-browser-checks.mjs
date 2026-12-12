@@ -568,7 +568,15 @@ export async function verifyRetailBrowser({
         checks.step("RETAIL_OVERLAY_REASSIGN");
         await openAssignment(reassign, "reassign");
         const reassignment = await inspectShell(520);
-        await until("!!document.querySelector('dialog[open] [role=note]')");
+        await until(
+          "!!document.querySelector('dialog[open] input[role=combobox]')",
+        );
+        assert.equal(
+          await evaluate(
+            "!!document.querySelector('dialog[open] [role=note], dialog[open] [role=alert]')",
+          ),
+          false,
+        );
         await closeOverlay();
         checks.step("RETAIL_OVERLAY_REPEATED");
         await customerRoundTrip();
