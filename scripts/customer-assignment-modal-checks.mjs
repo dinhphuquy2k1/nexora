@@ -1978,8 +1978,14 @@ export async function runCustomerAssignmentModalChecks({
     // Reassign states & B confirmed -> C -> B stays null
     await navigateScenario("reassign-default");
     await until(
-      `!!document.querySelector('[role="note"]')`,
-      "reassign-default",
+      `!!document.querySelector('dialog[open] [data-assignment-mode="reassign"] #assignment-customer-input')`,
+      "reassign-default editor",
+    );
+    assert.equal(
+      await evaluate(
+        `!!document.querySelector('dialog[open] [role="note"], dialog[open] [role="alert"]')`,
+      ),
+      false,
     );
     const reassignShell = await evaluate(
       `(${readDialogShell})(document.querySelector('dialog[open]'), document.querySelector('dialog[open] header'))`,
