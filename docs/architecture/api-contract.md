@@ -311,6 +311,19 @@ matches its normalized E.164 value. Optional `hasCustomer` accepts exactly
 `true` or `false`; it filters rows and pagination without changing stage
 statistics. Shipment history retains pagination-only query inputs.
 
+NEXORA-095 adds optional exact `customerId` to the same authenticated
+Shipment list. It selects visible shipments linked to that owner-scoped
+Customer UUID, including inactive customers. A malformed or repeated UUID
+parameter returns 400. A foreign or absent Customer UUID returns the same
+empty list as an owned Customer with zero eligible shipments. The existing
+Customer detail endpoint distinguishes those states for accepted selections.
+`shipmentQ` requires `customerId`, is exclusive with `q`, and searches a
+literal tracking code or product name. Normal owner-scoped pagination,
+stable created-at/UUID ordering, no-store and the safe error envelope apply.
+Sharing obtains eligible totals with an unsearched request and uses the
+searched pagination total only for the preview. Unscoped callers keep their
+existing query and statistics behavior.
+
 `POST /api/shipments/customer-assignment` receives a required Customer UUID,
 1–100 unique Shipment UUIDs with required nullable `expectedCustomerId`,
 and boolean `confirmReassignment`. HTTP 200 returns the target Customer,

@@ -70,6 +70,27 @@
   border-color: var(--color-primary);
 }
 
+.segmented.outlined {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: var(--space-2);
+}
+.segmented.outlined .segmentedItem {
+  background: var(--color-surface);
+  border-color: var(--control-border);
+  color: var(--color-text);
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-sm);
+  box-shadow: none;
+}
+.segmented.outlined .segmentedItem[aria-pressed="true"],
+.segmented.outlined .segmentedItem[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-text-on-dark);
+}
+
 /* --------------------------------------------------------------------------
    Text-Actions Segmented Appearance
    -------------------------------------------------------------------------- */

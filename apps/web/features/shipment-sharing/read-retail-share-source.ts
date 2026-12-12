@@ -1,98 +1,57 @@
-import { isUuid } from "@nexora/shared/validation";
 import type { ShipmentApi } from "../retail-packages/api.ts";
-import { ShipmentApiError } from "../retail-packages/errors.ts";
-import { toRetailRow } from "../retail-packages/row.ts";
+import { sameAssignmentUuid } from "../retail-packages/shipment-assignment-policy.ts";
 import {
-  hasValidAssignmentProjection,
-  sameAssignmentUuid,
-} from "../retail-packages/shipment-assignment-policy.ts";
-import type {
-  ShareCustomer,
-  ShareShipment,
-  ShareSource,
-} from "./share-draft.ts";
-
-const parallelDetails = 4;
+  checkedShareIds,
+  projectShareShipment,
+  readInShareBatches,
+  type createCustomerShareReads,
+} from "./read-customer-share-source.ts";
+import type { ShareCustomer, ShareSource } from "./share-draft.ts";
 
 export async function readRetailShareSource(
   selectedIds: readonly string[],
   api: Pick<ShipmentApi, "get">,
   signal: AbortSignal,
+  readCustomers?: ReturnType<typeof createCustomerShareReads>["readSource"],
 ): Promise<ShareSource> {
-  const ids = [...new Set(selectedIds.map((id) => id.toLowerCase()))];
-  if (ids.some((id) => !isUuid(id))) throw Error("INVALID_SHARE_SELECTION");
-  const cancellation = new AbortController();
-  const requestSignal = AbortSignal.any([signal, cancellation.signal]);
-  const rows = new Map<string, ShareShipment>();
+  const ids = checkedShareIds(selectedIds);
   const customers = new Map<string, ShareCustomer>();
-  const missingIds: string[] = [];
-  let readFailed = false;
-  let cursor = 0;
-
-  async function readNext() {
-    while (!requestSignal.aborted && cursor < ids.length) {
-      const id = ids[cursor++];
-      try {
-        const detail = await api.get(id, requestSignal);
-        requestSignal.throwIfAborted();
-        if (
-          !sameAssignmentUuid(detail.id, id) ||
-          !hasValidAssignmentProjection(detail)
-        )
-          throw Error("MALFORMED_RESPONSE");
-        const row = toRetailRow(detail);
-        const customerId = row.customerId?.toLowerCase() ?? null;
-        if (customerId && row.customer) {
-          customers.set(customerId, {
-            id: customerId,
-            name: row.customer.name,
-            code: row.customer.code,
-            phone: "",
-            eligibleCount: null,
-            searchText: "",
-          });
-        }
-        rows.set(id, {
-          id,
-          customerId,
-          trackingCode: row.trackingCode,
-          productName: row.productName,
-          carrierLabel: row.carrierLabel,
-          status: row.statusText,
-          stage: row.status,
-          packageCount: row.packageCount,
-          weightKg: row.weightKg,
-        });
-      } catch (error) {
-        if (requestSignal.aborted) return;
-        if (error instanceof ShipmentApiError) {
-          if (error.status === 401 || error.status === 403) {
-            cancellation.abort();
-            throw error;
-          }
-          if (error.status === 404) {
-            missingIds.push(id);
-            continue;
-          }
-        }
-        readFailed = true;
-      }
+  const result = await readInShareBatches(ids, signal, async (id, request) => {
+    const detail = await api.get(id, request);
+    if (!sameAssignmentUuid(detail.id, id)) throw Error("MALFORMED_RESPONSE");
+    const row = projectShareShipment(detail);
+    if (row.customerId && detail.customer) {
+      customers.set(row.customerId, {
+        id: row.customerId,
+        name: detail.customer.name,
+        code: detail.customer.code,
+        phone: "",
+        eligibleCount: null,
+        searchText: "",
+      });
     }
-  }
-
-  await Promise.all(
-    Array.from({ length: Math.min(parallelDetails, ids.length) }, readNext),
+    return row;
+  });
+  const authoritative = await readCustomers?.(
+    [...customers.keys()],
+    signal,
+    customers,
   );
-  signal.throwIfAborted();
+  const missingCustomers = new Set(authoritative?.missingIds);
   return {
     ownerId: null,
     selected: ids.flatMap((id) => {
-      const row = rows.get(id);
+      const row = result.values.get(id);
       return row ? [row] : [];
     }),
-    groups: [...customers.values()],
+    groups: authoritative?.groups ?? [...customers.values()],
     links: null,
-    missingIds,
-    readFailed,
+    missingIds: [
+      ...result.missingIds,
+      ...ids.filter((id) =>
+        missingCustomers.has(result.values.get(id)?.customerId ?? ""),
+      ),
+    ],
+    readFailed: result.readFailed || Boolean(authoritative?.readFailed),
   };
 }

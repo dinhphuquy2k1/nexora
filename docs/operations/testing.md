@@ -2360,51 +2360,37 @@ keyboard checks. Carrier truncation keeps the full DOM label and title.
 Chromium's accessibility tree documents native states and semantics.
 Manual assistive-technology verification is separate.
 
-### NEXORA-095 Shipment Sharing reference workflow
+### NEXORA-095 Unified Shipment Sharing
 
-After the frozen install and workspace package builds, bundle the isolated
-fixture with the Retail fixture builder and run the Chromium checks:
+Build the isolated fixture and run the Chromium acceptance:
 
 ```sh
 node scripts/build-retail-fixture.mjs artifacts/shipment-sharing-fixture apps/web/test/fixtures/shipment-sharing-entry.tsx
 node scripts/shipment-sharing-browser-checks.mjs
 ```
 
-The fixture mounts the existing Retail page with synthetic cross-page
-selection, a bounded preview provider and test result data. The existing
-CustomerPicker and Shipment Assignment SDK run against an isolated browser
-transport fixture. The runner checks fixed, all and mixed scope counts,
-confirmation and undo, customers with identical names, bounded preview
-and pagination, draft-only bulk edits, explicit save, preserved custom
-expiry, per-customer results, clipboard outcome, retry and focus. It stores
-viewport screenshots under ignored `artifacts/shipment-sharing-browser`.
-The reference fixture can be opened from the task's private preview when
-available. Its credentials, shipments, inventory and links are synthetic
-fixture inputs, and its result actions exercise local browser behavior.
+The fixture bundles the canonical Sharing workflow with deterministic data.
+Retail uses cross-page selection and 6/63/29 counts. The Customer fixture
+uses ten customers with 47 shipments, including customers with zero. The
+runner checks the shared orange checkbox, outlined expiry, three-column
+setting and aligned search, both entry modes, draft, preview, expiry,
+isolated result/clipboard and native zoom. Its screenshots are under
+`artifacts/shipment-sharing-browser`.
 
-The Web Node tests exercise reuse matching, Vietnam expiry and assignment
-batch boundaries and outcomes. The unchanged restricted-role Shipment
-integration suite verifies the actual Assignment API, lock ordering, stale
-and no-op behavior, owner isolation and rollback. The reference result
-fixture supplies no evidence of production link issuance or public access.
-
-The authenticated application check runs from the existing disposable
-Compose browser smoke. In a fresh project with pinned Node and pnpm, run:
+The authenticated application check runs in the existing disposable release
+smoke with pinned tooling:
 
 ```sh
 M3_EVIDENCE_DIR="$PWD/artifacts/retail-m3" WEB_PORT=127.0.0.1:3001 sh scripts/runtime-smoke.sh
 ```
 
-The browser smoke logs in as a synthetic operator, opens
-`/shipments/retail`, checks cross-page selection and bounded authenticated
-detail reads, and exercises recoverable, missing and denied states. It
-also checks Customer assignment through the real SDK and restricted-role
-API, verifies committed linkages against the disposable PostgreSQL project,
-and confirms that draft settings and the Retail selection survive the return
-to sharing. Scoped fixtures also cover partial commits, an expected-null
-conflict, retained transport uncertainty across both assignment workflows,
-authorization denial and Workspace expiry with a dialog open. The Foundation workflow uploads the screenshots beneath
-`retail-sharing-application/` in its Retail M3 evidence artifact. The
-application check covers fixed configuration and assignment. Dynamic scope,
-inventory matching, result copy and link issuance retain their independent
-fixture or deferred status.
+The authenticated run exercises Retail fixed, all and mixed scope, both
+Customer entry points, cross-page selection, zero and authoritative counts,
+shared preview/settings, focus restoration, missing/denied data and
+session expiry. Existing Assignment checks cover expected-null writes,
+partial commits and retained uncertain results. Foundation publishes the
+application screenshots in `retail-sharing-application/` within the Retail
+M3 artifact. The restricted-role PostgreSQL integration uses real HTTP and
+checks exact Customer filters, hidden/foreign exclusion, pagination, count
+semantics and literal search. Inventory, reuse and result actions use
+synthetic fixture evidence.

@@ -1,3 +1,13 @@
+.overlay[open] {
+  width: min(840px, calc(100vw - var(--space-4)));
+  max-width: calc(100vw - var(--space-4));
+  max-height: calc(100dvh - var(--space-8));
+  padding: 0;
+  overflow: hidden;
+}
+.overlay::backdrop {
+  backdrop-filter: blur(2px);
+}
 .shell {
   display: flex;
   flex-direction: column;
@@ -34,6 +44,7 @@
 }
 .header p {
   color: var(--color-text-on-dark-muted);
+  font-size: var(--font-size-sm);
 }
 .shareIcon {
   display: grid;
@@ -42,8 +53,8 @@
   height: var(--control-size-default);
   flex: none;
   color: var(--color-text-accent-on-dark);
-  background: var(--color-surface-on-dark);
-  border: 1px solid var(--color-border-on-dark);
+  background: color-mix(in srgb, var(--color-accent) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 33%, transparent);
   border-radius: var(--radius-md);
 }
 .shell svg {
@@ -158,9 +169,16 @@
   text-transform: uppercase;
   font-size: var(--font-size-xs);
 }
-.search {
+.sectionBar > .search {
   min-width: 0;
   width: min(100%, 18rem);
+  flex: 0 1 18rem;
+}
+.groupSearchBar > :first-child {
+  flex: 1 1 16rem;
+}
+.groupSearchBar > :first-child small {
+  font-size: var(--font-size-sm);
 }
 .groups,
 .preview,
@@ -191,8 +209,17 @@
   background: var(--color-surface-muted);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
 }
-.groupRow.tableHeader > :nth-child(4) {
-  text-align: right;
+[data-sharing-groups="customers"] .groupRow {
+  grid-template-columns:
+    auto minmax(0, 2fr) minmax(6rem, 0.7fr) minmax(0, 1fr)
+    auto;
+}
+.groupRow.tableHeader {
+  padding-block: 0;
+  font-weight: var(--font-weight-semibold);
+}
+.groupRow.tableHeader > :last-child {
+  inline-size: var(--control-size-default);
 }
 .group,
 .assignmentRow + .assignmentRow,
@@ -228,11 +255,19 @@
   text-align: right;
 }
 .linkSummary {
+  font-size: var(--font-size-sm);
   display: flex;
   align-items: center;
   gap: var(--space-1);
   overflow-wrap: anywhere;
 }
+.linkSummary > svg {
+  color: var(--color-accent);
+}
+.linkSummary.attention > svg {
+  color: var(--color-accent-text);
+}
+
 .groupDetail {
   display: grid;
   gap: var(--space-2);
@@ -311,8 +346,8 @@
 }
 .options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: var(--space-1) var(--space-2);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--space-3);
 }
 .settingExpiry {
   display: grid;
@@ -339,16 +374,21 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, auto);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 690px) {
+  .options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .body,
   .header,
   .footer {
     padding-inline: var(--space-3);
   }
-  .groupRow:not(.tableHeader) {
+  .groupRow:not(.tableHeader),
+  [data-sharing-groups="customers"] .groupRow:not(.tableHeader) {
     grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
   }
-  .groupRow.tableHeader {
+  .groupRow.tableHeader,
+  [data-sharing-groups="customers"] .groupRow.tableHeader {
     grid-template-columns: auto minmax(0, 1fr);
   }
   .groupRow.tableHeader > :nth-child(n + 3) {
@@ -367,6 +407,12 @@
     grid-column: 2 / -1;
     grid-row: 3;
   }
+  [data-sharing-groups="customers"] .linkSummary {
+    grid-row: 2;
+  }
+  .groupSearchBar > .search {
+    flex: 1 1 100%;
+  }
   .assignmentRow {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -381,6 +427,13 @@
   }
 }
 @media (max-width: 390px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settingExpiry [role="group"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .header h2 {
     font-size: var(--font-size-md);
   }
@@ -396,6 +449,7 @@
 }
 
 @media (max-height: 250px) {
+  .overlay[open],
   .shell {
     max-height: calc(100dvh - var(--space-2));
   }

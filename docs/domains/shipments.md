@@ -315,6 +315,14 @@ These authenticated routes have generated OpenAPI/SDK contracts:
 Every query/count includes the resolved owner and matching search scope; stable
 ordering uses created_at DESC/id DESC. Use indexed bounded projections without
 list N+1, full aggregate hydration or provider requests. The NEXORA-050 baseline searched literal tracking text; see [Customer assignment](#nexora-076-customer-assignment) for current search and link filtering. Stage uses the closed stage vocabulary; page/pageSize follow shared validation (default 1/20, maximum 100). Counts share owner/q, ignore page/stage and include UNKNOWN. Claim count is null, claimFilterAvailable=false; claim=open returns CLAIM_FILTER_UNAVAILABLE (422). Detail exposes decimal strings and charges ordered by lineNo; history is paginated observedAt DESC/id DESC. Existing authentication/no-store/error envelope applies.
+
+NEXORA-095 reuses the list projection for Sharing. Exact `customerId`
+narrows the visible, owner-scoped roots to the owner’s linked customer.
+A separate literal `shipmentQ` scope applies tracking and product matches
+without expanding eligibility. The existing owner lock and deterministic
+pagination keep page and totals consistent. Customer status still controls
+Assignment eligibility, while reads may include shipments of an inactive
+customer.
 Nexora business write commands are later work.
 
 ## Ten Uniship verifications before an adapter

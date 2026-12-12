@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@nexora/ui";
 import { CustomerStatus } from "@nexora/shared";
 import { Share2, X } from "lucide-react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import type { Summary } from "../customers/types.ts";
-import { RetailPackageDialog } from "../retail-packages/RetailPackageDialog.tsx";
+import { SharingDialogShell } from "./SharingDialogShell.tsx";
 import { shipmentApi, type ShipmentApi } from "../retail-packages/api.ts";
-import { ShipmentApiError } from "../retail-packages/errors.ts";
+import {
+  isShareAccessDenied,
+  type SearchShareGroups,
+} from "./read-customer-share-source.ts";
 import type { useShipmentCustomerAssignment } from "../retail-packages/useShipmentCustomerAssignment.ts";
 import {
   ShareConfigure,
@@ -28,6 +31,8 @@ import {
   computeShareDraft,
   createShareDraft,
   resolveShareLayout,
+  shareEntryIds,
+  type ShareEntry,
   type ShareSource,
 } from "./share-draft.ts";
 import {
@@ -53,9 +58,11 @@ type SharingAssignment = Pick<
 >;
 
 interface Props {
-  readonly initialIds: readonly string[];
+  readonly entry: ShareEntry;
   readonly initialSource?: ShareSource;
   readonly loadPreview?: LoadSharePreview;
+  readonly searchGroups?: SearchShareGroups;
+  readonly returnFocus?: () => HTMLElement | null;
   readonly assignmentApi?: ShipmentApi;
   readonly assignmentGuard?: SharingAssignment;
   readonly refreshSource: (
@@ -63,15 +70,17 @@ interface Props {
     signal: AbortSignal,
   ) => Promise<ShareSource>;
   readonly onClose: () => void;
-  readonly onAssignmentsSettled: () => void;
+  readonly onAssignmentsSettled?: () => void;
   readonly issue?: IssueShare;
   readonly clock?: () => number;
 }
 
 export function BulkShipmentShareDialog({
-  initialIds,
+  entry,
   initialSource,
   loadPreview,
+  searchGroups,
+  returnFocus,
   assignmentApi = shipmentApi,
   assignmentGuard,
   refreshSource,
@@ -80,7 +89,11 @@ export function BulkShipmentShareDialog({
   issue,
   clock = Date.now,
 }: Props) {
-  const [initial] = useState(() => [...initialIds]);
+  const [initial] = useState<ShareEntry>(() =>
+    entry.mode === "customers"
+      ? { mode: entry.mode, customerIds: [...entry.customerIds] }
+      : { mode: entry.mode, shipmentIds: [...entry.shipmentIds] },
+  );
   const [draft, setDraft] = useState(createShareDraft);
   const [sourceRevision, setSourceRevision] = useState(0);
   const [source, setSource] = useState<ShareSource | null>(
@@ -168,6 +181,7 @@ export function BulkShipmentShareDialog({
     issue &&
       summary.inventoryKnown &&
       summary.includedCount &&
+      summary.count !== null &&
       !summary.emptyFixed &&
       summary.expiresAt !== null &&
       !summary.unresolvedCount &&
@@ -183,7 +197,7 @@ export function BulkShipmentShareDialog({
       : view === "result"
         ? "Kết quả chia sẻ theo khách hàng"
         : layout === "single"
-          ? "Xem cấu hình chia sẻ cho một khách hàng"
+          ? "Bản xem cấu hình cho một khách hàng"
           : "Chia sẻ theo dõi cho nhiều khách hàng";
   const description =
     view === "assign"
@@ -241,7 +255,7 @@ export function BulkShipmentShareDialog({
   }
 
   async function refresh(operation: AbortController) {
-    const next = await refreshSource(initial, operation.signal);
+    const next = await refreshSource(shareEntryIds(initial), operation.signal);
     if (!owns(operation)) return false;
     if (source && next.ownerId !== source.ownerId)
       throw new Error("Shipment sharing owner changed.");
@@ -260,14 +274,20 @@ export function BulkShipmentShareDialog({
     return true;
   }
 
+  const denyRead = useCallback(() => {
+    if (!live.current || getCurrentSessionEpoch() !== epoch) return;
+    activeOperation.current?.abort();
+    activeOperation.current = null;
+    writing.current = false;
+    setBusy(false);
+    setSource(null);
+    setReadError("denied");
+  }, [epoch]);
+
   function markReadFailure(operation: AbortController, error: unknown) {
     if (!owns(operation)) return;
-    if (
-      error instanceof ShipmentApiError &&
-      (error.status === 401 || error.status === 403)
-    ) {
-      setSource(null);
-      setReadError("denied");
+    if (isShareAccessDenied(error)) {
+      denyRead();
     } else {
       setStale(true);
       setReadError("retry");
@@ -353,7 +373,7 @@ export function BulkShipmentShareDialog({
       setAssignments(nextDrafts);
       setReviewed(observations);
       setWriteDenied(access);
-      if (confirmed || observed || changed) onAssignmentsSettled();
+      if (confirmed || observed || changed) onAssignmentsSettled?.();
       const count = (
         [
           [confirmed, "đã lưu"],
@@ -401,7 +421,10 @@ export function BulkShipmentShareDialog({
       const previous = issueSnapshot.current;
       if (
         !failed &&
-        (fresh.expiresAt === null || fresh.unresolvedCount || fresh.emptyFixed)
+        (fresh.expiresAt === null ||
+          fresh.unresolvedCount ||
+          fresh.emptyFixed ||
+          fresh.count === null)
       )
         return;
       if (!failed && fresh.expiresAt !== null) {
@@ -455,8 +478,12 @@ export function BulkShipmentShareDialog({
   }
 
   return (
-    <RetailPackageDialog size="sharing" label={title} onClose={close}>
-      <div className={styles.shell} data-sharing-view={view}>
+    <SharingDialogShell label={title} onClose={close} returnFocus={returnFocus}>
+      <div
+        className={styles.shell}
+        data-sharing-view={view}
+        data-sharing-entry={initial.mode}
+      >
         <header className={styles.header}>
           <div className={styles.shareIcon}>
             <Share2 aria-hidden="true" />
@@ -530,12 +557,10 @@ export function BulkShipmentShareDialog({
             )}
           {source && (source.missingIds?.length ?? 0) > 0 && (
             <p role="status" className={styles.notice}>
-              {source.missingIds?.length} kiện hàng không còn khả dụng trong
-              phạm vi truy cập.
+              {source.missingIds?.length}{" "}
+              {initial.mode === "customers" ? "khách hàng" : "kiện hàng"} không
+              còn khả dụng trong phạm vi truy cập.
             </p>
-          )}
-          {source && layout === "single" && view === "configure" && (
-            <p className={styles.strip}>Bản xem cấu hình cho một khách hàng.</p>
           )}
           {source && blocked && !notice && (
             <p role="status" className={styles.notice}>
@@ -551,6 +576,8 @@ export function BulkShipmentShareDialog({
               navigate={setNavigation}
               now={now}
               loadPreview={loadPreview}
+              searchGroups={searchGroups}
+              onReadDenied={denyRead}
               sourceRevision={sourceRevision}
               resolveUnassigned={() => {
                 configureScroll.current = scroll.current?.scrollTop ?? 0;
@@ -637,7 +664,10 @@ export function BulkShipmentShareDialog({
             <>
               <div aria-live="polite">
                 <strong>
-                  {summary.count} kiện · {summary.includedCount} khách hàng
+                  {summary.count === null
+                    ? "Chưa xác định số kiện"
+                    : `${summary.count} kiện`}{" "}
+                  · {summary.includedCount} khách hàng
                 </strong>
                 {(summary.createCount ?? 0) > 0 && (
                   <span> │ {summary.createCount} tạo mới</span>
@@ -650,7 +680,6 @@ export function BulkShipmentShareDialog({
                     `+${summary.outside} kiện ngoài ban đầu. `}
                   {summary.unlinked.length > 0 &&
                     `Bỏ qua ${summary.unlinked.length} kiện chưa liên kết.`}
-                  {!issue && " Phát hành liên kết chưa khả dụng."}
                 </small>
               </div>
               <div className={styles.actions}>
@@ -674,6 +703,6 @@ export function BulkShipmentShareDialog({
           )}
         </footer>
       </div>
-    </RetailPackageDialog>
+    </SharingDialogShell>
   );
 }

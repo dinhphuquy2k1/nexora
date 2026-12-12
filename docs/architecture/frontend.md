@@ -290,12 +290,13 @@ customer columns stick horizontally. The footer stays outside the table viewport
 and reports authoritative range and totals. The page size defaults to 20, with
 choices of 5, 10, 20, 50 and 100.
 
-| Capability                                        | List behavior                                                                                                                                     |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Selection, tracking share, Excel export, Hiển thị | Native disabled controls with accessible explanations and no request handlers                                                                     |
-| Package and address counts                        | `—` and a screen-reader description for each count because the list response lacks aggregates                                                     |
-| Add, Edit and Power                               | Existing authorized actions and read/write guards. Power updates status through `customerApi.update` and retains the existing read reconciliation |
-| Tab counts and status                             | Counts come from `CustomerStatsDto` under the existing scope and freshness checks. Row badges use the backend label and status                    |
+| Capability                   | List behavior                                                                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Selection and tracking share | Controlled selection and toolbar/row Share on an accepted read through [Unified Shipment Sharing](#unified-shipment-sharing--nexora-095)          |
+| Excel export and Hiển thị    | Native disabled controls with accessible explanations and no request handlers                                                                     |
+| Package and address counts   | `—` and a screen-reader description for each count because the list response lacks aggregates                                                     |
+| Add, Edit and Power          | Existing authorized actions and read/write guards. Power updates status through `customerApi.update` and retains the existing read reconciliation |
+| Tab counts and status        | Counts come from `CustomerStatsDto` under the existing scope and freshness checks. Row badges use the backend label and status                    |
 
 ## Shared validation boundary (NEXORA-031)
 
@@ -792,10 +793,10 @@ See the [engine decision](../decisions/table-platform-feasibility.md).
 
 ### Retail visual fidelity follow-up
 
-The Retail command deck shows the disabled Excel, Share and Bulk Customer
-Update actions in that order. Share and Bulk Customer Update read the same
-global TanStack selected count as the footer. They have native disabled
-semantics and an accessible explanation at every count.
+The Retail command deck orders Excel, Share and Bulk Customer Update.
+Share and Bulk Customer Update read the same global TanStack selected count
+as the footer. Share opens the unified dialog with an accepted selection.
+Excel export and independent bulk customer updates remain unavailable.
 
 The footer derives off-page selections by subtracting distinct selected
 IDs on an accepted page from the global count of true selection entries.
@@ -810,35 +811,34 @@ is absent from the list projection, so the Retail list has no authoritative
 account display name. [NEXORA-093](../tasks/active/NEXORA-093-shipment-carrier-account-projection.md)
 tracks the owner-scoped read contract.
 
-### Multi-Customer Shipment Sharing reference workflow — NEXORA-095
+### Unified Shipment Sharing — NEXORA-095
 
-The authenticated Retail page opens the sharing configuration for accepted
-Shipment selections across pages. Admission uses the active Workspace epoch,
-API identity, query, list revision and an exclusive overlay reservation.
-The dialog captures distinct Shipment UUIDs and preserves the Retail selection
-when it closes. An explicit fixture renderer is available for isolated
-reference verification.
+Retail and the Customer List mount one Sharing dialog owned by
+`features/shipment-sharing/`. Retail supplies an accepted Shipment UUID
+selection. The Customer List supplies an accepted Customer UUID selection,
+including toolbar and single-row entry. Each list owns its controlled table
+selection, preserves it through same-scope paging and closes the dialog
+without clearing it. Search, filter and Workspace changes fence selection.
+Overlay admission requires a settled current read and no competing overlay.
+The shared native Overlay restores the trigger or the originating heading.
 
-The production source reads the selected Shipment UUIDs using the existing
-owner-scoped Shipment detail endpoint, at up to four concurrent requests. It
-validates the returned Shipment and Customer projection before grouping.
-Definitively unavailable rows are excluded, recoverable reads can be retried,
-and access loss clears the draft's source. Fixed scope uses the verified
-selection independently of the unknown eligible totals and link inventory.
-Dynamic all-customer scope, link matching, issuance and public tracking
-require server capabilities. One eligible Customer uses the same shell in a
-single-customer configuration preview.
+Each modal owns a fresh draft, with shared visibility, expiry, Vietnam date
+format, preview, reuse and result presentation. Retail defaults to selected
+Shipments and offers fixed, all-customer and mixed scope. Customer entry
+defaults to all eligible shipments, keeps customers with a known zero and
+omits scope editing and unassigned resolution. A single group uses the
+shared configuration preview. The full single-customer layout is deferred.
 
-The sharing feature keeps its draft in one Retail dialog for configuration,
-unassigned resolution and fixture results. Configurable visibility and
-expiry belong to the draft. Custom dates expire at Vietnam end of day.
-The fixture supplies independent authority for mixed scope, on-demand
-preview, link candidates and result presentation.
+The Retail source validates Shipment detail identity. Both sources resolve
+Customer identity and per-customer totals with up to four concurrent reads.
+Dynamic previews use exact Customer UUID filtering and the authenticated
+Shipment SDK. Group search uses Customer identity and eligible shipment
+matches. Preview searches use tracking and product text. Unknown and
+unavailable data remain distinct from zero. Aborted, stale and denied reads
+cannot publish customer data across sessions. Inventory, issuance, link
+management and public tracking require their own capabilities.
 
-Unassigned resolution reuses CustomerPicker, Shipment Assignment SDK and
-the assignment controller owned by the Retail page. It saves expected-null
-commands by target Customer in sequential batches of up to 100 Shipment UUIDs.
-The controller reserves each affected Shipment before the request. Confirmed
-writes survive partial failure. Bounded owner-scoped reads reconcile conflict
-or ambiguous responses. Unknown writes stay protected across both workflows
-and dialog closure until authoritative evidence permits release.
+Retail unassigned resolution uses CustomerPicker, the existing
+expected-null Assignment SDK and the page-owned restoration controller. It
+retains partial commits and checks unresolved shipments before any future
+write. Customer entry performs only reads.

@@ -4702,6 +4702,9 @@ export async function verifyRetailShareE2E({
   revokeSession,
   loginAgain,
   competeAssignment,
+  customerListPrefix,
+  zeroCustomerId,
+  customerShipmentCount,
 }) {
   const dialog = "dialog[open]";
   const share = "button[data-retail-bulk-action=share]";
@@ -4837,6 +4840,13 @@ export async function verifyRetailShareE2E({
     await evaluate(
       `Promise.all((${query(dialog)}?.getAnimations() ?? []).filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {}))).then(() => true)`,
     );
+    await until(`(() => {
+      const element = ${query(selector)};
+      if (!element || element.disabled) return false;
+      element.scrollIntoView({ block: "nearest" });
+      const box = element.getBoundingClientRect();
+      return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })()`);
     await pickerPointer(send, evaluate, selector);
   }
   async function button(label, within = dialog) {
@@ -4880,17 +4890,34 @@ export async function verifyRetailShareE2E({
     if (await evaluate(`Boolean(${discard})`)) await button("Xác nhận");
     await until(`!${query(dialog)}`);
   }
+  async function typeValue(selector, value) {
+    await until(query(selector));
+    await evaluate(`(() => {
+      const input = ${query(selector)};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(value)});
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    })()`);
+  }
+  async function checkCustomExpiry(name) {
+    const selector = 'input[aria-label="Ngày hết hạn tại Việt Nam"]';
+    const next = new Date(Date.now() + 35 * 86400000);
+    const date = next.toISOString().slice(0, 10);
+    const display = date.split("-").reverse().join("/");
+    await button("Tùy chỉnh", 'dialog [aria-label="Thời hạn hiệu lực"]');
+    await typeValue(selector, date);
+    await until(text(dialog, display + " · 23:59"));
+    await evaluate(
+      `${query(selector)}.scrollIntoView({ block: "center" }); true`,
+    );
+    await capture(name);
+  }
   async function chooseCustomer(label, customer) {
     const trigger = `button[aria-label=${JSON.stringify("Mở " + label)}]`;
     await click(trigger);
     const search = `input[role=combobox][aria-expanded=true]`;
-    await until(query(search));
-    await evaluate(`(() => {
-      const input = ${query(search)};
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(customer.name)});
-      input.dispatchEvent(new Event("input", {bubbles:true}));
-      return true;
-    })()`);
+    await typeValue(search, customer.name);
     await click(`[role=option]:has([data-customer-id="${customer.id}"])`);
   }
   const rowIds = () =>
@@ -4941,7 +4968,9 @@ export async function verifyRetailShareE2E({
     await until(chosen(2));
     await capture("03-enabled");
     await button("Xem chi tiết kiện " + second.tracking, "body");
-    await until(`${query(dialog)} && ${query(share)}?.disabled`);
+    await until(
+      `${query("dialog[open] [data-detail-state=ready]")} && ${query(share)}?.disabled`,
+    );
     assert.equal(
       await evaluate(`Boolean(${query("[data-sharing-summary]")})`),
       false,
@@ -4957,13 +4986,13 @@ export async function verifyRetailShareE2E({
     await continueDetails();
     await until(text("[data-sharing-summary]", "2/2 khách hàng"));
     assert.ok(reads.has(first.id) && reads.has(second.id));
-    assert.equal(
-      await evaluate(
-        `${query('dialog [role=group][aria-label="Phạm vi chung"] button:last-child')}.disabled`,
-      ),
-      true,
-    );
-    await until(text(dialog, "Chưa có dữ liệu liên kết"));
+    const globalScope = 'dialog [role=group][aria-label="Phạm vi chung"]';
+    await until(`!${query(globalScope + " button:last-child")}.disabled`);
+    const group = (id) => `[data-share-customer-id="${id}"]`;
+    for (const customerId of [first.customer, second.customer])
+      await until(
+        text(group(customerId), "1/" + customerShipmentCount(customerId)),
+      );
     await until(text(dialog, "Phát hành liên kết chưa khả dụng"));
     await capture("05-fixed");
     const expand = await evaluate(
@@ -4973,12 +5002,31 @@ export async function verifyRetailShareE2E({
     await capture("06-expanded");
     await button("Xem danh sách 1 kiện hàng");
     await capture("07-preview");
+    await button("Toàn bộ kiện", globalScope);
+    const dynamicCount =
+      customerShipmentCount(first.customer) +
+      customerShipmentCount(second.customer);
+    await until(
+      text("[data-sharing-summary]", "Sẽ chia sẻ " + dynamicCount + " kiện"),
+    );
+    await until(text(dialog, "ngoài lựa chọn ban đầu"));
+    await capture("17-retail-all");
+    await button("Đã chọn", group(first.customer));
+    await until(
+      text(
+        "[data-sharing-summary]",
+        "Sẽ chia sẻ " + (1 + customerShipmentCount(second.customer)) + " kiện",
+      ),
+    );
+    await until(text(dialog, "Tùy từng khách"));
+    await capture("18-retail-mixed");
     await button("Tùy chỉnh");
     await until(text(dialog, "Thông tin hiển thị với khách hàng"));
     await evaluate(
       `${query('[aria-label="Cấu hình chia sẻ"]')}.scrollIntoView({ block: "end" }); true`,
     );
     await capture("08-settings");
+    await checkCustomExpiry("19-retail-custom");
     await close();
     await until(chosen(2));
     await until("document.activeElement.dataset.retailBulkAction === 'share'");
@@ -5171,6 +5219,122 @@ export async function verifyRetailShareE2E({
         attempts: posts.length,
         committed: 4,
         unknownReplays: 0,
+      }),
+    );
+    checks.step("CUSTOMER_SHARING_APPLICATION");
+    const customerToolbar = "button[data-customer-share]";
+    const customerRow = (id) => `[data-customer-id="${id}"]`;
+    const customerSelection = (id) =>
+      customerRow(id) + " [data-column=selection] input";
+    const customerSelected = (count) =>
+      `Number(document.querySelector("[data-customer-selected-count]")?.dataset.customerSelectedCount) === ${count}`;
+    const customerReady = `${query('[data-read-outcome="success"]')} && ${query("tbody tr[data-customer-id]")}`;
+    const customerLocation =
+      "/customers?" +
+      new URLSearchParams({ q: customerListPrefix, pageSize: "5" });
+    const previousPage = await evaluate("performance.timeOrigin");
+    await send("Page.navigate", { url: baseUrl + customerLocation });
+    await until(
+      `performance.timeOrigin !== ${previousPage} && ${customerReady}`,
+    );
+    await until(`${query(customerToolbar)}?.disabled`);
+    await capture("21-customer-no-selection");
+    await click(customerSelection(zeroCustomerId));
+    await until(customerSelected(1));
+    await until(`${query('thead input[type="checkbox"]')}.indeterminate`);
+    await click(customerToolbar);
+    await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
+    await until(text(group(zeroCustomerId), "0 kiện"));
+    await capture("22-customer-single-zero");
+    await close();
+    await until(
+      `document.activeElement.matches(${JSON.stringify(customerToolbar)})`,
+    );
+    await button("Trang sau", "body");
+    await until(
+      `new URLSearchParams(location.search).get("page") === "2" && ${customerReady}`,
+    );
+    const linked = customers[0].id;
+    await click(customerSelection(linked));
+    await until(customerSelected(2));
+    await until(text("[data-list-pagination-footer]", "1 ngoài trang này"));
+    await capture("23-customer-cross-page");
+    await button("Thêm khách hàng", "body");
+    await until(`${query(dialog)} && ${query(customerToolbar)}?.disabled`);
+    await button("Đóng biểu mẫu");
+    await until(`!${query(dialog)}`);
+    await click(customerToolbar);
+    await until(text("[data-sharing-summary]", "2/2 khách hàng"));
+    assert.equal(
+      await evaluate(
+        `Boolean(${query('dialog [role=group][aria-label^="Phạm vi"]')})`,
+      ),
+      false,
+    );
+    await until(text(group(zeroCustomerId), "0 kiện"));
+    await until(text(group(linked), customerShipmentCount(linked) + " kiện"));
+    await capture("24-customer-all");
+    const groupSearch =
+      'dialog input[aria-label="Tìm khách hàng, mã vận đơn, sản phẩm"]';
+    const linkedTracking = shipments.find(
+      (shipment) => shipment.customer === linked,
+    ).tracking;
+    await typeValue(groupSearch, linkedTracking);
+    await until(`${query(group(linked))} && !${query(group(zeroCustomerId))}`);
+    await until(text("[data-sharing-summary]", "2/2 khách hàng"));
+    await button("Xóa tìm kiếm");
+    await until(query(group(zeroCustomerId)));
+    const expandCustomer = await evaluate(
+      `${query(group(linked) + ' button[aria-label^="Mở chi tiết"]')}.getAttribute("aria-label")`,
+    );
+    await button(expandCustomer);
+    await capture("25-customer-expanded");
+    await button(
+      `Xem danh sách ${customerShipmentCount(linked)} kiện hàng`,
+      group(linked),
+    );
+    await until(text(dialog, "Hiển thị 1"));
+    await capture("26-customer-preview");
+    await button("Tùy chỉnh");
+    await until(text(dialog, "Thông tin hiển thị với khách hàng"));
+    await until(text(dialog, "Hiệu lực 30 ngày"));
+    await evaluate(
+      `${query('[aria-label="Cấu hình chia sẻ"]')}.scrollIntoView({ block: "end" }); true`,
+    );
+    await capture("27-customer-settings");
+    await checkCustomExpiry("29-customer-custom");
+    await close();
+    await until(customerSelected(2));
+    await until(
+      `document.activeElement.matches(${JSON.stringify(customerToolbar)})`,
+    );
+    const rowShare =
+      customerRow(linked) + ' button[aria-label^="Chia sẻ theo dõi"]';
+    await click(rowShare);
+    await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
+    await until(text(group(linked), customerShipmentCount(linked) + " kiện"));
+    await capture("28-customer-row-share");
+    await close();
+    await until(customerSelected(2));
+    await until(`document.activeElement.matches(${JSON.stringify(rowShare)})`);
+    await button("Bỏ chọn", "body");
+    await until(`${query(customerToolbar)}?.disabled`);
+    await click(customerSelection(linked));
+    await until(customerSelected(1));
+    await typeValue("#customer-search", customerListPrefix + " Z");
+    await until(
+      `new URLSearchParams(location.search).get("q") === ${JSON.stringify(customerListPrefix + " Z")} && ${customerReady}`,
+    );
+    await until(
+      `${query(customerToolbar)}?.disabled && !${query("[data-customer-selected-count]")}`,
+    );
+    console.log(
+      "CUSTOMER_SHARING_APPLICATION_PASS",
+      JSON.stringify({
+        selectedAcrossPages: 2,
+        knownZero: true,
+        positiveCount: customerShipmentCount(linked),
+        assignmentPosts: posts.length,
       }),
     );
   } finally {

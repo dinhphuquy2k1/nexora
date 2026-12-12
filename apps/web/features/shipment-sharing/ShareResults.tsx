@@ -5,7 +5,7 @@ import { Button, SelectButton, Textarea, useToast } from "@nexora/ui";
 import { ArrowRight, Copy, RotateCcw } from "lucide-react";
 import { SharePager, ShareSearch, sharingPageSize } from "./ShareControls.tsx";
 import {
-  shareDateTime,
+  formatShareDateTime,
   shareSearchKey,
   type Scope,
   type ShareDraft,
@@ -312,9 +312,7 @@ export function ShareResults({
               <div>
                 <strong>{resultLabel[result.outcome]}</strong>
                 {"url" in result && (
-                  <small>
-                    Hết hạn {shareDateTime.format(result.expiresAt)}
-                  </small>
+                  <small>Hết hạn {formatShareDateTime(result.expiresAt)}</small>
                 )}
               </div>
               {"url" in result && (

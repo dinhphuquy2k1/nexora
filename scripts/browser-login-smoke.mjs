@@ -1112,12 +1112,20 @@ try {
         owner: actor.id,
       })),
     );
+    const customerListPrefix = `E2E ${namespace}`;
+    const zeroCustomers = Array.from({ length: 6 }, (_, index) => ({
+      id: randomUUID(),
+      name: `${customerListPrefix} Z${index + 1}`,
+      owner: actor.id,
+      phone: `+8490325190${index}`,
+    }));
+    const fixtureCustomers = [...customers, ...zeroCustomers];
     const fixtureShipments = [...shipments, ...sharingShipments];
-    const customerIds = customers.map(({ id }) => `'${id}'`).join(",");
+    const customerIds = fixtureCustomers.map(({ id }) => `'${id}'`).join(",");
     const shipmentIds = fixtureShipments.map(({ id }) => `'${id}'`).join(",");
     db(`BEGIN;
-      INSERT INTO customers(id,owner_user_id,created_by_user_id,name,phone_normalized,updated_at)
-      VALUES ${customers.map((c) => `('${c.id}','${c.owner}','${c.owner}','${c.name}','${c.phone}',now())`).join(",")};
+      INSERT INTO customers(id,owner_user_id,created_by_user_id,name,phone_normalized,updated_at,created_at)
+      VALUES ${fixtureCustomers.map((c, index) => `('${c.id}','${c.owner}','${c.owner}','${c.name}','${c.phone}',now(),now()-interval '${fixtureCustomers.length - index} seconds')`).join(",")};
       INSERT INTO shipments(id,owner_user_id,tracking_code,shipment_kind,customer_id,updated_at,created_at)
       VALUES ${fixtureShipments.map((s, index) => `('${s.id}','${s.owner}','${s.tracking}','RETAIL_PARCEL',${s.customer ? `'${s.customer}'` : "NULL"},now(),now()-interval '${index} seconds')`).join(",")};
       COMMIT;`);
@@ -1173,6 +1181,20 @@ try {
         customers,
         shipments: sharingShipments,
         prefix: sharePrefix,
+        customerListPrefix,
+        zeroCustomerId: zeroCustomers.at(-1).id,
+        customerShipmentCount(id) {
+          assert.ok(
+            fixtureCustomers.some(
+              (customer) => customer.id === id && customer.owner === actor.id,
+            ),
+          );
+          return Number(
+            db(
+              `SELECT count(*) FROM shipments WHERE customer_id='${id}' AND owner_user_id='${actor.id}' AND sync_hidden_at IS NULL`,
+            ),
+          );
+        },
         competeAssignment(id, customerId) {
           assert.ok(
             sharingShipments.some(

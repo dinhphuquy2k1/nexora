@@ -37,6 +37,8 @@ export function createShipmentApi(client = createWorkspaceApiClient()) {
               query: {
                 ...(query.stage ? { stage: query.stage } : {}),
                 ...(query.q ? { q: query.q } : {}),
+                ...(query.customerId ? { customerId: query.customerId } : {}),
+                ...(query.shipmentQ ? { shipmentQ: query.shipmentQ } : {}),
                 page: query.page,
                 pageSize: query.pageSize,
               },

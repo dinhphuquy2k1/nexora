@@ -49,6 +49,7 @@ import {
 import { shipmentApi, type ShipmentApi } from "./api.ts";
 import { isUuid } from "@nexora/shared/validation";
 import { BulkShipmentShareDialog } from "../shipment-sharing/BulkShipmentShareDialog.tsx";
+import { createCustomerShareReads } from "../shipment-sharing/read-customer-share-source.ts";
 import { readRetailShareSource } from "../shipment-sharing/read-retail-share-source.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
@@ -473,10 +474,11 @@ export function RetailPackageListPage({
         .map(([id]) => id.toLowerCase()),
     ),
   ];
+  const sharingReads = useMemo(() => createCustomerShareReads(api), [api]);
   const loadRetailShare = useCallback(
     (ids: readonly string[], signal: AbortSignal) =>
-      readRetailShareSource(ids, api, signal),
-    [api],
+      readRetailShareSource(ids, api, signal, sharingReads.readSource),
+    [api, sharingReads],
   );
   const canAcceptShare =
     selectedShareIds.length > 0 &&
@@ -1162,7 +1164,12 @@ export function RetailPackageListPage({
           })
         ) : (
           <BulkShipmentShareDialog
-            initialIds={shareSession.ids}
+            entry={{ mode: "shipments", shipmentIds: shareSession.ids }}
+            loadPreview={sharingReads.loadPreview}
+            searchGroups={sharingReads.searchGroups}
+            returnFocus={() =>
+              document.getElementById("retail-packages-heading")
+            }
             refreshSource={loadRetailShare}
             assignmentApi={api}
             assignmentGuard={assignment}

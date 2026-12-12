@@ -1,6 +1,13 @@
 import { isUuid } from "@nexora/shared/validation";
 import type { RetailRow } from "../retail-packages/types.ts";
 
+export type ShareEntry =
+  | { readonly mode: "shipments"; readonly shipmentIds: readonly string[] }
+  | { readonly mode: "customers"; readonly customerIds: readonly string[] };
+
+export const shareEntryIds = (entry: ShareEntry) =>
+  entry.mode === "customers" ? entry.customerIds : entry.shipmentIds;
+
 export type Scope = "selected" | "all_customer";
 export type Preference = "AUTO" | "CREATE_NEW" | "REUSE_EXISTING";
 export type Expiry = 7 | 30 | 90 | "custom";
@@ -92,11 +99,22 @@ export function createShareDraft(): ShareDraft {
 
 const dayMs = 86_400_000;
 const expiryToleranceMs = 15 * 60_000;
-export const shareDateTime = new Intl.DateTimeFormat("vi-VN", {
+const vietnamTime = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Ho_Chi_Minh",
-  dateStyle: "short",
-  timeStyle: "short",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
 });
+
+export function formatShareDateTime(value: number) {
+  const parts = Object.fromEntries(
+    vietnamTime.formatToParts(value).map(({ type, value }) => [type, value]),
+  );
+  return `${parts.day}/${parts.month}/${parts.year} · ${parts.hour}:${parts.minute}`;
+}
 
 export function remainingShareLabel(expiresAt: number, now: number): string {
   const remaining = expiresAt - now;
@@ -211,27 +229,28 @@ export interface ShareGroup extends ShareCustomer {
   readonly removed: readonly ShareShipment[];
   readonly included: boolean;
   readonly scope: Scope;
-  readonly count: number;
+  readonly count: number | null;
   readonly outside: number;
   readonly reincluded: number;
   readonly reuse: ReturnType<typeof evaluateReuse>;
 }
 
 export function computeShareDraft(
-  initialIds: readonly string[],
+  entry: ShareEntry,
   source: ShareSource,
   draft: ShareDraft,
   now: number,
   dynamicPreview = true,
 ) {
   const inventoryKnown = source.ownerId !== null && source.links !== null;
-  const ids = new Set(initialIds.map((id) => id.toLowerCase()));
+  const customerEntry = entry.mode === "customers";
+  const ids = new Set(shareEntryIds(entry).map((id) => id.toLowerCase()));
   const groupsById = new Map(
     source.groups.map((group) => [group.id.toLowerCase(), group]),
   );
   const selected = new Map<string, ShareShipment>();
   const conflicts = new Set<string>();
-  for (const row of source.selected) {
+  for (const row of customerEntry ? [] : source.selected) {
     const id = row.id.toLowerCase();
     if (!ids.has(id)) continue;
     const customerId = row.customerId?.toLowerCase() ?? null;
@@ -244,6 +263,11 @@ export function computeShareDraft(
   const grouped = new Map<string, ShareShipment[]>();
   let unresolvedCount = 0;
   for (const id of ids) {
+    if (customerEntry) {
+      if (isUuid(id) && groupsById.has(id)) grouped.set(id, []);
+      else ++unresolvedCount;
+      continue;
+    }
     const shipment = selected.get(id);
     if (!isUuid(id) || !shipment || conflicts.has(id)) {
       ++unresolvedCount;
@@ -273,10 +297,9 @@ export function computeShareDraft(
       count !== null && Number.isSafeInteger(count) && count >= initial.length
         ? count
         : null;
-    const scope =
-      eligibleCount !== null && dynamicPreview
-        ? (draft.scopes.get(id) ?? "selected")
-        : "selected";
+    const scope = customerEntry
+      ? "all_customer"
+      : (draft.scopes.get(id) ?? "selected");
     const fixed = initial.filter((row) => !draft.removed.has(row.id));
     const removed = initial.filter((row) => draft.removed.has(row.id));
     const allCount = scope === "all_customer" ? eligibleCount : null;
@@ -289,9 +312,11 @@ export function computeShareDraft(
       removed,
       scope,
       included: !draft.excluded.has(id),
-      count: allCount ?? fixed.length,
-      outside: allCount === null ? 0 : allCount - initial.length,
-      reincluded: allCount === null ? 0 : removed.length,
+      count: scope === "all_customer" ? allCount : fixed.length,
+      outside:
+        customerEntry || allCount === null ? 0 : allCount - initial.length,
+      reincluded:
+        customerEntry || scope !== "all_customer" ? 0 : removed.length,
       reuse: evaluateReuse({
         ownerId: source.ownerId ?? "",
         customerId: id,
@@ -310,6 +335,7 @@ export function computeShareDraft(
   const reuseCount = included.filter((group) => group.reuse.willReuse).length;
   const scopes = new Set(included.map((group) => group.scope));
   return {
+    entryMode: entry.mode,
     initialCount: ids.size,
     unresolvedCount,
     inventoryKnown,
@@ -321,7 +347,9 @@ export function computeShareDraft(
     emptyFixed: included.some(
       (group) => group.scope === "selected" && group.count === 0,
     ),
-    count: included.reduce((sum, group) => sum + group.count, 0),
+    count: included.some((group) => group.count === null)
+      ? null
+      : included.reduce((sum, group) => sum + (group.count ?? 0), 0),
     outside: included.reduce((sum, group) => sum + group.outside, 0),
     reincluded: included.reduce((sum, group) => sum + group.reincluded, 0),
     globalScope:

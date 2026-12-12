@@ -9,7 +9,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Scope } from "./share-draft.ts";
 import styles from "./sharing.module.css";
 
@@ -24,19 +24,28 @@ export function ShareSearch({
   onChange: (value: string) => void;
   label: string;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <SearchInput
+      ref={input}
       aria-label={label}
       value={value}
       placeholder={label}
       wrapperClassName={styles.search}
       leadingIcon={<Search aria-hidden="true" />}
       onChange={(event) => onChange(event.target.value)}
-      clearAction={{
-        label: "Xóa tìm kiếm",
-        onClick: () => onChange(""),
-        icon: <X aria-hidden="true" />,
-      }}
+      clearAction={
+        value
+          ? {
+              label: "Xóa tìm kiếm",
+              onClick: () => {
+                onChange("");
+                input.current?.focus();
+              },
+              icon: <X aria-hidden="true" />,
+            }
+          : undefined
+      }
     />
   );
 }
@@ -111,6 +120,7 @@ export function ShareCheckbox({
 }) {
   return (
     <Checkbox
+      appearance="accent"
       aria-label={label}
       checked={checked}
       disabled={disabled}

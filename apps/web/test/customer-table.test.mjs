@@ -138,7 +138,7 @@ test("long name/email retain their complete accessible DOM contents", () => {
   assert.match(html, /class="identityLink"/);
 });
 
-test("identity is a single native link and unavailable controls have named, disabled semantics", () => {
+test("identity is a single native link and unavailable selection has native disabled semantics", () => {
   const html = render(
     React.createElement(CustomerTable, { ...props, rows: [row] }),
   );
@@ -159,9 +159,6 @@ test("identity is a single native link and unavailable controls have named, disa
     )?.[0];
     assert.ok(control, label);
     assert.match(control, /\bdisabled(?:=""|(?=\s|>))/);
-    const description = control.match(/aria-describedby="([^"]+)"/)?.[1];
-    assert.ok(description, label);
-    assert.ok(html.includes(`id="${description}"`), label);
   }
   assert.match(html, /Số kiện hàng chưa khả dụng/);
   assert.match(html, /Số địa chỉ chưa khả dụng/);
@@ -169,6 +166,26 @@ test("identity is a single native link and unavailable controls have named, disa
   assert.match(html, /<button[^>]*aria-label="Sửa KH000001"/);
   assert.match(html, /<button[^>]*aria-label="Tạm ngừng hoạt động KH000001"/);
 });
+test("an accepted Customer page projects controlled UUID selection and enables row Share", () => {
+  const selected = { ...row, id: "00000000-0000-4000-8000-000000000001" };
+  const html = render(
+    React.createElement(CustomerTable, {
+      ...props,
+      rows: [selected],
+      selectionEnabled: true,
+      selection: { [selected.id]: true },
+      onSelectionChange() {},
+      onShare() {},
+    }),
+  );
+  assert.match(html, /data-selected="true"/);
+  const share = html.match(
+    /<button[^>]*aria-label="Chia sẻ theo dõi KH000001"[^>]*>/,
+  )?.[0];
+  assert.ok(share);
+  assert.doesNotMatch(share, /(?:\s|^)disabled(?:=|\s|>)/);
+});
+
 test("Customer table gives keyboard users a named scroll region", () => {
   const html = render(
     React.createElement(CustomerTable, { ...props, rows: [row] }),

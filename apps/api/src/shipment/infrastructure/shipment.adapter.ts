@@ -11,6 +11,7 @@ import type {
 import {
   shipmentLinkFilter,
   shipmentSearch,
+  shipmentCustomerFilter,
 } from "./queries/shipment-search.queries";
 import { createDatabase, Prisma, type PrismaClient } from "@nexora/database";
 import {
@@ -317,6 +318,7 @@ export class ShipmentAdapter
       const base = Prisma.sql`
         s.sync_hidden_at IS NULL
         AND s.owner_user_id = ${owner}::uuid
+        ${shipmentCustomerFilter(q.customerId)}
         ${shipmentSearch(q)}
       `;
       const stageScope = q.stage

@@ -9,10 +9,12 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-095
 Task Reference: docs/tasks/active/NEXORA-095-multi-customer-shipment-sharing.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-12-sharing-v2
-Reviewed baseline: f4c71d3acc6df9725db668a3f22a354712f88e18
-Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-12-sharing-v2.md
-Design SHA-256: c667ca9c5a4816b7574f1d2b9b212e25b5d98eacbc1b0526a0172b76820998f6
+Plan revision: rev-2026-12-12-sharing-v3
+Reviewed baseline: 6afcccc646721aee49f3ef9e3d867f552554e801
+Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-12-sharing-v3.md
+Design SHA-256: 3cde481c177068f062b8101c0cab30e477b620e9b1b95cd101a3d049a3fea01c
+
+The [v3 design](../design-reviews/NEXORA-095-rev-2026-12-12-sharing-v3.md) records the shared entry, visual corrections and scoped Shipment reads.
 
 The [v2 design](../design-reviews/NEXORA-095-rev-2026-12-12-sharing-v2.md)
 records production admission, bounded resolution, cross-workflow recovery
@@ -53,6 +55,8 @@ The isolated reference fixture exercises the richer configuration and results.
 ### Canonical owners
 
 - docs/architecture/frontend.md
+- docs/architecture/api-contract.md
+- docs/domains/shipments.md
 - docs/operations/testing.md
 - docs/architecture/reusable-components.md
 - docs/architecture/design-system.md
@@ -120,6 +124,15 @@ The browser evidence uses deterministic fixture data, including test results.
 | Local canonical Compose      | The Cloud Docker storage driver ran out of space during service creation. The hosted Foundation run is the canonical Docker evidence.                                                                                                                             | BLOCKED LOCALLY |
 
 The actual-application screenshots and hosted job links are recorded in PR #92.
+
+## Round 3 delivery
+
+The [v3 design](../design-reviews/NEXORA-095-rev-2026-12-12-sharing-v3.md)
+records the S01–S09 appearance changes, A01–A07 entry and selection
+integration, E01–E06 scoped read policy and protected Assignment regression.
+Retail and Customer share the same modal, controls, preview and draft. The
+new exact Shipment filters are additive. This task retains owner visual
+acceptance after automated testing.
 
 ## Review
 

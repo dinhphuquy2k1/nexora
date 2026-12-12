@@ -1,6 +1,12 @@
 /** Customer's seven-track projection; page, query and writes stay feature-owned. */
 import { useMemo } from "react";
-import { useTable, type ColumnDef } from "@tanstack/react-table";
+import { isUuid } from "@nexora/shared/validation";
+import {
+  useTable,
+  type ColumnDef,
+  type RowSelectionState,
+  type OnChangeFn,
+} from "@tanstack/react-table";
 import { listTableFeatures } from "../../components/list/table/table-features.ts";
 import { customerColumns } from "./columns.ts";
 import type { Summary } from "./types.ts";
@@ -20,13 +26,21 @@ function customerColumnFor(id: string): CustomerColumn {
   return column;
 }
 
-export function useCustomerTable(rows: Summary[]) {
+export const emptyCustomerSelection: RowSelectionState = {};
+
+export function useCustomerTable(
+  rows: Summary[],
+  rowSelection: RowSelectionState = emptyCustomerSelection,
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>,
+) {
   const table = useTable({
     features: listTableFeatures,
     columns: definitions,
     data: rows,
-    getRowId: (row) => row.id,
-    enableRowSelection: false,
+    getRowId: (row) => row.id.toLowerCase(),
+    state: { rowSelection },
+    onRowSelectionChange,
+    enableRowSelection: (row) => isUuid(row.id),
     enableSubRowSelection: false,
     enableRowRangeSelection: false,
   });
@@ -36,5 +50,5 @@ export function useCustomerTable(rows: Summary[]) {
     [visible],
   );
   // The controller supplies an accepted server page in API order.
-  return { columns, rows: table.getCoreRowModel().rows };
+  return { columns, rows: table.getCoreRowModel().rows, table };
 }

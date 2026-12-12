@@ -218,6 +218,37 @@ try {
   await send("Page.enable");
   await viewport(1366, 768);
   await openJourney();
+  const controlPaint = await evaluate(`(() => {
+    const dialog = document.querySelector("dialog[open]");
+    const row = dialog.querySelector("[data-share-customer]");
+    const input = row.querySelector("input[type=checkbox]");
+    const style = getComputedStyle(input), mark = getComputedStyle(input, "::before");
+    const sample = document.createElement("span");
+    dialog.append(sample);
+    const color = name => { sample.style.color = "var(" + name + ")"; return getComputedStyle(sample).color; };
+    const data = {
+      accent: style.accentColor, background: style.backgroundColor, glyph: mark.borderRightColor,
+      glyphWidth: mark.borderRightWidth, expected: color("--color-accent"), white: color("--color-text-on-accent"),
+    };
+    sample.remove();
+    return data;
+  })()`);
+  assert.equal(controlPaint.accent, controlPaint.expected);
+  assert.equal(controlPaint.background, controlPaint.expected);
+  assert.equal(controlPaint.glyph, controlPaint.white);
+  assert.equal(controlPaint.glyphWidth, "2px");
+  const desktopSearch = await evaluate(`(() => {
+    const heading = document.querySelector('[data-sharing-groups] strong');
+    const search = document.querySelector('input[aria-label="Tìm khách hàng, mã vận đơn, sản phẩm"]');
+    const searchBox = search.getBoundingClientRect(), title = heading.getBoundingClientRect();
+    return { width: searchBox.width, aligned: title.top >= searchBox.top && title.bottom <= searchBox.bottom };
+  })()`);
+  assert.ok(
+    desktopSearch.aligned &&
+      desktopSearch.width >= 280 &&
+      desktopSearch.width <= 292,
+    JSON.stringify(desktopSearch),
+  );
   await screenshot("01-default");
   await clickText("Toàn bộ kiện");
   await until(has("Sẽ chia sẻ 63 kiện", "[data-sharing-summary]"));
@@ -274,6 +305,33 @@ try {
 
   await clickText("Tùy chỉnh");
   await until(has("Thông tin hiển thị với khách hàng"));
+  const settingPaint = await evaluate(`(() => {
+    const fieldset = document.querySelector('dialog fieldset');
+    const grid = fieldset.querySelector('legend + div');
+    const options = [...document.querySelectorAll('[aria-label="Thời hạn hiệu lực"] button')];
+    const sample = document.createElement("span");
+    fieldset.append(sample);
+    const color = name => { sample.style.color = "var(" + name + ")"; return getComputedStyle(sample).color; };
+    const data = {
+      columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+      inactive: options.filter(button => button.getAttribute("aria-pressed")==="false").map(button => {
+        const style = getComputedStyle(button);
+        return [style.borderWidth, style.borderColor, style.backgroundColor];
+      }),
+      active: getComputedStyle(options[1]).backgroundColor,
+      disabled: getComputedStyle(grid.querySelector("input:disabled")).backgroundColor,
+      border: color("--control-border"), white: color("--color-surface"), navy: color("--color-primary"),
+    };
+    sample.remove();
+    return data;
+  })()`);
+  assert.equal(settingPaint.columns, 3);
+  assert.equal(settingPaint.active, settingPaint.navy);
+  assert.equal(settingPaint.disabled, settingPaint.border);
+  assert.deepEqual(
+    settingPaint.inactive,
+    Array(3).fill(["1px", settingPaint.border, settingPaint.white]),
+  );
   await screenshot("08-settings");
   await clickText("Tùy chỉnh", '[role=group][aria-label="Thời hạn hiệu lực"]');
   assert.equal(
@@ -390,7 +448,72 @@ try {
     features: [{ name: "forced-colors", value: "active" }],
   });
   await fit(320, 720);
+  assert.equal(
+    await evaluate(
+      "getComputedStyle(document.querySelector('dialog input[type=checkbox]')).appearance",
+    ),
+    "auto",
+  );
   await send("Emulation.setEmulatedMedia", { features: [] });
+  async function openCustomerFixture() {
+    const previous = await evaluate("performance.timeOrigin");
+    await send("Page.navigate", { url: origin + "/?fixtureEntry=customers" });
+    await until(
+      `performance.timeOrigin !== ${previous} && document.querySelector("[data-share-fixture-launch]")`,
+    );
+    await pointer("[data-share-fixture-launch]");
+    await until(has("Sẽ chia sẻ 47 kiện", "[data-sharing-summary]"));
+  }
+
+  await viewport(1366, 768);
+  await openCustomerFixture();
+  assert.equal(
+    await evaluate(
+      "Boolean(document.querySelector('dialog [aria-label^=Phạm]'))",
+    ),
+    false,
+  );
+  await screenshot("customer-01-default-zero");
+  await clickText("Tùy chỉnh");
+  await until(has("Hiệu lực 30 ngày"));
+  await evaluate(
+    "document.querySelector('[aria-label=\"Cấu hình chia sẻ\"]').scrollIntoView({block:'end'});true",
+  );
+  await screenshot("customer-02-settings");
+  await clickText("Tùy chỉnh", '[role=group][aria-label="Thời hạn hiệu lực"]');
+  await enter(input("Ngày hết hạn tại Việt Nam"), "2027-01-11");
+  await until(has("11/01/2027 · 23:59"));
+  await screenshot("customer-03-custom");
+  await pointer('[aria-label="Mở chi tiết KH000125"]');
+  await until(has("Gợi ý tạo mới"));
+  await screenshot("customer-04-expanded");
+  await clickText("Vẫn dùng liên kết cũ", "[data-share-customer=KH000125]");
+  await clickText(
+    "Xem danh sách 12 kiện hàng",
+    "[data-share-customer=KH000125]",
+  );
+  await until(has("Hiển thị 1–10/12 kiện"));
+  await evaluate(
+    "document.querySelector('[aria-label=\"Tìm mã vận đơn, tên sản phẩm\"]').scrollIntoView({block:'center'});true",
+  );
+  await screenshot("customer-05-preview");
+  await clickText("Chuẩn bị 10 liên kết");
+  await until(has("8/10 liên kết sẵn sàng"));
+  await screenshot("customer-06-result");
+  await escape();
+  await until("!document.querySelector('dialog[open]')");
+  await until("document.activeElement.matches('[data-share-fixture-launch]')");
+  await pointer("[data-share-fixture-launch]");
+  await until(has("Hiệu lực 30 ngày"));
+  for (const [width, height] of [
+    [1366, 520],
+    [390, 844],
+    [320, 720],
+  ]) {
+    await viewport(width, height);
+    await fit(width, height);
+    await screenshot(`customer-viewport-${width}x${height}`);
+  }
   await send("Emulation.clearDeviceMetricsOverride");
   const { targetId } = await send("Target.createTarget", {
     url: "chrome://settings/appearance",
@@ -414,7 +537,7 @@ try {
     await delay(100);
   }
   const initialPixelRatio = await evaluate("devicePixelRatio");
-  for (const zoom of [2, 4]) {
+  async function setNativeZoom(zoom) {
     const written = await send(
       "Runtime.evaluate",
       {
@@ -424,25 +547,44 @@ try {
       },
       sessionId,
     );
-    assert.equal(
-      written.result.value,
-      true,
-      "Native Chromium zoom was set in the disposable profile",
-    );
+    assert.equal(written.result.value, true, "Chromium set native zoom");
     await until(
       `Math.abs(devicePixelRatio / ${initialPixelRatio} - ${zoom}) < 0.05`,
     );
-    const [width, height] = await evaluate("[innerWidth, innerHeight]");
-    await fit(width, height);
-    await screenshot(`zoom-${zoom * 100}`);
-    console.log(
-      `Native Chromium ${zoom * 100}% zoom: ${width} × ${height} CSS px, dialog fit PASS`,
-    );
+  }
+  for (const entry of ["customers", "shipments"]) {
+    if (entry === "shipments") {
+      await setNativeZoom(1);
+      await viewport(1366, 768);
+      const previous = await evaluate("performance.timeOrigin");
+      await send("Page.navigate", { url: origin + "/?pageSize=10" });
+      await until(
+        `performance.timeOrigin !== ${previous} && document.querySelector('[data-read-state=ready]')`,
+      );
+      await pointer('thead [data-column="selection"] input');
+      await until(
+        "!document.querySelector('[data-retail-bulk-action=share]').disabled",
+      );
+      await pointer("[data-retail-bulk-action=share]");
+      await until("document.querySelector('[data-sharing-summary]')");
+      await send("Emulation.clearDeviceMetricsOverride");
+    }
+    for (const zoom of [2, 4]) {
+      await setNativeZoom(zoom);
+      const [width, height] = await evaluate("[innerWidth, innerHeight]");
+      await fit(width, height);
+      await screenshot(
+        `${entry === "customers" ? "customer-" : ""}zoom-${zoom * 100}`,
+      );
+      console.log(
+        `${entry} native Chromium ${zoom * 100}% zoom: ${width} × ${height} CSS px, dialog fit PASS`,
+      );
+    }
   }
   await send("Target.closeTarget", { targetId });
   assert.deepEqual(exceptions, []);
   console.log(
-    "Shipment sharing Chromium PASS: cross-page snapshot, scope 6/63/29, search, bounded preview, settings, draft and SDK transport fixture, result and focus",
+    "Shipment sharing Chromium PASS: both entries, 6/63/29 and 10/47 with zero, computed controls, preview, settings, clipboard, focus and zoom",
   );
 } finally {
   socket?.close();

@@ -11,6 +11,7 @@ import {
   type ShareGroup,
   type ShareShipment,
 } from "./share-draft.ts";
+import { isShareAccessDenied } from "./read-customer-share-source.ts";
 import styles from "./sharing.module.css";
 
 export interface PreviewPage {
@@ -39,6 +40,8 @@ export function SharePreview({
   setPosition,
   load,
   sourceRevision,
+  onReadDenied,
+  customerMode,
   remove,
 }: {
   group: ShareGroup;
@@ -46,6 +49,8 @@ export function SharePreview({
   setPosition: (value: PreviewPosition) => void;
   load?: LoadSharePreview;
   sourceRevision: number;
+  onReadDenied: () => void;
+  customerMode: boolean;
   remove: (row: ShareShipment) => void;
 }) {
   const { query, page } = position;
@@ -76,9 +81,10 @@ export function SharePreview({
             );
             setRemote({ key, load, value: valid ? result : null });
           },
-          () => {
-            if (!controller.signal.aborted)
-              setRemote({ key, load, value: null });
+          (error) => {
+            if (controller.signal.aborted) return;
+            if (isShareAccessDenied(error)) onReadDenied();
+            else setRemote({ key, load, value: null });
           },
         );
       },
@@ -88,7 +94,7 @@ export function SharePreview({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [dynamic, group.id, key, load, page, query, attempt]);
+  }, [dynamic, group.id, key, load, page, query, attempt, onReadDenied]);
 
   const fixed = group.fixed.filter((row) =>
     shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(
@@ -167,7 +173,7 @@ export function SharePreview({
             <Package aria-hidden="true" />
             <div>
               <code>{row.trackingCode}</code> <span>{row.productName}</span>
-              {!initial.has(row.id) && (
+              {!customerMode && !initial.has(row.id) && (
                 <span className={styles.tag}>Ngoài chọn ban đầu</span>
               )}
               {removed.has(row.id) && (

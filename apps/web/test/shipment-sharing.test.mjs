@@ -34,7 +34,7 @@ const selected = [0, 0, 1, 2, 3, 4, null, null, null, null].map((i, n) => ({
 const source = { ownerId, selected, groups, links: [] };
 const allIds = selected.map(({ id }) => id);
 const compute = (draft, input = source, ids = allIds) =>
-  computeShareDraft(ids, input, draft, now);
+  computeShareDraft({ mode: "shipments", shipmentIds: ids }, input, draft, now);
 
 test("recalculates fixed, all, mixed and included totals with stable UUIDs", () => {
   const draft = createShareDraft();
@@ -503,4 +503,69 @@ test("reserves before POST, preserves ambiguous members and releases definitive 
     [groups[0].id, allIds[0], "release"],
     [groups[1].id, allIds[2], "release"],
   ]);
+});
+
+test("Customer entries keep all-customer scope with authoritative zero or unknown counts and no Shipment identity", () => {
+  const customerGroups = Array.from({ length: 10 }, (_, index) => ({
+    ...groups[index % groups.length],
+    id: id(800 + index),
+    eligibleCount: [0, 12, 10, 9, 8, 4, 4, 0, 0, 0][index],
+  }));
+  const customerIds = customerGroups.map(({ id }) => id);
+  const entry = {
+    mode: "customers",
+    customerIds: [...customerIds, customerIds[0]],
+  };
+  const input = { ...source, groups: customerGroups };
+  const state = computeShareDraft(entry, input, createShareDraft(), now);
+  assert.deepEqual(
+    [
+      state.initialCount,
+      state.groups.length,
+      state.count,
+      state.outside,
+      state.unlinked.length,
+    ],
+    [10, 10, 47, 0, 0],
+  );
+  assert.equal(state.groups[0].count, 0);
+  assert.equal(state.groups[0].scope, "all_customer");
+  assert.equal(state.emptyFixed, false);
+  assert.equal(
+    resolveShareLayout(
+      computeShareDraft(
+        { mode: "customers", customerIds: [customerIds[0]] },
+        input,
+        createShareDraft(),
+        now,
+      ),
+    ),
+    "single",
+  );
+  const unknown = computeShareDraft(
+    entry,
+    {
+      ...input,
+      groups: [
+        { ...customerGroups[0], eligibleCount: null },
+        ...customerGroups.slice(1),
+      ],
+    },
+    createShareDraft(),
+    now,
+  );
+  assert.equal(unknown.groups[0].scope, "all_customer");
+  assert.equal(unknown.groups[0].count, null);
+  assert.equal(unknown.count, null);
+  assert.equal(unknown.groups.length, 10);
+});
+
+test("the sharing date displays padded Vietnam time and date independently of local time", async () => {
+  const { formatShareDateTime } = await import(
+    "../features/shipment-sharing/share-draft.ts"
+  );
+  assert.equal(
+    formatShareDateTime(Date.parse("2027-01-11T14:41:00Z")),
+    "11/01/2027 · 21:41",
+  );
 });

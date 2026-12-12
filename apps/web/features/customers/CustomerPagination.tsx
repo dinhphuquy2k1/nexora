@@ -1,6 +1,6 @@
 import { ListPaginationFooter } from "../../components/list/ListPaginationFooter.tsx";
 import listLayout from "../../components/list/ListLayout.module.css";
-import { Pager, Select } from "@nexora/ui";
+import { Button, Pager, Select } from "@nexora/ui";
 import {
   ChevronsLeft,
   ChevronLeft,
@@ -15,6 +15,9 @@ export function CustomerPagination({
   stats,
   query,
   rowCount,
+  selected = 0,
+  selectedHere,
+  onClearSelection,
   onQuery,
   loading,
 }: {
@@ -22,6 +25,9 @@ export function CustomerPagination({
   stats?: Stats;
   query: Query;
   rowCount: number;
+  selected?: number;
+  selectedHere?: number;
+  onClearSelection?: () => void;
   onQuery: (patch: Partial<Query>) => void;
   loading: boolean;
 }) {
@@ -80,6 +86,19 @@ export function CustomerPagination({
               </strong>
               <span>khách hàng</span>
             </div>
+            {selected > 0 && (
+              <div className={listLayout.paginationSummary}>
+                <span data-customer-selected-count={selected}>
+                  Đã chọn {selected} khách hàng
+                </span>
+                {selectedHere !== undefined && selected > selectedHere && (
+                  <small>{selected - selectedHere} ngoài trang này</small>
+                )}
+                <Button presentation="inline" onClick={onClearSelection}>
+                  Bỏ chọn
+                </Button>
+              </div>
+            )}
           </>
         }
         pageSize={

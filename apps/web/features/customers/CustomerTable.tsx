@@ -1,6 +1,6 @@
 import { shouldShowListSkeleton } from "../../components/list/list-loading.ts";
 import {
-  useId,
+  useCallback,
   useLayoutEffect,
   useRef,
   type CSSProperties,
@@ -20,6 +20,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { CustomerStatus } from "@nexora/shared";
+import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import type { Summary } from "./types.ts";
 import type { customerError } from "./errors.ts";
 import { customerColumns, customerTableMinWidth } from "./columns.ts";
@@ -38,8 +39,6 @@ const columnClass: Partial<Record<CustomerColumnKey, string>> = {
   status: styles.centeredColumn,
   actions: styles.centeredColumn,
 };
-const selectionDescription = "Chưa hỗ trợ thao tác hàng loạt.";
-const shareDescription = "Chia sẻ theo dõi chưa khả dụng.";
 
 function UnavailableCount({
   icon,
@@ -86,6 +85,10 @@ export function CustomerTable({
   onEdit,
   onView,
   editUnavailable = false,
+  selection,
+  onSelectionChange,
+  selectionEnabled = false,
+  onShare,
   onToggleStatus,
   togglingId,
   powerUnavailable = false,
@@ -101,6 +104,10 @@ export function CustomerTable({
   onEdit: (c: Summary) => void;
   onView?: (id: string) => void;
   editUnavailable?: boolean;
+  selection?: RowSelectionState;
+  onSelectionChange?: OnChangeFn<RowSelectionState>;
+  selectionEnabled?: boolean;
+  onShare?: (customer: Summary, trigger: HTMLButtonElement) => void;
   onToggleStatus?: (c: Summary) => void;
   togglingId?: string | null;
   powerUnavailable?: boolean;
@@ -154,12 +161,17 @@ export function CustomerTable({
         description="Thêm khách hàng đầu tiên để quản lý hồ sơ và địa chỉ nhận hàng."
       />
     );
-  const tableModel = useCustomerTable(rows);
+  const tableModel = useCustomerTable(rows, selection, onSelectionChange);
+  const allSelected = tableModel.table.getIsAllPageRowsSelected();
+  const someSelected = tableModel.table.getIsSomePageRowsSelected();
+  const pageCheckbox = useCallback(
+    (input: HTMLInputElement | null) => {
+      if (input) input.indeterminate = someSelected && !allSelected;
+    },
+    [someSelected, allSelected],
+  );
   const visibleColumns = tableModel.columns;
   const tableRef = useRef<HTMLTableElement>(null);
-  const descriptionId = useId();
-  const selectionHint = descriptionId + "-selection";
-  const shareHint = descriptionId + "-share";
   const selectionWidth = customerColumns[0].width;
   useLayoutEffect(() => {
     const table = tableRef.current;
@@ -208,12 +220,6 @@ export function CustomerTable({
           </Button>
         </div>
       )}
-      <span id={selectionHint} className={styles.srOnly}>
-        {selectionDescription}
-      </span>
-      <span id={shareHint} className={styles.srOnly}>
-        {shareDescription}
-      </span>
       <table
         ref={tableRef}
         style={
@@ -248,10 +254,19 @@ export function CustomerTable({
                 {key === "selection" ? (
                   <Checkbox
                     className={styles.tableCheckbox}
-                    disabled
+                    appearance="accent"
+                    ref={pageCheckbox}
+                    checked={allSelected}
+                    disabled={
+                      !selectionEnabled ||
+                      !tableModel.rows.some((row) => row.getCanSelect())
+                    }
                     aria-label="Chọn tất cả khách hàng trên trang này"
-                    aria-describedby={selectionHint}
-                    title={selectionDescription}
+                    onChange={(event) =>
+                      tableModel.table.toggleAllPageRowsSelected(
+                        event.currentTarget.checked,
+                      )
+                    }
                   />
                 ) : (
                   label
@@ -291,10 +306,13 @@ export function CustomerTable({
                 selection: (
                   <Checkbox
                     className={styles.tableCheckbox}
-                    disabled
+                    appearance="accent"
+                    checked={tableRow.getIsSelected()}
+                    disabled={!selectionEnabled || !tableRow.getCanSelect()}
                     aria-label={`Chọn khách hàng ${customer.code}`}
-                    aria-describedby={selectionHint}
-                    title={selectionDescription}
+                    onChange={(event) =>
+                      tableRow.toggleSelected(event.currentTarget.checked)
+                    }
                   />
                 ),
                 customer: (
@@ -348,10 +366,15 @@ export function CustomerTable({
                     <Button
                       icon
                       variant="ghost"
-                      disabled
+                      disabled={
+                        !selectionEnabled ||
+                        !tableRow.getCanSelect() ||
+                        !onShare
+                      }
                       aria-label={`Chia sẻ theo dõi ${customer.code}`}
-                      aria-describedby={shareHint}
-                      title={shareDescription}
+                      onClick={(event) =>
+                        onShare?.(customer, event.currentTarget)
+                      }
                     >
                       <Share2 size={14} aria-hidden="true" />
                     </Button>
@@ -398,6 +421,7 @@ export function CustomerTable({
                 <tr
                   key={tableRow.id}
                   data-customer-id={customer.id}
+                  data-selected={tableRow.getIsSelected()}
                   className={`${listTable.row} ${styles.tableRow}`}
                   onClick={(event) => {
                     if (

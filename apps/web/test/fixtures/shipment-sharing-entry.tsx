@@ -1,7 +1,7 @@
 // Deterministic local fixture. Production routes do not import this module.
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { ToastProvider } from "@nexora/ui";
+import { Button, ToastProvider } from "@nexora/ui";
 import { RetailPackageListPage } from "../../features/retail-packages/RetailPackageListPage.tsx";
 import { toRetailRow } from "../../features/retail-packages/row.ts";
 import type {
@@ -197,23 +197,96 @@ function source(selectedIds: readonly string[]): ShareSource {
   };
 }
 
-const preview: LoadSharePreview = async (request, signal) => {
-  signal.throwIfAborted();
-  previewCalls.push(request);
-  const { customerId, query, page, pageSize } = request;
-  const rows = table
-    .filter((row) => row.customerId === customerId)
-    .map(project)
-    .filter((row) =>
-      shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(
-        shareSearchKey(query),
-      ),
-    );
-  return {
-    rows: rows.slice((page - 1) * pageSize, page * pageSize),
-    total: rows.length,
+const createPreview =
+  (shipments: readonly ShipmentDetail[]): LoadSharePreview =>
+  async (request, signal) => {
+    signal.throwIfAborted();
+    previewCalls.push(request);
+    const { customerId, query, page, pageSize } = request;
+    const rows = shipments
+      .filter((row) => row.customerId === customerId)
+      .map(project)
+      .filter((row) =>
+        shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(
+          shareSearchKey(query),
+        ),
+      );
+    return {
+      rows: rows.slice((page - 1) * pageSize, page * pageSize),
+      total: rows.length,
+    };
   };
+
+const preview = createPreview(table);
+
+const customerFixtures = Array.from(
+  { length: 10 },
+  (_, index) =>
+    customers[index] ?? {
+      ...customers[index % customers.length],
+      id: id(500 + index),
+      code: `KH00050${index}`,
+    },
+);
+const customerCounts = [12, 10, 9, 8, 4, 4, 0, 0, 0, 0];
+const customerRows = customerFixtures.flatMap((customer, index) =>
+  Array.from({ length: customerCounts[index] }, (_, position) =>
+    fixtureRow(
+      1000 + index * 30 + position,
+      customer,
+      `CUSTOMER${index}-${position + 1}`,
+      products[position % products.length],
+    ),
+  ),
+);
+const customerSource: ShareSource = {
+  ownerId,
+  selected: [],
+  links,
+  groups: customerFixtures.map(({ id, name, code, phone }, index) => ({
+    id,
+    name,
+    code,
+    phone,
+    eligibleCount: customerCounts[index],
+    searchText: customerRows
+      .filter((row) => row.customerId === id)
+      .map((row) => `${row.trackingCode} ${row.itemSummary.firstName}`)
+      .join(" "),
+  })),
 };
+const customerPreview = createPreview(customerRows);
+
+function CustomerSharingFixture() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <h1 tabIndex={-1} id="sharing-fixture-customer-heading">
+        Khách hàng
+      </h1>
+      <Button data-share-fixture-launch onClick={() => setOpen(true)}>
+        Chia sẻ (10)
+      </Button>
+      {open && (
+        <BulkShipmentShareDialog
+          entry={{
+            mode: "customers",
+            customerIds: customerFixtures.map(({ id }) => id),
+          }}
+          initialSource={customerSource}
+          refreshSource={async () => customerSource}
+          loadPreview={customerPreview}
+          issue={issue}
+          clock={() => now}
+          onClose={() => setOpen(false)}
+          returnFocus={() =>
+            document.getElementById("sharing-fixture-customer-heading")
+          }
+        />
+      )}
+    </>
+  );
+}
 
 const refresh = async (ids: readonly string[], signal: AbortSignal) => {
   signal.throwIfAborted();
@@ -323,39 +396,48 @@ const api = createRetailFixtureApi(table);
 createRoot(document.querySelector("#fixture-root")!).render(
   <StrictMode>
     <ToastProvider>
-      <RetailPackageListPage
-        api={api}
-        initialSearch={search}
-        renderShareSession={({ ids, onClose, onAssignmentsSettled }) => {
-          const projected = source(ids);
-          const route = resolveShareLayout(
-            computeShareDraft(ids, projected, createShareDraft(), now),
-          );
-          if (route !== "multi")
-            return (
-              <div role="status">
-                {route === "single"
-                  ? "Chia sẻ một khách hàng chưa khả dụng."
-                  : "Không thể xác minh kiện đã chọn."}
-                <button type="button" onClick={onClose}>
-                  Đóng thông báo
-                </button>
-              </div>
+      {new URLSearchParams(search).get("fixtureEntry") === "customers" ? (
+        <CustomerSharingFixture />
+      ) : (
+        <RetailPackageListPage
+          api={api}
+          initialSearch={search}
+          renderShareSession={({ ids, onClose, onAssignmentsSettled }) => {
+            const projected = source(ids);
+            const route = resolveShareLayout(
+              computeShareDraft(
+                { mode: "shipments", shipmentIds: ids },
+                projected,
+                createShareDraft(),
+                now,
+              ),
             );
-          return (
-            <BulkShipmentShareDialog
-              initialIds={ids}
-              initialSource={projected}
-              refreshSource={refresh}
-              loadPreview={preview}
-              issue={issue}
-              clock={() => now}
-              onClose={onClose}
-              onAssignmentsSettled={onAssignmentsSettled}
-            />
-          );
-        }}
-      />
+            if (route !== "multi")
+              return (
+                <div role="status">
+                  {route === "single"
+                    ? "Chia sẻ một khách hàng chưa khả dụng."
+                    : "Không thể xác minh kiện đã chọn."}
+                  <button type="button" onClick={onClose}>
+                    Đóng thông báo
+                  </button>
+                </div>
+              );
+            return (
+              <BulkShipmentShareDialog
+                entry={{ mode: "shipments", shipmentIds: ids }}
+                initialSource={projected}
+                refreshSource={refresh}
+                loadPreview={preview}
+                issue={issue}
+                clock={() => now}
+                onClose={onClose}
+                onAssignmentsSettled={onAssignmentsSettled}
+              />
+            );
+          }}
+        />
+      )}
     </ToastProvider>
   </StrictMode>,
 );

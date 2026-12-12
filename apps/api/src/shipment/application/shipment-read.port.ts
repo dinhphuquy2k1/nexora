@@ -10,6 +10,8 @@ export interface ShipmentQuery {
   pageSize: number;
   q?: string;
   hasCustomer?: boolean;
+  customerId?: string;
+  shipmentQ?: string;
   searchPhone?: string;
   stage?: LogisticsStageCode;
 }

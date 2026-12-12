@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button, Checkbox, SelectButton, TextInput } from "@nexora/ui";
 import {
   AlertTriangle,
@@ -18,7 +18,7 @@ import {
   remainingShareLabel,
   updateSet,
   matchingGroups,
-  shareDateTime,
+  formatShareDateTime,
   visibilityFields,
   visibilityLabels,
   type computeShareDraft,
@@ -41,6 +41,10 @@ import {
   ShareSearch,
   sharingPageSize,
 } from "./ShareControls.tsx";
+import {
+  isShareAccessDenied,
+  type SearchShareGroups,
+} from "./read-customer-share-source.ts";
 import styles from "./sharing.module.css";
 
 type DraftView = ReturnType<typeof computeShareDraft>;
@@ -84,6 +88,8 @@ export function ShareConfigure({
   now,
   loadPreview,
   sourceRevision,
+  searchGroups,
+  onReadDenied,
   resolveUnassigned,
 }: {
   view: DraftView;
@@ -94,12 +100,62 @@ export function ShareConfigure({
   now: number;
   loadPreview?: LoadSharePreview;
   sourceRevision: number;
+  searchGroups?: SearchShareGroups;
+  onReadDenied: () => void;
   resolveUnassigned: () => void;
 }) {
   const domId = useId();
   const [pending, setPending] = useState<ScopeConfirmation | null>(null);
   const undo = navigation.undo;
-  const filtered = matchingGroups(view.groups, navigation.search);
+  const customerMode = view.entryMode === "customers";
+  const query = navigation.search.trim();
+  const local = new Set(matchingGroups(view.groups, query).map(({ id }) => id));
+  const unresolvedIds = view.groups
+    .filter(({ id }) => !local.has(id))
+    .map(({ id }) => id)
+    .join(",");
+  const searchKey = JSON.stringify([query, unresolvedIds, sourceRevision]);
+  const [remote, setRemote] = useState<{
+    key: string;
+    result: ReadonlySet<string> | null;
+  }>();
+  const [searchAttempt, setSearchAttempt] = useState(0);
+  useEffect(() => {
+    if (!searchGroups || !query || !unresolvedIds) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const result = await searchGroups(
+          unresolvedIds.split(","),
+          query,
+          controller.signal,
+        );
+        if (!controller.signal.aborted) setRemote({ key: searchKey, result });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (isShareAccessDenied(error)) onReadDenied();
+        else setRemote({ key: searchKey, result: null });
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    searchGroups,
+    query,
+    unresolvedIds,
+    searchKey,
+    searchAttempt,
+    onReadDenied,
+  ]);
+  const needsRemote = Boolean(searchGroups && query && unresolvedIds);
+  const remoteMatches = remote?.key === searchKey ? remote.result : undefined;
+  const searchPending = needsRemote && remoteMatches === undefined;
+  const searchFailed = needsRemote && remoteMatches === null;
+  const filtered = view.groups.filter(
+    ({ id }) => local.has(id) || remoteMatches?.has(id),
+  );
   const filteredIncluded = filtered.filter((group) => group.included).length;
   const page = Math.min(
     navigation.page,
@@ -186,10 +242,18 @@ export function ShareConfigure({
     <>
       <div className={styles.strip} aria-live="polite" data-sharing-summary>
         <span>
-          Ban đầu <strong>{view.initialCount} kiện</strong>
+          Ban đầu{" "}
+          <strong>
+            {view.initialCount} {customerMode ? "khách hàng" : "kiện"}
+          </strong>
         </span>
         <span>
-          Sẽ chia sẻ <strong>{view.count} kiện</strong>
+          Sẽ chia sẻ{" "}
+          <strong>
+            {view.count === null
+              ? "Chưa xác định số kiện"
+              : `${view.count} kiện`}
+          </strong>
         </span>
         <strong>
           {view.includedCount}/{view.groups.length} khách hàng
@@ -200,38 +264,43 @@ export function ShareConfigure({
           </span>
         )}
       </div>
-      <div className={styles.scopePanel}>
-        <div>
-          <strong>Phạm vi chung</strong>{" "}
-          {view.globalScope === "mixed" && (
-            <span className={styles.tag}>
-              Tùy từng khách (
-              {
-                view.included.filter((group) => group.scope === "selected")
-                  .length
-              }{" "}
-              cố định ·{" "}
-              {
-                view.included.filter((group) => group.scope === "all_customer")
-                  .length
-              }{" "}
-              toàn bộ)
-            </span>
-          )}
-          <small>Áp dụng cho {view.includedCount} khách hàng đang chọn.</small>
+      {!customerMode && (
+        <div className={styles.scopePanel}>
+          <div>
+            <strong>Phạm vi chung</strong>{" "}
+            {view.globalScope === "mixed" && (
+              <span className={styles.tag}>
+                Tùy từng khách (
+                {
+                  view.included.filter((group) => group.scope === "selected")
+                    .length
+                }{" "}
+                cố định ·{" "}
+                {
+                  view.included.filter(
+                    (group) => group.scope === "all_customer",
+                  ).length
+                }{" "}
+                toàn bộ)
+              </span>
+            )}
+            <small>
+              Áp dụng cho {view.includedCount} khách hàng đang chọn.
+            </small>
+          </div>
+          <ShareScopeControl
+            label="Phạm vi chung"
+            allUnavailable={
+              !view.dynamicPreview ||
+              view.included.some((group) => group.eligibleCount === null)
+            }
+            global
+            value={view.globalScope}
+            disabled={!view.includedCount}
+            onScope={(scope) => requestScope(view.included, scope, true)}
+          />
         </div>
-        <ShareScopeControl
-          label="Phạm vi chung"
-          allUnavailable={
-            !view.dynamicPreview ||
-            view.included.some((group) => group.eligibleCount === null)
-          }
-          global
-          value={view.globalScope}
-          disabled={!view.includedCount}
-          onScope={(scope) => requestScope(view.included, scope, true)}
-        />
-      </div>
+      )}
       {pending &&
         (pending.global || !navigation.expanded.has(pending.customerIds[0])) &&
         scopePrompt}
@@ -242,22 +311,20 @@ export function ShareConfigure({
         <div className={styles.notice}>
           <AlertTriangle aria-hidden="true" />
           <span>
-            <strong>{view.count} kiện</strong> sẽ được chia sẻ.{" "}
-            <strong className={styles.attention}>
-              {view.outside} kiện ngoài lựa chọn ban đầu.
-            </strong>{" "}
+            {!customerMode && view.count !== null && (
+              <>
+                <strong>{view.count} kiện</strong> sẽ được chia sẻ.{" "}
+                <strong className={styles.attention}>
+                  {view.outside} kiện ngoài lựa chọn ban đầu.
+                </strong>{" "}
+              </>
+            )}
             {view.reincluded > 0 &&
               `${view.reincluded} kiện đã bỏ được đưa lại vào phạm vi. `}
             Kiện mới của khách chọn “Toàn bộ” sẽ tự hiển thị khi liên kết còn
             hiệu lực.
           </span>
         </div>
-      )}
-      {view.unresolvedCount > 0 && (
-        <p className={styles.notice} role="alert">
-          {view.unresolvedCount} kiện chưa thể xác minh. Hãy tải lại dữ liệu
-          trước khi chia sẻ.
-        </p>
       )}
       {view.emptyFixed && (
         <p className={styles.notice} role="alert">
@@ -273,8 +340,11 @@ export function ShareConfigure({
           </Button>
         </div>
       )}
-      <section aria-label="Danh sách khách hàng">
-        <div className={styles.sectionBar}>
+      <section
+        aria-label="Danh sách khách hàng"
+        data-sharing-groups={view.entryMode}
+      >
+        <div className={`${styles.sectionBar} ${styles.groupSearchBar}`}>
           <div className={styles.inline}>
             <strong className={styles.columnLabel}>
               Danh sách khách hàng ({view.groups.length})
@@ -303,6 +373,25 @@ export function ShareConfigure({
             onChange={(search) => navigate({ ...navigation, search, page: 1 })}
           />
         </div>
+        {searchPending && (
+          <p className={styles.message} role="status">
+            Đang tìm trong kiện hàng…
+          </p>
+        )}
+        {searchFailed && (
+          <p className={styles.notice} role="status">
+            Chưa tìm được trong toàn bộ kiện hàng.
+            <Button
+              presentation="inline"
+              onClick={() => {
+                setRemote(undefined);
+                setSearchAttempt(searchAttempt + 1);
+              }}
+            >
+              Thử lại
+            </Button>
+          </p>
+        )}
         <div className={styles.groups}>
           <div className={`${styles.groupRow} ${styles.tableHeader}`}>
             <ShareCheckbox
@@ -311,15 +400,22 @@ export function ShareConfigure({
                 filtered.length > 0 && filteredIncluded === filtered.length
               }
               mixed={filteredIncluded > 0 && filteredIncluded < filtered.length}
-              disabled={!filtered.length}
+              disabled={!filtered.length || searchPending || searchFailed}
               onChange={(selected) => include(filtered, selected)}
             />
             <span>Khách hàng</span>
-            <span>Phạm vi</span>
-            <span>Sẽ chia sẻ</span>
-            <span>Liên kết</span>
+            {!customerMode && <span>Phạm vi</span>}
+            <span className={styles.groupCount}>Sẽ chia sẻ</span>
+            <span
+              title={
+                view.inventoryKnown ? undefined : "Chưa có dữ liệu liên kết"
+              }
+            >
+              Liên kết
+            </span>
+            <span aria-hidden="true" />
           </div>
-          {pageGroups.length === 0 && (
+          {pageGroups.length === 0 && !searchPending && !searchFailed && (
             <p className={styles.message}>
               {navigation.search
                 ? "Không tìm thấy khách hàng."
@@ -343,6 +439,7 @@ export function ShareConfigure({
                 className={styles.group}
                 key={group.id}
                 data-share-customer={group.code}
+                data-share-customer-id={group.id}
               >
                 <div className={styles.groupRow} data-expanded={expanded}>
                   <ShareCheckbox
@@ -354,35 +451,44 @@ export function ShareConfigure({
                     <strong title={group.name}>{group.name}</strong>
                     <code>{group.code}</code>
                   </div>
-                  <ShareScopeControl
-                    value={group.scope}
-                    allUnavailable={
-                      !view.dynamicPreview || group.eligibleCount === null
-                    }
-                    label={`Phạm vi ${group.code}`}
-                    disabled={!group.included}
-                    onScope={(scope) => requestScope([group], scope, false)}
-                  />
+                  {!customerMode && (
+                    <ShareScopeControl
+                      value={group.scope}
+                      allUnavailable={
+                        !view.dynamicPreview || group.eligibleCount === null
+                      }
+                      label={`Phạm vi ${group.code}`}
+                      disabled={!group.included}
+                      onScope={(scope) => requestScope([group], scope, false)}
+                    />
+                  )}
                   <div className={styles.groupCount}>
-                    <strong>{group.count} kiện</strong>
-                    <small>
-                      {group.scope === "selected" ? "Đã chọn" : "Cố định"}{" "}
-                      {group.fixed.length}
-                      {group.eligibleCount === null
-                        ? ""
-                        : `/${group.eligibleCount}`}
-                    </small>
+                    <strong>
+                      {group.count === null
+                        ? "Chưa xác định"
+                        : `${group.count} kiện`}
+                    </strong>
+                    {!customerMode && (
+                      <small>
+                        {group.scope === "selected" ? "Đã chọn" : "Cố định"}{" "}
+                        {group.fixed.length}
+                        {group.eligibleCount === null
+                          ? ""
+                          : `/${group.eligibleCount}`}
+                      </small>
+                    )}
                   </div>
                   <span
                     className={`${styles.linkSummary} ${remaining !== null ? styles.attention : ""}`}
                   >
-                    {remaining !== null ? (
-                      <Clock aria-hidden="true" />
-                    ) : (
-                      <Sparkles aria-hidden="true" />
-                    )}
+                    {view.inventoryKnown &&
+                      (remaining !== null ? (
+                        <Clock aria-hidden="true" />
+                      ) : (
+                        <Sparkles aria-hidden="true" />
+                      ))}
                     {!view.inventoryKnown
-                      ? "Chưa có dữ liệu liên kết"
+                      ? "—"
                       : group.reuse.willReuse
                         ? `Dùng lại · ${remaining}`
                         : remaining !== null
@@ -421,28 +527,30 @@ export function ShareConfigure({
                         Thu gọn
                       </Button>
                     </div>
-                    <div className={styles.strip}>
-                      <span>
-                        Ban đầu <strong>{group.initial.length}</strong>
-                      </span>
-                      <span>
-                        Lựa chọn riêng{" "}
-                        <strong>{group.fixed.length} kiện</strong>
-                      </span>
-                      {group.outside > 0 && (
-                        <strong className={styles.attention}>
-                          +{group.outside} ngoài lựa chọn ban đầu
-                        </strong>
-                      )}
-                      {group.removed.length > 0 && (
-                        <Button
-                          presentation="inline"
-                          onClick={() => restore(group.removed)}
-                        >
-                          Khôi phục {group.removed.length} kiện đã bỏ
-                        </Button>
-                      )}
-                    </div>
+                    {!customerMode && (
+                      <div className={styles.strip}>
+                        <span>
+                          Ban đầu <strong>{group.initial.length}</strong>
+                        </span>
+                        <span>
+                          Lựa chọn riêng{" "}
+                          <strong>{group.fixed.length} kiện</strong>
+                        </span>
+                        {group.outside > 0 && (
+                          <strong className={styles.attention}>
+                            +{group.outside} ngoài lựa chọn ban đầu
+                          </strong>
+                        )}
+                        {group.removed.length > 0 && (
+                          <Button
+                            presentation="inline"
+                            onClick={() => restore(group.removed)}
+                          >
+                            Khôi phục {group.removed.length} kiện đã bỏ
+                          </Button>
+                        )}
+                      </div>
+                    )}
                     {pending?.customerIds.length === 1 &&
                       pending.customerIds[0] === group.id &&
                       !pending.global &&
@@ -471,7 +579,7 @@ export function ShareConfigure({
                           <small>
                             Liên kết cũ {remaining?.toLocaleLowerCase("vi")}{" "}
                             (hết hạn{" "}
-                            {shareDateTime.format(
+                            {formatShareDateTime(
                               group.reuse.candidate.expiresAt,
                             )}
                             ).{" "}
@@ -534,8 +642,10 @@ export function ShareConfigure({
                       >
                         <List aria-hidden="true" />
                         {previewOpen
-                          ? `Ẩn danh sách kiện hàng (${group.count})`
-                          : `Xem danh sách ${group.count} kiện hàng`}
+                          ? "Ẩn danh sách kiện hàng"
+                          : group.count === null
+                            ? "Xem danh sách kiện hàng"
+                            : `Xem danh sách ${group.count} kiện hàng`}
                       </Button>
                       {group.outside > 0 && (
                         <small className={styles.attention}>
@@ -563,6 +673,8 @@ export function ShareConfigure({
                         }
                         load={loadPreview}
                         sourceRevision={sourceRevision}
+                        onReadDenied={onReadDenied}
+                        customerMode={customerMode}
                         remove={remove}
                       />
                     )}
@@ -628,9 +740,9 @@ function ShareSettings({
   const duration =
     draft.expiry === "custom"
       ? expiresAt
-        ? `Hiệu lực đến ${shareDateTime.format(expiresAt)}`
+        ? `Hiệu lực đến ${formatShareDateTime(expiresAt)}`
         : "Chưa chọn ngày hết hạn hợp lệ"
-      : `Hiệu lực ${draft.expiry} ngày${expiresAt === null ? "" : ` (${shareDateTime.format(expiresAt)})`}`;
+      : `Hiệu lực ${draft.expiry} ngày${expiresAt === null ? "" : ` (${formatShareDateTime(expiresAt)})`}`;
   const presets: readonly Expiry[] = [7, 30, 90, "custom"];
   return (
     <section className={styles.settings} aria-label="Cấu hình chia sẻ">
@@ -658,15 +770,16 @@ function ShareSettings({
           <fieldset>
             <legend>Thông tin hiển thị với khách hàng</legend>
             <div className={styles.options}>
-              <Checkbox checked disabled readOnly>
+              <Checkbox appearance="accent" checked disabled readOnly>
                 Mã vận đơn <LockKeyhole aria-hidden="true" />
               </Checkbox>
-              <Checkbox checked disabled readOnly>
+              <Checkbox appearance="accent" checked disabled readOnly>
                 Trạng thái <LockKeyhole aria-hidden="true" />
               </Checkbox>
               {visibilityFields.map((field) => (
                 <Checkbox
                   key={field}
+                  appearance="accent"
                   checked={draft.visibility[field]}
                   onChange={(event) =>
                     edit({
@@ -687,15 +800,14 @@ function ShareSettings({
             <div className={styles.sectionBar}>
               <strong>Thời hạn hiệu lực cho liên kết mới</strong>
               {expiresAt !== null && (
-                <span>Hết hạn (VN) {shareDateTime.format(expiresAt)}</span>
+                <span>Hết hạn (VN) {formatShareDateTime(expiresAt)}</span>
               )}
             </div>
             <SelectButton
               mode="single"
               layout="segmented"
-              appearance="navy"
+              appearance="outlined"
               fluid
-              className={styles.segmented}
               ariaLabel="Thời hạn hiệu lực"
               options={presets.map((preset) => ({
                 value: String(preset),
@@ -731,6 +843,7 @@ function ShareSettings({
             </small>
           </div>
           <Checkbox
+            appearance="accent"
             checked={draft.preferReuse}
             onChange={(event) =>
               edit({ ...draft, preferReuse: event.target.checked })

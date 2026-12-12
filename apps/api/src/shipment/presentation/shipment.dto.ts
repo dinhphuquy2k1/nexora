@@ -32,6 +32,19 @@ export class ShipmentQueryDto {
   })
   q?: string;
   @ApiPropertyOptional({
+    type: String,
+    format: "uuid",
+    description: "Exact linked Customer UUID within the authenticated owner",
+  })
+  customerId?: string;
+  @ApiPropertyOptional({
+    type: String,
+    maxLength: 256,
+    description:
+      "Search tracking code or product name with customerId, exclusive with q",
+  })
+  shipmentQ?: string;
+  @ApiPropertyOptional({
     type: Boolean,
     description: "Filter by whether a Customer is assigned",
   })
