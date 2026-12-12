@@ -51,11 +51,11 @@ export function shipmentError(error: unknown) {
   };
 }
 
-export const unresolvedAssignmentMessage =
-  "Chưa thể xác nhận kết quả cập nhật của kiện hàng này.";
+export const assignmentUpdateErrorMessage =
+  "Không thể cập nhật khách hàng. Vui lòng thử lại.";
 
 export const pendingAssignmentMessage =
-  "Yêu cầu cập nhật của kiện hàng này có thể vẫn đang được xử lý. Hãy tải lại dữ liệu của kiện hàng để kiểm tra.";
+  "Hãy tải lại dữ liệu trước khi thử lại.";
 
 const assignmentMessages = {
   validation: "Dữ liệu gắn khách hàng không hợp lệ. Vui lòng kiểm tra lại.",
@@ -70,8 +70,7 @@ const assignmentMessages = {
     "Liên kết khách hàng của kiện hàng đã thay đổi. Vui lòng kiểm tra dữ liệu mới nhất trước khi tiếp tục.",
   rejected:
     "Không thể cập nhật liên kết khách hàng. Vui lòng kiểm tra lại dữ liệu.",
-  unknown:
-    "Chưa thể xác định kết quả cập nhật. Hệ thống cần đối chiếu dữ liệu kiện hàng trước khi tiếp tục.",
+  unknown: assignmentUpdateErrorMessage,
 } as const;
 
 export type AssignmentFailureReason = keyof typeof assignmentMessages;
@@ -79,7 +78,6 @@ export interface AssignmentFailure {
   readonly outcome: "rejected" | "unknown";
   readonly reason: AssignmentFailureReason;
   readonly message: string;
-  readonly requestId?: string;
   readonly returnedServerError: boolean;
 }
 
@@ -122,7 +120,6 @@ export function assignmentFailure(error: unknown): AssignmentFailure {
       error.code !== "UNAUTHORIZED"
         ? "Cần xác thực lại để tiếp tục."
         : assignmentMessages[reason],
-    requestId: error instanceof ShipmentApiError ? error.requestId : undefined,
     returnedServerError:
       error instanceof ShipmentApiError &&
       error.status === 500 &&
@@ -150,7 +147,7 @@ export function formatAssignmentReconciliationError(
       return `${write} Kiện hàng hiện không khả dụng để đối chiếu.`;
     default:
       return outcome === "unknown"
-        ? unresolvedAssignmentMessage
+        ? pendingAssignmentMessage
         : `${write} Chưa thể tải dữ liệu đối chiếu.`;
   }
 }

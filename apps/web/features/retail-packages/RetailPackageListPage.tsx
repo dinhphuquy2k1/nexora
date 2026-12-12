@@ -1024,7 +1024,6 @@ export function RetailPackageListPage({
           confirmation={listAccessDenied ? null : assignment.confirmation}
           onConfirmationChange={assignment.setConfirmation}
           busy={assignment.busy}
-          reconciling={assignment.reconciliation === "reading"}
           blocked={assignment.blocked || listAccessDenied}
           submitAllowed={assignment.canSubmit && !listAccessDenied}
           errorMessage={modalErrorMessage}

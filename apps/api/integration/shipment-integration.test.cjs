@@ -1396,7 +1396,6 @@ test(
         req,
         token: tokens[0],
         otherToken: tokens[1],
-        restoreRuntime: () => provisionRuntime(url.toString(), runtimePassword),
         updateProvider: async (key, trackingCode) =>
           run(payload({ trackingCode }), key),
       });

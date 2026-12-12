@@ -9,13 +9,13 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-094
 Task Reference: docs/tasks/active/NEXORA-094-retail-customer-assignment.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-12-assignment-v3
-Reviewed baseline: 808fabb3ff0487deaa4b8fb6bc988256978aa2c4
-PR integration baseline: 808fabb3ff0487deaa4b8fb6bc988256978aa2c4
-Design Snapshot: docs/tasks/design-reviews/NEXORA-094-rev-2026-12-12-assignment-v3.md
-Design SHA-256: 604145d7b573e1d78da13f1d5e49950b09eb0e1bedd3325ec1c5824a4c484ff2
+Plan revision: rev-2026-12-12-assignment-v4
+Reviewed baseline: 6b262448a0980566a5ad0e6c37df222390ba8581
+PR integration baseline: 94590dd6702bd2e909a9b3f90924f4ed21686bb1
+Design Snapshot: docs/tasks/design-reviews/NEXORA-094-rev-2026-12-12-assignment-v4.md
+Design SHA-256: f2d63c75feffd15f1ac514ca3069e5bd2433d45bda66684862a63b244d1aa0f1
 
-The [versioned design review](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v3.md)
+The [versioned design review](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v4.md)
 records the reuse audit, domain and transaction boundaries, and test-first plan.
 
 | Component             | Existing implementations                            | Domain owner          | Reuse alternatives                     | Selected approach                                  | Rationale                                        | Risks                                        | Verification                                           |
@@ -24,12 +24,23 @@ records the reuse audit, domain and transaction boundaries, and test-first plan.
 | Runtime diagnostics   | API ErrorFilter and request finish logger           | API transport         | Raw exception or closed projection     | Allowlisted Prisma/SQL diagnostics with request ID | Trace HTTP 500 without private data              | Driver error shape can change                | Central filter test and authenticated 42501 case       |
 | Editor and recovery   | Retail controller, Customer cell and shared Overlay | Retail                | Global operation or UUID-scoped record | Park blocked presentations by Shipment UUID        | Independent recovery and exact receipt ownership | Workspace and modal races                    | Strict Mode, browser and late-result assertions        |
 
-Round 3 reuses the Health readiness port for a read-only authority check and
-the canonical Compose runtime smoke for the retained installation and E2E08.
-The Database provisioner remains the grant owner. See the versioned audit
-for alternatives, risks and verification.
+Round 4 restores connectivity-only Health and keeps the assignment path with
+Shipment. The Retail controller retains its concurrency and receipt guards
+with a simpler editor. The browser exercises a single fixture-row persistence
+error and deliberate retry in the existing authenticated smoke.
 
-Historical design revisions [v1](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v1.md) and [v2](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v2.md) retain their original audit.
+The historical [v1](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v1.md),
+[v2](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v2.md) and
+[v3](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v3.md) snapshots retain
+their original audit.
+
+| Classification | Round 4 audit                                                                                                                                                              |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KEEP           | The Shipment transaction and canonical grants, 092 Retail List scope, exact receipt guards, real permission and rollback evidence.                                         |
+| FIX            | Verify owner request diagnostics if accessible. In the disposable browser, check the existing-customer POST and safe deliberate retry against a genuine persistence error. |
+| SIMPLIFY       | The normal same-customer editor, single success notice and concise failure feedback.                                                                                       |
+| REMOVE         | Display-only state, duplicate alert and notice styles, duplicated ACL exercise and retained-upgrade orchestration from browser acceptance.                                 |
+| REVERT         | Shipment permission checks and expectations in Health.                                                                                                                     |
 
 ## Domain invariants and Tactical DDD boundaries
 
@@ -61,13 +72,10 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-Retail admits same-target completion and resumes unresolved operations from
-the affected row. The centralized HTTP filter emits allowlisted diagnostics
-for HTTP 500. Round 3 extends readiness to detect missing assignment authority under the
-restricted runtime login. A genuine server error with a correlated request ID
-and an original detail observation preserves deliberate editing. The
-authenticated Compose browser gate joins real drift, retained provisioning and
-retry in one journey.
+Retail uses the normal editor and a single success notice for assignment,
+reassignment or same-target completion. Health measures connectivity and
+storage. The central HTTP filter retains sanitized diagnostics. The
+authenticated browser smoke runs the direct failure and retry sequence.
 
 ### Canonical owners
 
@@ -112,21 +120,28 @@ retry in one journey.
 | Focused Compose browser        | E2E01–E2E08 passed in a validated Cloud project with host-packaged API/Web. Ten total POSTs included the real correlated 500, one deliberate 200 retry and the later UNCHANGED request. Two canonical retained starts preserved PostgreSQL 17.11, 21 applied migrations, credentials and the provider row. | 2026-12-12 | PASS   |
 | Retained smoke assertion order | Foundation run 48954348592 reordered the same PostgreSQL mount entries after startup. The test compared their array order. The corrected comparison keys each mount by destination and retains every mount field.                                                                                          | 2026-12-12 | FAIL   |
 
-Exact-source hosted CI, the retained startup and E2E08 evidence are recorded in
+Historical retained startup and earlier browser evidence are recorded in
 [PR #91](https://github.com/dinhphuquy2k1/nexora/pull/91). Owner-installation
 acceptance requires the actual request correlation, then a successful deliberate
 assignment and matching UI completion on the same retained installation.
 
+## Round 4 evidence
+
+| Claim                      | Evidence                                                                                                                                                                                        | Date       | Result |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Health RED                 | Against the reviewed build on PostgreSQL 17.11, the existing connectivity fixture received a false readiness result from a working administrative test connection.                              | 2026-12-12 | FAIL   |
+| Health GREEN               | The same real PostgreSQL test passed with the restored connectivity query, storage check and preserved HTTP shape.                                                                              | 2026-12-12 | PASS   |
+| Modal RED                  | The rendered same-customer case exposed the obsolete notice and differed from the ordinary submit label.                                                                                        | 2026-12-12 | FAIL   |
+| Restricted-role assignment | 27 integration tests passed, including a worker-ingested Shipment, real assignment and no-op audit, owner isolation, stale writes and a transaction rollback with the sanitized SQL diagnostic. | 2026-12-12 | PASS   |
+
 ## Limitations
 
-The reported installation and its request diagnostics are unavailable. The
-controlled permission failure establishes a reproducible mechanism and verifies
-existing provisioning. It cannot identify the original installation's state.
-The candidate adds safe HTTP diagnostics while preserving assignment semantics
-and runtime grants.
+The owner supplied request ID `8199efbc-208b-4739-97dd-03e497437630`. The original
+API log and affected installation are unavailable. Historical permission-drift
+and fixture errors establish disposable mechanisms. The reported cause remains
+unverified.
 
-The previous exact-head Foundation run 48933077557 passed on attempt 2. Its
-first Development attempt encountered a Chromium startup deadline. The Round 3
-local canonical image build exhausted the Cloud VFS disk. Hosted evidence for
-the new source and independent review disposition belong in the pull request.
-Owner review is required if an independent reviewer is unavailable.
+The previous Foundation evidence remains historical. The Round 3 local
+canonical image build exhausted the Cloud VFS disk. Current verification and
+independent review disposition belong in PR #91. Owner review is required if
+an independent reviewer is unavailable.

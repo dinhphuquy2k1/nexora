@@ -1122,10 +1122,7 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
     );
     assert.match(reassignUnconfirmed, /data-assignment-mode="reassign"/);
     assert.match(reassignUnconfirmed, /<h2[^>]*>Thay đổi khách hàng<\/h2>/);
-    assert.match(
-      reassignUnconfirmed,
-      /thay đổi khách hàng liên kết với kiện hàng trên Nexora/,
-    );
+    assert.doesNotMatch(reassignUnconfirmed, /role="note"|role="alert"/);
     assert.doesNotMatch(reassignUnconfirmed, /khách hàng sở hữu/);
     assert.match(reassignUnconfirmed, /Tôi xác nhận thay đổi khách hàng/);
     assert.match(
@@ -1205,12 +1202,15 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
         onSubmit() {},
       }),
     );
-    assert.match(
+    assert.doesNotMatch(
       sameCustomerHtml,
-      /Kiện hàng đã được liên kết với khách hàng này/,
+      /Kiện hàng đã được liên kết với khách hàng này|role="alert"/,
     );
     assert.doesNotMatch(sameCustomerHtml, /type="checkbox"|role="note"/);
-    assert.match(sameCustomerHtml, /type="submit"[^>]*><span>Hoàn tất<\/span>/);
+    assert.match(
+      sameCustomerHtml,
+      /type="submit"[^>]*><span>Thay đổi khách hàng<\/span>/,
+    );
     assert.doesNotMatch(
       sameCustomerHtml,
       /<button[^>]*disabled=""[^>]*type="submit"/,
@@ -1323,10 +1323,7 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
       }),
     );
     assert.match(busyHtml, /Đang cập nhật\.\.\./);
-    assert.match(
-      busyHtml,
-      /role="alert"[^>]*>.*Không thể cập nhật liên kết khách hàng\./s,
-    );
+    assert.doesNotMatch(busyHtml, /role="alert"/);
 
     const cellHtml = render(
       React.createElement(CustomerCell, {

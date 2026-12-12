@@ -3,14 +3,7 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { CustomerStatus, type CustomerStatusCode } from "@nexora/shared";
 import { Button, Checkbox } from "@nexora/ui";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  Link2,
-  Loader2,
-  X,
-} from "lucide-react";
+import { AlertCircle, ArrowRight, Link2, Loader2, X } from "lucide-react";
 import { RetailPackageDialog } from "./RetailPackageDialog.tsx";
 import type { RetailRow } from "./types.ts";
 import {
@@ -52,7 +45,6 @@ export interface CustomerAssignmentModalProps {
     confirmation: AssignmentConfirmation | null,
   ) => void;
   readonly busy?: boolean;
-  readonly reconciling?: boolean;
   readonly blocked?: boolean;
   readonly submitAllowed?: boolean;
   readonly errorMessage?: string | null;
@@ -156,7 +148,6 @@ export function CustomerAssignmentModal({
   confirmation,
   onConfirmationChange,
   busy = false,
-  reconciling = false,
   blocked = false,
   submitAllowed = true,
   errorMessage = null,
@@ -270,8 +261,7 @@ export function CustomerAssignmentModal({
   const trackingLabel = shipment?.trackingCode || "—";
   const sourceLabel = shipment?.carrierLabel || "—";
   const productLabel = shipment?.productName || "—";
-  const submitLabel =
-    isSameCustomer && !busy ? "Hoàn tất" : resolveSubmitLabel(mode, busy);
+  const submitLabel = resolveSubmitLabel(mode, busy);
 
   function handleDismiss() {
     if (busy) return;
@@ -382,28 +372,7 @@ export function CustomerAssignmentModal({
                   </div>
                 </dl>
 
-                {isReassign && !isSameCustomer && (
-                  <div className={styles.warningPanel} role="note">
-                    <AlertTriangle
-                      className={styles.warningIcon}
-                      aria-hidden="true"
-                    />
-                    <p className={styles.warningText}>
-                      Kiện hàng đang được liên kết với khách hàng khác. Việc xác
-                      nhận sẽ thay đổi khách hàng liên kết với kiện hàng trên
-                      Nexora.
-                    </p>
-                  </div>
-                )}
-
-                <div className={styles.pickerSection}>
-                  {picker}
-                  {isSameCustomer && (
-                    <p className={styles.sameCustomerNotice} role="status">
-                      Kiện hàng đã được liên kết với khách hàng này.
-                    </p>
-                  )}
-                </div>
+                <div className={styles.pickerSection}>{picker}</div>
 
                 {showReassignSection && selectedCustomer && (
                   <div className={styles.reassignmentSection}>
@@ -467,17 +436,18 @@ export function CustomerAssignmentModal({
               </>
             )}
 
-            {reconciling && (
-              <p role="status">Đang kiểm tra kết quả cập nhật…</p>
-            )}
-            {!reconciling && displayedErrorMessage && (
-              <div className={styles.errorAlert} role="alert">
-                <AlertCircle className={styles.errorIcon} aria-hidden="true" />
-                <span className={styles.errorText}>
-                  {displayedErrorMessage}
-                </span>
-              </div>
-            )}
+            {(!busy || hasInconsistentCustomerProjection) &&
+              displayedErrorMessage && (
+                <div className={styles.errorAlert} role="alert">
+                  <AlertCircle
+                    className={styles.errorIcon}
+                    aria-hidden="true"
+                  />
+                  <span className={styles.errorText}>
+                    {displayedErrorMessage}
+                  </span>
+                </div>
+              )}
           </div>
 
           <div className={styles.footerRegion}>

@@ -232,8 +232,9 @@ try {
   assert.equal(confirmed.completions.length, 1);
   assert.equal(confirmed.completion.action, "ASSIGNED");
   assert.equal(
-    confirmed.toast.filter((text) => text.includes("Gắn khách hàng thành công"))
-      .length,
+    confirmed.toast.filter((text) =>
+      text.includes("Cập nhật khách hàng thành công"),
+    ).length,
     1,
   );
 
@@ -795,8 +796,11 @@ try {
       assert.equal(state.phase, "idle");
       assert.equal(state.completion.writeOutcome, "unknown");
       assert.equal(state.completion.action, undefined);
-      assert.match(state.errorMessage, /lỗi hệ thống.*Vui lòng thử lại/);
-      assert.ok(state.errorMessage.includes(requestId));
+      assert.equal(
+        state.errorMessage,
+        "Không thể cập nhật khách hàng. Vui lòng thử lại.",
+      );
+      assert.ok(!state.errorMessage.includes(requestId));
       assert.deepEqual((await run("consume")).result, [false, true, false]);
       assert.equal(
         (await evaluate("window.assignmentFixture.state")).canSubmit,
@@ -806,7 +810,7 @@ try {
       assert.equal(state.phase, "blocked");
       assert.equal(state.completion, null);
       assert.equal(state.canRetryReconciliation, true);
-      assert.match(state.errorMessage, /có thể vẫn đang được xử lý/);
+      assert.match(state.errorMessage, /Hãy tải lại dữ liệu trước khi thử lại/);
       assert.ok(!state.errorMessage.includes(requestId));
     }
     const requests = httpRequests.slice(startIndex);
@@ -871,7 +875,7 @@ try {
       assert.match(
         state.errorMessage,
         outcome === "unknown"
-          ? /Chưa thể xác nhận kết quả cập nhật của kiện hàng này/
+          ? /Hãy tải lại dữ liệu trước khi thử lại/
           : /Chưa thể tải dữ liệu đối chiếu/,
       );
       assert.deepEqual(state.toast, []);

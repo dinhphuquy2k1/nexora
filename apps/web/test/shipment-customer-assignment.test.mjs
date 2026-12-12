@@ -220,19 +220,18 @@ test("failure classification uses status and code with safe messages", () => {
     [422, "OTHER", "rejected"],
     [503, "CUSTOMER_INACTIVE", "unknown"],
   ]) {
-    const failure = assignmentFailure(
-      new ShipmentApiError(status, {
-        code,
-        requestId: "req-1",
-        message: "secret",
-      }),
-    );
+    const error = new ShipmentApiError(status, {
+      code,
+      requestId: "req-1",
+      message: "secret",
+    });
+    const failure = assignmentFailure(error);
     assert.equal(failure.reason, reason);
     assert.equal(
       failure.outcome,
       reason === "unknown" ? "unknown" : "rejected",
     );
-    assert.equal(failure.requestId, "req-1");
+    assert.equal(error.requestId, "req-1");
     assert.doesNotMatch(failure.message, /secret/);
   }
   assert.equal(
@@ -324,7 +323,7 @@ test("reconciliation feedback distinguishes the write outcome from the read fail
           new ShipmentApiError(status, { message: "private" }),
         ),
         outcome === "unknown" && status === 500
-          ? "Chưa thể xác nhận kết quả cập nhật của kiện hàng này."
+          ? "Hãy tải lại dữ liệu trước khi thử lại."
           : `${prefix} ${suffix}`,
       );
     }

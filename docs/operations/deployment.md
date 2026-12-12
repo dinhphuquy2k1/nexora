@@ -40,98 +40,25 @@ Role provisioning is idempotent and fail-closed on unsafe role/custody conflicts
 
 ## Retail assignment runtime diagnostics — NEXORA-094
 
-Use the existing project name, environment file and Compose profile in a
-trusted operator terminal. Select the matching wrapper and retain the current
-volumes and credential custody.
+In a trusted terminal on the affected host, reuse the installation's existing
+Compose project, profile and environment. Match the ID of the failing
+`POST /api/shipments/customer-assignment` to the API log. This reads existing
+logs and container metadata.
 
-| Installation              | Compose wrapper `nx`                                                                                      |
-| ------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Local source              | `nx() { docker compose -p "$project" -f compose.yml "$@"; }`                                              |
-| Development               | `nx() { docker compose -p "$project" -f compose.yml -f compose.dev.yml "$@"; }`                           |
-| Approved public source    | `nx() { docker compose -p "$project" --env-file .env.public -f compose.yml -f compose.public.yml "$@"; }` |
-| Registry release template | `nx() { docker compose -p "$project" -f compose.release.yml "$@"; }`                                      |
+```sh
+request_id='8199efbc-208b-4739-97dd-03e497437630'
+docker compose logs --no-color api | grep -F -- "$request_id"
+docker compose ps -a
+docker inspect --format '{{.Image}}' "$(docker compose ps -q api)"
+```
 
-Include any original supported `--env-file` or profile flags in the chosen
-wrapper. The registry profile requires locally verified, aligned image digests
-from an authorized release. The existence of the template does not publish them.
-
-1. Reproduce one authorized, explicit assignment and record the actual
-   POST status, response action or safe code, and `x-request-id` from browser
-   Network. Record the Shipment linkage and audit fields before and after using
-   authorized reads. A later detail GET has its own request ID. Match the POST
-   UUID in the API finish log and `http_error` event. Capture only `status`,
-   `requestId`, `errorCode` and `sqlState` from the matching entry.
-2. Compare the running immutable image identities and checkout to the
-   approved source. Confirm migrate and db-runtime completed, the database
-   migration history matches that source, and the API uses the restricted
-   runtime identity. The SQL below reads catalog and migration metadata only.
-
-   ```sh
-   git rev-parse HEAD
-   nx ps -a
-   for service in migrate db-runtime api web; do
-     docker inspect --format '{{.Image}} {{.State.Status}} {{.State.ExitCode}} {{.State.FinishedAt}}' "$(nx ps -aq "$service")"
-   done
-   nx logs --no-color --tail=50 migrate db-runtime
-   nx logs --no-color --since=15m api | grep -F "$request_id"
-   nx exec -T postgres psql -X -v ON_ERROR_STOP=1 -U nexora -d nexora <<'SQL'
-   SHOW server_version;
-   SELECT migration_name, finished_at FROM _prisma_migrations
-     WHERE rolled_back_at IS NULL ORDER BY started_at;
-   SELECT rolname, rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls
-     FROM pg_roles WHERE rolname IN ('nexora_app','nexora_sync');
-   SELECT
-     has_schema_privilege('nexora_app','public','USAGE') AS schema_usage,
-     has_table_privilege('nexora_app','public.users','SELECT') AS user_read,
-     has_any_column_privilege('nexora_app','public.users','UPDATE') AS user_lock,
-     has_table_privilege('nexora_app','public.customers','SELECT') AS customer_read,
-     has_any_column_privilege('nexora_app','public.customers','UPDATE') AS customer_lock,
-     has_table_privilege('nexora_app','public.shipments','SELECT') AS shipment_read,
-     has_column_privilege('nexora_app','public.shipments','customer_id','UPDATE') AS link_update,
-     has_column_privilege('nexora_app','public.shipments','updated_by_user_id','UPDATE') AS updater_update,
-     has_column_privilege('nexora_app','public.shipments','updated_at','UPDATE') AS timestamp_update,
-     has_table_privilege('nexora_app','public.shipments','UPDATE,INSERT,DELETE') AS app_broad_write,
-     has_schema_privilege('nexora_app','public','CREATE') AS app_ddl,
-     has_column_privilege('nexora_sync','public.shipments','customer_id','UPDATE') AS worker_link,
-     has_column_privilege('nexora_sync','public.shipments','updated_by_user_id','UPDATE') AS worker_updater;
-   SELECT pg_get_userbyid(relowner) AS shipment_owner FROM pg_class
-     WHERE oid='public.shipments'::regclass;
-   SQL
-   ```
-
-   Inspect the role of the current connections with
-   `SELECT usename, application_name, count(*) FROM pg_stat_activity WHERE datname=current_database() GROUP BY 1,2;`
-   in the same administrative session while the API is serving. Confirm the
-   runtime credential mount and entrypoint meet [Runtime custody](../architecture/runtime.md).
-   Keep any local configuration inspection private. The canonical exact grant
-   checks live in `packages/database/test/shipment-sql.mjs` and
-   `packages/database/test/runtime-privilege-assertions.mjs`.
-
-3. A matched `P2010` / `42501` with missing grants and preserved linkage is
-   evidence for runtime authority drift. An old image, unapplied or failed
-   migration, wrong role or failed provisioning needs the corresponding repair.
-   A correctly correlated POST 200 requires checking the response Customer UUID,
-   ordered Shipment results and action/counts against the SDK contract. A
-   proxy or connection failure without the matching response is ambiguous.
-4. For confirmed deployment or provisioning drift, drain sync work and pause
-   other application/provisioning writers. With the original wrapper, stop
-   writers with `nx stop web api sync-worker` and also stop `ingress` first for
-   the approved public profile. Build the matching source images with
-   `nx build` (local, public or Development). For the
-   release template, pull only the verified matching images under the release
-   policy. Run the retained startup chain with `nx up --no-build -d --wait`
-   for local, Development or registry. For the public profile use
-   `nx up --no-build -d --wait ingress sync-worker`, after confirming the
-   existing TLS and MFA prerequisites. Inspect the migrate and db-runtime
-   completion and actual images again. Preserve PostgreSQL, admin/runtime/worker
-   credentials, uploads and all other named volumes throughout.
-5. Expect `/api/health/live` and `/api/health/ready` to return 200. With the
-   authorized operator and Shipment, submit an assignment in Retail. Confirm
-   HTTP 200, the resulting linkage in an authoritative GET, matching modal
-   closure and a success notification. Submit the same linked Customer only if
-   intentionally verifying `UNCHANGED`; its updater and timestamp must stay
-   fixed. Keep the owner incident open if its original cause or real acceptance
-   remains unverified.
+Add the same project, Compose files and environment switches to each command
+if the installation uses overrides. Capture the matching POST status and the
+`http_error` event's category and SQLSTATE if present. Share only those fields,
+the request ID and image ID. For evidenced provisioning drift, use the existing
+migration and role provisioning steps above and keep the same project and
+volumes. Verify the next deliberate POST and its persisted linkage through
+the Retail editor.
 
 ## PR6 local MFA cutover — NEXORA-022
 

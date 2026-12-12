@@ -2208,7 +2208,7 @@ outcomes without modifying the production Shipment read/write APIs. The
 [Task 05 runtime](#nexora-080-real-shipment-assignment-acceptance) verifies the
 actual shipment writes and runs the existing browser suites in Foundation.
 
-NEXORA-093 extends the controller and Retail runners with same-target completion,
+NEXORA-094 extends the controller and Retail runners with same-target completion,
 original-linkage protection, automatic target-observed settlement, fresh
 confirmation after a different linkage, and two independently parked Shipment
 operations. Loopback HTTP distinguishes a correlated Nexora 500 followed by
@@ -2218,10 +2218,9 @@ and no unrelated modal dismissal. The browser fixture verifies the row-local
 recovery trigger and absence of a list-wide recovery banner. PostgreSQL
 `shipment-customer-assignment.cjs` exercises a worker-ingested root with two
 same-target requests and concurrent provider refresh, then checks that a fresh
-same-target command preserves the entire row. The remediation fixture also
-removes the exact Shipment UPDATE grants in its isolated database, checks the
-genuine safe HTTP 500 and unchanged row, then repeats canonical provisioning
-and checks the committed assignment. The centralized HTTP filter test verifies
+same-target command preserves the entire row. The rollback fixture checks a
+genuine PostgreSQL failure, safe correlated HTTP 500 and unchanged rows. The
+canonical SQL suite owns the permission assertions. The centralized HTTP filter test verifies
 allowlisted error codes, SQLSTATE and request ID correlation without private
 exception data.
 
@@ -2259,25 +2258,16 @@ The [Task 01 modal runner](../../scripts/run-customer-assignment-modal-checks.mj
 
 Run `sh scripts/runtime-smoke.sh` with Docker, Chrome or Chromium, and the existing Retail and Carrier browser fixtures. Foundation release passes `NEXORA_SMOKE_NO_BUILD=1` after verifying its release images. The harness rejects pre-existing project resources, external storage, unsafe mounts and runtime topology overrides before starting Compose. The existing build-only CA secret override is supported. It checks container, volume, loopback endpoint and database ownership at startup and before assignment fixtures. Synchronization and live Uniship authorization are forced off.
 
-The browser resolves both existing authenticated actors through `GET /api/auth/session`. After the empty and read-only Retail checks, it creates four synthetic customers and five Retail shipments, including a provider-backed row. It allows only each declared single-row assignment POST and removes the exact fixture IDs before the later auth smoke.
+The browser resolves both existing authenticated actors through `GET /api/auth/session`. After the empty and read-only Retail checks, it creates four synthetic customers and five Retail shipments. It allows only each declared single-row assignment POST and removes the exact fixture IDs before the later auth smoke.
 
-| Journey  | Real verification                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| E2E01–02 | Production mouse activation, CustomerPicker reads, assign/reassign responses, persisted linkage and actor audit fields, and full reload.                                                                                                                                                                                                                                                                                                                                   |
-| E2E03–04 | A competing real assignment makes an editor stale. A database fixture transition makes a selected customer inactive. Rejected writes preserve linkage and audit fields.                                                                                                                                                                                                                                                                                                    |
-| E2E05    | Exact searches exclude foreign-owner fixtures. A controlled owner-scoped API request returns 404 and both shipments retain their linkage.                                                                                                                                                                                                                                                                                                                                  |
-| E2E06    | Chromium interrupts delivery of the genuine HTTP 200 after an independent PostgreSQL read proves the write committed. The UI observes the target with one detail GET, closes the mobile editor and refreshes the list once.                                                                                                                                                                                                                                                |
-| E2E07    | Selecting the current ACTIVE Customer sends a fresh snapshot without reassignment confirmation. The genuine HTTP response is UNCHANGED with updatedCount zero. The editor closes and the entire stored row and URL query are preserved.                                                                                                                                                                                                                                    |
-| E2E08    | In the validated disposable project, revoke the three Shipment UPDATE grants. Readiness returns 503 and liveness 200. Submit through Web and verify a real safe HTTP 500 and correlated PostgreSQL diagnostic. The fresh GET and editor preserve the original linkage and Customer selection. Upgrade through the canonical retained startup, retry deliberately and verify a real 200, committed provider linkage, one success notification and no unrelated editor lock. |
-
-The retained runtime check records PostgreSQL version, migration state,
-matching container image IDs and completed migrate → db-runtime → API/Worker
-→ Web ordering. Two startups reuse the same database, volumes, users,
-credential custody and provider fixture. E2E07 runs against the recovered row.
-Failure cleanup reapplies canonical provisioning if the injected fault remains.
-The runtime smoke stops its containers and retains named volumes. Restricted-role
-PostgreSQL HTTP integration independently verifies readiness and liveness
-during drift and after provisioning.
+| Journey  | Real verification                                                                                                                                                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E2E01–02 | Production mouse activation, CustomerPicker reads, assign/reassign responses, persisted linkage and actor audit fields, and full reload.                                                                                                                                                 |
+| E2E03–04 | A competing real assignment makes an editor stale. A database fixture transition makes a selected customer inactive. Rejected writes preserve linkage and audit fields.                                                                                                                  |
+| E2E05    | Exact searches exclude foreign-owner fixtures. A controlled owner-scoped API request returns 404 and both shipments retain their linkage.                                                                                                                                                |
+| E2E06    | Chromium interrupts delivery of the genuine HTTP 200 after an independent PostgreSQL read proves the write committed. The UI observes the target with one detail GET, closes the mobile editor and refreshes the list once.                                                              |
+| E2E07    | Selecting the current ACTIVE Customer sends a fresh snapshot without reassignment confirmation. The genuine HTTP response is UNCHANGED with updatedCount zero. The editor closes and the entire stored row and URL query are preserved.                                                  |
+| E2E08    | A fixture-row PostgreSQL constraint triggers a real safe HTTP 500 with matching request ID. The editor keeps the selected customer and shows a short error. After cleanup, one deliberate retry commits the linkage, closes the modal and refreshes the list. Other editors stay usable. |
 
 Tasks 01–04 cover modal presentation, picker reads, controller behavior and Retail composition in their existing browser suites. Backend integration owns transaction locking, atomicity and the full authorization matrix.
 

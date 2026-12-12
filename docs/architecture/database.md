@@ -240,13 +240,6 @@ Password-decrypt audit uses a separately committed INSERT before crypto/provider
 
 ## Runtime privileges — NEXORA-019 (2026-10-16)
 
-The API readiness catalog probe checks the current and login role, public schema
-usage, SELECT on users, customers and shipments, and UPDATE authority required to
-lock users and customers. It checks each Shipment UPDATE column for the linked
-Customer, updater and timestamp. The probe reads no Shipment rows and acquires
-no business row locks. Full negative privilege and Worker custody assertions
-remain in the canonical database permission suite. `db-runtime` owns the grants.
-
 Schema ownership and migrations remain with bootstrap/admin nexora. A trusted post-migration job provisions LOGIN nexora_app with NOINHERIT, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION and NOBYPASSRLS, no role membership or object ownership. Role provisioning is serialized cluster-wide via `LOCK TABLE pg_authid IN EXCLUSIVE MODE` with bounded transaction lock and statement timeouts (`SET LOCAL lock_timeout='10s'`, `statement_timeout='30s'`), safely preventing catalog update conflicts (`tuple concurrently updated`) across parallel disposable test databases while allowing client authentication reads to proceed without delay. Unsafe pre-existing role/membership/ownership conflicts stop provisioning without deleting data. This is operational role provisioning, not a schema migration; the eight historical migrations remain unchanged.
 
 ### Cluster-global role isolation vs database-local isolation

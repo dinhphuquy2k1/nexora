@@ -11,23 +11,8 @@ export class DatabaseAdapter implements FileCatalog {
   }
   async isReady(): Promise<boolean> {
     try {
-      // One catalog probe under the actual API login, using the authority
-      // provisioned by db-runtime. This does not lock or read business rows.
-      const [result] = await this.client.$queryRaw<{ compatible: boolean }[]>`
-        SELECT (
-          current_user = 'nexora_app' AND session_user = current_user
-          AND pg_catalog.has_schema_privilege('public', 'USAGE')
-          AND pg_catalog.has_table_privilege('public.users', 'SELECT')
-          AND pg_catalog.has_any_column_privilege('public.users', 'UPDATE')
-          AND pg_catalog.has_table_privilege('public.customers', 'SELECT')
-          AND pg_catalog.has_any_column_privilege('public.customers', 'UPDATE')
-          AND pg_catalog.has_table_privilege('public.shipments', 'SELECT')
-          AND pg_catalog.has_column_privilege('public.shipments', 'customer_id', 'UPDATE')
-          AND pg_catalog.has_column_privilege('public.shipments', 'updated_by_user_id', 'UPDATE')
-          AND pg_catalog.has_column_privilege('public.shipments', 'updated_at', 'UPDATE')
-        ) AS compatible
-      `;
-      return result?.compatible === true;
+      await this.client.$queryRaw`SELECT 1`;
+      return true;
     } catch {
       return false;
     }

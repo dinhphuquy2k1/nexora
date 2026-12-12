@@ -5,18 +5,7 @@ const { LogisticsStage } = require("@nexora/shared/shipment");
 
 module.exports = async function verifyAssignmentRemediation(
   t,
-  {
-    db,
-    owner,
-    other,
-    customer,
-    post,
-    command,
-    req,
-    base,
-    restoreRuntime,
-    updateProvider,
-  },
+  { db, owner, other, customer, post, command, req },
 ) {
   const target = await customer(owner, "Review active assignment");
   const readRows = (rows) =>
@@ -28,105 +17,6 @@ module.exports = async function verifyAssignmentRemediation(
     id,
     expectedCustomerId: customerId,
   });
-
-  await t.test(
-    "canonical provisioning repairs missing assignment grants in the same database",
-    async (context) => {
-      const diagnostic = context.mock.method(console, "error");
-      const trackingCode = "remediation-retained-acl";
-      await updateProvider(trackingCode, trackingCode);
-      const shipment = await db.shipment.findFirstOrThrow({
-        where: { ownerUserId: owner.id, trackingCode },
-      });
-      assert.ok(shipment.sourceIdentityId);
-      assert.equal(shipment.customerId, null);
-      const permission = async () => {
-        const [result] = await db.$queryRaw`
-        SELECT
-          has_column_privilege('nexora_app', 'shipments', 'customer_id', 'UPDATE') AS link,
-          has_column_privilege('nexora_app', 'shipments', 'updated_by_user_id', 'UPDATE') AS actor,
-          has_column_privilege('nexora_app', 'shipments', 'updated_at', 'UPDATE') AS stamp,
-          has_table_privilege('nexora_app', 'shipments', 'UPDATE') AS broad
-      `;
-        return result;
-      };
-      const expectedPrivileges = {
-        link: true,
-        actor: true,
-        stamp: true,
-        broad: false,
-      };
-      assert.deepEqual(await permission(), expectedPrivileges);
-      const checkHealth = async (expected) => {
-        const live = await fetch(base + "/api/health/live");
-        assert.equal(live.status, 200);
-        assert.deepEqual(await live.json(), { status: "ok" });
-        const ready = await fetch(base + "/api/health/ready");
-        assert.equal(ready.status, expected ? 200 : 503);
-        assert.deepEqual(await ready.json(), {
-          status: expected ? "ok" : "unavailable",
-          checks: { database: expected, storage: true },
-          ...(!expected && {
-            code: "NOT_READY",
-            message: "Dịch vụ chưa sẵn sàng",
-            requestId: ready.headers.get("x-request-id"),
-          }),
-        });
-      };
-      await checkHealth(true);
-      const assignment = command([entry(shipment)], target.id);
-      try {
-        // Only this integration suite's newly migrated disposable database is affected.
-        await db.$executeRaw`
-        REVOKE UPDATE(customer_id, updated_by_user_id, updated_at)
-        ON public.shipments FROM nexora_app
-      `;
-        assert.deepEqual(await permission(), {
-          link: false,
-          actor: false,
-          stamp: false,
-          broad: false,
-        });
-        await checkHealth(false);
-        const failed = await post(assignment);
-        assert.equal(failed.status, 500);
-        assert.match(failed.requestId, /^[\da-f-]{36}$/i);
-        assert.deepEqual(failed.body, {
-          code: "INTERNAL_ERROR",
-          message: "Lỗi hệ thống",
-          requestId: failed.requestId,
-        });
-        assert.deepEqual(
-          diagnostic.mock.calls
-            .map(({ arguments: [log] }) => JSON.parse(log))
-            .find(({ requestId }) => requestId === failed.requestId),
-          {
-            level: "error",
-            event: "http_error",
-            status: 500,
-            requestId: failed.requestId,
-            errorCode: "P2010",
-            sqlState: "42501",
-          },
-        );
-        assert.deepEqual(await readRows([shipment]), [shipment]);
-      } finally {
-        await restoreRuntime();
-      }
-
-      assert.deepEqual(await permission(), expectedPrivileges);
-      await checkHealth(true);
-      assert.deepEqual(await readRows([shipment]), [shipment]);
-      const restored = await post(assignment);
-      assert.equal(restored.status, 200, JSON.stringify(restored.body));
-      assert.deepEqual(restored.body.results, [
-        { shipmentId: shipment.id, action: "ASSIGNED" },
-      ]);
-      const [linked] = await readRows([shipment]);
-      assert.equal(linked.customerId, target.id);
-      assert.equal(linked.updatedByUserId, owner.id);
-    },
-  );
 
   await t.test(
     "assignment accepts 100 in request order and rejects 101 without writes",
@@ -185,7 +75,8 @@ module.exports = async function verifyAssignmentRemediation(
 
   await t.test(
     "PostgreSQL AFTER UPDATE failure rolls back every assignment and keeps the HTTP error safe",
-    async () => {
+    async (context) => {
+      const diagnostic = context.mock.method(console, "error");
       const former = await customer(owner, "Review rollback former");
       const rows = [null, former.id, null].map((customerId, i) => ({
         id: randomUUID(),
@@ -224,6 +115,20 @@ module.exports = async function verifyAssignmentRemediation(
         assert.equal(failed.body.code, "INTERNAL_ERROR");
         assert.equal(failed.body.message, "Lỗi hệ thống");
         assert.match(failed.body.requestId, /^[\da-f-]{36}$/i);
+        assert.equal(failed.body.requestId, failed.requestId);
+        assert.deepEqual(
+          diagnostic.mock.calls
+            .map(({ arguments: [log] }) => JSON.parse(log))
+            .find(({ requestId }) => requestId === failed.requestId),
+          {
+            level: "error",
+            event: "http_error",
+            requestId: failed.requestId,
+            status: 500,
+            errorCode: "P2010",
+            sqlState: "P0001",
+          },
+        );
         assert.deepEqual(await readRows(rows), before);
       } finally {
         try {

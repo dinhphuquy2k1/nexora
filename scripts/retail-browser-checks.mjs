@@ -3785,9 +3785,7 @@ export async function verifyRetailBrowser({
           assert.equal(lifecycle[1].customerId, third);
           assert.ok(
             toasts.every(({ message }) =>
-              message.includes(
-                "Liên kết khách hàng hiện tại của kiện hàng đã thay đổi",
-              ),
+              message.includes("Thông tin khách hàng đã được làm mới."),
             ),
           );
         }
@@ -3871,12 +3869,10 @@ export async function verifyRetailAssignmentE2E({
   readShipment,
   readCustomer,
   deactivateTarget,
-  induceAssignmentDrift,
-  readAssignmentDiagnostic,
-  restoreAssignmentRuntime,
+  withAssignmentFailure,
 }) {
   const [a, b, c, foreign] = customers;
-  const [s1, s2, s3, s4, providerShipment] = shipments;
+  const [s1, s2, s3, s4, retryShipment] = shipments;
   const endpoint = "/api/shipments/customer-assignment";
   const input = "dialog[open] input[role=combobox]";
   const submit = "dialog[open] button[type=submit]";
@@ -4494,72 +4490,65 @@ export async function verifyRetailAssignmentE2E({
     observingToasts = false;
 
     phase("E2E08");
-    const beforeFault = assertState(providerShipment, null);
-    assert.equal(beforeFault.provider, "uniship");
-    assert.ok(isUuid(beforeFault.source_identity_id));
-    await load(providerShipment.tracking.slice(0, -1));
+    const beforeFault = assertState(retryShipment, null);
+    await load(retryShipment.tracking.slice(0, -1));
     const query = await evaluate("location.search");
-    await open(providerShipment);
+    await open(retryShipment);
     await searchPicker(b);
     await watchToasts();
     const beforeFailureReads = reads.length;
     const beforeFailureAttempts = attempts;
-    await induceAssignmentDrift();
-    await mutate(
-      {
-        scenario: "E2E08-failure",
-        body: command(providerShipment, b, null),
-        status: 500,
-        code: "INTERNAL_ERROR",
-      },
-      () => pointer(submit),
+    await withAssignmentFailure(() =>
+      mutate(
+        {
+          scenario: "E2E08-failure",
+          body: command(retryShipment, b, null),
+          status: 500,
+          code: "INTERNAL_ERROR",
+        },
+        () => pointer(submit),
+      ),
     );
-    const failedResponse = responses.at(-1);
-    const diagnostic = readAssignmentDiagnostic(failedResponse.requestId);
-    assert.deepEqual(assertState(providerShipment, null), beforeFault);
+    const { requestId } = responses.at(-1);
+    assert.deepEqual(assertState(retryShipment, null), beforeFault);
     const observedOriginal = () =>
       reads
         .slice(beforeFailureReads)
-        .filter(({ url }) => url.pathname === detailPath(providerShipment));
+        .filter(({ url }) => url.pathname === detailPath(retryShipment));
     await until(
       () => observedOriginal().length === 1,
       "authoritative detail GET after real 500",
     );
-    await until(`${textHas("dialog[open] [role=alert]", "Vui lòng thử lại.")} &&
-      ${textHas("dialog[open] [role=alert]", failedResponse.requestId)} &&
+    await until(`document.querySelector('dialog[open] [role=alert]')?.textContent.trim() === "Không thể cập nhật khách hàng. Vui lòng thử lại." &&
+      !document.querySelector('dialog[open]').textContent.includes(${JSON.stringify(requestId)}) &&
       ${textHas("dialog[open] [data-selected-overlay]", b.name)} &&
       ${textHas("dialog[open] [data-selected-overlay]", readCustomer(b.id).code)} &&
       document.querySelector(${JSON.stringify(input)})?.disabled === false &&
       document.querySelector(${JSON.stringify(submit)})?.disabled === false`);
     const detail = await readResponse(observedOriginal()[0]);
-    assert.equal(detail.shipment.id, providerShipment.id);
+    assert.equal(detail.shipment.id, retryShipment.id);
     assert.equal(detail.shipment.customerId, null);
     assert.equal(await evaluate("window.__assignmentToastCount()"), 0);
     assert.equal(await evaluate(noRecoveryBanner), true);
     assert.equal(attempts, beforeFailureAttempts + 1);
 
-    const retainedUpgrade = await restoreAssignmentRuntime();
-    assert.deepEqual(assertState(providerShipment, null), beforeFault);
-    assert.equal(attempts, beforeFailureAttempts + 1);
-    assert.equal(observedOriginal().length, 1);
-    assert.equal(await evaluate("window.__assignmentToastCount()"), 0);
     await mutate(
       {
         scenario: "E2E08-retry",
-        body: command(providerShipment, b, null),
+        body: command(retryShipment, b, null),
         status: 200,
         action: "ASSIGNED",
       },
       () => pointer(submit),
     );
     await until("!document.querySelector('dialog[open]')");
-    await shown(providerShipment, b);
-    const recovered = assertWrite(providerShipment, b, beforeFault);
+    await shown(retryShipment, b);
+    const recovered = assertWrite(retryShipment, b, beforeFault);
     await until("window.__assignmentToastCount() === 1");
     await until(
       textHas(
         '[data-toast-id^="shipment-assignment-"]',
-        "Gắn khách hàng thành công.",
+        "Cập nhật khách hàng thành công.",
       ),
     );
     assert.equal(await evaluate(noRecoveryBanner), true);
@@ -4569,7 +4558,7 @@ export async function verifyRetailAssignmentE2E({
     assert.equal(attempts, beforeFailureAttempts + 2);
     assert.equal(await evaluate("window.__assignmentToastCount()"), 1);
     record("E2E08", recovered, {
-      diagnostic,
+      requestId,
       originalReadCount: 1,
       retainedSelection: true,
       editableAfterServerError: true,
@@ -4578,29 +4567,29 @@ export async function verifyRetailAssignmentE2E({
       noRecoveryBanner: true,
       unrelatedEditorOpened: true,
       noticeCount: 1,
-      retainedUpgrade,
     });
     await evaluate("window.__stopAssignmentToastObserver(); true");
     observingToasts = false;
 
     phase("E2E07");
-    await open(providerShipment, true);
+    await open(retryShipment, true);
     await searchPicker(b);
-    await until(`document.querySelector(${JSON.stringify(submit)})?.textContent.includes('Hoàn tất') &&
+    await until(`document.querySelector(${JSON.stringify(submit)})?.textContent.includes('Thay đổi khách hàng') &&
       !document.querySelector(${JSON.stringify(submit)}).disabled &&
-      !document.querySelector('dialog[open] input[type=checkbox], dialog[open] [role=note]')`);
+      !document.querySelector('dialog[open] input[type=checkbox], dialog[open] [role=note], dialog[open] [role=alert]') &&
+      !document.querySelector('dialog[open]').textContent.includes('Kiện hàng đã được liên kết với khách hàng này')`);
     await mutate(
       {
         scenario: "E2E07",
-        body: command(providerShipment, b, b.id),
+        body: command(retryShipment, b, b.id),
         status: 200,
         action: "UNCHANGED",
       },
       () => pointer(submit),
     );
     await until("!document.querySelector('dialog[open]')");
-    await shown(providerShipment, b);
-    assert.deepEqual(assertState(providerShipment, b.id), recovered);
+    await shown(retryShipment, b);
+    assert.deepEqual(assertState(retryShipment, b.id), recovered);
     assert.equal(await evaluate("location.search"), query);
     assert.equal(
       await evaluate(

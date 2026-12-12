@@ -17,7 +17,7 @@ import { createSmokeChecks } from "./smoke-checks.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -273,152 +273,6 @@ const sql = (command, postgresId) => {
     );
   return result.stdout.trim();
 };
-const assignmentGrants = `SELECT
-  has_column_privilege('nexora_app', 'public.shipments', 'customer_id', 'UPDATE'),
-  has_column_privilege('nexora_app', 'public.shipments', 'updated_by_user_id', 'UPDATE'),
-  has_column_privilege('nexora_app', 'public.shipments', 'updated_at', 'UPDATE'),
-  has_table_privilege('nexora_app', 'public.shipments', 'UPDATE'),
-  has_column_privilege('nexora_sync', 'public.shipments', 'customer_id', 'UPDATE'),
-  has_column_privilege('nexora_sync', 'public.shipments', 'updated_by_user_id', 'UPDATE')`;
-const restrictedAssignmentGrants = "t|t|t|f|f|f";
-
-async function assignmentHealth(baseUrl, ready) {
-  for (const [path, expected] of [
-    ["live", true],
-    ["ready", ready],
-  ]) {
-    const response = await fetch(baseUrl + "/api/health/" + path, {
-      signal: AbortSignal.timeout(5000),
-    });
-    assert.equal(response.status, expected ? 200 : 503);
-    const body = await response.json();
-    assert.deepEqual(
-      body,
-      path === "live"
-        ? { status: "ok" }
-        : {
-            status: ready ? "ok" : "unavailable",
-            checks: { database: ready, storage: true },
-            ...(!ready && {
-              code: "NOT_READY",
-              message: "Dịch vụ chưa sẵn sàng",
-              requestId: response.headers.get("x-request-id"),
-            }),
-          },
-    );
-  }
-}
-
-function assignmentService(service) {
-  const id = docker([...compose, "ps", "-aq", service]);
-  assert.match(id, /^[a-f0-9]{64}$/);
-  return JSON.parse(docker(["inspect", id]))[0];
-}
-
-async function verifyAssignmentUpgrade({ context, db, snapshot, before }) {
-  // The release images are already built by the enclosing smoke. Reuse them,
-  // keeping the same project, environment and mounts for a retained startup.
-  const run = (args, timeout = 30_000) => {
-    const result = spawnSync("docker", [...compose, ...args], {
-      stdio: "ignore",
-      timeout,
-    });
-    assert.equal(result.status, 0, "Disposable Compose " + args[0]);
-  };
-  const services = [
-    "postgres",
-    "migrate",
-    "db-runtime",
-    "api",
-    "web",
-    "sync-worker",
-  ];
-  const inventory = () =>
-    Object.fromEntries(services.map((name) => [name, assignmentService(name)]));
-  const initial = inventory();
-  const provenance = (state) =>
-    Object.fromEntries(services.map((name) => [name, state[name].Image]));
-  const earlier = (first, later) =>
-    assert.ok(
-      Date.parse(first) <= Date.parse(later),
-      "Canonical retained startup order",
-    );
-  const verify = async (state) => {
-    const migration = state.migrate.State;
-    const runtime = state["db-runtime"].State;
-    assert.equal(migration.ExitCode, 0);
-    assert.equal(runtime.ExitCode, 0);
-    assert.ok(
-      Date.parse(migration.FinishedAt) >
-        Date.parse(initial.migrate.State.FinishedAt),
-    );
-    earlier(migration.FinishedAt, runtime.StartedAt);
-    earlier(runtime.FinishedAt, state.api.State.StartedAt);
-    earlier(runtime.FinishedAt, state["sync-worker"].State.StartedAt);
-    earlier(state.api.State.StartedAt, state.web.State.StartedAt);
-    assert.equal(state.migrate.Image, state["db-runtime"].Image);
-    assert.equal(state.api.Image, state["sync-worker"].Image);
-    assert.deepEqual(provenance(state), provenance(initial));
-    assert.equal(state.postgres.Id, context.postgres);
-    const mountsByDestination = (postgres) =>
-      Object.fromEntries(
-        postgres.Mounts.map((mount) => [mount.Destination, mount]),
-      );
-    assert.equal(state.postgres.Mounts.length, initial.postgres.Mounts.length);
-    assert.deepEqual(
-      mountsByDestination(state.postgres),
-      mountsByDestination(initial.postgres),
-    );
-    assert.equal(db(assignmentGrants), restrictedAssignmentGrants);
-    // Compare credential fingerprints and private fixture state only in memory.
-    assert.ok(
-      snapshot() === before,
-      "Existing custody and fixture rows must be preserved",
-    );
-    await assignmentHealth(context.baseUrl, true);
-  };
-  const start = () => {
-    run(["stop", "web", "api", "sync-worker"]);
-    run(["up", "--no-build", "-d", "--wait", "--wait-timeout", "180"], 190_000);
-    return inventory();
-  };
-
-  const restored = start();
-  await verify(restored);
-  const repeated = start();
-  await verify(repeated);
-  for (const name of ["migrate", "db-runtime"]) {
-    assert.ok(
-      Date.parse(repeated[name].State.FinishedAt) >
-        Date.parse(restored[name].State.FinishedAt),
-    );
-  }
-  const [postgresVersion, migrationCount, latestMigration] = db(`SELECT
-    current_setting('server_version'),
-    count(*),
-    max(migration_name)
-    FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`).split(
-    "|",
-  );
-  const evidence = {
-    project: context.project,
-    profile: "canonical",
-    imageIds: provenance(repeated),
-    postgresVersion,
-    migrationCount: Number(migrationCount),
-    latestMigration,
-    runtimeRole: "nexora_app",
-    startupOrder: true,
-    samePostgresAndVolumes: true,
-    credentialsAndRowsPreserved: true,
-    repeated: true,
-  };
-  console.log(
-    "RETAIL_ASSIGNMENT_RETAINED_UPGRADE_PASS",
-    JSON.stringify(evidence),
-  );
-  return evidence;
-}
 
 try {
   checks.step("BROWSER_LAUNCH");
@@ -1240,10 +1094,6 @@ try {
         owner: n === 3 ? foreign.id : actor.id,
       }),
     );
-    const providerShipment = shipments[4];
-    const providerSource = randomUUID();
-    const providerKey = "fixture:" + providerShipment.id;
-    const providerHash = createHash("sha256").update(providerKey).digest("hex");
     const customerIds = customers.map(({ id }) => `'${id}'`).join(",");
     const shipmentIds = shipments.map(({ id }) => `'${id}'`).join(",");
     db(`BEGIN;
@@ -1251,43 +1101,7 @@ try {
       VALUES ${customers.map((c) => `('${c.id}','${c.owner}','${c.owner}','${c.name}','${c.phone}',now())`).join(",")};
       INSERT INTO shipments(id,owner_user_id,tracking_code,shipment_kind,customer_id,updated_at)
       VALUES ${shipments.map((s) => `('${s.id}','${s.owner}','${s.tracking}','RETAIL_PARCEL',${s.customer ? `'${s.customer}'` : "NULL"},now())`).join(",")};
-      INSERT INTO sync_source_identities
-        (id,owner_user_id,provider,external_account_id,sync_type,source_key_scheme,source_key,source_key_hash)
-        VALUES ('${providerSource}','${actor.id}','uniship','runtime-fixture','SHIPMENT',
-                'UNISHIP_SHIPMENT_ID_V1','${providerKey}','${providerHash}');
-      UPDATE shipments SET provider='uniship',source_identity_id='${providerSource}'
-        WHERE id='${providerShipment.id}';
       COMMIT;`);
-    const snapshot = () =>
-      [
-        db(`SELECT (pg_control_system()).system_identifier,
-        (SELECT md5(string_agg(row_to_json(u)::text, ',' ORDER BY u.user_id))
-          FROM user_credentials u WHERE u.user_id IN ('${actor.id}','${foreign.id}')),
-        (SELECT md5(string_agg(row_to_json(u)::text, ',' ORDER BY u.id))
-          FROM users u WHERE u.id IN ('${actor.id}','${foreign.id}')),
-        (SELECT md5(row_to_json(s)::text) FROM shipments s WHERE s.id='${providerShipment.id}'),
-        (SELECT md5(row_to_json(s)::text) FROM sync_source_identities s WHERE s.id='${providerSource}')`),
-        docker([
-          "exec",
-          assignmentE2E.postgres,
-          "sha256sum",
-          "/config/postgres_password",
-        ]),
-        docker([
-          "exec",
-          assignmentService("api").Id,
-          "sha256sum",
-          "/runtime-config/postgres_app_password",
-        ]),
-        docker([
-          "exec",
-          assignmentService("sync-worker").Id,
-          "sha256sum",
-          "/sync-config/postgres_sync_password",
-        ]),
-      ].join("\n");
-    let drifted = false;
-    let previous;
     let phaseFailure;
     try {
       await verifyRetailAssignmentE2E({
@@ -1313,61 +1127,18 @@ try {
             ),
           );
         },
-        induceAssignmentDrift: async () => {
-          await validateAssignmentRuntime(assignmentE2E, baseUrl);
-          assert.equal(db(assignmentGrants), restrictedAssignmentGrants);
-          previous = snapshot();
-          drifted = true;
-          db(`REVOKE UPDATE(customer_id, updated_by_user_id, updated_at)
-              ON public.shipments FROM nexora_app`);
-          assert.equal(db(assignmentGrants), "f|f|f|f|f|f");
-          await assignmentHealth(baseUrl, false);
-        },
-        readAssignmentDiagnostic: (requestId) => {
-          assert.ok(isUuid(requestId));
-          const logs = spawnSync(
-            "docker",
-            ["logs", "--tail", "80", assignmentE2E.api],
-            {
-              encoding: "utf8",
-              timeout: 15_000,
-            },
-          );
-          assert.equal(logs.status, 0);
-          const entries = (logs.stdout + logs.stderr)
-            .split("\n")
-            .flatMap((line) => {
-              try {
-                return [JSON.parse(line)];
-              } catch {
-                return [];
-              }
-            })
-            .filter(
-              (entry) =>
-                entry.event === "http_error" && entry.requestId === requestId,
+        withAssignmentFailure: async (submit) => {
+          const { id } = shipments[4];
+          // The validated disposable project owns this fixture and constraint.
+          db(`ALTER TABLE public.shipments ADD CONSTRAINT e2e_assignment_failure
+              CHECK (id <> '${id}'::uuid OR customer_id IS NULL) NOT VALID`);
+          try {
+            await submit();
+          } finally {
+            db(
+              "ALTER TABLE public.shipments DROP CONSTRAINT e2e_assignment_failure",
             );
-          assert.deepEqual(entries, [
-            {
-              level: "error",
-              event: "http_error",
-              requestId,
-              status: 500,
-              errorCode: "P2010",
-              sqlState: "42501",
-            },
-          ]);
-          return entries[0];
-        },
-        restoreAssignmentRuntime: async () => {
-          const result = await verifyAssignmentUpgrade({
-            context: assignmentE2E,
-            db,
-            snapshot,
-            before: previous,
-          });
-          drifted = false;
-          return result;
+          }
         },
         deactivateTarget: () =>
           db(
@@ -1378,26 +1149,8 @@ try {
       phaseFailure = error;
     }
     try {
-      if (drifted) {
-        const job = assignmentService("db-runtime");
-        assert.equal(
-          job.Config.Labels["com.docker.compose.project"],
-          assignmentE2E.project,
-        );
-        assert.equal(
-          job.Config.Labels["com.docker.compose.service"],
-          "db-runtime",
-        );
-        docker(["start", "-a", job.Id]);
-        assert.equal(db(assignmentGrants), restrictedAssignmentGrants);
-      }
-    } catch (error) {
-      phaseFailure ??= error;
-      console.error("Disposable runtime grant cleanup failed");
-    }
-    try {
       db(
-        `BEGIN; DELETE FROM shipments WHERE id IN (${shipmentIds}); DELETE FROM sync_source_identities WHERE id='${providerSource}'; DELETE FROM customers WHERE id IN (${customerIds}); COMMIT;`,
+        `BEGIN; DELETE FROM shipments WHERE id IN (${shipmentIds}); DELETE FROM customers WHERE id IN (${customerIds}); COMMIT;`,
       );
     } catch (error) {
       if (!phaseFailure) throw error;

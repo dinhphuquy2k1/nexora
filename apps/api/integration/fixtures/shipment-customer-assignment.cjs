@@ -4,17 +4,7 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 module.exports = async function verifyShipmentCustomerAssignment(
   t,
-  {
-    db,
-    owner,
-    other,
-    base,
-    req,
-    token,
-    otherToken,
-    updateProvider,
-    restoreRuntime,
-  },
+  { db, owner, other, base, req, token, otherToken, updateProvider },
 ) {
   await t.test(
     "Shipment Customer assignment over HTTP with owner scope and atomic optimistic updates",
@@ -364,9 +354,6 @@ module.exports = async function verifyShipmentCustomerAssignment(
         post,
         command,
         req,
-        base,
-        restoreRuntime,
-        updateProvider,
       });
       const disabled = await changeWhileAssignmentWaits(
         () =>

@@ -25,7 +25,7 @@ test("migrated PostgreSQL, original file catalog and HTTP errors", async () => {
   let app;
   let blob;
   try {
-    assert.equal(await db.isReady(), false, "admin login is incompatible");
+    assert.equal(await db.isReady(), true);
     const files = new FilesService(new LocalStorage(root), db);
     blob = await files.save(Buffer.from("source workbook bytes"));
     assert.equal(
@@ -42,9 +42,9 @@ test("migrated PostgreSQL, original file catalog and HTTP errors", async () => {
     await app.listen(0, "127.0.0.1");
     const url = await app.getUrl();
     let res = await fetch(url + "/api/health/ready");
-    assert.equal(res.status, 503);
+    assert.equal(res.status, 200);
     assert.deepEqual((await res.json()).checks, {
-      database: false,
+      database: true,
       storage: true,
     });
     res = await fetch(url + "/api/nonexistent?api_key=never-log-this", {

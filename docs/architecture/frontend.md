@@ -673,25 +673,15 @@ explicit confirmation tuple. A synchronous write guard and ownership checks on
 workspace epoch, modal session, operation and read attempt fence duplicate
 submissions and late results.
 
-The controller retains three POST outcomes: confirmed, rejected and unknown.
-The owner-scoped Shipment detail GET independently observes linkage. Each
-reconciliation runs one GET. A failed read keeps that Shipment protected.
-The original linkage can be observed before a delayed POST acquires its lock.
-When an unknown POST returns Nexora's HTTP 500 with a matching request UUID
-in the header and envelope, the handler has finished. If the subsequent GET
-still sees the original linkage, the editor can retry deliberately using that
-fresh snapshot while retaining the unknown POST outcome. The local message
-offers a deliberate retry and shows the correlated request ID for support.
-The handler has awaited its transaction before emitting the error. Request
-correlation establishes response provenance and the timing of reconciliation.
-An ambiguous response followed by the original linkage retains the Shipment's
-write guard; the editor explains that the request may still be processing.
-Desktop and mobile rows expose a local action that reopens the recovery editor
-and permits a deliberate GET retry. Dismissing that editor parks its state by
-normalized Shipment UUID in the mounted controller. Other Shipments can open
-their own editors. Reopening a protected Shipment resumes its stored operation.
-Workspace replacement or teardown discards the mounted controller's records.
-Recovery sends no automatic POST or background GET.
+The controller distinguishes confirmed, rejected and unknown outcomes. The
+owner-scoped detail GET reads the current linkage once per reconciliation
+attempt. After a correlated Nexora HTTP 500, an original linkage read permits
+an explicit retry. A genuinely ambiguous POST remains guarded for that
+Shipment while the original linkage is still observed. Desktop and mobile
+cells reopen the affected editor for a read retry. Other Shipments remain
+editable. The workspace scope protects newer editors and discards old
+operations on teardown. Errors use concise local feedback and the request ID
+remains in the HTTP diagnostics.
 
 An unknown POST whose target linkage is observed settles with informational
 feedback about the observed state. If the observed linkage differs from both
@@ -705,7 +695,7 @@ The page consumes a completion receipt once by exact workspace epoch and
 operation ID, then runs the existing background list refresh against the current
 query. Confirmed writes and observed targets close the matching Shipment and
 presentation session and return focus to `#retail-packages-heading`. Confirmed
-writes with a different current linkage display informational feedback. List
+writes with a different current linkage display informational feedback. A successful assignment, reassignment or same-customer completion uses the same short success notice. A same-customer selection uses the normal editor controls. Actual reassignment retains the existing confirmation. List
 read failure retains the accepted rows and the confirmed write outcome and
 offers a list read retry. Refresh preserves filters, pagination and manual row
 selection within the accepted read scope.

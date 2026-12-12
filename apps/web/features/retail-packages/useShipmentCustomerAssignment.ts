@@ -12,6 +12,7 @@ import type {
 import { shipmentApi, type ShipmentApi } from "./api.ts";
 import {
   assignmentFailure,
+  assignmentUpdateErrorMessage,
   formatAssignmentReconciliationError,
   ShipmentApiError,
   pendingAssignmentMessage,
@@ -47,8 +48,6 @@ export type AssignmentOperationIdentity = {
 type Operation = {
   readonly identity: AssignmentOperationIdentity;
   readonly command: ShipmentCustomerAssignment;
-  readonly submittedSnapshot: CustomerAssignmentShipment;
-  readonly acceptedConfirmation: AssignmentConfirmation | null;
 };
 export type AssignmentCompletion = Omit<
   AssignmentOperationIdentity,
@@ -71,7 +70,6 @@ type Recovery = Pick<
   | "selectedCustomer"
   | "writeOutcome"
   | "returnedServerError"
-  | "serverErrorRequestId"
   | "reconciliation"
   | "observation"
   | "errorMessage"
@@ -90,7 +88,6 @@ interface State {
   phase: AssignmentPhase;
   writeOutcome: AssignmentWriteOutcome | null;
   returnedServerError: boolean;
-  serverErrorRequestId?: string;
   reconciliation: AssignmentReconciliation;
   observation: AssignmentObservation | null;
   errorMessage: string | null;
@@ -129,11 +126,8 @@ const initial: State = {
 
 const changedLinkageMessage = "Liên kết khách hàng của kiện hàng đã thay đổi.";
 
-const successMessages: Record<ShipmentAssignmentAction, string> = {
-  ASSIGNED: "Gắn khách hàng thành công.",
-  REASSIGNED: "Cập nhật khách hàng thành công.",
-  UNCHANGED: "Kiện hàng đã được liên kết với khách hàng này.",
-};
+const successMessage = "Cập nhật khách hàng thành công.";
+const refreshedMessage = "Thông tin khách hàng đã được làm mới.";
 
 function isBusy(state: State): boolean {
   return state.phase === "writing" || state.phase === "reconciling";
@@ -289,7 +283,6 @@ export function useShipmentCustomerAssignment({
         selectedCustomer: live.selectedCustomer,
         writeOutcome: live.writeOutcome,
         returnedServerError: live.returnedServerError,
-        serverErrorRequestId: live.serverErrorRequestId,
         reconciliation: live.reconciliation,
         observation: live.observation,
         errorMessage: live.errorMessage,
@@ -463,12 +456,8 @@ export function useShipmentCustomerAssignment({
     if (live.writeOutcome === "unknown") {
       if (observation === "different-observed")
         errorMessage = changedLinkageMessage;
-      if (observation === "original-observed") {
-        const action = shipment.customerId === null ? "gắn" : "đổi";
-        errorMessage = `Không thể ${action} khách hàng do lỗi hệ thống. Vui lòng thử lại. Nếu lỗi tiếp tục xảy ra, hãy liên hệ quản trị viên.`;
-        if (live.serverErrorRequestId)
-          errorMessage += ` Mã yêu cầu ${live.serverErrorRequestId}.`;
-      }
+      if (observation === "original-observed")
+        errorMessage = assignmentUpdateErrorMessage;
     }
     publish({
       ...observed,
@@ -483,19 +472,12 @@ export function useShipmentCustomerAssignment({
       errorMessage,
     });
 
-    if (completedWrite && live.action) {
+    if (completedWrite || observedUnknownTarget) {
+      const succeeded = completedWrite && targetObserved;
       toast.enqueue({
         id: `shipment-assignment-${toastPrefix}-${operation.identity.operationId}`,
-        tone: targetObserved ? "success" : "info",
-        message: targetObserved
-          ? successMessages[live.action]
-          : "Thao tác đã được xác nhận. Liên kết khách hàng hiện tại của kiện hàng đã thay đổi.",
-      });
-    } else if (observedUnknownTarget) {
-      toast.enqueue({
-        id: `shipment-assignment-${toastPrefix}-${operation.identity.operationId}`,
-        tone: "info",
-        message: successMessages.UNCHANGED,
+        tone: succeeded ? "success" : "info",
+        message: succeeded ? successMessage : refreshedMessage,
       });
     }
   }
@@ -524,9 +506,6 @@ export function useShipmentCustomerAssignment({
         ...live,
         writeOutcome: failure.outcome,
         returnedServerError: failure.returnedServerError,
-        serverErrorRequestId: failure.returnedServerError
-          ? failure.requestId
-          : undefined,
         confirmation: null,
         errorMessage: failure.message,
         rejectionMessage:
@@ -575,8 +554,6 @@ export function useShipmentCustomerAssignment({
         shipmentId: state.shipment.id,
       },
       command: decision.command,
-      submittedSnapshot: state.shipment,
-      acceptedConfirmation: state.confirmation,
     };
     publish({
       ...state,
@@ -584,7 +561,6 @@ export function useShipmentCustomerAssignment({
       phase: "writing",
       writeOutcome: null,
       returnedServerError: false,
-      serverErrorRequestId: undefined,
       reconciliation: "idle",
       observation: null,
       rejectionMessage: null,
