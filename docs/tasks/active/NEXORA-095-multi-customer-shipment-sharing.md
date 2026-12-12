@@ -39,7 +39,8 @@ only through the existing transaction and its owner, Customer and Shipment
 locks. Its command uses a target Customer UUID, unique Shipment UUIDs and
 expected-null linkage. The frontend draft neither persists links nor grants
 public visibility. A rejected, observed, confirmed or unknown outcome remains
-distinct. No schema, grant, public route or SDK contract changes in this task.
+distinct. Round 3 adds two optional Shipment GET fields to the SDK. Schema,
+grants, write contracts and public routes retain their existing behavior.
 
 ## Documentation Impact
 
@@ -47,10 +48,11 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-Retail opens fixed configuration for its accepted selection. Dynamic scope,
-inventory matching, issuance and public tracking require server capabilities.
-Unassigned resolution shares the Retail Assignment recovery controller.
-The isolated reference fixture exercises the richer configuration and results.
+Retail and Customer open the same configuration and preview for their
+accepted selections. Both use exact Customer counts through the Shipment
+read contract. Unassigned resolution reuses the Retail Assignment recovery
+controller. Active-link matching, issuance and public tracking remain
+deferred. Isolated fixtures exercise result and clipboard behavior.
 
 ### Canonical owners
 
@@ -68,14 +70,14 @@ The isolated reference fixture exercises the richer configuration and results.
 
 ## Delivery scope
 
-Production Share opens the existing configuration shell, resolves selected
-IDs through the owner-scoped Shipment detail endpoint, and supports
-expected-null assignment. Retail and share draft identity use distinct
-Shipment and Customer UUIDs. Dynamic count and preview, active-link
-inventory, link issuance and management, and public tracking remain deferred.
-A single eligible Customer can use the same shell in preview mode.
+Retail supports fixed, all-customer and mixed scopes with verified Shipment
+UUIDs. The Customer List supplies accepted Customer UUIDs and defaults to
+all customer shipments, including customers with a known zero. A single
+eligible Customer uses the shared configuration preview. Assignment remains
+available from Retail. Active-link inventory, management, issuance and
+public tracking remain deferred.
 
-## Review dispositions
+## Round 2 review dispositions
 
 | Finding | Remediation                                                                             |
 | ------- | --------------------------------------------------------------------------------------- |
@@ -95,7 +97,7 @@ A single eligible Customer can use the same shell in preview mode.
 | F14     | The bounded source reader is isolated and the existing workflow ownership is retained.  |
 | F15     | Disposable authenticated Chromium acceptance is wired to the Retail M3 gate.            |
 
-## Evidence
+## Round 1 evidence
 
 | Claim                           | Evidence                                                                                                                                                                                                                                                                                                                   | Date       | Result |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
@@ -133,6 +135,13 @@ integration, E01–E06 scoped read policy and protected Assignment regression.
 Retail and Customer share the same modal, controls, preview and draft. The
 new exact Shipment filters are additive. This task retains owner visual
 acceptance after automated testing.
+
+| Verification              | Round 3 evidence                                                                                                                                                                                                                                                                                                |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reference fixture         | 6/63/29 Retail totals and 10 Customer groups with 47 shipments, including zero. Both modes were checked in Chromium at native 200% and 400% zoom.                                                                                                                                                               |
+| Authenticated application | The disposable browser journey passed on both routes, including cross-page selection, known-zero Customer, all/mixed Retail scope and row Share.                                                                                                                                                                |
+| Shipment database         | Restricted-role HTTP/PostgreSQL verifies exact customer filtering, hidden and foreign cases, literal search and deterministic pages. The first run rejected an incomplete hidden-row fixture. The next run encountered the existing performance limit under concurrent local checks. A serial run passed 27/27. |
+| Final checkout            | Exact-source build, screenshot archives and hosted gate results are recorded in the PR.                                                                                                                                                                                                                         |
 
 ## Review
 
