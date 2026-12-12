@@ -122,10 +122,7 @@ export function assignmentFailure(error: unknown): AssignmentFailure {
       error.code !== "UNAUTHORIZED"
         ? "Cần xác thực lại để tiếp tục."
         : assignmentMessages[reason],
-    requestId:
-      error instanceof ShipmentApiError && error.hasCorrelatedRequestId
-        ? error.requestId
-        : undefined,
+    requestId: error instanceof ShipmentApiError ? error.requestId : undefined,
     returnedServerError:
       error instanceof ShipmentApiError &&
       error.status === 500 &&

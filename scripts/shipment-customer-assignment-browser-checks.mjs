@@ -795,7 +795,8 @@ try {
       assert.equal(state.phase, "idle");
       assert.equal(state.completion.writeOutcome, "unknown");
       assert.equal(state.completion.action, undefined);
-      assert.match(state.errorMessage, /chưa được gắn khách hàng/);
+      assert.match(state.errorMessage, /lỗi hệ thống.*Vui lòng thử lại/);
+      assert.ok(state.errorMessage.includes(requestId));
       assert.deepEqual((await run("consume")).result, [false, true, false]);
       assert.equal(
         (await evaluate("window.assignmentFixture.state")).canSubmit,
@@ -805,6 +806,8 @@ try {
       assert.equal(state.phase, "blocked");
       assert.equal(state.completion, null);
       assert.equal(state.canRetryReconciliation, true);
+      assert.match(state.errorMessage, /có thể vẫn đang được xử lý/);
+      assert.ok(!state.errorMessage.includes(requestId));
     }
     const requests = httpRequests.slice(startIndex);
     assert.deepEqual(

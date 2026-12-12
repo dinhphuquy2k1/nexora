@@ -4509,15 +4509,15 @@ export async function verifyRetailAssignmentE2E({
       () => observedOriginal().length === 1,
       "authoritative detail GET after real 500",
     );
-    const detail = await readResponse(observedOriginal()[0]);
-    assert.equal(detail.shipment.id, providerShipment.id);
-    assert.equal(detail.shipment.customerId, null);
     await until(`${textHas("dialog[open] [role=alert]", "Vui lòng thử lại.")} &&
       ${textHas("dialog[open] [role=alert]", failedResponse.requestId)} &&
       ${textHas("dialog[open] [data-selected-overlay]", b.name)} &&
       ${textHas("dialog[open] [data-selected-overlay]", readCustomer(b.id).code)} &&
       document.querySelector(${JSON.stringify(input)})?.disabled === false &&
       document.querySelector(${JSON.stringify(submit)})?.disabled === false`);
+    const detail = await readResponse(observedOriginal()[0]);
+    assert.equal(detail.shipment.id, providerShipment.id);
+    assert.equal(detail.shipment.customerId, null);
     assert.equal(await evaluate("window.__assignmentToastCount()"), 0);
     assert.equal(await evaluate(noRecoveryBanner), true);
     assert.equal(attempts, beforeFailureAttempts + 1);
