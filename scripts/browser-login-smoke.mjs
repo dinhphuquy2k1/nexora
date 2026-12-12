@@ -360,7 +360,15 @@ async function verifyAssignmentUpgrade({ context, db, snapshot, before }) {
     assert.equal(state.api.Image, state["sync-worker"].Image);
     assert.deepEqual(provenance(state), provenance(initial));
     assert.equal(state.postgres.Id, context.postgres);
-    assert.deepEqual(state.postgres.Mounts, initial.postgres.Mounts);
+    const mountsByDestination = (postgres) =>
+      Object.fromEntries(
+        postgres.Mounts.map((mount) => [mount.Destination, mount]),
+      );
+    assert.equal(state.postgres.Mounts.length, initial.postgres.Mounts.length);
+    assert.deepEqual(
+      mountsByDestination(state.postgres),
+      mountsByDestination(initial.postgres),
+    );
     assert.equal(db(assignmentGrants), restrictedAssignmentGrants);
     // Compare credential fingerprints and private fixture state only in memory.
     assert.ok(
