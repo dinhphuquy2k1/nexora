@@ -269,8 +269,8 @@
 }
 .checkbox[data-checkbox-appearance="accent"]
   input:is(:checked, :indeterminate) {
-  background: var(--checkbox-accent-background, var(--color-accent));
-  border-color: var(--checkbox-accent-background, var(--color-accent));
+  background: var(--color-accent);
+  border-color: var(--color-accent);
 }
 .checkbox[data-checkbox-appearance="accent"]:hover
   input:is(:checked, :indeterminate):not(:disabled) {
@@ -299,15 +299,18 @@
 }
 .checkbox[data-checkbox-appearance="accent"]
   input:is(:checked, :indeterminate):disabled {
-  background: var(--checkbox-accent-disabled, var(--control-border));
-  border-color: var(--checkbox-accent-disabled, var(--control-border));
+  background: var(--gray-300);
+  border-color: var(--control-border);
+}
+.checkbox[data-checkbox-appearance="accent"][data-checkbox-tone="strong"]
+  input:is(:checked, :indeterminate) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
 }
 @media (forced-colors: active) {
   .checkbox[data-checkbox-appearance="accent"] input[type="checkbox"] {
     appearance: auto;
     accent-color: auto;
-    background: revert;
-    border: revert;
   }
   .checkbox[data-checkbox-appearance="accent"]
     input:is(:checked, :indeterminate)::before {

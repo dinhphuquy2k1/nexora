@@ -336,9 +336,9 @@ Its outlined appearance gives the expiry choices separate neutral borders
 and a navy selected item. Both preserve the standard Button target. The
 optional `Checkbox appearance="accent"` paints a canonical orange selection
 with a white mark and restores the native high-contrast indicator in forced
-colors. Sharing and the Customer list use its default accent colors. Retail
-retains its stronger table selection colors and dark-header context via
-the shared appearance’s local background overrides.
+colors. Sharing and the Customer list use its default accent colors. Retail uses the
+shared `appearance="accent-strong"` for its stronger table selection color
+and retains its dark-header context.
 
 ## AppShell Account disclosure — NEXORA-032
 

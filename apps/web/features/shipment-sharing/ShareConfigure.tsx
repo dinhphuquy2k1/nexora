@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { Button, Checkbox, SelectButton, TextInput } from "@nexora/ui";
 import {
   AlertTriangle,
@@ -105,6 +106,7 @@ export function ShareConfigure({
   resolveUnassigned: () => void;
 }) {
   const domId = useId();
+  const [searchEpoch] = useState(getCurrentSessionEpoch);
   const [pending, setPending] = useState<ScopeConfirmation | null>(null);
   const undo = navigation.undo;
   const customerMode = view.entryMode === "customers";
@@ -130,9 +132,17 @@ export function ShareConfigure({
           query,
           controller.signal,
         );
-        if (!controller.signal.aborted) setRemote({ key: searchKey, result });
+        if (
+          !controller.signal.aborted &&
+          getCurrentSessionEpoch() === searchEpoch
+        )
+          setRemote({ key: searchKey, result });
       } catch (error) {
-        if (controller.signal.aborted) return;
+        if (
+          controller.signal.aborted ||
+          getCurrentSessionEpoch() !== searchEpoch
+        )
+          return;
         if (isShareAccessDenied(error)) onReadDenied();
         else setRemote({ key: searchKey, result: null });
       }
@@ -147,6 +157,7 @@ export function ShareConfigure({
     unresolvedIds,
     searchKey,
     searchAttempt,
+    searchEpoch,
     onReadDenied,
   ]);
   const needsRemote = Boolean(searchGroups && query && unresolvedIds);

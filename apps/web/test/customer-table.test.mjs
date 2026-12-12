@@ -311,7 +311,7 @@ test("Customer renders accepted server rows in the engine's order", () => {
   ]);
 });
 
-test("Customer v9 model uses UUIDs, admits the full accepted page and disables selection", () => {
+test("Customer v9 model selects UUIDs and projects retained cross-page selection", () => {
   const { useCustomerTable } = loadComponent(
     new URL("../features/customers/customer-table-model.ts", import.meta.url),
   );
@@ -323,8 +323,9 @@ test("Customer v9 model uses UUIDs, admits the full accepted page and disables s
     { ...row, id: "00000000-0000-4000-8000-000000000026" },
     page[4],
   ];
+  const selection = { [page[4].id]: true, [otherPage[0].id]: true };
   function Probe({ accepted }) {
-    const model = useCustomerTable(accepted);
+    const model = useCustomerTable(accepted, selection, () => {});
     assert.deepEqual(
       Array.from(model.columns, ({ key }) => key),
       expectedColumns,
@@ -335,11 +336,12 @@ test("Customer v9 model uses UUIDs, admits the full accepted page and disables s
     );
     for (const [index, entry] of model.rows.entries()) {
       assert.equal(entry.original, accepted[index]);
-      assert.equal(entry.getCanSelect(), false);
+      assert.equal(entry.getCanSelect(), entry.id !== row.id);
+      assert.equal(entry.getIsSelected(), Boolean(selection[entry.id]));
       assert.equal(entry.getCanSelectSubRows(), false);
     }
     return null;
   }
-  for (const accepted of [page, otherPage, []])
+  for (const accepted of [page, otherPage, [row], []])
     render(React.createElement(Probe, { accepted }));
 });

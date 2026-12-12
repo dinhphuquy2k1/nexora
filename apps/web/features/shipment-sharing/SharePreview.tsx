@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { Button } from "@nexora/ui";
 import { Package, X } from "lucide-react";
 import { RetailShipmentStatusBadge } from "../retail-packages/RetailShipmentStatusBadge.tsx";
@@ -62,6 +63,7 @@ export function SharePreview({
     value: PreviewPage | null;
   }>();
   const [attempt, setAttempt] = useState(0);
+  const [epoch] = useState(getCurrentSessionEpoch);
   useEffect(() => {
     if (!dynamic || !load) return;
     const controller = new AbortController();
@@ -72,7 +74,8 @@ export function SharePreview({
           controller.signal,
         ).then(
           (result) => {
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted || getCurrentSessionEpoch() !== epoch)
+              return;
             const valid = isSharePreviewPage(
               result,
               group.id,
@@ -82,7 +85,8 @@ export function SharePreview({
             setRemote({ key, load, value: valid ? result : null });
           },
           (error) => {
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted || getCurrentSessionEpoch() !== epoch)
+              return;
             if (isShareAccessDenied(error)) onReadDenied();
             else setRemote({ key, load, value: null });
           },
@@ -94,7 +98,7 @@ export function SharePreview({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [dynamic, group.id, key, load, page, query, attempt, onReadDenied]);
+  }, [dynamic, group.id, key, load, page, query, attempt, epoch, onReadDenied]);
 
   const fixed = group.fixed.filter((row) =>
     shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(

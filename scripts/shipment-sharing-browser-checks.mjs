@@ -320,14 +320,14 @@ try {
       }),
       active: getComputedStyle(options[1]).backgroundColor,
       disabled: getComputedStyle(grid.querySelector("input:disabled")).backgroundColor,
-      border: color("--control-border"), white: color("--color-surface"), navy: color("--color-primary"),
+      border: color("--control-border"), white: color("--color-surface"), navy: color("--color-primary"), muted: color("--gray-300"),
     };
     sample.remove();
     return data;
   })()`);
   assert.equal(settingPaint.columns, 3);
   assert.equal(settingPaint.active, settingPaint.navy);
-  assert.equal(settingPaint.disabled, settingPaint.border);
+  assert.equal(settingPaint.disabled, settingPaint.muted);
   assert.deepEqual(
     settingPaint.inactive,
     Array(3).fill(["1px", settingPaint.border, settingPaint.white]),

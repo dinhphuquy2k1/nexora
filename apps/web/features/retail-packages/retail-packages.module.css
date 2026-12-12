@@ -1337,8 +1337,6 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   justify-content: center;
   min-width: var(--control-size-default);
   gap: 0;
-  --checkbox-accent-background: var(--color-accent-hover);
-  --checkbox-accent-disabled: var(--color-accent-hover);
 }
 .selectionCheckbox input[type="checkbox"]:not(:checked, :indeterminate) {
   border-color: color-mix(

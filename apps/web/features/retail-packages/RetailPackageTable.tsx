@@ -178,7 +178,7 @@ export function RetailPackageTable({
       <span data-retail-row-selection>
         <Checkbox
           className={styles.selectionCheckbox}
-          appearance="accent"
+          appearance="accent-strong"
           aria-label={`Chọn kiện ${name}`}
           checked={row.getIsSelected()}
           disabled={!selectionEnabled || !row.getCanSelect()}
@@ -283,7 +283,7 @@ export function RetailPackageTable({
                   {col.id === "selection" ? (
                     <Checkbox
                       className={styles.selectionCheckbox}
-                      appearance="accent"
+                      appearance="accent-strong"
                       aria-label="Chọn tất cả kiện trên trang này"
                       ref={setPageCheckbox}
                       checked={allSelected}
