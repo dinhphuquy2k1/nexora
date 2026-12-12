@@ -628,6 +628,10 @@ export async function verifyCustomerListPresentation({
       "—Số kiện hàng chưa khả dụng",
       "—Số địa chỉ chưa khả dụng",
     ]);
+    // The desktop sidebar transition can move the sticky checkbox under the pointer after a resize.
+    await evaluate(
+      "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {}))).then(() => true)",
+    );
     const beforeSelection = events.length;
     await pickerPointer(send, evaluate, "thead [data-column=selection] input");
     await listFrames(evaluate);
