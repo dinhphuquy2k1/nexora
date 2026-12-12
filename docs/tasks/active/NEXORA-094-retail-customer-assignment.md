@@ -9,12 +9,13 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-094
 Task Reference: docs/tasks/active/NEXORA-094-retail-customer-assignment.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-12-assignment-v1
-Reviewed baseline: 94590dd6702bd2e909a9b3f90924f4ed21686bb1
-Design Snapshot: docs/tasks/design-reviews/NEXORA-094-rev-2026-12-12-assignment-v1.md
-Design SHA-256: c036ce32d621a671327656fe1bb1f4aa856e0e7f5eaceb5691f4af9a31aefde2
+Plan revision: rev-2026-12-12-assignment-v2
+Reviewed baseline: fdc3a4bf9d6418ef6f0657f9366271cc55e886f7
+PR integration baseline: 94590dd6702bd2e909a9b3f90924f4ed21686bb1
+Design Snapshot: docs/tasks/design-reviews/NEXORA-094-rev-2026-12-12-assignment-v2.md
+Design SHA-256: 3e7ac07f0dd625ff9255c118ca815a3f0d299c5135f936a10aa63361cab3349b
 
-The [versioned design review](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v1.md)
+The [versioned design review](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v2.md)
 records the reuse audit, domain and transaction boundaries, and test-first plan.
 
 | Component             | Existing implementations                            | Domain owner          | Reuse alternatives                     | Selected approach                                  | Rationale                                        | Risks                                        | Verification                                           |
@@ -82,6 +83,8 @@ for HTTP 500. Verification adds real restricted-role drift and recovery cases.
 | API unit and HTTP filter           | Pinned Node 24.19.0 ran the Shipment assignment and HTTP filter Node tests (29 passes), including safe driver metadata projection.                                                                                                                                                                                                            | 2026-12-12 | PASS   |
 | Restricted-role HTTP integration   | 28 tests on PostgreSQL 17.11 with worker-ingested fixture; forced grant drift logged P2010/42501, canonical reprovision restored exact grants, and the affected row linked on the next explicit request.                                                                                                                                      | 2026-12-12 | PASS   |
 | Focused Retail tests               | 72 Node assertions including same-customer UI admission, access and late receipt fencing.                                                                                                                                                                                                                                                     | 2026-12-12 | PASS   |
+| Returned 500 RED                   | Chromium SDK loopback reports blocked after original linkage despite a correlated completed Nexora response, before v2 implementation.                                                                                                                                                                                                        | 2026-12-12 | FAIL   |
+| Returned 500 GREEN                 | The 38-scenario controller browser run distinguishes matching and mismatched request IDs. A correlated response reopens editing after one GET and one POST, with the POST outcome still unknown.                                                                                                                                              | 2026-12-12 | PASS   |
 
 ## Limitations
 

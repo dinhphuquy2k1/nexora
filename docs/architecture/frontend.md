@@ -675,9 +675,13 @@ submissions and late results.
 
 The controller retains three POST outcomes: confirmed, rejected and unknown.
 The owner-scoped Shipment detail GET independently observes linkage. Each
-reconciliation runs one GET. A failed read or an unknown POST whose original
-linkage is still observed keeps that Shipment protected from a new write. The
-original linkage can be observed before a delayed POST acquires its lock.
+reconciliation runs one GET. A failed read keeps that Shipment protected.
+The original linkage can be observed before a delayed POST acquires its lock.
+When an unknown POST returns Nexora's HTTP 500 with a matching request UUID
+in the header and envelope, the handler has finished. If the subsequent GET
+still sees the original linkage, the editor can retry deliberately using that
+fresh snapshot while retaining the unknown POST outcome. Without that
+response evidence, an original observation retains the local write guard.
 Desktop and mobile rows expose a local action that reopens the recovery editor
 and permits a deliberate GET retry. Dismissing that editor parks its state by
 normalized Shipment UUID in the mounted controller. Other Shipments can open

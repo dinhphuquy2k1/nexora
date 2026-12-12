@@ -72,7 +72,10 @@ const server = createServer(async (request, response) => {
         releaseHttp = resolve;
       });
     response
-      .writeHead(planned?.status ?? 500, { "content-type": "application/json" })
+      .writeHead(planned?.status ?? 500, {
+        "content-type": "application/json",
+        ...planned?.headers,
+      })
       .end(JSON.stringify(planned?.body ?? { code: "UNEXPECTED_REQUEST" }));
   } else response.writeHead(404).end();
 });
@@ -757,6 +760,59 @@ try {
           ? [expectedPost, get, get]
           : [expectedPost, get],
       name,
+    );
+    assert.deepEqual(httpPlan, []);
+    observedHttp[name] = { requests, state };
+  }
+
+  for (const matched of [true, false]) {
+    const name = matched ? "HTTP returned Nexora 500" : "HTTP uncorrelated 500";
+    await start(name, true);
+    await openSelect();
+    const shipmentId = (await evaluate("window.assignmentFixture.state"))
+      .shipmentId;
+    const original = await evaluate("window.assignmentFixture.detail(0, null)");
+    const requestId = "31e3781b-eeb1-4559-8a49-d72e4a1e7d8a";
+    httpPlan = [
+      {
+        status: 500,
+        body: { code: "INTERNAL_ERROR", message: "Lỗi hệ thống", requestId },
+        headers: {
+          "x-request-id": matched
+            ? requestId
+            : "f375c325-d181-4c51-b29d-d6f2ad45a65f",
+        },
+      },
+      { status: 200, body: { shipment: original } },
+    ];
+    const startIndex = httpRequests.length;
+    await run("submit");
+    const state = await waitHttp(2);
+    assert.equal(state.writeOutcome, "unknown");
+    assert.equal(state.observation, "original-observed");
+    assert.deepEqual(state.toast, []);
+    if (matched) {
+      assert.equal(state.phase, "idle");
+      assert.equal(state.completion.writeOutcome, "unknown");
+      assert.equal(state.completion.action, undefined);
+      assert.match(state.errorMessage, /chưa được gắn khách hàng/);
+      assert.deepEqual((await run("consume")).result, [false, true, false]);
+      assert.equal(
+        (await evaluate("window.assignmentFixture.state")).canSubmit,
+        true,
+      );
+    } else {
+      assert.equal(state.phase, "blocked");
+      assert.equal(state.completion, null);
+      assert.equal(state.canRetryReconciliation, true);
+    }
+    const requests = httpRequests.slice(startIndex);
+    assert.deepEqual(
+      requests.map(({ method, path }) => [method, path]),
+      [
+        ["POST", "/api/shipments/customer-assignment"],
+        ["GET", `/api/shipments/${shipmentId}`],
+      ],
     );
     assert.deepEqual(httpPlan, []);
     observedHttp[name] = { requests, state };

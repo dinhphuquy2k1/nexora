@@ -70,6 +70,7 @@ type Recovery = Pick<
   | "shipment"
   | "selectedCustomer"
   | "writeOutcome"
+  | "returnedServerError"
   | "reconciliation"
   | "observation"
   | "errorMessage"
@@ -87,6 +88,7 @@ interface State {
   confirmation: AssignmentConfirmation | null;
   phase: AssignmentPhase;
   writeOutcome: AssignmentWriteOutcome | null;
+  returnedServerError: boolean;
   reconciliation: AssignmentReconciliation;
   observation: AssignmentObservation | null;
   errorMessage: string | null;
@@ -109,6 +111,7 @@ const initial: State = {
   confirmation: null,
   phase: "idle",
   writeOutcome: null,
+  returnedServerError: false,
   reconciliation: "idle",
   observation: null,
   errorMessage: null,
@@ -283,6 +286,7 @@ export function useShipmentCustomerAssignment({
         shipment: live.shipment,
         selectedCustomer: live.selectedCustomer,
         writeOutcome: live.writeOutcome,
+        returnedServerError: live.returnedServerError,
         reconciliation: live.reconciliation,
         observation: live.observation,
         errorMessage: live.errorMessage,
@@ -409,10 +413,12 @@ export function useShipmentCustomerAssignment({
       confirmation: null,
     };
     // An original snapshot can be read before an ambiguous POST acquires the
-    // owner lock. Hold this Shipment until a newer linkage fences that command.
+    // owner lock. The correlated API error is emitted after the handler's
+    // awaited transaction has finished. Otherwise the client must keep the guard.
     if (
       live.writeOutcome === "unknown" &&
-      observation === "original-observed"
+      observation === "original-observed" &&
+      !live.returnedServerError
     ) {
       publish({
         ...observed,
@@ -450,6 +456,16 @@ export function useShipmentCustomerAssignment({
     const targetObserved = observation === "target-observed";
     const observedUnknownTarget =
       live.writeOutcome === "unknown" && targetObserved;
+    let errorMessage = live.rejectionMessage;
+    if (live.writeOutcome === "unknown") {
+      if (observation === "different-observed")
+        errorMessage = changedLinkageMessage;
+      if (observation === "original-observed")
+        errorMessage =
+          shipment.customerId === null
+            ? "Kiện hàng chưa được gắn khách hàng. Vui lòng thử lại."
+            : "Liên kết khách hàng chưa thay đổi. Vui lòng thử lại.";
+    }
     publish({
       ...observed,
       phase: live.denied ? "blocked" : "idle",
@@ -460,10 +476,7 @@ export function useShipmentCustomerAssignment({
         sameAssignmentUuid(live.selectedCustomer?.id, shipment.customerId)
           ? null
           : live.selectedCustomer,
-      errorMessage:
-        live.writeOutcome === "unknown" && !targetObserved
-          ? changedLinkageMessage
-          : live.rejectionMessage,
+      errorMessage,
     });
 
     if (completedWrite && live.action) {
@@ -506,6 +519,7 @@ export function useShipmentCustomerAssignment({
       publish({
         ...live,
         writeOutcome: failure.outcome,
+        returnedServerError: failure.returnedServerError,
         confirmation: null,
         errorMessage: failure.message,
         rejectionMessage:
@@ -562,6 +576,7 @@ export function useShipmentCustomerAssignment({
       operation,
       phase: "writing",
       writeOutcome: null,
+      returnedServerError: false,
       reconciliation: "idle",
       observation: null,
       rejectionMessage: null,

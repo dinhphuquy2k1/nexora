@@ -1,8 +1,15 @@
+import { isUuid } from "@nexora/shared/validation";
+
 export class ShipmentApiError extends Error {
   status: number;
   code: string;
   requestId?: string;
-  constructor(status: number, body: unknown) {
+  readonly hasCorrelatedRequestId: boolean;
+  constructor(
+    status: number,
+    body: unknown,
+    responseRequestId?: string | null,
+  ) {
     super("Không thể hoàn tất yêu cầu.");
     this.status = status;
     const b = body as Record<string, unknown> | null;
@@ -12,6 +19,8 @@ export class ShipmentApiError extends Error {
       /^[A-Za-z0-9-]{1,100}$/.test(b.requestId)
     )
       this.requestId = b.requestId;
+    this.hasCorrelatedRequestId =
+      isUuid(this.requestId) && this.requestId === responseRequestId;
   }
 }
 export function shipmentError(error: unknown) {
@@ -68,6 +77,7 @@ export interface AssignmentFailure {
   readonly reason: AssignmentFailureReason;
   readonly message: string;
   readonly requestId?: string;
+  readonly returnedServerError: boolean;
 }
 
 export function assignmentFailure(error: unknown): AssignmentFailure {
@@ -110,6 +120,11 @@ export function assignmentFailure(error: unknown): AssignmentFailure {
         ? "Cần xác thực lại để tiếp tục."
         : assignmentMessages[reason],
     requestId: error instanceof ShipmentApiError ? error.requestId : undefined,
+    returnedServerError:
+      error instanceof ShipmentApiError &&
+      error.status === 500 &&
+      error.code === "INTERNAL_ERROR" &&
+      error.hasCorrelatedRequestId,
   };
 }
 

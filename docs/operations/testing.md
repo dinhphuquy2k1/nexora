@@ -2211,7 +2211,9 @@ actual shipment writes and runs the existing browser suites in Foundation.
 NEXORA-093 extends the controller and Retail runners with same-target completion,
 original-linkage protection, automatic target-observed settlement, fresh
 confirmation after a different linkage, and two independently parked Shipment
-operations. Assert one GET per attempt, one completion notice, no POST replay
+operations. Loopback HTTP distinguishes a correlated Nexora 500 followed by
+an original observation from an uncorrelated 500 with the same observation.
+Assert one GET per attempt, one completion notice, no POST replay
 and no unrelated modal dismissal. The browser fixture verifies the row-local
 recovery trigger and absence of a list-wide recovery banner. PostgreSQL
 `shipment-customer-assignment.cjs` exercises a worker-ingested root with two
