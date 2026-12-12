@@ -123,9 +123,8 @@ function recover({
             canSubmit: Boolean(currentRead?.editor),
             canClose: false,
             canRetryReconciliation: false,
-            canAcknowledgeReconciliation: false,
             errorMessage: null,
-            unresolvedOperation: null,
+            pendingShipmentIds: [],
             completion: currentRead?.completion ?? null,
             accessBlock: null,
             openSession(row) {
@@ -148,12 +147,6 @@ function recover({
               return true;
             },
             retryReconciliation() {
-              return false;
-            },
-            acknowledgeReconciliation() {
-              return false;
-            },
-            resumeRecovery() {
               return false;
             },
             acknowledgeCompletion() {
@@ -362,6 +355,7 @@ test("Task 05 page receipt effect ignores a pending prior epoch after workspace 
     workspaceEpoch: 1,
     operationId: 8,
     presentationSessionId: 3,
+    shipmentId: "aaaaaaaa-1111-4111-8111-111111111111",
     writeOutcome: "confirmed",
   };
   recover({
@@ -381,6 +375,22 @@ test("Task 05 page receipt effect ignores a pending prior epoch after workspace 
         "refresh",
         "close",
       ]);
+    },
+  });
+  recover({
+    sequence(render) {
+      const current = render({
+        epoch: 1,
+        editor: true,
+        completion: {
+          ...completion,
+          writeOutcome: "unknown",
+          observation: "target-observed",
+          shipmentId: "bbbbbbbb-2222-4222-8222-222222222222",
+        },
+      });
+      current.flushReceipt();
+      assert.deepEqual(current.receiptCalls, ["acknowledge", "refresh"]);
     },
   });
   recover({

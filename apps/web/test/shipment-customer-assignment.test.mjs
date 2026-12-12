@@ -155,9 +155,16 @@ test("only exact eligible assignment or tuple-confirmed reassignment produces a 
     [unlinked, { ...target, id: "invalid" }],
     [unlinked, { ...target, status: "INACTIVE" }],
     [{ ...unlinked, customer: target }, target],
-    [{ ...unlinked, customerId: target.id, customer: target }, target],
   ])
     assert.equal(buildAssignmentCommand(shipment, customer, null).ok, false);
+  const same = { ...unlinked, customerId: target.id, customer: target };
+  assert.deepEqual(buildAssignmentCommand(same, target, null), {
+    ok: true,
+    command: {
+      ...command,
+      shipments: [{ id: shipmentId, expectedCustomerId: target.id }],
+    },
+  });
   const linked = { ...unlinked, customerId: original.id, customer: original };
   const tuple = {
     shipmentId,
@@ -316,7 +323,9 @@ test("reconciliation feedback distinguishes the write outcome from the read fail
           outcome,
           new ShipmentApiError(status, { message: "private" }),
         ),
-        `${prefix} ${suffix}`,
+        outcome === "unknown" && status === 500
+          ? "Chưa thể xác nhận kết quả cập nhật của kiện hàng này."
+          : `${prefix} ${suffix}`,
       );
     }
   }

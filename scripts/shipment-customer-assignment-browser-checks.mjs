@@ -229,7 +229,8 @@ try {
   assert.equal(confirmed.completions.length, 1);
   assert.equal(confirmed.completion.action, "ASSIGNED");
   assert.equal(
-    confirmed.toast.filter((text) => text.includes("Đã gắn khách hàng")).length,
+    confirmed.toast.filter((text) => text.includes("Gắn khách hàng thành công"))
+      .length,
     1,
   );
 
@@ -273,9 +274,10 @@ try {
   assert.deepEqual(failed.toast, []);
   const hidden = (await run("close")).state;
   assert.equal(hidden.isOpen, false);
-  assert.deepEqual(hidden.unresolvedOperation, failed.unresolvedOperation);
-  assert.equal((await run("open", 1, null)).result, false);
-  const resumed = (await run("resume")).state;
+  assert.deepEqual(hidden.pendingShipmentIds, [failed.shipmentId]);
+  assert.equal((await run("open", 1, null)).result, true);
+  await run("close");
+  const resumed = (await run("open", 0, null)).state;
   assert.deepEqual(resumed.unresolvedOperation, failed.unresolvedOperation);
   assert.deepEqual((await run("retry")).result, [true, false]);
   const recovered = (await run("read-ok", 1, 1)).state;
@@ -290,6 +292,59 @@ try {
     recovered.completion.originModalSessionId,
     failed.unresolvedOperation.modalSessionId,
   );
+
+  await start("two dismissed recoveries keep independent operation ownership");
+  await openSelect();
+  await run("submit");
+  await run("post-fail", 0, null);
+  await run("read-fail", 0, null);
+  const firstParked = (await run("close")).state;
+  await run("open", 1, null);
+  await run("select", 2);
+  await run("submit");
+  await run("post-fail", 1, null);
+  await run("read-fail", 1, null);
+  const bothParked = (await run("close")).state;
+  assert.equal(bothParked.pendingShipmentIds.length, 2);
+  assert.equal(
+    bothParked.pendingShipmentIds[0],
+    firstParked.pendingShipmentIds[0],
+  );
+  await run("open", 0, null);
+  await run("retain");
+  await run("retry");
+  const firstRecovered = (await run("read-ok", 2, 1)).state;
+  assert.deepEqual(firstRecovered.pendingShipmentIds, [
+    bothParked.pendingShipmentIds[1],
+  ]);
+  await run("retain");
+  await run("consume");
+  await run("close");
+  const secondResumed = (await run("open", 1, null)).state;
+  assert.notEqual(
+    secondResumed.modalSessionId,
+    firstRecovered.completion.presentationSessionId,
+  );
+  assert.equal((await run("stale-consume")).result, false);
+  assert.equal((await run("submit")).result, false);
+  await run("retry");
+  const secondRecovered = (await run("read-ok", 3, 2, "1")).state;
+  assert.equal(
+    secondRecovered.completion.shipmentId,
+    bothParked.pendingShipmentIds[1],
+  );
+  assert.equal(secondRecovered.posts.length, 2);
+  assert.equal(secondRecovered.reads.length, 4);
+
+  await start("same customer completes through one no-op POST");
+  await openSelect(1, 1);
+  const noOp = (await run("submit")).state;
+  assert.equal(noOp.posts[0].confirmReassignment, false);
+  assert.equal(noOp.posts[0].shipments[0].expectedCustomerId, ids[1]);
+  await run("post-ok", 0);
+  const noOpComplete = (await run("read-ok", 0, 1)).state;
+  assert.equal(noOpComplete.completion.action, "UNCHANGED");
+  assert.equal(noOpComplete.toast.length, 1);
 
   await start("conflict adopts a fresh snapshot before a new explicit POST");
   await openSelect(0, 2);
@@ -307,38 +362,51 @@ try {
   assert.equal(renewed.posts[0].shipments[0].expectedCustomerId, ids[0]);
   assert.equal(renewed.posts[1].shipments[0].expectedCustomerId, ids[1]);
 
-  await start("unknown acknowledgement requires stable fresh read");
+  await start("unknown target observation settles with exactly one notice");
   await openSelect(0, 1);
   await run("confirm");
   await run("submit");
   const unknown = (await run("post-ok", 0, null, "malformed")).state;
   assert.equal(unknown.writeOutcome, "unknown");
-  assert.deepEqual((await run("ack")).result, [false, false]);
   const observed = (await run("read-ok", 0, 1)).state;
-  assert.equal(observed.phase, "blocked");
+  assert.equal(observed.phase, "idle");
   assert.equal(observed.observation, "target-observed");
-  assert.deepEqual(observed.toast, []);
-  await run("retain");
-  assert.deepEqual((await run("ack")).result, [true, false]);
-  const changed = (await run("read-ok", 1, 2)).state;
-  assert.equal(changed.observation, "different-observed");
-  assert.equal(changed.phase, "blocked");
-  assert.equal((await run("stale-ack")).result, false);
-  assert.deepEqual((await run("ack")).result, [true, false]);
-  const failedAck = (await run("read-fail", 2, null)).state;
-  assert.equal(failedAck.canAcknowledgeReconciliation, false);
-  await run("retry");
-  assert.equal(
-    (await run("read-ok", 3, 0)).state.observation,
-    "original-observed",
+  assert.equal(observed.completion.writeOutcome, "unknown");
+  assert.equal(observed.completion.action, undefined);
+  assert.equal(observed.toast.length, 1);
+  assert.equal(observed.posts.length, 1);
+  assert.equal(observed.reads.length, 1);
+  assert.deepEqual((await run("consume")).result, [false, true, false]);
+
+  await start(
+    "original observation keeps local protection until linkage changes",
   );
-  await run("ack");
-  const acknowledged = (await run("read-ok", 4, 0)).state;
-  assert.equal(acknowledged.phase, "idle");
-  assert.equal(acknowledged.writeOutcome, "unknown");
-  assert.equal(acknowledged.completion.writeOutcome, "unknown");
-  assert.equal(acknowledged.posts.length, 1);
-  assert.deepEqual(acknowledged.toast, []);
+  await openSelect();
+  await run("submit");
+  await run("post-fail", 0, null);
+  const original = (await run("read-ok", 0, null)).state;
+  assert.equal(original.phase, "blocked");
+  assert.equal(original.observation, "original-observed");
+  assert.equal(original.canRetryReconciliation, true);
+  assert.equal(original.completion, null);
+  assert.deepEqual(original.toast, []);
+  assert.deepEqual((await run("retry")).result, [true, false]);
+  const changed = (await run("read-ok", 1, 2)).state;
+  assert.equal(changed.phase, "idle");
+  assert.equal(changed.observation, "different-observed");
+  assert.equal(changed.writeOutcome, "unknown");
+  assert.equal(changed.completion.action, undefined);
+  assert.equal(changed.confirmation, null);
+  assert.equal(changed.posts.length, 1);
+  assert.equal(changed.reads.length, 2);
+  await run("consume");
+  assert.equal((await run("submit")).result, false);
+  await run("confirm");
+  const renewedAfterObservation = (await run("submit")).state;
+  assert.equal(
+    renewedAfterObservation.posts[1].shipments[0].expectedCustomerId,
+    ids[2],
+  );
 
   for (const [name, status, code, readStatus] of [
     ["inactive target", 409, "CUSTOMER_INACTIVE", null],
@@ -375,7 +443,6 @@ try {
         (await run("close")).state.accessBlock,
         "authentication-required",
       );
-      assert.equal((await run("resume")).result, false);
       continue;
     }
     const settled = (
@@ -395,7 +462,6 @@ try {
       await run("close");
       assert.deepEqual((await run("consume")).result, [false, true, false]);
       assert.equal((await run("open", 1, null)).result, false);
-      assert.equal((await run("resume")).result, false);
     }
     if (status === 404 || (status === 409 && code === "CUSTOMER_INACTIVE"))
       assert.equal(settled.target, null, name);
@@ -403,7 +469,7 @@ try {
       assert.equal((await run("select", 1)).result, false);
     if (readStatus === 404) assert.equal(settled.shipmentId, undefined);
     if (status === null || status >= 500)
-      assert.equal(settled.canAcknowledgeReconciliation, true);
+      assert.equal(settled.canRetryReconciliation, true);
   }
 
   await start(
@@ -496,7 +562,7 @@ try {
     canSubmit: false,
     canClose: false,
     canRetryReconciliation: false,
-    canAcknowledgeReconciliation: false,
+    pendingShipmentIds: [],
   });
 
   for (const [outcome, status] of [
@@ -634,8 +700,9 @@ try {
       assert.equal(state.completion.writeOutcome, "confirmed");
     if (name === "malformed POST") {
       assert.equal(state.writeOutcome, "unknown");
-      assert.equal(state.canAcknowledgeReconciliation, true);
-      assert.equal(state.completion, null);
+      assert.equal(state.canRetryReconciliation, false);
+      assert.equal(state.completion.writeOutcome, "unknown");
+      assert.equal(state.completion.observation, "target-observed");
     }
     if (linked) {
       assert.equal(state.completion.writeOutcome, "rejected");
@@ -739,10 +806,15 @@ try {
       const state = await waitHttp(2);
       assert.equal(state.writeOutcome, outcome);
       assert.equal(state.phase, "blocked");
-      assert.equal(state.canAcknowledgeReconciliation, false);
+      assert.equal(state.canRetryReconciliation, true);
       assert.equal(state.completion, null);
       assert.equal(state.notifications, 0);
-      assert.match(state.errorMessage, /Chưa thể tải dữ liệu đối chiếu/);
+      assert.match(
+        state.errorMessage,
+        outcome === "unknown"
+          ? /Chưa thể xác nhận kết quả cập nhật của kiện hàng này/
+          : /Chưa thể tải dữ liệu đối chiếu/,
+      );
       assert.deepEqual(state.toast, []);
       const requests = httpRequests.slice(startIndex);
       assert.deepEqual(

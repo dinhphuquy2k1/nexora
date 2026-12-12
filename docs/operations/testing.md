@@ -2208,12 +2208,20 @@ outcomes without modifying the production Shipment read/write APIs. The
 [Task 05 runtime](#nexora-080-real-shipment-assignment-acceptance) verifies the
 actual shipment writes and runs the existing browser suites in Foundation.
 
-For v9, the existing Task 01 runner verifies autofocus and committed selection
-before using keyboard focus to reveal the unfocused selected presentation (`22/22`
-required entries PASS). The Task 03 runner separately reports `23` deferred
-transport scenarios (`27` deferred POST and `34` deferred GET calls) and `7`
-production SDK loopback HTTP scenarios (`7` actual HTTP POST and `5` actual
-HTTP GET requests), including Workspace 401 notification and stale-response fencing.
+NEXORA-093 extends the controller and Retail runners with same-target completion,
+original-linkage protection, automatic target-observed settlement, fresh
+confirmation after a different linkage, and two independently parked Shipment
+operations. Assert one GET per attempt, one completion notice, no POST replay
+and no unrelated modal dismissal. The browser fixture verifies the row-local
+recovery trigger and absence of a list-wide recovery banner. PostgreSQL
+`shipment-customer-assignment.cjs` exercises a worker-ingested root with two
+same-target requests and concurrent provider refresh, then checks that a fresh
+same-target command preserves the entire row. The remediation fixture also
+removes the exact Shipment UPDATE grants in its isolated database, checks the
+genuine safe HTTP 500 and unchanged row, then repeats canonical provisioning
+and checks the committed assignment. The centralized HTTP filter test verifies
+allowlisted error codes, SQLSTATE and request ID correlation without private
+exception data.
 
 Task 04 v11 extends the existing Retail integration check with held list denial
 recovery, same-instance Workspace replacement, late synthetic shipment POST,
@@ -2256,7 +2264,8 @@ The browser resolves both existing authenticated actors through `GET /api/auth/s
 | E2E01–02 | Production mouse activation, CustomerPicker reads, assign/reassign responses, persisted linkage and actor audit fields, and full reload.                                                                                                |
 | E2E03–04 | A competing real assignment makes an editor stale. A database fixture transition makes a selected customer inactive. Rejected writes preserve linkage and audit fields.                                                                 |
 | E2E05    | Exact searches exclude foreign-owner fixtures. A controlled owner-scoped API request returns 404 and both shipments retain their linkage.                                                                                               |
-| E2E06    | Chromium pauses the genuine HTTP 200. An independent PostgreSQL read proves the write committed. Chromium interrupts delivery, then the UI requires acknowledgement, a fresh detail GET and one list refresh without retrying the POST. |
+| E2E06    | Chromium interrupts delivery of the genuine HTTP 200 after an independent PostgreSQL read proves the write committed. The UI observes the target with one detail GET, closes the mobile editor and refreshes the list once.             |
+| E2E07    | Selecting the current ACTIVE Customer sends a fresh snapshot without reassignment confirmation. The genuine HTTP response is UNCHANGED with updatedCount zero. The editor closes and the entire stored row and URL query are preserved. |
 
 Tasks 01–04 cover modal presentation, picker reads, controller behavior and Retail composition in their existing browser suites. Backend integration owns transaction locking, atomicity and the full authorization matrix.
 

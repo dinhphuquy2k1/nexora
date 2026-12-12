@@ -4,7 +4,17 @@ const { setTimeout: delay } = require("node:timers/promises");
 
 module.exports = async function verifyShipmentCustomerAssignment(
   t,
-  { db, owner, other, base, req, token, otherToken, updateProvider },
+  {
+    db,
+    owner,
+    other,
+    base,
+    req,
+    token,
+    otherToken,
+    updateProvider,
+    restoreRuntime,
+  },
 ) {
   await t.test(
     "Shipment Customer assignment over HTTP with owner scope and atomic optimistic updates",
@@ -75,7 +85,11 @@ module.exports = async function verifyShipmentCustomerAssignment(
             body: JSON.stringify(body),
           },
         );
-        return { status: response.status, body: await response.json() };
+        return {
+          status: response.status,
+          body: await response.json(),
+          requestId: response.headers.get("x-request-id"),
+        };
       }
       const command = (
         shipments,
@@ -233,13 +247,43 @@ module.exports = async function verifyShipmentCustomerAssignment(
           trackingCode: "assignment-provider-original",
         },
       });
-      const providerRace = await Promise.all([
+      assert.equal(providerRoot.customerId, null);
+      assert.ok(providerRoot.sourceIdentityId);
+      assert.equal(providerRoot.provider, "uniship");
+      const [firstAssignment, competingAssignment] = await Promise.all([
+        post(command([item(providerRoot)], second.id)),
         post(command([item(providerRoot)], second.id)),
         updateProvider(providerKey, "assignment-provider-updated"),
       ]);
-      assert.equal(providerRace[0].status, 200);
-      let providerAfter = await read(providerRoot.id);
-      assert.equal(providerAfter.customerId, second.id);
+      const providerRace = [firstAssignment, competingAssignment];
+      assert.deepEqual(
+        providerRace.map(({ status }) => status).sort(),
+        [200, 409],
+      );
+      const assignedProvider = providerRace.find(
+        ({ status }) => status === 200,
+      );
+      assert.deepEqual(assignedProvider.body.results, [
+        { shipmentId: providerRoot.id, action: "ASSIGNED" },
+      ]);
+      assert.equal(
+        providerRace.find(({ status }) => status === 409).body.code,
+        "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT",
+      );
+      const providerAssigned = await read(providerRoot.id);
+      assert.equal(providerAssigned.customerId, second.id);
+      assert.equal(providerAssigned.updatedByUserId, owner.id);
+      const noOpProvider = await post(
+        command([item(providerAssigned)], second.id),
+      );
+      assert.equal(noOpProvider.status, 200);
+      assert.equal(noOpProvider.body.updatedCount, 0);
+      assert.deepEqual(noOpProvider.body.results, [
+        { shipmentId: providerRoot.id, action: "UNCHANGED" },
+      ]);
+      assert.deepEqual(await read(providerRoot.id), providerAssigned);
+
+      let providerAfter = providerAssigned;
       assert.equal(providerAfter.trackingCode, "assignment-provider-updated");
 
       async function changeWhileAssignmentWaits(input, lockOwner, change) {
@@ -320,6 +364,8 @@ module.exports = async function verifyShipmentCustomerAssignment(
         post,
         command,
         req,
+        restoreRuntime,
+        updateProvider,
       });
       const disabled = await changeWhileAssignmentWaits(
         () =>

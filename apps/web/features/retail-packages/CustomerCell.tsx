@@ -22,6 +22,7 @@ export function CustomerCell({
   expanded,
   assignmentDisabled,
   assignmentDisabledReason,
+  recoveryPending = false,
   onOpen,
   onAssignCustomer,
   mobile = false,
@@ -33,6 +34,7 @@ export function CustomerCell({
   expanded: boolean;
   assignmentDisabled: boolean;
   assignmentDisabledReason?: string;
+  recoveryPending?: boolean;
   onOpen: (anchor: CustomerMenuAnchor) => void;
   onAssignCustomer: (row: RetailRow, trigger: HTMLButtonElement) => void;
 }) {
@@ -62,6 +64,7 @@ export function CustomerCell({
     );
   }
 
+  const recoveryLabel = "Kiểm tra cập nhật liên kết khách hàng";
   const assignTriggerDisabled = assignmentDisabled || !projectionValid;
   const disabledDescriptionId =
     assignTriggerDisabled && assignmentDisabledReason
@@ -80,6 +83,11 @@ export function CustomerCell({
             tone="accent"
             disabled={assignTriggerDisabled}
             aria-describedby={disabledDescriptionId}
+            aria-label={
+              recoveryPending
+                ? `${recoveryLabel} cho kiện ${row.trackingCode}`
+                : undefined
+            }
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ")
                 event.stopPropagation();
@@ -90,20 +98,29 @@ export function CustomerCell({
             }}
           >
             <Link2 aria-hidden="true" />
-            <span>Gắn khách hàng</span>
+            <span>
+              {recoveryPending ? "Kiểm tra cập nhật" : "Gắn khách hàng"}
+            </span>
           </Button>
         </span>
-        <span className={`${styles.secondary} ${styles.unlinked}`}>
-          <span
-            className={styles.unlinkedDot}
-            aria-hidden="true"
-            data-retail-unlinked-dot
-          />
-          Chưa liên kết
-        </span>
+        {recoveryPending ? (
+          <span className={styles.secondary}>Chờ xác minh</span>
+        ) : (
+          <span className={`${styles.secondary} ${styles.unlinked}`}>
+            <span
+              className={styles.unlinkedDot}
+              aria-hidden="true"
+              data-retail-unlinked-dot
+            />
+            Chưa liên kết
+          </span>
+        )}
       </div>
     );
 
+  const actionLabel = recoveryPending
+    ? recoveryLabel
+    : "Thay đổi khách hàng liên kết";
   return (
     <div className={styles.cell}>
       <div className={styles.text}>
@@ -120,14 +137,13 @@ export function CustomerCell({
         <span className={styles.code} title={customer.code}>
           {customer.code}
         </span>
+        {recoveryPending && (
+          <span className={styles.secondary}>Chờ xác minh</span>
+        )}
       </div>
       <div className={styles.actions}>
         <span
-          title={
-            assignTriggerDisabled
-              ? assignmentDisabledReason
-              : "Thay đổi khách hàng liên kết"
-          }
+          title={assignTriggerDisabled ? assignmentDisabledReason : actionLabel}
           onClick={(event) => event.stopPropagation()}
         >
           <Button
@@ -135,7 +151,7 @@ export function CustomerCell({
             compactSize={mobile ? "touch" : "default"}
             disabled={assignTriggerDisabled}
             aria-describedby={disabledDescriptionId}
-            aria-label={`Thay đổi khách hàng liên kết cho kiện ${row.trackingCode}`}
+            aria-label={`${actionLabel} cho kiện ${row.trackingCode}`}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ")
                 event.stopPropagation();

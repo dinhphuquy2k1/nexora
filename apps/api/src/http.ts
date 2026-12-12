@@ -70,6 +70,60 @@ const INTERNAL_ERROR_DEFAULT: HttpErrorDefinition = {
   message: "Lỗi hệ thống",
 };
 
+const DATABASE_ERROR_CODES = new Set([
+  "P1001", // Database is unreachable.
+  "P1010", // User was denied access.
+  "P2003", // Foreign key constraint.
+  "P2010", // Raw query failed.
+  "P2024", // Connection pool timeout.
+  "P2028", // Transaction API error.
+  "P2034", // Write conflict or deadlock.
+]);
+const DATABASE_SQL_STATES = new Set([
+  "42501", // Insufficient privilege.
+  "42P01", // Undefined table.
+  "42703", // Undefined column.
+  "23503", // Foreign key violation.
+  "23514", // Check constraint violation.
+  "40001", // Serialization failure.
+  "40P01", // Deadlock.
+  "55P03", // Lock unavailable.
+  "57014", // Query canceled.
+  "P0001", // Raised exception.
+]);
+
+function httpFailureDiagnostic(error: unknown): {
+  errorCode: string;
+  sqlState?: string;
+} {
+  try {
+    if (error instanceof Error) {
+      const database = error as Error & {
+        code?: unknown;
+        meta?: {
+          code?: unknown;
+          driverAdapterError?: { cause?: { originalCode?: unknown } };
+        };
+      };
+      const errorCode = database.code;
+      if (
+        typeof errorCode === "string" &&
+        DATABASE_ERROR_CODES.has(errorCode)
+      ) {
+        const meta = errorCode === "P2010" ? database.meta : undefined;
+        const sqlState =
+          meta?.driverAdapterError?.cause?.originalCode ?? meta?.code;
+        if (typeof sqlState === "string" && DATABASE_SQL_STATES.has(sqlState))
+          return { errorCode, sqlState };
+        return { errorCode };
+      }
+    }
+  } catch {
+    // Throwables with accessor properties must not disrupt the error response.
+  }
+  return { errorCode: "UNKNOWN_ERROR" };
+}
+
 @Catch()
 class ErrorFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
@@ -101,6 +155,18 @@ class ErrorFilter implements ExceptionFilter {
       code === "VALIDATION_ERROR"
         ? readCustomerValidationIssues(error.issues)
         : undefined;
+
+    if (status === HttpStatus.INTERNAL_SERVER_ERROR) {
+      console.error(
+        JSON.stringify({
+          level: "error",
+          event: "http_error",
+          requestId: res.locals.requestId,
+          status,
+          ...httpFailureDiagnostic(error),
+        }),
+      );
+    }
 
     res.status(status).json({
       code,

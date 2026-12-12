@@ -177,3 +177,82 @@ for (const [name, error, status, code, message] of cases) {
     }
   });
 }
+
+test("unexpected 500 logs only allowlisted database codes and request identity", (t) => {
+  const diagnostic = t.mock.method(console, "error", () => {});
+  let body;
+  const response = {
+    locals: { requestId: "request-diagnostic" },
+    status(value) {
+      assert.equal(value, 500);
+      return this;
+    },
+    json(value) {
+      body = value;
+    },
+  };
+  const host = { switchToHttp: () => ({ getResponse: () => response }) };
+  const error = Object.assign(new Error("private database diagnostic"), {
+    code: "P2010",
+    meta: {
+      driverAdapterError: {
+        cause: { originalCode: "42501", originalMessage: "private SQL" },
+      },
+      message: "private parameters",
+    },
+  });
+  filter.catch(error, host);
+  assert.deepEqual(body, {
+    code: "INTERNAL_ERROR",
+    message: "Lỗi hệ thống",
+    requestId: "request-diagnostic",
+  });
+  assert.deepEqual(
+    diagnostic.mock.calls.map(({ arguments: args }) => args.map(JSON.parse)),
+    [
+      [
+        {
+          level: "error",
+          event: "http_error",
+          requestId: "request-diagnostic",
+          status: 500,
+          errorCode: "P2010",
+          sqlState: "42501",
+        },
+      ],
+    ],
+  );
+  diagnostic.mock.resetCalls();
+
+  const invalid = Object.assign(new Error("private message"), {
+    code: "P2010",
+    meta: { code: "12345", message: "private detail" },
+  });
+  const unreadable = new Error("private message");
+  Object.defineProperty(unreadable, "code", {
+    get() {
+      throw Error("private getter diagnostic");
+    },
+  });
+  filter.catch(invalid, host);
+  filter.catch(unreadable, host);
+  assert.deepEqual(
+    diagnostic.mock.calls.map(({ arguments: [log] }) => JSON.parse(log)),
+    [
+      {
+        level: "error",
+        event: "http_error",
+        requestId: "request-diagnostic",
+        status: 500,
+        errorCode: "P2010",
+      },
+      {
+        level: "error",
+        event: "http_error",
+        requestId: "request-diagnostic",
+        status: 500,
+        errorCode: "UNKNOWN_ERROR",
+      },
+    ],
+  );
+});

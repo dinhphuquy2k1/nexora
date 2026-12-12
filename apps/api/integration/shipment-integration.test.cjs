@@ -1385,6 +1385,9 @@ test(
         "Shipment reads already initialized the lazy client",
       );
       assert.strictEqual(readAdapter.client, writeAdapter.client);
+      const [{ role: assignmentRole }] = await writeAdapter.client
+        .$queryRaw`SELECT current_user AS role`;
+      assert.equal(assignmentRole, "nexora_app");
       await require("./fixtures/shipment-customer-assignment.cjs")(t, {
         db,
         owner,
@@ -1393,6 +1396,7 @@ test(
         req,
         token: tokens[0],
         otherToken: tokens[1],
+        restoreRuntime: () => provisionRuntime(url.toString(), runtimePassword),
         updateProvider: async (key, trackingCode) =>
           run(payload({ trackingCode }), key),
       });

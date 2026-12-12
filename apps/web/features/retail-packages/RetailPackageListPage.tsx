@@ -448,7 +448,6 @@ export function RetailPackageListPage({
     !assignment.isOpen &&
     detail === null &&
     !assignment.blocked &&
-    assignment.unresolvedOperation === null &&
     assignment.completion === null;
 
   const renderAdmission = useMemo(
@@ -496,9 +495,6 @@ export function RetailPackageListPage({
         "Cần xác thực lại hoặc kiểm tra quyền truy cập trước khi thay đổi khách hàng.";
     } else if (assignment.accessBlock === "write-forbidden") {
       assignmentDisabledReason = "Không có quyền thay đổi khách hàng liên kết.";
-    } else if (assignment.unresolvedOperation !== null) {
-      assignmentDisabledReason =
-        "Đang có thao tác liên kết khách hàng chờ đối chiếu hoàn tất.";
     } else if (
       assignment.completion !== null ||
       read.loading ||
@@ -599,41 +595,6 @@ export function RetailPackageListPage({
     [assignment.isOpen],
   );
 
-  const resumeRecovery = assignment.resumeRecovery;
-  const handleResumeRecovery = useCallback(
-    (trigger: HTMLButtonElement) => {
-      if (
-        detail !== null ||
-        !canRequestAssignment() ||
-        assignment.accessBlock === "authentication-required" ||
-        overlayReservationRef.current !== null
-      ) {
-        return;
-      }
-      const liveEpoch = getCurrentSessionEpoch();
-      committedAdmissionRef.current = null;
-      overlayReservationRef.current = "assignment";
-      const resumed = resumeRecovery();
-      if (!resumed) {
-        overlayReservationRef.current = null;
-        return;
-      }
-      returnFocusRef.current = {
-        mode: "trigger",
-        element: trigger,
-        epoch: liveEpoch,
-      };
-      closeCustomerMenu();
-    },
-    [
-      detail,
-      canRequestAssignment,
-      assignment.accessBlock,
-      resumeRecovery,
-      closeCustomerMenu,
-    ],
-  );
-
   const closeAssignment = assignment.closeSession;
   const handleCloseAssignment = useCallback(() => {
     closeAssignment();
@@ -651,6 +612,7 @@ export function RetailPackageListPage({
   const acknowledgeCompletion = assignment.acknowledgeCompletion;
   const isAssignmentOpen = assignment.isOpen;
   const activeAssignmentModalSessionId = assignment.modalSessionId;
+  const activeAssignmentShipmentId = assignment.shipment?.id;
   useEffect(() => {
     if (!receipt) return;
     if (receipt.workspaceEpoch !== getCurrentSessionEpoch()) return;
@@ -662,7 +624,10 @@ export function RetailPackageListPage({
     if (!accepted) return;
     handleRefresh();
     if (
-      receipt.writeOutcome === "confirmed" &&
+      (receipt.writeOutcome === "confirmed" ||
+        (receipt.writeOutcome === "unknown" &&
+          receipt.observation === "target-observed")) &&
+      activeAssignmentShipmentId === receipt.shipmentId &&
       isAssignmentOpen &&
       activeAssignmentModalSessionId === receipt.presentationSessionId &&
       receipt.workspaceEpoch === getCurrentSessionEpoch()
@@ -681,6 +646,7 @@ export function RetailPackageListPage({
     handleRefresh,
     isAssignmentOpen,
     activeAssignmentModalSessionId,
+    activeAssignmentShipmentId,
   ]);
 
   let assignmentRecoveryAction:
@@ -692,13 +658,6 @@ export function RetailPackageListPage({
         label: "Tải lại dữ liệu",
         onClick: () => {
           if (canRequestAssignment()) assignment.retryReconciliation();
-        },
-      };
-    } else if (assignment.canAcknowledgeReconciliation) {
-      assignmentRecoveryAction = {
-        label: "Đã kiểm tra",
-        onClick: () => {
-          if (canRequestAssignment()) assignment.acknowledgeReconciliation();
         },
       };
     }
@@ -985,32 +944,6 @@ export function RetailPackageListPage({
           </p>
         )}
         {!assignment.isOpen &&
-          assignment.unresolvedOperation !== null &&
-          assignment.phase === "blocked" && (
-            <p
-              className={styles.availabilityNotice}
-              role="status"
-              data-assignment-notice="unresolved"
-            >
-              {assignment.errorMessage ??
-                "Có một thao tác liên kết khách hàng chưa được đối chiếu hoàn tất."}{" "}
-              {!listAccessDenied &&
-                assignment.accessBlock !== "authentication-required" && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={detail !== null}
-                    onClick={(event) =>
-                      handleResumeRecovery(event.currentTarget)
-                    }
-                  >
-                    Kiểm tra lại kết quả
-                  </Button>
-                )}
-            </p>
-          )}
-        {!assignment.isOpen &&
-          assignment.unresolvedOperation === null &&
           assignment.accessBlock === "authentication-required" && (
             <p
               className={styles.availabilityNotice}
@@ -1020,18 +953,16 @@ export function RetailPackageListPage({
               Cần xác thực lại trước khi tiếp tục thay đổi khách hàng.
             </p>
           )}
-        {!assignment.isOpen &&
-          assignment.unresolvedOperation === null &&
-          assignment.accessBlock === "write-forbidden" && (
-            <p
-              className={styles.availabilityNotice}
-              role="status"
-              data-assignment-notice="forbidden"
-            >
-              {assignment.errorMessage ??
-                "Bạn không có quyền thay đổi khách hàng liên kết."}
-            </p>
-          )}
+        {!assignment.isOpen && assignment.accessBlock === "write-forbidden" && (
+          <p
+            className={styles.availabilityNotice}
+            role="status"
+            data-assignment-notice="forbidden"
+          >
+            {assignment.errorMessage ??
+              "Bạn không có quyền thay đổi khách hàng liên kết."}
+          </p>
+        )}
         {query.status === "disputed" && (
           <span className={styles.srOnly} role="status">
             Khiếu nại: Chưa hỗ trợ.
@@ -1049,6 +980,7 @@ export function RetailPackageListPage({
           onOpenCustomerMenu={openCustomerMenu}
           assignmentDisabled={!canAcceptNewAssignment}
           assignmentDisabledReason={assignmentDisabledReason}
+          pendingAssignmentIds={assignment.pendingShipmentIds}
           onAssignCustomer={handleAssignCustomer}
           unavailable={unavailable}
           notice={
@@ -1092,6 +1024,7 @@ export function RetailPackageListPage({
           confirmation={listAccessDenied ? null : assignment.confirmation}
           onConfirmationChange={assignment.setConfirmation}
           busy={assignment.busy}
+          reconciling={assignment.reconciliation === "reading"}
           blocked={assignment.blocked || listAccessDenied}
           submitAllowed={assignment.canSubmit && !listAccessDenied}
           errorMessage={modalErrorMessage}
