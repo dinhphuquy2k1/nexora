@@ -127,12 +127,13 @@ assignment and matching UI completion on the same retained installation.
 
 ## Round 4 evidence
 
-| Claim                      | Evidence                                                                                                                                                                                        | Date       | Result |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Health RED                 | Against the reviewed build on PostgreSQL 17.11, the existing connectivity fixture received a false readiness result from a working administrative test connection.                              | 2026-12-12 | FAIL   |
-| Health GREEN               | The same real PostgreSQL test passed with the restored connectivity query, storage check and preserved HTTP shape.                                                                              | 2026-12-12 | PASS   |
-| Modal RED                  | The rendered same-customer case exposed the obsolete notice and differed from the ordinary submit label.                                                                                        | 2026-12-12 | FAIL   |
-| Restricted-role assignment | 27 integration tests passed, including a worker-ingested Shipment, real assignment and no-op audit, owner isolation, stale writes and a transaction rollback with the sanitized SQL diagnostic. | 2026-12-12 | PASS   |
+| Claim                      | Evidence                                                                                                                                                                                                                                                                      | Date       | Result |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Health RED                 | Against the reviewed build on PostgreSQL 17.11, the existing connectivity fixture received a false readiness result from a working administrative test connection.                                                                                                            | 2026-12-12 | FAIL   |
+| Health GREEN               | The same real PostgreSQL test passed with the restored connectivity query, storage check and preserved HTTP shape.                                                                                                                                                            | 2026-12-12 | PASS   |
+| Modal RED                  | The rendered same-customer case exposed the obsolete notice and differed from the ordinary submit label.                                                                                                                                                                      | 2026-12-12 | FAIL   |
+| Restricted-role assignment | 27 integration tests passed, including a worker-ingested Shipment, real assignment and no-op audit, owner isolation, stale writes and a transaction rollback with the sanitized SQL diagnostic.                                                                               | 2026-12-12 | PASS   |
+| Authenticated browser      | The validated Cloud Compose project, with host-packaged API and Web, passed E2E01–E2E08. Ten POSTs included a fixture-row persistence failure, one deliberate successful retry and the later audit-preserving UNCHANGED. The modal runner also passed all 22 required checks. | 2026-12-12 | PASS   |
 
 ## Limitations
 

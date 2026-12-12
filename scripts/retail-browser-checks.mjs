@@ -4561,7 +4561,15 @@ export async function verifyRetailAssignmentE2E({
     );
     assert.equal(await evaluate(noRecoveryBanner), true);
     await open(s3, true);
-    await closeEditor();
+    for (const type of ["keyDown", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+    }
+    await until("!document.querySelector('dialog[open]')");
     assert.equal(await evaluate("location.search"), query);
     assert.equal(attempts, beforeFailureAttempts + 2);
     assert.equal(await evaluate("window.__assignmentToastCount()"), 1);
