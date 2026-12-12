@@ -21,6 +21,25 @@
 
 /* Title row */
 
+.listPage :is(.sharePlaceholder, .bulkCustomerPlaceholder):disabled {
+  opacity: 1;
+  color: var(--control-disabled-text);
+}
+.listPage .sharePlaceholder:disabled {
+  background: var(--color-surface-muted);
+  border-color: var(--control-disabled-border);
+}
+.listPage .bulkCustomerPlaceholder:disabled {
+  height: auto;
+  padding-block: var(--space-1);
+  white-space: normal;
+  background: color-mix(
+    in srgb,
+    var(--color-surface-subtle) 92%,
+    var(--color-primary)
+  );
+}
+
 @media (max-width: 639px) {
   .exportLabel {
     display: none;
@@ -33,6 +52,7 @@
 
 .searchGroup {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   flex: 1;
@@ -41,7 +61,7 @@
 
 .searchWrapper {
   position: relative;
-  flex: 1;
+  flex: 1 1 min(100%, 9rem);
   min-width: 0;
   max-width: 480px;
 }
@@ -1113,7 +1133,6 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 @media (max-width: 600px) {
   .searchGroup {
     flex-basis: 100%;
-    flex-wrap: wrap;
   }
   .filterPanel {
     left: auto;
@@ -1319,8 +1338,76 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   min-width: var(--control-size-default);
   gap: 0;
 }
-.selectionCheckbox input {
-  accent-color: var(--color-accent);
+.selectionCheckbox input[type="checkbox"] {
+  appearance: none;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  background: var(--color-surface);
+  border: 1px solid
+    color-mix(in srgb, var(--control-border) 55%, var(--color-primary));
+  border-radius: var(--radius-xs);
+}
+.tableHead
+  .selectionCheckbox
+  input[type="checkbox"]:not(:checked, :indeterminate) {
+  background: var(--color-surface-on-dark);
+  border-color: color-mix(in srgb, var(--color-white) 45%, transparent);
+}
+.selectionCheckbox:hover
+  input:not(:disabled):not(:checked):not(:indeterminate) {
+  border-color: color-mix(
+    in srgb,
+    var(--control-border-hover) 55%,
+    var(--color-primary)
+  );
+}
+.tableHead
+  .selectionCheckbox:hover
+  input:not(:disabled):not(:checked):not(:indeterminate) {
+  border-color: var(--color-white);
+}
+.selectionCheckbox input:is(:checked, :indeterminate) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+.selectionCheckbox input:is(:checked, :indeterminate)::before {
+  content: "";
+  color: var(--color-text-on-accent);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  width: 4px;
+  height: 8px;
+  transform: translateY(-1px) rotate(45deg);
+}
+.selectionCheckbox input:indeterminate::before {
+  width: var(--space-2);
+  height: 0;
+  border-width: 0 0 2px;
+  transform: none;
+}
+.selectionCheckbox input[type="checkbox"]:focus-visible {
+  outline-color: var(--focus-ring-on-light);
+}
+.tableHead .selectionCheckbox input[type="checkbox"]:focus-visible {
+  outline-color: var(--focus-ring-on-dark);
+}
+.selectionCheckbox:has(input:disabled),
+.selectionCheckbox input:disabled {
+  cursor: not-allowed;
+}
+.selectionCheckbox input:disabled {
+  opacity: 0.58;
+}
+@media (forced-colors: active) {
+  .selectionCheckbox input[type="checkbox"] {
+    appearance: auto;
+    accent-color: auto;
+    opacity: 1;
+  }
+  .selectionCheckbox input:is(:checked, :indeterminate)::before {
+    content: none;
+  }
 }
 .table :is(th, td)[data-column="actions"] {
   padding-inline: var(--space-2);
@@ -1343,6 +1430,10 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.selectionSummary [data-retail-selected-count] {
   color: var(--color-text);
 }
 .selectionSummary strong {

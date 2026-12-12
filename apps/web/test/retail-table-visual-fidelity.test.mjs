@@ -55,6 +55,7 @@ test("Retail exposes tracking, copy, and honest carrier data", () => {
       `aria-label="Sao chép mã vận đơn ${baseRow.trackingCode}"`,
     ),
   );
+  assert.match(trackingCell, /title="Uniship">Uniship<\//);
   assert.doesNotMatch(html, /Tài khoản chính|Tài khoản chi nhánh/);
 });
 
@@ -62,7 +63,11 @@ test("linked and unlinked Retail rows expose distinct customer actions", () => {
   const unlinked = { ...baseRow, customerId: null, customer: null };
   const html = render(
     React.createElement(RetailPackageTable, {
-      paginated: [unlinked, linkedRow],
+      paginated: [
+        unlinked,
+        linkedRow,
+        { ...linkedRow, id: "pkg-inconsistent", customer: null },
+      ],
       visibleColumns: cols,
       onDetail() {},
       unavailable: false,
@@ -70,10 +75,16 @@ test("linked and unlinked Retail rows expose distinct customer actions", () => {
       onAssignCustomer() {},
     }),
   );
-  const [unlinkedCell, linkedCell] = [
+  const [unlinkedCell, linkedCell, inconsistentCell] = [
     ...html.matchAll(/<td[^>]*data-column="customer"[^>]*>([\s\S]*?)<\/td>/g),
   ].map((match) => match[1]);
-  assert.match(unlinkedCell, />Chưa liên kết<\//);
+  assert.match(
+    unlinkedCell,
+    /<span[^>]*aria-hidden="true"[^>]*data-retail-unlinked-dot[^>]*><\/span>Chưa liên kết<\//,
+  );
+  assert.doesNotMatch(linkedCell, /data-retail-unlinked-dot/);
+  assert.match(inconsistentCell, /Chưa xác minh được khách hàng/);
+  assert.doesNotMatch(inconsistentCell, /data-retail-unlinked-dot/);
   assert.match(
     unlinkedCell,
     /<button[^>]*\bdisabled\b[^>]*>[\s\S]*?Gắn khách hàng/,

@@ -38,6 +38,29 @@ Deploy matching tooling/migration/API images with the updated Compose dependency
 
 Role provisioning is idempotent and fail-closed on unsafe role/custody conflicts. Refer to Setup for administrator recovery. Existing audit trigger remains enabled; runtime SQL cannot disable/drop it or mutate audit, while privileged administration/host access remains outside the guarantee. External Uniship, public HTTPS and MFA release gates are unchanged.
 
+## Retail assignment runtime diagnostics — NEXORA-094
+
+In a trusted terminal on the affected host, reuse the installation's existing
+Compose project, profile and environment. Match the ID of the failing
+`POST /api/shipments/customer-assignment` to the API log. Replace
+`<REQUEST_ID>` with that request's ID. This reads existing logs and container
+metadata.
+
+```sh
+request_id='<REQUEST_ID>'
+docker compose logs --no-color api | grep -F -- "$request_id"
+docker compose ps -a
+docker inspect --format '{{.Image}}' "$(docker compose ps -q api)"
+```
+
+Add the same project, Compose files and environment switches to each command
+if the installation uses overrides. Capture the matching POST status and the
+`http_error` event's category and SQLSTATE if present. Share only those fields,
+the request ID and image ID. For evidenced provisioning drift, use the existing
+migration and role provisioning steps above and keep the same project and
+volumes. Verify the next deliberate POST and its persisted linkage through
+the Retail editor.
+
 ## PR6 local MFA cutover — NEXORA-022
 
 Deploy matching ninth-migration/runtime images with writers stopped, retain all volumes, supply dedicated Identity keys, run genuine migrate then explicit restricted runtime grants, enroll administrators via the one-off interactive API CLI, and only then start new API/Web. The detailed ordered runbook and fresh-install command are in Setup. There is no temporary HTTP enrollment or privileged password bypass. Existing PASSWORD session rows are preserved by migration but globally denied admin capability; enrollment revokes them. User/credential/Carrier/audit/files remain intact. Update of Identity key custody requires restart and retention of old versions; no automatic re-encryption/reset exists.

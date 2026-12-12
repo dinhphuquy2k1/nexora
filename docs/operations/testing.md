@@ -2208,12 +2208,21 @@ outcomes without modifying the production Shipment read/write APIs. The
 [Task 05 runtime](#nexora-080-real-shipment-assignment-acceptance) verifies the
 actual shipment writes and runs the existing browser suites in Foundation.
 
-For v9, the existing Task 01 runner verifies autofocus and committed selection
-before using keyboard focus to reveal the unfocused selected presentation (`22/22`
-required entries PASS). The Task 03 runner separately reports `23` deferred
-transport scenarios (`27` deferred POST and `34` deferred GET calls) and `7`
-production SDK loopback HTTP scenarios (`7` actual HTTP POST and `5` actual
-HTTP GET requests), including Workspace 401 notification and stale-response fencing.
+NEXORA-094 extends the controller and Retail runners with same-target completion,
+original-linkage protection, automatic target-observed settlement, fresh
+confirmation after a different linkage, and two independently parked Shipment
+operations. Loopback HTTP distinguishes a correlated Nexora 500 followed by
+an original observation from an uncorrelated 500 with the same observation.
+Assert one GET per attempt, one completion notice, no POST replay
+and no unrelated modal dismissal. The browser fixture verifies the row-local
+recovery trigger and absence of a list-wide recovery banner. PostgreSQL
+`shipment-customer-assignment.cjs` exercises a worker-ingested root with two
+same-target requests and concurrent provider refresh, then checks that a fresh
+same-target command preserves the entire row. The rollback fixture checks a
+genuine PostgreSQL failure, safe correlated HTTP 500 and unchanged rows. The
+canonical SQL suite owns the permission assertions. The centralized HTTP filter test verifies
+allowlisted error codes, SQLSTATE and request ID correlation without private
+exception data.
 
 Task 04 v11 extends the existing Retail integration check with held list denial
 recovery, same-instance Workspace replacement, late synthetic shipment POST,
@@ -2249,14 +2258,16 @@ The [Task 01 modal runner](../../scripts/run-customer-assignment-modal-checks.mj
 
 Run `sh scripts/runtime-smoke.sh` with Docker, Chrome or Chromium, and the existing Retail and Carrier browser fixtures. Foundation release passes `NEXORA_SMOKE_NO_BUILD=1` after verifying its release images. The harness rejects pre-existing project resources, external storage, unsafe mounts and runtime topology overrides before starting Compose. The existing build-only CA secret override is supported. It checks container, volume, loopback endpoint and database ownership at startup and before assignment fixtures. Synchronization and live Uniship authorization are forced off.
 
-The browser resolves both existing authenticated actors through `GET /api/auth/session`. After the empty and read-only Retail checks, it creates four synthetic customers and four Retail shipments. It allows only each declared single-row assignment POST and removes the exact fixture IDs before the later auth smoke.
+The browser resolves both existing authenticated actors through `GET /api/auth/session`. After the empty and read-only Retail checks, it creates four synthetic customers and five Retail shipments. It allows only each declared single-row assignment POST and removes the exact fixture IDs before the later auth smoke.
 
-| Journey  | Real verification                                                                                                                                                                                                                       |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| E2E01–02 | Production mouse activation, CustomerPicker reads, assign/reassign responses, persisted linkage and actor audit fields, and full reload.                                                                                                |
-| E2E03–04 | A competing real assignment makes an editor stale. A database fixture transition makes a selected customer inactive. Rejected writes preserve linkage and audit fields.                                                                 |
-| E2E05    | Exact searches exclude foreign-owner fixtures. A controlled owner-scoped API request returns 404 and both shipments retain their linkage.                                                                                               |
-| E2E06    | Chromium pauses the genuine HTTP 200. An independent PostgreSQL read proves the write committed. Chromium interrupts delivery, then the UI requires acknowledgement, a fresh detail GET and one list refresh without retrying the POST. |
+| Journey  | Real verification                                                                                                                                                                                                                                                                        |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E2E01–02 | Production mouse activation, CustomerPicker reads, assign/reassign responses, persisted linkage and actor audit fields, and full reload.                                                                                                                                                 |
+| E2E03–04 | A competing real assignment makes an editor stale. A database fixture transition makes a selected customer inactive. Rejected writes preserve linkage and audit fields.                                                                                                                  |
+| E2E05    | Exact searches exclude foreign-owner fixtures. A controlled owner-scoped API request returns 404 and both shipments retain their linkage.                                                                                                                                                |
+| E2E06    | Chromium interrupts delivery of the genuine HTTP 200 after an independent PostgreSQL read proves the write committed. The UI observes the target with one detail GET, closes the mobile editor and refreshes the list once.                                                              |
+| E2E07    | Selecting the current ACTIVE Customer sends a fresh snapshot without reassignment confirmation. The genuine HTTP response is UNCHANGED with updatedCount zero. The editor closes and the entire stored row and URL query are preserved.                                                  |
+| E2E08    | A fixture-row PostgreSQL constraint triggers a real safe HTTP 500 with matching request ID. The editor keeps the selected customer and shows a short error. After cleanup, one deliberate retry commits the linkage, closes the modal and refreshes the list. Other editors stay usable. |
 
 Tasks 01–04 cover modal presentation, picker reads, controller behavior and Retail composition in their existing browser suites. Backend integration owns transaction locking, atomicity and the full authorization matrix.
 
@@ -2325,3 +2336,26 @@ shipment writes during this read-only interaction. Its Share probe dispatches
 a touch event on the desktop table button. The card layout keeps its existing
 action set. Physical-device and manual screen-reader evidence is tracked
 separately.
+
+### NEXORA-092 Retail visual follow-up
+
+The shared Retail Chromium fixture checks dark and light checkbox geometry,
+native mixed state, checked and mixed mark colors, disabled and focus
+presentation, and the selected sticky surfaces. It checks the unlinked dot
+in desktop and mobile Customer cells, and the disabled header labels against
+the global selection total through the 1,000-ID case. The footer asserts
+off-page counts on accepted pages, withheld breakdowns during pending and
+failed reads, retry, and Clear All focus. The nine-viewport sweep checks
+header and footer fit. Existing tracking, Copy, Detail, Column Picker,
+touch, keyboard and authenticated Customer Assignment checks remain in
+their existing runners and artifact locations.
+
+The strict NEXORA-092 review adds distinct-ID and false-entry coverage to
+the page harness. The CDP viewport sweep includes 320 CSS px and checks
+reflow with 1,000 selections while keeping the pager reachable and
+leaving enough room in Search for the fixture tracking code. The checkbox
+assertions measure the rendered enabled boundary and white mark
+contrast, keeping decorative probes separate from native state and
+keyboard checks. Carrier truncation keeps the full DOM label and title.
+Chromium's accessibility tree documents native states and semantics.
+Manual assistive-technology verification is separate.

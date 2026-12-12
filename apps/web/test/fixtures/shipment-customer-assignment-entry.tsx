@@ -182,9 +182,6 @@ const fixture = {
         case "close":
           result = latest.closeSession();
           break;
-        case "resume":
-          result = latest.resumeRecovery();
-          break;
         case "select":
           result = latest.selectCustomer(customers[a] ?? null);
           break;
@@ -211,9 +208,6 @@ const fixture = {
         case "stale-submit":
           result = retained.submit();
           break;
-        case "stale-ack":
-          result = retained.acknowledgeReconciliation();
-          break;
         case "stale-close":
           result = retained.closeSession();
           break;
@@ -232,22 +226,20 @@ const fixture = {
         case "retry":
           result = [latest.retryReconciliation(), latest.retryReconciliation()];
           break;
-        case "ack":
-          result = [
-            latest.acknowledgeReconciliation(),
-            latest.acknowledgeReconciliation(),
-          ];
-          break;
         case "post-ok": {
           const post = posts[a]!;
           const item = post.body.shipments[0]!;
-          const action = item.expectedCustomerId ? "REASSIGNED" : "ASSIGNED";
+          let action: ShipmentCustomerAssignmentResult["results"][number]["action"] =
+            "ASSIGNED";
+          if (item.expectedCustomerId === post.body.customerId)
+            action = "UNCHANGED";
+          else if (item.expectedCustomerId) action = "REASSIGNED";
           const response: ShipmentCustomerAssignmentResult = {
             requestedCount: 1,
-            updatedCount: 1,
+            updatedCount: action === "UNCHANGED" ? 0 : 1,
             assignedCount: action === "ASSIGNED" ? 1 : 0,
             reassignedCount: action === "REASSIGNED" ? 1 : 0,
-            unchangedCount: 0,
+            unchangedCount: action === "UNCHANGED" ? 1 : 0,
             customer: customers.find(
               (value) => value.id === post.body.customerId,
             )!,
@@ -328,7 +320,7 @@ function ControllerHarness() {
         canSubmit,
         canClose,
         canRetryReconciliation,
-        canAcknowledgeReconciliation,
+        pendingShipmentIds,
       } = controller;
       epochViews.push({
         isOpen,
@@ -343,7 +335,7 @@ function ControllerHarness() {
         canSubmit,
         canClose,
         canRetryReconciliation,
-        canAcknowledgeReconciliation,
+        pendingShipmentIds,
       });
     }
     latest = controller;

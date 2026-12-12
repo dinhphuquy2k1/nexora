@@ -3,16 +3,13 @@
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { CustomerStatus, type CustomerStatusCode } from "@nexora/shared";
 import { Button, Checkbox } from "@nexora/ui";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowRight,
-  Link2,
-  Loader2,
-  X,
-} from "lucide-react";
+import { AlertCircle, ArrowRight, Link2, Loader2, X } from "lucide-react";
 import { RetailPackageDialog } from "./RetailPackageDialog.tsx";
 import type { RetailRow } from "./types.ts";
+import {
+  matchesAssignmentConfirmation,
+  sameAssignmentUuid,
+} from "./shipment-assignment-policy.ts";
 import styles from "./CustomerAssignmentModal.module.css";
 
 export type CustomerAssignmentMode = "assign" | "reassign";
@@ -172,7 +169,7 @@ export function CustomerAssignmentModal({
     isReassign &&
     shipment !== null &&
     selectedCustomer !== null &&
-    selectedCustomer.id === shipment.customerId;
+    sameAssignmentUuid(selectedCustomer.id, shipment.customerId);
 
   const isConfirmed =
     isReassign &&
@@ -181,11 +178,7 @@ export function CustomerAssignmentModal({
     shipment.customerId !== null &&
     selectedCustomer !== null &&
     selectedCustomer.status === CustomerStatus.ACTIVE &&
-    !isSameCustomer &&
-    confirmation !== null &&
-    confirmation.shipmentId === shipment.id &&
-    confirmation.expectedCustomerId === shipment.customerId &&
-    confirmation.targetCustomerId === selectedCustomer.id;
+    matchesAssignmentConfirmation(shipment, selectedCustomer, confirmation);
 
   const canSubmit =
     shipment !== null &&
@@ -195,7 +188,7 @@ export function CustomerAssignmentModal({
     !busy &&
     !blocked &&
     !hasInconsistentCustomerProjection &&
-    (!isReassign || (!isSameCustomer && isConfirmed));
+    (!isReassign || isSameCustomer || isConfirmed);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -379,29 +372,7 @@ export function CustomerAssignmentModal({
                   </div>
                 </dl>
 
-                {isReassign && (
-                  <div className={styles.warningPanel} role="note">
-                    <AlertTriangle
-                      className={styles.warningIcon}
-                      aria-hidden="true"
-                    />
-                    <p className={styles.warningText}>
-                      Kiện hàng đang được liên kết với khách hàng khác. Việc xác
-                      nhận sẽ thay đổi khách hàng liên kết với kiện hàng trên
-                      Nexora.
-                    </p>
-                  </div>
-                )}
-
-                <div className={styles.pickerSection}>
-                  {picker}
-                  {isSameCustomer && (
-                    <p className={styles.sameCustomerNotice} role="status">
-                      Kiện hàng này hiện đã được liên kết với khách hàng bạn vừa
-                      chọn. Vui lòng chọn khách hàng khác.
-                    </p>
-                  )}
-                </div>
+                <div className={styles.pickerSection}>{picker}</div>
 
                 {showReassignSection && selectedCustomer && (
                   <div className={styles.reassignmentSection}>
@@ -465,14 +436,18 @@ export function CustomerAssignmentModal({
               </>
             )}
 
-            {displayedErrorMessage && (
-              <div className={styles.errorAlert} role="alert">
-                <AlertCircle className={styles.errorIcon} aria-hidden="true" />
-                <span className={styles.errorText}>
-                  {displayedErrorMessage}
-                </span>
-              </div>
-            )}
+            {(!busy || hasInconsistentCustomerProjection) &&
+              displayedErrorMessage && (
+                <div className={styles.errorAlert} role="alert">
+                  <AlertCircle
+                    className={styles.errorIcon}
+                    aria-hidden="true"
+                  />
+                  <span className={styles.errorText}>
+                    {displayedErrorMessage}
+                  </span>
+                </div>
+              )}
           </div>
 
           <div className={styles.footerRegion}>

@@ -75,7 +75,8 @@ module.exports = async function verifyAssignmentRemediation(
 
   await t.test(
     "PostgreSQL AFTER UPDATE failure rolls back every assignment and keeps the HTTP error safe",
-    async () => {
+    async (context) => {
+      const diagnostic = context.mock.method(console, "error");
       const former = await customer(owner, "Review rollback former");
       const rows = [null, former.id, null].map((customerId, i) => ({
         id: randomUUID(),
@@ -114,6 +115,20 @@ module.exports = async function verifyAssignmentRemediation(
         assert.equal(failed.body.code, "INTERNAL_ERROR");
         assert.equal(failed.body.message, "Lỗi hệ thống");
         assert.match(failed.body.requestId, /^[\da-f-]{36}$/i);
+        assert.equal(failed.body.requestId, failed.requestId);
+        assert.deepEqual(
+          diagnostic.mock.calls
+            .map(({ arguments: [log] }) => JSON.parse(log))
+            .find(({ requestId }) => requestId === failed.requestId),
+          {
+            level: "error",
+            event: "http_error",
+            requestId: failed.requestId,
+            status: 500,
+            errorCode: "P2010",
+            sqlState: "P0001",
+          },
+        );
         assert.deepEqual(await readRows(rows), before);
       } finally {
         try {

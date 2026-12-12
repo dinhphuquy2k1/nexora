@@ -62,3 +62,18 @@
 .secondary {
   line-height: var(--line-height-snug);
 }
+
+.unlinked {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-accent-text);
+}
+
+.unlinkedDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  flex-shrink: 0;
+}

@@ -598,7 +598,13 @@ Feature-owned Customer selector under `apps/web/features/customers/` (`CustomerP
 
 NEXORA-080 Tasks 03–04 compose the Retail-owned mutation policy and `useShipmentCustomerAssignment` controller in `RetailPackageListPage`, passing `CustomerAssignmentModal` confirmation/shipment snapshot props, nullable/recovery `submitAllowed`/`recoveryAction` props, `RetailPackageDialog` `returnFocusTarget`, and production `CustomerPicker` (`customerApi.list`) while enabling desktop and `[data-mobile-customer]` `CustomerCell` triggers on valid UUID projections.
 
-The Retail page owner consumes the single completion receipt by exact workspace epoch and operation ID synchronously, triggers background `handleRefresh()`, enforces overlay exclusivity (`assignment` vs `detail`), invalidates committed admission on `searchDraft` edits, isolates list `denied` fail-closed from ordinary non-denied list errors, and closes only confirmed same-presentation editors with focus return to `#retail-packages-heading`. A pending receipt or unresolved operation keeps its own notice/recovery path isolated from unrelated overlays.
+The Retail page consumes the exact completion receipt once and refreshes the
+current list projection. A matching confirmed or target-observed settlement
+closes its own editor and returns focus to `#retail-packages-heading`. The
+shared desktop/mobile Customer cell exposes the local retry entry point for
+a parked operation. The controller owns the Shipment UUID scope, and the
+page keeps its existing overlay and authorized-read admission. See the
+[Retail assignment contract](frontend.md#retail-shipment-customer-assignment-mutation).
 
 The Retail page preserves list authorization denial through refresh loading and
 ordinary read failures for the current Workspace epoch and API. Protected actions

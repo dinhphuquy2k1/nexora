@@ -192,48 +192,12 @@
   color: var(--color-text-muted);
 }
 
-/* Reassignment Warning & Comparison */
-.warningPanel {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--amber-50);
-  border: 1px solid var(--amber-200);
-  color: var(--amber-900);
-  flex-shrink: 0;
-}
-
-.warningIcon {
-  width: var(--icon-control-default);
-  height: var(--icon-control-default);
-  color: var(--amber-700);
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.warningText {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-normal);
-  line-height: var(--line-height-snug);
-}
-
 .pickerSection {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
   flex-shrink: 0;
-}
-
-.sameCustomerNotice {
-  margin: 0;
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-snug);
-  color: var(--amber-700);
 }
 
 .reassignmentSection {

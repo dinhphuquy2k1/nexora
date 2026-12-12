@@ -13,7 +13,12 @@ export function createShipmentApi(client = createWorkspaceApiClient()) {
     data?: unknown;
     error?: unknown;
   }) => {
-    if (!r.response.ok) throw new ShipmentApiError(r.response.status, r.error);
+    if (!r.response.ok)
+      throw new ShipmentApiError(
+        r.response.status,
+        r.error,
+        r.response.headers.get("x-request-id"),
+      );
     return r.data;
   };
   return {

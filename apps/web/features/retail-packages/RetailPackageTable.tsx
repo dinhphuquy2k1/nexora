@@ -150,6 +150,7 @@ export function RetailPackageTable({
   onOpenCustomerMenu,
   assignmentDisabled,
   assignmentDisabledReason,
+  pendingAssignmentIds,
   onAssignCustomer,
   unavailable,
   emptyMessage: message,
@@ -170,6 +171,7 @@ export function RetailPackageTable({
   onOpenCustomerMenu: (anchor: CustomerMenuAnchor) => void;
   assignmentDisabled: boolean;
   assignmentDisabledReason?: string;
+  pendingAssignmentIds?: readonly string[];
   onAssignCustomer: (row: RetailRow, trigger: HTMLButtonElement) => void;
   unavailable: boolean;
   emptyMessage?: string;
@@ -231,6 +233,7 @@ export function RetailPackageTable({
       assignmentDescriptionId={customerAssignmentDescriptionId}
       assignmentDisabled={assignmentDisabled}
       assignmentDisabledReason={assignmentDisabledReason}
+      recoveryPending={pendingAssignmentIds?.includes(row.id.toLowerCase())}
       expanded={
         customerMenuAnchor?.shipmentId === row.id &&
         Boolean(
@@ -464,7 +467,14 @@ export function RetailPackageTable({
                                 text={pkg.trackingCode}
                               />
                             </div>
-                            <div className={styles.trackingMeta}>
+                            <div
+                              className={styles.trackingMeta}
+                              title={
+                                pkg.carrierLabel === "—"
+                                  ? undefined
+                                  : pkg.carrierLabel
+                              }
+                            >
                               {pkg.carrierLabel}
                             </div>
                           </td>

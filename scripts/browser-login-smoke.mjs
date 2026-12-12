@@ -134,7 +134,8 @@ async function validateAssignmentRuntime(context, baseUrl) {
             id,
             "node",
             "-e",
-            "const env=require('node:fs').readFileSync('/proc/1/environ','utf8').split('\\0');const url=new URL(env.find(x=>x.startsWith('DATABASE_URL=')).slice(13));if(url.hostname!=='postgres'||url.port!=='5432'||url.pathname!=='/nexora')process.exit(1);console.log('project database')",
+            "const env=require('node:fs').readFileSync('/proc/1/environ','utf8').split('\\0');const url=new URL(env.find(x=>x.startsWith('DATABASE_URL=')).slice(13));if(url.username!==process.argv[1]||url.hostname!=='postgres'||url.port!=='5432'||url.pathname!=='/nexora')process.exit(1);console.log('project database')",
+            service === "api" ? "nexora_app" : "nexora_sync",
           ]),
           "project database",
         );
@@ -272,6 +273,7 @@ const sql = (command, postgresId) => {
     );
   return result.stdout.trim();
 };
+
 try {
   checks.step("BROWSER_LAUNCH");
   let wsUrl;
@@ -330,9 +332,18 @@ try {
       const operation = pending.get(message.id);
       if (operation) {
         pending.delete(message.id);
-        if (message.error)
-          operation.reject(new Error("Browser command failed"));
-        else operation.resolve(message.result);
+        if (message.error) {
+          const invalidInterceptionId = /^Invalid InterceptionId\.?$/.test(
+            message.error.message,
+          );
+          operation.reject(
+            new Error(
+              invalidInterceptionId
+                ? "Invalid InterceptionId"
+                : "Browser command failed",
+            ),
+          );
+        } else operation.resolve(message.result);
       }
     }
     if (message.method === "Network.requestWillBeSentExtraInfo") {
@@ -1075,7 +1086,7 @@ try {
       owner: n === 3 ? foreign.id : actor.id,
       phone: `+8490912390${n}`,
     }));
-    const shipments = [null, customers[0].id, null, customers[3].id].map(
+    const shipments = [null, customers[0].id, null, customers[3].id, null].map(
       (customer, n) => ({
         id: randomUUID(),
         tracking: `E2E${namespace}S${n + 1}`,
@@ -1115,6 +1126,19 @@ try {
               `SELECT json_build_object('owner',owner_user_id,'status',status,'code',code) FROM customers WHERE id='${id}'`,
             ),
           );
+        },
+        withAssignmentFailure: async (submit) => {
+          const { id } = shipments[4];
+          // The validated disposable project owns this fixture and constraint.
+          db(`ALTER TABLE public.shipments ADD CONSTRAINT e2e_assignment_failure
+              CHECK (id <> '${id}'::uuid OR customer_id IS NULL) NOT VALID`);
+          try {
+            await submit();
+          } finally {
+            db(
+              "ALTER TABLE public.shipments DROP CONSTRAINT e2e_assignment_failure",
+            );
+          }
         },
         deactivateTarget: () =>
           db(

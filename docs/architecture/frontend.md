@@ -663,37 +663,52 @@ before an outdated anchor can be used. Phone lookup distinguishes loading, a suc
 Customer Detail requires a nonblank phone, so blank or mismatched data is a
 read error.
 
-### Retail Shipment customer assignment mutation — NEXORA-080 Task 03
+### Retail Shipment customer assignment mutation
 
-The Retail feature owns the page-scoped `useShipmentCustomerAssignment` controller.
-A submitted assignment captures one internal Shipment UUID, the expected nullable
-Customer UUID and the explicit confirmation tuple for reassignment. Admission
-acquires a synchronous write guard. Workspace epoch, editor session, operation
-and reconciliation attempt ownership fence retained callbacks and late settlements.
+Retail mounts one `useShipmentCustomerAssignment` controller per page. The
+command captures the Shipment UUID and expected nullable Customer UUID. Selecting
+the already linked ACTIVE Customer submits the same command with a fresh expected
+UUID and completes on `UNCHANGED`. Only a move to another Customer requires the
+explicit confirmation tuple. A synchronous write guard and ownership checks on
+workspace epoch, modal session, operation and read attempt fence duplicate
+submissions and late results.
 
-The controller tracks confirmed, rejected and unknown POST outcomes separately
-from the owner-scoped Shipment detail GET. An uncertain outcome holds the write
-guard through modal dismissal and may be resumed while its controller is mounted.
-The guard and recovery live within the mounted page controller. Reload, unmount
-and another tab have separate lifetimes. Acknowledgement repeats the detail GET
-and releases the guard only when the linkage still matches the observation the
-user reviewed. Recovery never retries the assignment POST. Synchronous
-ownership guards gate commands immediately. Render state supplies the editor
-projection and hides stale workspace state before layout cleanup.
+The controller distinguishes confirmed, rejected and unknown outcomes. The
+owner-scoped detail GET reads the current linkage once per reconciliation
+attempt. After a correlated Nexora HTTP 500, an original linkage read permits
+an explicit retry. A genuinely ambiguous POST remains guarded for that
+Shipment while the original linkage is still observed. Desktop and mobile
+cells reopen the affected editor for a read retry. Other Shipments remain
+editable. The workspace scope protects newer editors and discards old
+operations on teardown. Errors use concise local feedback and the request ID
+remains in the HTTP diagnostics.
 
-A completion receipt carries the authoritative detail and presentation session.
-The page must consume the exact receipt before it refreshes the list or closes
-the confirmed same-presentation editor. A confirmed write with a different
-current linkage produces informational feedback. If the subsequent list read
-fails, the previous rows remain visible with an error notice and a read retry.
-The earlier write outcome stays confirmed.
+An unknown POST whose target linkage is observed settles with informational
+feedback about the observed state. If the observed linkage differs from both
+the target and the original, the editor adopts the fresh snapshot and clears
+confirmation. A deliberate subsequent move requires a new confirmation. These
+observations retain the unknown POST outcome and carry no server action.
+Business rejections keep their own messages and use authoritative revalidation
+when required.
 
-Retail list integration is implemented in Task 04 (`v10`): `RetailPackageListPage` mounts one `useShipmentCustomerAssignment({ api })` controller, enables valid UUID unlinked (`Gắn khách hàng`) and linked (`Thay đổi khách hàng`) triggers across both desktop cells and `[data-mobile-customer]` mobile cards while rendering inconsistent projections as `"Chưa xác minh được khách hàng"` without customer links, menus, or triggers. Opening an editor enforces synchronous workspace epoch, layout-committed admission, canonical live URL (`parseRetailQuery`/`tryRetailQueryString`), current `read.revision`, overlay exclusivity (`assignment` vs `detail`), current-row projection equality, and `openSession(...)` success before closing `CustomerActionsMenu`. Pending `searchDraft` edits invalidate committed admission synchronously. List authorization denial hides the active editor projection and blocks protected assignment actions through loading and ordinary errors for the current Workspace epoch and API. An accepted ready read for the current key and revision releases the page gate. Ordinary list failures without a prior denial preserve the authoritative editor. Controller access restrictions continue to apply after list recovery. `RetailPackageDialog` (`returnFocusTarget`) restores usable triggers on cancel/Escape, falls back to `#retail-packages-heading` when confirmed or unavailable, and returns `null` after workspace epoch replacement; `CustomerAssignmentModal` supports nullable recovery mode and preserves focus across body transitions. Exact-identity completion receipts consume `{ workspaceEpoch, operationId }` once, call background `handleRefresh()` preserving query parameters, and dismiss only confirmed same-presentation editors.
+The page consumes a completion receipt once by exact workspace epoch and
+operation ID, then runs the existing background list refresh against the current
+query. Confirmed writes and observed targets close the matching Shipment and
+presentation session and return focus to `#retail-packages-heading`. Confirmed
+writes with a different current linkage display informational feedback. A successful assignment, reassignment or same-customer completion uses the same short success notice. A same-customer selection uses the normal editor controls. Actual reassignment retains the existing confirmation. List
+read failure retains the accepted rows and the confirmed write outcome and
+offers a list read retry. Refresh preserves filters, pagination and manual row
+selection within the accepted read scope.
 
-A settled access block is separate from an unresolved operation. A verified POST
-401 stops requests in that workspace context. A rejected POST 403 settles after
-an authoritative read while write access stays blocked. Reconciliation failures
-retain the POST outcome.
+Opening an editor requires a valid UUID projection on the current accepted
+list revision, matching URL query, committed admission and overlay exclusivity.
+A pending search draft invalidates admission synchronously. List authorization
+denial hides the editor projection and blocks protected requests through
+loading and ordinary errors until a current authorized read is accepted.
+Assignment authentication or authorization failure keeps the controller's
+global access gate closed. Cancel or Escape restores the usable row action,
+with heading fallback when the action is unavailable. Session replacement
+suppresses return focus from the prior workspace.
 
 ### Create and Edit Customer drawers
 
@@ -774,3 +789,23 @@ native disabled semantics, an accessible explanation and no Tab stop. Bulk
 operations and all-matching selection are outside this delivery. The
 existing shipment API and mutation recovery are used as before.
 See the [engine decision](../decisions/table-platform-feasibility.md).
+
+### Retail visual fidelity follow-up
+
+The Retail command deck shows the disabled Excel, Share and Bulk Customer
+Update actions in that order. Share and Bulk Customer Update read the same
+global TanStack selected count as the footer. They have native disabled
+semantics and an accessible explanation at every count.
+
+The footer derives off-page selections by subtracting distinct selected
+IDs on an accepted page from the global count of true selection entries.
+Pending or failed reads retain the total when
+the selection scope is still valid and omit the off-page breakdown.
+One live region announces the total. Clear All returns focus to the adjacent
+page-size control when the inline clear action disappears.
+
+Tracking displays the provider label from the Shipment summary and exposes
+the full label if truncated. The internal Shipment–Carrier Connection link
+is absent from the list projection, so the Retail list has no authoritative
+account display name. [NEXORA-093](../tasks/active/NEXORA-093-shipment-carrier-account-projection.md)
+tracks the owner-scoped read contract.

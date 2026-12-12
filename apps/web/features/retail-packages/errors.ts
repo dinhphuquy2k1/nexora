@@ -1,8 +1,15 @@
+import { isUuid } from "@nexora/shared/validation";
+
 export class ShipmentApiError extends Error {
   status: number;
   code: string;
   requestId?: string;
-  constructor(status: number, body: unknown) {
+  readonly hasCorrelatedRequestId: boolean;
+  constructor(
+    status: number,
+    body: unknown,
+    responseRequestId?: string | null,
+  ) {
     super("Không thể hoàn tất yêu cầu.");
     this.status = status;
     const b = body as Record<string, unknown> | null;
@@ -12,6 +19,8 @@ export class ShipmentApiError extends Error {
       /^[A-Za-z0-9-]{1,100}$/.test(b.requestId)
     )
       this.requestId = b.requestId;
+    this.hasCorrelatedRequestId =
+      isUuid(this.requestId) && this.requestId === responseRequestId;
   }
 }
 export function shipmentError(error: unknown) {
@@ -42,6 +51,12 @@ export function shipmentError(error: unknown) {
   };
 }
 
+export const assignmentUpdateErrorMessage =
+  "Không thể cập nhật khách hàng. Vui lòng thử lại.";
+
+export const pendingAssignmentMessage =
+  "Hãy tải lại dữ liệu trước khi thử lại.";
+
 const assignmentMessages = {
   validation: "Dữ liệu gắn khách hàng không hợp lệ. Vui lòng kiểm tra lại.",
   unauthenticated: "Phiên đăng nhập đã hết hạn.",
@@ -55,8 +70,7 @@ const assignmentMessages = {
     "Liên kết khách hàng của kiện hàng đã thay đổi. Vui lòng kiểm tra dữ liệu mới nhất trước khi tiếp tục.",
   rejected:
     "Không thể cập nhật liên kết khách hàng. Vui lòng kiểm tra lại dữ liệu.",
-  unknown:
-    "Chưa thể xác định kết quả cập nhật. Hệ thống cần đối chiếu dữ liệu kiện hàng trước khi tiếp tục.",
+  unknown: assignmentUpdateErrorMessage,
 } as const;
 
 export type AssignmentFailureReason = keyof typeof assignmentMessages;
@@ -64,7 +78,7 @@ export interface AssignmentFailure {
   readonly outcome: "rejected" | "unknown";
   readonly reason: AssignmentFailureReason;
   readonly message: string;
-  readonly requestId?: string;
+  readonly returnedServerError: boolean;
 }
 
 export function assignmentFailure(error: unknown): AssignmentFailure {
@@ -106,7 +120,11 @@ export function assignmentFailure(error: unknown): AssignmentFailure {
       error.code !== "UNAUTHORIZED"
         ? "Cần xác thực lại để tiếp tục."
         : assignmentMessages[reason],
-    requestId: error instanceof ShipmentApiError ? error.requestId : undefined,
+    returnedServerError:
+      error instanceof ShipmentApiError &&
+      error.status === 500 &&
+      error.code === "INTERNAL_ERROR" &&
+      error.hasCorrelatedRequestId,
   };
 }
 
@@ -128,6 +146,8 @@ export function formatAssignmentReconciliationError(
     case 404:
       return `${write} Kiện hàng hiện không khả dụng để đối chiếu.`;
     default:
-      return `${write} Chưa thể tải dữ liệu đối chiếu.`;
+      return outcome === "unknown"
+        ? pendingAssignmentMessage
+        : `${write} Chưa thể tải dữ liệu đối chiếu.`;
   }
 }

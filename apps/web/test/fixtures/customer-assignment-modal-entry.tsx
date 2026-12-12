@@ -35,91 +35,91 @@ interface FixtureCustomer extends AssignmentCustomerSummary {
 
 const FIXTURE_CUSTOMERS: FixtureCustomer[] = [
   {
-    id: "cust-001",
+    id: "00000000-0000-4000-8000-000000000001",
     code: "KH000125",
     name: "Nguyễn Thị Lan",
     phone: "0988 123 456",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-002",
+    id: "00000000-0000-4000-8000-000000000002",
     code: "KH000126",
     name: "Trần Hoàng Long",
     phone: "0903 456 789",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-003",
+    id: "00000000-0000-4000-8000-000000000003",
     code: "KH000127",
     name: "Lê Thu Hương",
     phone: "0977 889 900",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-004",
+    id: "00000000-0000-4000-8000-000000000004",
     code: "KH000129",
     name: "Vũ Thị Ngọc Ánh",
     phone: "0934 567 890",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-005",
+    id: "00000000-0000-4000-8000-000000000005",
     code: "KH000130",
     name: "Đặng Tuấn Anh",
     phone: "0945 678 123",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-006",
+    id: "00000000-0000-4000-8000-000000000006",
     code: "KH000131",
     name: "Hoàng Kim Ngân",
     phone: "0965 432 109",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-007",
+    id: "00000000-0000-4000-8000-000000000007",
     code: "KH000133",
     name: "Đỗ Thùy Trang",
     phone: "0915 888 999",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-008",
+    id: "00000000-0000-4000-8000-000000000008",
     code: "KH000134",
     name: "Ngô Quốc Bảo",
     phone: "0983 456 012",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-009",
+    id: "00000000-0000-4000-8000-000000000009",
     code: "KH000135",
     name: "Phan Thị Mai Ly",
     phone: "0908 776 543",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-010",
+    id: "00000000-0000-4000-8000-000000000010",
     code: "KH000137",
     name: "Nguyễn Thị Lan",
     phone: "0914 667 889",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-011",
+    id: "00000000-0000-4000-8000-000000000011",
     code: "KH000138",
     name: "Công ty TNHH Thương mại Xuất nhập khẩu Thiết bị Gia dụng Đông Dương",
     phone: "0909 554 321",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-012",
+    id: "00000000-0000-4000-8000-000000000012",
     code: "KH000139",
     name: "Phạm Minh Tuấn",
     phone: "",
     status: CustomerStatus.ACTIVE,
   },
   {
-    id: "cust-013",
+    id: "00000000-0000-4000-8000-000000000013",
     code: "KH-2026-ENTERPRISE-EXTENDED-CODE-998877665544332211",
     name: "Tập đoàn Vận tải và Thương mại Điện tử Toàn Cầu Phương Đông Mở Rộng",
     phone: "0919 888 777",
@@ -128,7 +128,7 @@ const FIXTURE_CUSTOMERS: FixtureCustomer[] = [
 ];
 
 const UNLINKED_SHIPMENT: CustomerAssignmentShipment = {
-  id: "ship-001",
+  id: "00000000-0000-4000-8000-000000000101",
   trackingCode: "SF294810293",
   carrierLabel: "Uniship",
   productName: "Áo khoác phao nữ lông vũ phong cách tối giản giữ ấm mùa đông",
@@ -137,13 +137,13 @@ const UNLINKED_SHIPMENT: CustomerAssignmentShipment = {
 };
 
 const LINKED_SHIPMENT: CustomerAssignmentShipment = {
-  id: "ship-002",
+  id: "00000000-0000-4000-8000-000000000102",
   trackingCode: "SF294810293",
   carrierLabel: "Uniship",
   productName: "Áo khoác phao nữ lông vũ phong cách tối giản giữ ấm mùa đông",
-  customerId: "cust-001",
+  customerId: "00000000-0000-4000-8000-000000000001",
   customer: {
-    id: "cust-001",
+    id: "00000000-0000-4000-8000-000000000001",
     code: "KH000125",
     name: "Nguyễn Thị Lan",
     status: CustomerStatus.ACTIVE,
@@ -151,15 +151,15 @@ const LINKED_SHIPMENT: CustomerAssignmentShipment = {
 };
 
 const LONG_SHIPMENT: CustomerAssignmentShipment = {
-  id: "ship-long",
+  id: "00000000-0000-4000-8000-000000000103",
   trackingCode: "SFTRACKINGVERYLONG20261206999988887777666655554444",
   carrierLabel:
     "Uniship Express Logistics Corridor Cross-Border Synchronization Channel",
   productName:
     "Bộ sản phẩm thiết bị gia dụng thông minh đa năng nhập khẩu chính ngạch phiên bản giới hạn 2026",
-  customerId: "cust-013",
+  customerId: "00000000-0000-4000-8000-000000000013",
   customer: {
-    id: "cust-013",
+    id: "00000000-0000-4000-8000-000000000013",
     code: "KH-2026-ENTERPRISE-EXTENDED-CODE-998877665544332211",
     name: "Công ty TNHH Thương mại Xuất nhập khẩu Thiết bị Gia dụng Đông Dương Phiên Bản Doanh Nghiệp Dài",
     status: CustomerStatus.ACTIVE,
@@ -240,7 +240,7 @@ interface FixtureSelectionState {
 }
 
 const INACTIVE_FIXTURE_CUSTOMER: FixtureCustomer = {
-  id: "cust-inactive",
+  id: "00000000-0000-4000-8000-000000000014",
   code: "KH000199",
   name: "Khách hàng ngừng hoạt động",
   phone: "0900 000 000",
@@ -373,7 +373,7 @@ function FixtureApp({ params }: { params: URLSearchParams }) {
       return {
         ...LINKED_SHIPMENT,
         customer: {
-          id: "cust-other",
+          id: "00000000-0000-4000-8000-000000000015",
           code: "KH000999",
           name: "Khách hàng lệch projection",
           status: CustomerStatus.ACTIVE,

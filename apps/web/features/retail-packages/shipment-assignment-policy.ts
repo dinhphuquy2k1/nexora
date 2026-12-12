@@ -16,7 +16,6 @@ type AdmissionFailure =
   | "missing-customer"
   | "invalid-customer"
   | "inactive-customer"
-  | "same-customer"
   | "confirmation-required";
 export type AssignmentCommandDecision =
   | { readonly ok: true; readonly command: ShipmentCustomerAssignment }
@@ -52,6 +51,7 @@ export function matchesAssignmentConfirmation(
 ): boolean {
   return (
     confirmation !== null &&
+    !sameAssignmentUuid(shipment.customerId, target.id) &&
     sameAssignmentUuid(shipment.id, confirmation.shipmentId) &&
     sameAssignmentUuid(shipment.customerId, confirmation.expectedCustomerId) &&
     sameAssignmentUuid(target.id, confirmation.targetCustomerId)
@@ -69,10 +69,9 @@ export function buildAssignmentCommand(
   if (!isUuid(selected.id)) return { ok: false, reason: "invalid-customer" };
   if (selected.status !== CustomerStatus.ACTIVE)
     return { ok: false, reason: "inactive-customer" };
-  if (sameAssignmentUuid(shipment.customerId, selected.id))
-    return { ok: false, reason: "same-customer" };
-
-  const reassign = shipment.customerId !== null;
+  const reassign =
+    shipment.customerId !== null &&
+    !sameAssignmentUuid(shipment.customerId, selected.id);
   if (
     reassign &&
     !matchesAssignmentConfirmation(shipment, selected, confirmation)

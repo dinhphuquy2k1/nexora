@@ -155,9 +155,16 @@ test("only exact eligible assignment or tuple-confirmed reassignment produces a 
     [unlinked, { ...target, id: "invalid" }],
     [unlinked, { ...target, status: "INACTIVE" }],
     [{ ...unlinked, customer: target }, target],
-    [{ ...unlinked, customerId: target.id, customer: target }, target],
   ])
     assert.equal(buildAssignmentCommand(shipment, customer, null).ok, false);
+  const same = { ...unlinked, customerId: target.id, customer: target };
+  assert.deepEqual(buildAssignmentCommand(same, target, null), {
+    ok: true,
+    command: {
+      ...command,
+      shipments: [{ id: shipmentId, expectedCustomerId: target.id }],
+    },
+  });
   const linked = { ...unlinked, customerId: original.id, customer: original };
   const tuple = {
     shipmentId,
@@ -213,19 +220,18 @@ test("failure classification uses status and code with safe messages", () => {
     [422, "OTHER", "rejected"],
     [503, "CUSTOMER_INACTIVE", "unknown"],
   ]) {
-    const failure = assignmentFailure(
-      new ShipmentApiError(status, {
-        code,
-        requestId: "req-1",
-        message: "secret",
-      }),
-    );
+    const error = new ShipmentApiError(status, {
+      code,
+      requestId: "req-1",
+      message: "secret",
+    });
+    const failure = assignmentFailure(error);
     assert.equal(failure.reason, reason);
     assert.equal(
       failure.outcome,
       reason === "unknown" ? "unknown" : "rejected",
     );
-    assert.equal(failure.requestId, "req-1");
+    assert.equal(error.requestId, "req-1");
     assert.doesNotMatch(failure.message, /secret/);
   }
   assert.equal(
@@ -316,7 +322,9 @@ test("reconciliation feedback distinguishes the write outcome from the read fail
           outcome,
           new ShipmentApiError(status, { message: "private" }),
         ),
-        `${prefix} ${suffix}`,
+        outcome === "unknown" && status === 500
+          ? "Hãy tải lại dữ liệu trước khi thử lại."
+          : `${prefix} ${suffix}`,
       );
     }
   }

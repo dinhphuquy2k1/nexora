@@ -79,10 +79,21 @@ test("Retail page uses authoritative rows/counts and only allowed disabled/UNKNO
   assert.match(html, /30 kiện lẻ/);
   assert.match(html, /5 kiện có trạng thái chưa xác định từ hãng/);
   assert.match(html, /Nhiều dòng/);
-  assert.match(
-    html,
-    /<button[^>]*disabled[^>]*title="Chưa hỗ trợ"[^>]*aria-label="Tạo kiện lẻ mới"|<button[^>]*disabled[^>]*aria-label="Tạo kiện lẻ mới"[^>]*title="Chưa hỗ trợ"/,
-  );
+  const actions =
+    html.match(/<button[^>]*data-retail-bulk-action[^>]*>/g) ?? [];
+  assert.equal(actions.length, 2);
+  assert.match(actions[0], /data-retail-bulk-action="share"/);
+  assert.match(actions[1], /data-retail-bulk-action="customer"/);
+  for (const action of actions) {
+    assert.match(action, /type="button"/);
+    assert.match(action, /disabled=""/);
+    const descriptionId = action.match(/aria-describedby="([^"]+)"/)?.[1];
+    assert.ok(descriptionId);
+    assert.ok(html.includes(`id="${descriptionId}"`));
+  }
+  assert.match(html, />Chia sẻ kiện hàng<\//);
+  assert.match(html, />Cập nhật khách hàng hàng loạt<\//);
+  assert.doesNotMatch(html, /Tạo kiện lẻ mới/);
   assert.match(html, /Chưa xác định/);
   assert.doesNotMatch(html, /Tài khoản chính|Shipment API chưa khả dụng/);
   assert.equal((html.match(/<col /g) || []).length, 21);
@@ -342,4 +353,39 @@ test("Retail reported detail keeps independent counts and payment zero, with tru
   assert.match(html, /CPN-VietelPost/);
   assert.match(html, /Ngày tạo phía hãng:<\/strong> —/);
   assert.doesNotMatch(html, /—\s*(?:kg|kiện|đ)/);
+});
+
+test("Retail footer keeps the global count when a page breakdown is unavailable", () => {
+  const { RetailPagination } = loaded("RetailPagination", {});
+  const props = {
+    page: 2,
+    pageSize: 10,
+    total: 81,
+    unavailable: false,
+    onPage() {},
+    onSize() {},
+    selectedCount: 7,
+    onClearSelection() {},
+  };
+  const accepted = render(
+    React.createElement(RetailPagination, {
+      ...props,
+      currentPageSelectedCount: 3,
+    }),
+  );
+  assert.match(accepted, /4 ở trang khác/);
+  assert.match(accepted, /aria-label="Bỏ chọn tất cả"[^>]*>Bỏ chọn<\//);
+  assert.equal((accepted.match(/role="status"/g) ?? []).length, 1);
+
+  const pending = render(React.createElement(RetailPagination, props));
+  assert.match(pending, /data-retail-selected-count="7"/);
+  assert.doesNotMatch(pending, /ở trang khác/);
+  const idle = render(
+    React.createElement(RetailPagination, {
+      ...props,
+      selectedCount: 0,
+      currentPageSelectedCount: 0,
+    }),
+  );
+  assert.doesNotMatch(idle, /data-retail-selected-count=|Bỏ chọn/);
 });

@@ -23,6 +23,7 @@ import {
 } from "./retail-column-picker-checks.mjs";
 // Extends the existing Chromium session; fixture origin exists only during this test.
 import assert from "node:assert/strict";
+import { isUuid } from "../packages/shared/src/validation/uuid.ts";
 import { createServer } from "node:http";
 import { URLSearchParams } from "node:url";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -315,11 +316,23 @@ export async function verifyRetailBrowser({
         await evaluate("document.querySelectorAll('colgroup col').length"),
         21,
       );
-      assert.equal(
-        await evaluate(
-          "document.querySelector('button[aria-label=\"Tạo kiện lẻ mới\"]').disabled",
-        ),
-        true,
+      assert.deepEqual(
+        await evaluate(`[...document.querySelectorAll('button[data-retail-bulk-action]')].map(button => ({
+          label: button.textContent.trim(), disabled: button.disabled,
+          description: document.getElementById(button.getAttribute('aria-describedby'))?.textContent.trim(),
+        }))`),
+        [
+          {
+            label: "Chia sẻ kiện hàng",
+            disabled: true,
+            description: "Tính năng hàng loạt chưa khả dụng.",
+          },
+          {
+            label: "Cập nhật khách hàng hàng loạt",
+            disabled: true,
+            description: "Tính năng hàng loạt chưa khả dụng.",
+          },
+        ],
       );
       assert.equal(
         await evaluate(
@@ -555,7 +568,15 @@ export async function verifyRetailBrowser({
         checks.step("RETAIL_OVERLAY_REASSIGN");
         await openAssignment(reassign, "reassign");
         const reassignment = await inspectShell(520);
-        await until("!!document.querySelector('dialog[open] [role=note]')");
+        await until(
+          "!!document.querySelector('dialog[open] input[role=combobox]')",
+        );
+        assert.equal(
+          await evaluate(
+            "!!document.querySelector('dialog[open] [role=note], dialog[open] [role=alert]')",
+          ),
+          false,
+        );
         await closeOverlay();
         checks.step("RETAIL_OVERLAY_REPEATED");
         await customerRoundTrip();
@@ -906,8 +927,30 @@ export async function verifyRetailBrowser({
       const bounds=e=>e.getBoundingClientRect();
       const link=a.querySelector('a');
       const tracking = a.parentElement.querySelector('[data-column=trackingCode]');
+      const carrier = c.parentElement.querySelector('[data-column=trackingCode] [class*=trackingMeta]');
       const selection = a.parentElement.querySelector('[data-column=selection]');
+      const dot = c.querySelector('[data-retail-unlinked-dot]');
+      const dotBounds = bounds(dot);
+      const pending = dot.parentElement;
+      const sample = document.createElement('span');
+      sample.style.backgroundColor = 'var(--color-accent)';
+      document.body.append(sample);
+      const expectedDot = getComputedStyle(sample).backgroundColor;
+      sample.remove();
       return {
+        dot: {
+          size: [dotBounds.width, dotBounds.height],
+          radius: getComputedStyle(dot).borderRadius,
+          colorMatches: getComputedStyle(dot).backgroundColor === expectedDot,
+          centered: Math.abs(dotBounds.y + dotBounds.height / 2 - (bounds(pending).y + bounds(pending).height / 2)) < 1,
+          count: [a,b,c].map(cell => cell.querySelectorAll('[data-retail-unlinked-dot][aria-hidden=true]').length),
+        },
+        carrier: {
+          clipped: carrier.scrollWidth > carrier.clientWidth,
+          titleMatches: carrier.title === carrier.textContent.trim(),
+          text: carrier.textContent.trim(),
+          tabIndex: carrier.tabIndex,
+        },
         width:bounds(a).width, rowHeight:bounds(a.parentElement).height,
         trackingWidth:bounds(tracking).width,
         unlinkedRowHeight:bounds(c.parentElement).height,
@@ -925,6 +968,10 @@ export async function verifyRetailBrowser({
     })()`);
     assert.equal(customerGeometry.width, 210);
     assert.equal(customerGeometry.trackingWidth, 184);
+    assert.equal(customerGeometry.carrier.clipped, true);
+    assert.equal(customerGeometry.carrier.titleMatches, true);
+    assert.match(customerGeometry.carrier.text, /^Hãng kiểm thử/);
+    assert.equal(customerGeometry.carrier.tabIndex, -1);
     assert.equal(customerGeometry.clipped, true);
     assert.ok(
       customerGeometry.rowHeight >= 48 && customerGeometry.rowHeight <= 56,
@@ -945,6 +992,13 @@ export async function verifyRetailBrowser({
     ]);
     assert.equal(new Set(customerGeometry.hrefs).size, 2);
     assert.equal(customerGeometry.unlinked, true);
+    assert.deepEqual(customerGeometry.dot, {
+      size: [6, 6],
+      radius: "50%",
+      colorMatches: true,
+      centered: true,
+      count: [0, 0, 1],
+    });
     assert.equal(
       await evaluate(
         "document.querySelector('[data-mobile-customer]').closest('[role=button],button,a') === null",
@@ -1097,8 +1151,8 @@ export async function verifyRetailBrowser({
       pencil,
       moreButton,
     ];
-    const { root: axRoot } = await send("DOM.getDocument");
     const actionAX = async (selector) => {
+      const { root: axRoot } = await send("DOM.getDocument");
       const { nodeId } = await send("DOM.querySelector", {
         nodeId: axRoot.nodeId,
         selector,
@@ -1687,11 +1741,14 @@ export async function verifyRetailBrowser({
         viewport.bottom <= viewport.height - 9,
     );
     const mobileGeometry = await evaluate(`(()=>{
+      const mobileDot = document.querySelector('[data-mobile-customer] [data-retail-unlinked-dot][aria-hidden=true]');
+      const dot = mobileDot.getBoundingClientRect();
       const actions=[...document.querySelector('[data-mobile-customer]').querySelectorAll('button')];
       const r=actions.map(e=>e.getBoundingClientRect());
-      return {targets:r.map(e=>[e.width,e.height]),gap:r[1].left-r[0].right,icons:actions.map(e=>e.querySelector('svg').getBoundingClientRect().width)};
+      return {dot: [dot.width, dot.height], targets:r.map(e=>[e.width,e.height]),gap:r[1].left-r[0].right,icons:actions.map(e=>e.querySelector('svg').getBoundingClientRect().width)};
     })()`);
     assert.deepEqual(mobileGeometry, {
+      dot: [6, 6],
       targets: [
         [36, 36],
         [36, 36],
@@ -2427,18 +2484,19 @@ export async function verifyRetailBrowser({
       ),
       true,
     );
-    assert.equal(
-      await evaluate(
-        "document.querySelector('button[aria-label=\"Tạo kiện lẻ mới\"]').disabled",
-      ),
-      true,
-    );
-    assert.equal(
-      await evaluate(
-        "document.querySelector('button[aria-label=\"Tạo kiện lẻ mới\"]').title",
-      ),
-      "Chưa hỗ trợ",
-    );
+    for (const [selector, name] of [
+      ['button[data-retail-bulk-action="share"]', "Chia sẻ kiện hàng"],
+      [
+        'button[data-retail-bulk-action="customer"]',
+        "Cập nhật khách hàng hàng loạt",
+      ],
+    ]) {
+      assert.deepEqual(await actionAX(selector), {
+        name,
+        description: "Tính năng hàng loạt chưa khả dụng.",
+        disabled: true,
+      });
+    }
     assert.equal(
       await evaluate("!!document.querySelector('dialog[open]')"),
       false,
@@ -2765,7 +2823,7 @@ export async function verifyRetailBrowser({
     const readyExpr =
       "document.querySelector('[data-read-state]')?.dataset.readState==='ready'";
     const successCountExpr =
-      "[...document.querySelectorAll('[data-toast-message]')].filter(e=>/Đã (gắn|thay đổi) khách hàng/.test(e.textContent)).length";
+      "[...document.querySelectorAll('[data-toast-message]')].filter(e=>/(Gắn|Cập nhật) khách hàng thành công/.test(e.textContent)).length";
     const lan = "00000000-0000-4000-8000-000000000125";
     const long = "00000000-0000-4000-8000-000000000126";
     const assignRow0Sel = `${row0Prefix} [data-column=customer] button`;
@@ -3191,7 +3249,7 @@ export async function verifyRetailBrowser({
       "document.querySelector('[data-read-state]')?.dataset.readState==='ready'",
     );
 
-    // INT09 unknown outcome -> explicit acknowledgement -> fresh GET -> refresh without success toast
+    // INT09 target observed after a lost response settles with one detail read.
     await pickerPointer(send, evaluate, pencilRow1Sel);
     await until("!!document.querySelector('dialog[open]')");
     await selectPickerCustomer(
@@ -3209,32 +3267,21 @@ export async function verifyRetailBrowser({
     );
     const readsBeforeInt09 = await evaluate(getCountExpr);
     const toastBeforeInt09 = await evaluate(successCountExpr);
+    const listBeforeInt09 = await evaluate(listCountExpr);
     await clickDialogButton("Thay đổi khách hàng");
-    await until(
-      "[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Đã kiểm tra')",
-    );
-    assert.equal(
-      await evaluate("window.__retailFixture.assignmentCalls.length"),
-      assignsBeforeInt09 + 1,
-      "INT09 unknown write must never auto-retry POST",
-    );
-    assert.equal(await evaluate(getCountExpr), readsBeforeInt09 + 1);
-    assert.equal(await evaluate(successCountExpr), toastBeforeInt09);
-    const listBeforeAck = await evaluate(listCountExpr);
-    await clickDialogButton("Đã kiểm tra");
-    await until(`${listCountExpr} === ${listBeforeAck + 1} && ${readyExpr} &&
+    await until(`!document.querySelector('dialog[open]') && ${listCountExpr} === ${listBeforeInt09 + 1} && ${readyExpr} &&
       document.querySelector(${JSON.stringify(row1Prefix + " [data-column=customer]")})?.textContent.includes('Phạm Minh Anh')`);
-    assert.equal(await evaluate(getCountExpr), readsBeforeInt09 + 2);
+    assert.equal(await evaluate(getCountExpr), readsBeforeInt09 + 1);
     assert.equal(await evaluate(postCountExpr), assignsBeforeInt09 + 1);
     assert.equal(await evaluate(successCountExpr), toastBeforeInt09);
     assert.equal(
-      await evaluate("!!document.querySelector('dialog[open]')"),
-      true,
+      await evaluate(
+        "!!document.querySelector('[data-assignment-notice=unresolved]')",
+      ),
+      false,
     );
-    await clickDialogButton("Hủy");
-    await until("!document.querySelector('dialog[open]')");
 
-    // INT10 shipment=null GET 404 recovery + closed notice + resume + GET 200 + terminal POST 403
+    // INT10 confirmed write, unavailable detail and Shipment-local retry.
     const row2AssignSel = `${row2Prefix} [data-column=customer] button`;
     await pickerPointer(send, evaluate, row2AssignSel);
     await until("!!document.querySelector('dialog[open]')");
@@ -3249,9 +3296,21 @@ export async function verifyRetailBrowser({
     );
     await clickDialogButton("Đóng");
     await until(
-      "!document.querySelector('dialog[open]') && !!document.querySelector('[data-assignment-notice=\"unresolved\"]')",
+      `!document.querySelector('dialog[open]') && document.querySelector(${JSON.stringify(row2AssignSel)})?.textContent.includes('Kiểm tra cập nhật')`,
     );
-    // INT12: Detail drawer opens when unresolved recovery is closed, and blocks resume while detail is open!
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('[data-assignment-notice=unresolved]')",
+      ),
+      false,
+    );
+    await pickerPointer(send, evaluate, pencilRow1Sel);
+    await until(
+      "!!document.querySelector('dialog[open] [data-assignment-mode=reassign]')",
+    );
+    await key("Escape");
+    await until("!document.querySelector('dialog[open]')");
+    // INT12 detail and assignment remain mutually exclusive.
     await pickerPointer(
       send,
       evaluate,
@@ -3262,20 +3321,16 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate(
-        "document.querySelector('[data-assignment-notice=\"unresolved\"] button').disabled",
+        `document.querySelector(${JSON.stringify(row2AssignSel)}).disabled`,
       ),
       true,
       "INT12 open detail drawer blocks assignment resume",
     );
     await key("Escape");
     await until("!document.querySelector('dialog[open]')");
-    await pickerPointer(
-      send,
-      evaluate,
-      '[data-assignment-notice="unresolved"] button',
-    );
+    await pickerPointer(send, evaluate, row2AssignSel);
     await until(
-      "!!document.querySelector('dialog[open] [data-assignment-mode=\"recovery\"]')",
+      `!!document.querySelector('dialog[open] [data-assignment-mode="recovery"]')`,
     );
     await clickDialogButton("Tải lại dữ liệu");
     await until("!document.querySelector('dialog[open]')");
@@ -3738,9 +3793,7 @@ export async function verifyRetailBrowser({
           assert.equal(lifecycle[1].customerId, third);
           assert.ok(
             toasts.every(({ message }) =>
-              message.includes(
-                "Liên kết khách hàng hiện tại của kiện hàng đã thay đổi",
-              ),
+              message.includes("Thông tin khách hàng đã được làm mới."),
             ),
           );
         }
@@ -3824,9 +3877,10 @@ export async function verifyRetailAssignmentE2E({
   readShipment,
   readCustomer,
   deactivateTarget,
+  withAssignmentFailure,
 }) {
   const [a, b, c, foreign] = customers;
-  const [s1, s2, s3, s4] = shipments;
+  const [s1, s2, s3, s4, retryShipment] = shipments;
   const endpoint = "/api/shipments/customer-assignment";
   const input = "dialog[open] input[role=combobox]";
   const submit = "dialog[open] button[type=submit]";
@@ -3837,6 +3891,7 @@ export async function verifyRetailAssignmentE2E({
   const reads = [];
   const runtimeErrors = [];
   const transportFailures = new Set();
+  const cancelledRequests = new Set();
   const scenarios = {};
   const started = performance.now();
   let expected, admitted, failure, interruptedRequest;
@@ -3846,7 +3901,7 @@ export async function verifyRetailAssignmentE2E({
   const command = (shipment, customer, original) => ({
     customerId: customer.id,
     shipments: [{ id: shipment.id, expectedCustomerId: original }],
-    confirmReassignment: original !== null,
+    confirmReassignment: original !== null && original !== customer.id,
   });
   const phase = (name) => checks.step("RETAIL_ASSIGNMENT_" + name);
   const record = (name, state, ui) => {
@@ -3897,8 +3952,11 @@ export async function verifyRetailAssignmentE2E({
         message.params.type === "error")
     )
       runtimeErrors.push(message.method);
-    if (message.method === "Network.loadingFailed")
+    if (message.method === "Network.loadingFailed") {
       transportFailures.add(message.params.requestId);
+      if (message.params.canceled)
+        cancelledRequests.add(message.params.requestId);
+    }
     if (message.method === "Network.responseReceived") {
       const { response, type } = message.params;
       const url = new URL(response.url);
@@ -3935,7 +3993,20 @@ export async function verifyRetailAssignmentE2E({
               action: admitted.action,
             },
           ]);
+        if (admitted.action === "UNCHANGED") assert.equal(body.updatedCount, 0);
         if (admitted.code) assert.equal(body.code, admitted.code);
+        if (admitted.code === "INTERNAL_ERROR") {
+          const header = p.responseHeaders.find(
+            ({ name }) => name.toLowerCase() === "x-request-id",
+          )?.value;
+          assert.ok(isUuid(header));
+          assert.deepEqual(body, {
+            code: "INTERNAL_ERROR",
+            message: "Lỗi hệ thống",
+            requestId: header,
+          });
+          admitted.requestId = header;
+        }
         if (admitted.drop) {
           admitted.drop();
           interruptedRequest = p.networkId;
@@ -3949,11 +4020,24 @@ export async function verifyRetailAssignmentE2E({
           status: p.responseStatusCode,
           action: admitted.action,
           code: admitted.code,
+          requestId: admitted.requestId,
           responseInterrupted: !!admitted.drop,
         });
         admitted = undefined;
       } else if (["GET", "HEAD", "OPTIONS"].includes(request.method)) {
-        await send("Fetch.continueRequest", { requestId });
+        try {
+          await send("Fetch.continueRequest", { requestId });
+        } catch (error) {
+          // Navigation and the picker can cancel an obsolete read while CDP
+          // is resuming it. Keep every mutation under strict interception.
+          if (
+            !(error instanceof Error) ||
+            !error.message.includes("Invalid InterceptionId")
+          )
+            throw error;
+          if (!cancelledRequests.has(p.networkId)) await delay(200);
+          if (!cancelledRequests.has(p.networkId)) throw error;
+        }
       } else {
         attempts++;
         assert.equal(url.origin, baseUrl);
@@ -4117,9 +4201,34 @@ export async function verifyRetailAssignmentE2E({
   function confirmCustomer() {
     return pointer("dialog[open] input[type=checkbox]");
   }
+  async function watchToasts() {
+    await evaluate(`(() => {
+      const selector = '[data-toast-id^="shipment-assignment-"]';
+      const ids = new Set();
+      const collect = records => {
+        for (const record of records) {
+          for (const node of [record.target, ...record.addedNodes]) {
+            if (!(node instanceof Element)) continue;
+            if (node.matches(selector)) ids.add(node.dataset.toastId);
+            for (const toast of node.querySelectorAll(selector)) ids.add(toast.dataset.toastId);
+          }
+        }
+      };
+      const observer = new MutationObserver(collect);
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.__assignmentToastCount = () => {
+        collect(observer.takeRecords());
+        return ids.size;
+      };
+      window.__stopAssignmentToastObserver = () => observer.disconnect();
+      return true;
+    })()`);
+    observingToasts = true;
+  }
+  const noRecoveryBanner =
+    "![...document.querySelectorAll('[data-assignment-notice]')].some(node => !node.closest('dialog'))";
   const countRead = (path) =>
     reads.filter(({ url }) => url.pathname === path).length;
-  const clickAck = () => pointer("dialog[open] button[data-e2e-ack]");
   const detailPath = (shipment) => "/api/shipments/" + shipment.id;
   await send("Network.enable");
   socket.addEventListener("message", listener);
@@ -4141,7 +4250,7 @@ export async function verifyRetailAssignmentE2E({
     phase("E2E01");
     const initial = assertState(s1, null);
     await load(s1.tracking);
-    const query = await evaluate("location.search");
+    const initialQuery = await evaluate("location.search");
     await open(s1);
     await searchPicker(a);
     const detailBefore = countRead(detailPath(s1));
@@ -4197,7 +4306,7 @@ export async function verifyRetailAssignmentE2E({
     );
     await until("!document.querySelector('dialog[open]')");
     await shown(s1, b);
-    assert.equal(await evaluate("location.search"), query);
+    assert.equal(await evaluate("location.search"), initialQuery);
     const reassigned = assertWrite(s1, b, assigned);
     await reload(s1, b);
     record("E2E02", reassigned, {
@@ -4342,28 +4451,8 @@ export async function verifyRetailAssignmentE2E({
     })()`);
     assert.equal(footer, true);
     const beforeLossReads = countRead(detailPath(s3));
-    await evaluate(`(() => {
-      const selector = '[data-toast-id^="shipment-assignment-"]';
-      const ids = new Set();
-      const collect = records => {
-        for (const record of records) {
-          for (const node of [record.target, ...record.addedNodes]) {
-            if (!(node instanceof Element)) continue;
-            if (node.matches(selector)) ids.add(node.dataset.toastId);
-            for (const toast of node.querySelectorAll(selector)) ids.add(toast.dataset.toastId);
-          }
-        }
-      };
-      const observer = new MutationObserver(collect);
-      observer.observe(document.body, { childList: true, subtree: true });
-      window.__assignmentToastCount = () => {
-        collect(observer.takeRecords());
-        return ids.size;
-      };
-      window.__stopAssignmentToastObserver = () => observer.disconnect();
-      return true;
-    })()`);
-    observingToasts = true;
+    const beforeLossList = countRead("/api/shipments");
+    await watchToasts();
     let committed;
     await mutate(
       {
@@ -4386,38 +4475,149 @@ export async function verifyRetailAssignmentE2E({
       () => countRead(detailPath(s3)) > beforeLossReads,
       "initial reconciliation GET",
     );
+    await until("!document.querySelector('dialog[open]')");
     await until(
-      `[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Đã kiểm tra')`,
+      () => countRead("/api/shipments") === beforeLossList + 1,
+      "the automatic receipt refreshes the list once",
     );
-    const beforeAck = countRead(detailPath(s3));
-    const beforeAckList = countRead("/api/shipments");
-    await evaluate(
-      `[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Đã kiểm tra').setAttribute('data-e2e-ack','');true`,
-    );
-    await clickAck();
-    await until(
-      () =>
-        countRead(detailPath(s3)) === beforeAck + 1 &&
-        countRead("/api/shipments") === beforeAckList + 1,
-      "acknowledgement fresh GET and list refresh",
-    );
+    assert.equal(countRead(detailPath(s3)), beforeLossReads + 1);
     assert.deepEqual(assertState(s3, a.id), committed);
-    await closeEditor();
     await send("Emulation.clearDeviceMetricsOverride");
     await shown(s3, a);
-    const successToastCount = await evaluate("window.__assignmentToastCount()");
-    assert.equal(successToastCount, 0);
+    const noticeCount = await evaluate("window.__assignmentToastCount()");
+    assert.equal(noticeCount, 1);
     record("E2E06", committed, {
       committedBeforeInterruption: true,
       transportFailureObserved: true,
-      unknownAcknowledged: true,
-      freshGetCount: countRead(detailPath(s3)) - beforeAck,
-      listRefreshCount: countRead("/api/shipments") - beforeAckList,
-      successToastCount,
+      targetObserved: true,
+      freshGetCount: countRead(detailPath(s3)) - beforeLossReads,
+      listRefreshCount: countRead("/api/shipments") - beforeLossList,
+      noticeCount,
     });
+    await evaluate("window.__stopAssignmentToastObserver(); true");
+    observingToasts = false;
+
+    phase("E2E08");
+    const beforeFault = assertState(retryShipment, null);
+    await load(retryShipment.tracking.slice(0, -1));
+    const query = await evaluate("location.search");
+    await open(retryShipment);
+    await searchPicker(b);
+    await watchToasts();
+    const beforeFailureReads = reads.length;
+    const beforeFailureAttempts = attempts;
+    await withAssignmentFailure(() =>
+      mutate(
+        {
+          scenario: "E2E08-failure",
+          body: command(retryShipment, b, null),
+          status: 500,
+          code: "INTERNAL_ERROR",
+        },
+        () => pointer(submit),
+      ),
+    );
+    const { requestId } = responses.at(-1);
+    assert.deepEqual(assertState(retryShipment, null), beforeFault);
+    const observedOriginal = () =>
+      reads
+        .slice(beforeFailureReads)
+        .filter(({ url }) => url.pathname === detailPath(retryShipment));
+    await until(
+      () => observedOriginal().length === 1,
+      "authoritative detail GET after real 500",
+    );
+    await until(`document.querySelector('dialog[open] [role=alert]')?.textContent.trim() === "Không thể cập nhật khách hàng. Vui lòng thử lại." &&
+      !document.querySelector('dialog[open]').textContent.includes(${JSON.stringify(requestId)}) &&
+      ${textHas("dialog[open] [data-selected-overlay]", b.name)} &&
+      ${textHas("dialog[open] [data-selected-overlay]", readCustomer(b.id).code)} &&
+      document.querySelector(${JSON.stringify(input)})?.disabled === false &&
+      document.querySelector(${JSON.stringify(submit)})?.disabled === false`);
+    const detail = await readResponse(observedOriginal()[0]);
+    assert.equal(detail.shipment.id, retryShipment.id);
+    assert.equal(detail.shipment.customerId, null);
+    assert.equal(await evaluate("window.__assignmentToastCount()"), 0);
+    assert.equal(await evaluate(noRecoveryBanner), true);
+    assert.equal(attempts, beforeFailureAttempts + 1);
+
+    await mutate(
+      {
+        scenario: "E2E08-retry",
+        body: command(retryShipment, b, null),
+        status: 200,
+        action: "ASSIGNED",
+      },
+      () => pointer(submit),
+    );
+    await until("!document.querySelector('dialog[open]')");
+    await shown(retryShipment, b);
+    const recovered = assertWrite(retryShipment, b, beforeFault);
+    await until("window.__assignmentToastCount() === 1");
+    await until(
+      textHas(
+        '[data-toast-id^="shipment-assignment-"]',
+        "Cập nhật khách hàng thành công.",
+      ),
+    );
+    assert.equal(await evaluate(noRecoveryBanner), true);
+    await open(s3, true);
+    for (const type of ["keyDown", "keyUp"]) {
+      await send("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+    }
+    await until("!document.querySelector('dialog[open]')");
+    assert.equal(await evaluate("location.search"), query);
+    assert.equal(attempts, beforeFailureAttempts + 2);
+    assert.equal(await evaluate("window.__assignmentToastCount()"), 1);
+    record("E2E08", recovered, {
+      requestId,
+      originalReadCount: 1,
+      retainedSelection: true,
+      editableAfterServerError: true,
+      modalClosed: true,
+      listUpdated: true,
+      noRecoveryBanner: true,
+      unrelatedEditorOpened: true,
+      noticeCount: 1,
+    });
+    await evaluate("window.__stopAssignmentToastObserver(); true");
+    observingToasts = false;
+
+    phase("E2E07");
+    await open(retryShipment, true);
+    await searchPicker(b);
+    await until(`document.querySelector(${JSON.stringify(submit)})?.textContent.includes('Thay đổi khách hàng') &&
+      !document.querySelector(${JSON.stringify(submit)}).disabled &&
+      !document.querySelector('dialog[open] input[type=checkbox], dialog[open] [role=note], dialog[open] [role=alert]') &&
+      !document.querySelector('dialog[open]').textContent.includes('Kiện hàng đã được liên kết với khách hàng này')`);
+    await mutate(
+      {
+        scenario: "E2E07",
+        body: command(retryShipment, b, b.id),
+        status: 200,
+        action: "UNCHANGED",
+      },
+      () => pointer(submit),
+    );
+    await until("!document.querySelector('dialog[open]')");
+    await shown(retryShipment, b);
+    assert.deepEqual(assertState(retryShipment, b.id), recovered);
+    assert.equal(await evaluate("location.search"), query);
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('[data-assignment-notice=unresolved]')",
+      ),
+      false,
+    );
+    record("E2E07", recovered, { unchangedAudit: true, modalClosed: true });
+
     if (failure) throw failure;
     assert.deepEqual(runtimeErrors, []);
-    assert.equal(attempts, 7);
+    assert.equal(attempts, 10);
     evidence = {
       checkout: process.env.GITHUB_SHA ?? null,
       prHead: process.env.NEXORA_PR_HEAD ?? null,

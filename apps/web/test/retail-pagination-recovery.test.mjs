@@ -123,9 +123,8 @@ function recover({
             canSubmit: Boolean(currentRead?.editor),
             canClose: false,
             canRetryReconciliation: false,
-            canAcknowledgeReconciliation: false,
             errorMessage: null,
-            unresolvedOperation: null,
+            pendingShipmentIds: [],
             completion: currentRead?.completion ?? null,
             accessBlock: null,
             openSession(row) {
@@ -148,12 +147,6 @@ function recover({
               return true;
             },
             retryReconciliation() {
-              return false;
-            },
-            acknowledgeReconciliation() {
-              return false;
-            },
-            resumeRecovery() {
               return false;
             },
             acknowledgeCompletion() {
@@ -244,6 +237,7 @@ function recover({
       return {
         modal: find(tree, (props) => "submitAllowed" in props),
         table: find(tree, (props) => "onAssignCustomer" in props),
+        pagination: find(tree, (props) => "onClearSelection" in props),
         refresh: find(tree, (props) => props.ariaLabel === "Làm mới dữ liệu")
           ?.onClick,
         requests: () => requests,
@@ -361,6 +355,7 @@ test("Task 05 page receipt effect ignores a pending prior epoch after workspace 
     workspaceEpoch: 1,
     operationId: 8,
     presentationSessionId: 3,
+    shipmentId: "aaaaaaaa-1111-4111-8111-111111111111",
     writeOutcome: "confirmed",
   };
   recover({
@@ -387,11 +382,87 @@ test("Task 05 page receipt effect ignores a pending prior epoch after workspace 
       const current = render({
         epoch: 1,
         editor: true,
+        completion: {
+          ...completion,
+          writeOutcome: "unknown",
+          observation: "target-observed",
+          shipmentId: "bbbbbbbb-2222-4222-8222-222222222222",
+        },
+      });
+      current.flushReceipt();
+      assert.deepEqual(current.receiptCalls, ["acknowledge", "refresh"]);
+    },
+  });
+  recover({
+    sequence(render) {
+      const current = render({
+        epoch: 1,
+        editor: true,
         completion,
         acceptReceipt: false,
       });
       current.flushReceipt();
       assert.deepEqual(current.receiptCalls, ["acknowledge"]);
+    },
+  });
+});
+
+test("Retail counts each selected shipment once even if the accepted page repeats a UUID", () => {
+  const offPage = "bbbbbbbb-1111-4111-8111-111111111111";
+  const third = "cccccccc-1111-4111-8111-111111111111";
+  recover({
+    page: 1,
+    seedSelection: true,
+    sequence(render, shipment) {
+      const initial = render({ editor: false });
+      initial.table.onRowSelectionChange({
+        [shipment.id]: true,
+        [offPage]: true,
+      });
+      const { pagination } = render({
+        editor: false,
+        rows: [shipment, shipment, shipment, { ...shipment, id: third }],
+      });
+      assert.equal(pagination.selectedCount, 2);
+      assert.equal(pagination.currentPageSelectedCount, 1);
+      assert.ok(pagination.currentPageSelectedCount >= 0);
+      assert.ok(
+        pagination.currentPageSelectedCount <= pagination.selectedCount,
+      );
+    },
+  });
+});
+
+test("Retail excludes false entries and withholds page membership for pending or failed reads", () => {
+  const offPage = "bbbbbbbb-1111-4111-8111-111111111111";
+  recover({
+    page: 1,
+    seedSelection: true,
+    sequence(render, shipment) {
+      const initial = render({ editor: false });
+      initial.table.onRowSelectionChange({
+        [shipment.id]: false,
+        [offPage]: true,
+      });
+      const ready = render({ editor: false }).pagination;
+      assert.equal(ready.selectedCount, 1);
+      assert.equal(ready.currentPageSelectedCount, 0);
+
+      for (const state of [
+        { status: "loading", loading: true },
+        { status: "error", error: { message: "List unavailable" } },
+      ]) {
+        const pending = render({ editor: false, ...state }).pagination;
+        assert.equal(pending.selectedCount, 1);
+        assert.equal(pending.currentPageSelectedCount, undefined);
+      }
+      const denied = render({
+        editor: false,
+        status: "error",
+        error: { denied: true, message: "Denied" },
+      }).pagination;
+      assert.equal(denied.selectedCount, 0);
+      assert.equal(denied.currentPageSelectedCount, undefined);
     },
   });
 });
