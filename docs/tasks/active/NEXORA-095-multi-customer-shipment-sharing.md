@@ -9,20 +9,26 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-095
 Task Reference: docs/tasks/active/NEXORA-095-multi-customer-shipment-sharing.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-12-sharing-v1
-Reviewed baseline: 1daea7d00d3a5b9d144b638cefaad0c0adb369fe
-Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-12-sharing-v1.md
-Design SHA-256: 0356db7f5501947fea0222c23338da35bb7b096eb066a624916f4a8e9fcfa3d2
+Plan revision: rev-2026-12-12-sharing-v2
+Reviewed baseline: f4c71d3acc6df9725db668a3f22a354712f88e18
+Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-12-sharing-v2.md
+Design SHA-256: c667ca9c5a4816b7574f1d2b9b212e25b5d98eacbc1b0526a0172b76820998f6
 
-The [versioned design](../design-reviews/NEXORA-095-rev-2026-12-12-sharing-v1.md)
-records the owner reference, interaction matrix, reuse audit, integration
-gaps and test-first plan.
+The [v2 design](../design-reviews/NEXORA-095-rev-2026-12-12-sharing-v2.md)
+records production admission, bounded resolution, cross-workflow recovery
+and the test plan. The [v1 design](../design-reviews/NEXORA-095-rev-2026-12-12-sharing-v1.md)
+retains the original interaction matrix and fixture boundary.
 
-| Component           | Existing implementations                                              | Domain owner          | Reuse alternatives                                               | Selected approach                                                    | Rationale                                                          | Risks                                       | Verification                                   |
-| ------------------- | --------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------- |
-| Modal and admission | RetailPackageDialog.tsx, RetailPackageListPage.tsx and shared Overlay | Retail and Shared UI  | Extend Retail or create a separate overlay                       | Add a Retail size and admit from the accepted list session           | Retain shared focus and cross-page selection                       | Overlay race, stale query and narrow reflow | Chromium                                       |
-| Customer assignment | CustomerPicker.tsx and retail-packages/api.ts                         | Customer and Shipment | Reuse SDK or duplicate single assignment controller              | Reuse picker and group expected-null writes through the existing SDK | Retain ACTIVE search and authoritative write contract              | Partial commit and unknown outcome          | Web tests and restricted-role PostgreSQL suite |
-| Sharing draft       | Existing Shipment list and Customer read projections                  | Retail                | Traverse all paginated shipments or defer the missing projection | Isolated fixture supplies bounded counts, preview and result data    | Server remains the authority for prospective production activation | Incorrect counts or cross-customer data     | Pure draft tests, browser and diff review      |
+The owner reported that selecting actual Retail shipments left Share
+disabled. On the reviewed source the production route supplied no sharing
+renderer. The remediation separates configuring verified shipments from
+issuing real links.
+
+| Component           | Existing implementations                                              | Domain owner          | Reuse alternatives                                               | Selected approach                                                      | Rationale                                                    | Risks                                       | Verification                                   |
+| ------------------- | --------------------------------------------------------------------- | --------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------- | ---------------------------------------------- |
+| Modal and admission | RetailPackageDialog.tsx, RetailPackageListPage.tsx and shared Overlay | Retail and Shared UI  | Extend Retail or create a separate overlay                       | Add a Retail size and admit from the accepted list session             | Retain shared focus and cross-page selection                 | Overlay race, stale query and narrow reflow | Chromium                                       |
+| Customer assignment | CustomerPicker.tsx and retail-packages/api.ts                         | Customer and Shipment | Reuse SDK or duplicate single assignment controller              | Reuse picker and group expected-null writes through the existing SDK   | Retain ACTIVE search and authoritative write contract        | Partial commit and unknown outcome          | Web tests and restricted-role PostgreSQL suite |
+| Sharing draft       | Existing Shipment detail and Customer projection                      | Retail                | Traverse all paginated shipments or defer the missing projection | Use bounded selected-ID detail reads in Retail and richer fixture data | Fixed previews stay useful with unknown totals and inventory | Incorrect counts or cross-customer data     | Pure draft tests, browser and diff review      |
 
 ## Domain invariants and Tactical DDD boundaries
 
@@ -39,14 +45,17 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-Multi-Customer Sharing has a feature-local reference workflow and isolated
-acceptance harness. Production sharing is gated by authoritative data
-and issuance availability. Unassigned resolution reuses Shipment Assignment.
+Retail opens fixed configuration for its accepted selection. Dynamic scope,
+inventory matching, issuance and public tracking require server capabilities.
+Unassigned resolution shares the Retail Assignment recovery controller.
+The isolated reference fixture exercises the richer configuration and results.
 
 ### Canonical owners
 
 - docs/architecture/frontend.md
 - docs/operations/testing.md
+- docs/architecture/reusable-components.md
+- docs/architecture/design-system.md
 
 ### Documentation verification
 
@@ -55,12 +64,32 @@ and issuance availability. Unassigned resolution reuses Shipment Assignment.
 
 ## Delivery scope
 
-The feature and the unassigned-assignment orchestration are exercised in the
-isolated Retail fixture. The existing authenticated Shipment endpoint remains
-the persistence authority. Production leaves Share disabled. The scope omits
-link issuance, link management and public tracking pending the server
-capabilities in the design. Retail and share draft identity are keyed by
-distinct Shipment and Customer UUIDs.
+Production Share opens the existing configuration shell, resolves selected
+IDs through the owner-scoped Shipment detail endpoint, and supports
+expected-null assignment. Retail and share draft identity use distinct
+Shipment and Customer UUIDs. Dynamic count and preview, active-link
+inventory, link issuance and management, and public tracking remain deferred.
+A single eligible Customer can use the same shell in preview mode.
+
+## Review dispositions
+
+| Finding | Remediation                                                                             |
+| ------- | --------------------------------------------------------------------------------------- |
+| F01     | Share opens from the real authenticated Retail page.                                    |
+| F02     | The normal SDK resolves selected UUIDs at a maximum of four concurrent reads.           |
+| F03     | Fixed configuration stays available with unknown eligible totals and link inventory.    |
+| F04     | One Retail controller reserves pending writes across assignment workflows.              |
+| F05     | Conflict and unknown outcomes keep per-Shipment recovery and confirmed partial writes.  |
+| F06     | Denied reads clear source and authorization loss stops further writes.                  |
+| F07     | Preview and resolution use Retail's existing semantic Shipment status badge.            |
+| F08     | Shared SelectButton owns the opt-in navy appearance.                                    |
+| F09     | Reuse countdown follows the reference hour and day thresholds.                          |
+| F10     | Preview rejects invalid or stale pages and keeps both reference next-page actions.      |
+| F11     | Fixture results support copy progress, next uncopied and customer-specific manual copy. |
+| F12     | A single Customer uses the existing shell in preview mode.                              |
+| F13     | Pure selection updates live in the draft model.                                         |
+| F14     | The bounded source reader is isolated and the existing workflow ownership is retained.  |
+| F15     | Disposable authenticated Chromium acceptance is wired to the Retail M3 gate.            |
 
 ## Evidence
 
@@ -79,6 +108,18 @@ comparison covered the default, all, mixed, expanded, custom expiry, bulk
 assignment, result, mobile and 400% screenshots. Shared controls retain
 Nexora sizes, accessible picker labels and native date input formatting.
 The browser evidence uses deterministic fixture data, including test results.
+
+## V2 evidence
+
+| Claim                        | Evidence                                                                                                                                                                                                                                                          | Result          |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Source and assignment policy | Focused Web cases cover missing and denied details, a four-request bound, unknown inventory, malformed reconciliation, exact expiry and preview validation. The Assignment Chromium runner passed 39 scenarios, including protection in both workflow directions. | PASS            |
+| Reference Chromium           | Twenty screenshots cover fixed, all, mixed, preview, settings, assignment draft, clipboard fallback, 320 px width and native 200% and 400% zoom.                                                                                                                  | PASS            |
+| Authenticated Retail         | Chromium drove the built Web and API against a fresh restricted-role PostgreSQL instance. Two selections across pages, no competing overlay, fixed preview, unavailable capabilities, retry, missing and denied reads, and revoked-session masking passed.        | PASS            |
+| Assignment through Share     | Six browser POST attempts on disposable fixtures established four committed linkages, partial failure, a real 409 conflict and preservation after a controlled 403. A transport failure stayed guarded across reviews and reopens with zero replay.               | PASS            |
+| Local canonical Compose      | The Cloud Docker storage driver ran out of space during service creation. The hosted Foundation run is the canonical Docker evidence.                                                                                                                             | BLOCKED LOCALLY |
+
+The actual-application screenshots and hosted job links are recorded in PR #92.
 
 ## Review
 

@@ -2378,10 +2378,33 @@ confirmation and undo, customers with identical names, bounded preview
 and pagination, draft-only bulk edits, explicit save, preserved custom
 expiry, per-customer results, clipboard outcome, retry and focus. It stores
 viewport screenshots under ignored `artifacts/shipment-sharing-browser`.
-Production continues to render a disabled Share button.
+The reference fixture can be opened from the task's private preview when
+available. Its credentials, shipments, inventory and links are synthetic
+fixture inputs, and its result actions exercise local browser behavior.
 
 The Web Node tests exercise reuse matching, Vietnam expiry and assignment
 batch boundaries and outcomes. The unchanged restricted-role Shipment
 integration suite verifies the actual Assignment API, lock ordering, stale
 and no-op behavior, owner isolation and rollback. The reference result
 fixture supplies no evidence of production link issuance or public access.
+
+The authenticated application check runs from the existing disposable
+Compose browser smoke. In a fresh project with pinned Node and pnpm, run:
+
+```sh
+M3_EVIDENCE_DIR="$PWD/artifacts/retail-m3" WEB_PORT=127.0.0.1:3001 sh scripts/runtime-smoke.sh
+```
+
+The browser smoke logs in as a synthetic operator, opens
+`/shipments/retail`, checks cross-page selection and bounded authenticated
+detail reads, and exercises recoverable, missing and denied states. It
+also checks Customer assignment through the real SDK and restricted-role
+API, verifies committed linkages against the disposable PostgreSQL project,
+and confirms that draft settings and the Retail selection survive the return
+to sharing. Scoped fixtures also cover partial commits, an expected-null
+conflict, retained transport uncertainty across both assignment workflows,
+authorization denial and Workspace expiry with a dialog open. The Foundation workflow uploads the screenshots beneath
+`retail-sharing-application/` in its Retail M3 evidence artifact. The
+application check covers fixed configuration and assignment. Dynamic scope,
+inventory matching, result copy and link issuance retain their independent
+fixture or deferred status.

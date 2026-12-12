@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { Button } from "@nexora/ui";
 import { Package, X } from "lucide-react";
+import { RetailShipmentStatusBadge } from "../retail-packages/RetailShipmentStatusBadge.tsx";
 import { SharePager, ShareSearch, sharingPageSize } from "./ShareControls.tsx";
 import {
   shareSearchKey,
+  isSharePreviewPage,
   type ShareGroup,
   type ShareShipment,
 } from "./share-draft.ts";
@@ -36,24 +38,27 @@ export function SharePreview({
   position,
   setPosition,
   load,
+  sourceRevision,
   remove,
 }: {
   group: ShareGroup;
   position: PreviewPosition;
   setPosition: (value: PreviewPosition) => void;
-  load: LoadSharePreview;
+  load?: LoadSharePreview;
+  sourceRevision: number;
   remove: (row: ShareShipment) => void;
 }) {
   const { query, page } = position;
   const dynamic = group.scope === "all_customer";
-  const key = JSON.stringify([group.id, query, page, group.count]);
+  const key = JSON.stringify([group.id, query, page, sourceRevision]);
   const [remote, setRemote] = useState<{
     key: string;
+    load: LoadSharePreview;
     value: PreviewPage | null;
   }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!dynamic) return;
+    if (!dynamic || !load) return;
     const controller = new AbortController();
     const timer = setTimeout(
       () => {
@@ -63,15 +68,17 @@ export function SharePreview({
         ).then(
           (result) => {
             if (controller.signal.aborted) return;
-            const valid =
-              result.rows.length <= sharingPageSize &&
-              Number.isSafeInteger(result.total) &&
-              result.total >= result.rows.length &&
-              result.rows.every((row) => row.customerId === group.id);
-            setRemote({ key, value: valid ? result : null });
+            const valid = isSharePreviewPage(
+              result,
+              group.id,
+              page,
+              sharingPageSize,
+            );
+            setRemote({ key, load, value: valid ? result : null });
           },
           () => {
-            if (!controller.signal.aborted) setRemote({ key, value: null });
+            if (!controller.signal.aborted)
+              setRemote({ key, load, value: null });
           },
         );
       },
@@ -94,7 +101,7 @@ export function SharePreview({
   );
   const start = ((dynamic ? page : fixedPage) - 1) * sharingPageSize;
   const shown = dynamic
-    ? remote?.key === key
+    ? remote?.key === key && remote.load === load
       ? remote.value
       : undefined
     : {
@@ -167,7 +174,10 @@ export function SharePreview({
                 <span className={styles.tag}>Bao gồm lại</span>
               )}
             </div>
-            <span className={styles.status}>{row.status}</span>
+            <RetailShipmentStatusBadge
+              status={row.stage ?? null}
+              label={row.status}
+            />
             {!dynamic && (
               <Button
                 variant="ghost"
@@ -182,6 +192,7 @@ export function SharePreview({
         ))}
       {shown && !resizePage && (
         <SharePager
+          showNextCount
           page={dynamic ? page : fixedPage}
           total={shown.total}
           onPage={(next) => setPosition({ query, page: next })}

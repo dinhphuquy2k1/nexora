@@ -3,6 +3,7 @@ import { verifyAccountMenu } from "./account-menu-browser-checks.mjs";
 import { waitForBrowserDevTools } from "./browser-startup-diagnostics.mjs";
 import {
   verifyRetailAssignmentE2E,
+  verifyRetailShareE2E,
   verifyRetailBrowser,
 } from "./retail-browser-checks.mjs";
 import { verifyCustomerBrowser } from "./customer-browser-checks.mjs";
@@ -1094,13 +1095,31 @@ try {
         owner: n === 3 ? foreign.id : actor.id,
       }),
     );
+    const sharePrefix = `E2E${namespace}R`;
+    const sharingShipments = [0, 1, 0, 1, 0, 1, null, null, null].map(
+      (customer, n) => ({
+        id: randomUUID(),
+        tracking: `${sharePrefix}${customer === null ? "U" : "L"}${n + 1}`,
+        customer: customer === null ? null : customers[customer].id,
+        owner: actor.id,
+      }),
+    );
+    sharingShipments.push(
+      ...["X1", "X2", "C1", "D1"].map((suffix) => ({
+        id: randomUUID(),
+        tracking: sharePrefix + suffix,
+        customer: null,
+        owner: actor.id,
+      })),
+    );
+    const fixtureShipments = [...shipments, ...sharingShipments];
     const customerIds = customers.map(({ id }) => `'${id}'`).join(",");
-    const shipmentIds = shipments.map(({ id }) => `'${id}'`).join(",");
+    const shipmentIds = fixtureShipments.map(({ id }) => `'${id}'`).join(",");
     db(`BEGIN;
       INSERT INTO customers(id,owner_user_id,created_by_user_id,name,phone_normalized,updated_at)
       VALUES ${customers.map((c) => `('${c.id}','${c.owner}','${c.owner}','${c.name}','${c.phone}',now())`).join(",")};
-      INSERT INTO shipments(id,owner_user_id,tracking_code,shipment_kind,customer_id,updated_at)
-      VALUES ${shipments.map((s) => `('${s.id}','${s.owner}','${s.tracking}','RETAIL_PARCEL',${s.customer ? `'${s.customer}'` : "NULL"},now())`).join(",")};
+      INSERT INTO shipments(id,owner_user_id,tracking_code,shipment_kind,customer_id,updated_at,created_at)
+      VALUES ${fixtureShipments.map((s, index) => `('${s.id}','${s.owner}','${s.tracking}','RETAIL_PARCEL',${s.customer ? `'${s.customer}'` : "NULL"},now(),now()-interval '${index} seconds')`).join(",")};
       COMMIT;`);
     let phaseFailure;
     try {
@@ -1144,6 +1163,49 @@ try {
           db(
             `UPDATE customers SET status='INACTIVE' WHERE id='${customers[2].id}' AND owner_user_id='${actor.id}'`,
           ),
+      });
+      await verifyRetailShareE2E({
+        send,
+        evaluate,
+        socket,
+        baseUrl,
+        checks,
+        customers,
+        shipments: sharingShipments,
+        prefix: sharePrefix,
+        competeAssignment(id, customerId) {
+          assert.ok(
+            sharingShipments.some(
+              (shipment) =>
+                shipment.id === id && shipment.tracking === sharePrefix + "C1",
+            ) &&
+              customers.some(
+                (customer) =>
+                  customer.id === customerId && customer.owner === actor.id,
+              ),
+          );
+          const updatedId = db(
+            `UPDATE shipments SET customer_id='${customerId}' WHERE id='${id}' AND owner_user_id='${actor.id}' AND customer_id IS NULL RETURNING id`,
+          );
+          assert.equal(updatedId, id);
+        },
+        revokeSession() {
+          db(
+            `UPDATE sessions SET expires_at=to_timestamp(0) WHERE user_id='${actor.id}'`,
+          );
+        },
+        async loginAgain() {
+          const status = await evaluate(
+            `fetch("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:${JSON.stringify(operatorName)},password:${JSON.stringify(password)}})}).then(r=>r.status)`,
+          );
+          checks.status(status, 200);
+        },
+        readShipment(id) {
+          assert.ok(sharingShipments.some((shipment) => shipment.id === id));
+          return JSON.parse(
+            db(`SELECT row_to_json(s) FROM shipments s WHERE id='${id}'`),
+          );
+        },
       });
     } catch (error) {
       phaseFailure = error;

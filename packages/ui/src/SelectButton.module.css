@@ -59,6 +59,17 @@
   color: var(--color-primary);
 }
 
+.segmented.navy .segmentedItem {
+  padding-inline: var(--space-2);
+  font-size: var(--font-size-sm);
+}
+.segmented.navy .segmentedItem[aria-pressed="true"],
+.segmented.navy .segmentedItem[aria-pressed="true"]:hover:not(:disabled) {
+  background-color: var(--color-primary);
+  color: var(--color-text-on-dark);
+  border-color: var(--color-primary);
+}
+
 /* --------------------------------------------------------------------------
    Text-Actions Segmented Appearance
    -------------------------------------------------------------------------- */

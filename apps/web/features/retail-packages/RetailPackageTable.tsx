@@ -13,6 +13,7 @@ import {
   useLayoutEffect,
 } from "react";
 import { Copy, Check, Eye, AlertTriangle, Share2 } from "lucide-react";
+import { RetailShipmentStatusBadge } from "./RetailShipmentStatusBadge.tsx";
 import { CustomerCell, type CustomerMenuAnchor } from "./CustomerCell.tsx";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import {
@@ -34,25 +35,6 @@ function getStickyColumnClass(id: ColumnConfig["id"]): string | undefined {
   if (id === "selection") return styles.stickySelection;
   if (id === "trackingCode") return styles.stickyTracking;
   return undefined;
-}
-
-function getStatusClass(status: string | null): string {
-  switch (status) {
-    case "to_origin":
-      return styles.statusToOrigin ?? "";
-    case "at_origin":
-      return styles.statusAtOrigin ?? "";
-    case "in_transit":
-      return styles.statusInTransit ?? "";
-    case "at_dest":
-      return styles.statusAtDest ?? "";
-    case "delivered":
-      return styles.statusDelivered ?? "";
-    case "disputed":
-      return styles.statusDisputed ?? "";
-    default:
-      return styles.statusUnknown ?? "";
-  }
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -116,25 +98,6 @@ function CopyButton({ text }: { text: string }) {
         {copied ? "Đã sao chép mã vận đơn" : result === "failed" ? failure : ""}
       </span>
     </>
-  );
-}
-
-function StatusBadge({
-  status,
-  label,
-}: {
-  status: string | null;
-  label: string;
-}) {
-  return (
-    <span className={`${styles.statusBadge} ${getStatusClass(status)}`}>
-      {status === null ? (
-        <AlertTriangle size={12} aria-hidden="true" />
-      ) : (
-        <span className={styles.statusDot} aria-hidden="true" />
-      )}
-      {label}
-    </span>
   );
 }
 
@@ -716,7 +679,7 @@ export function RetailPackageTable({
                       case "status":
                         return (
                           <td key={col.id} className={styles.alignCenter}>
-                            <StatusBadge
+                            <RetailShipmentStatusBadge
                               status={pkg.status}
                               label={pkg.statusText}
                             />
@@ -847,7 +810,10 @@ export function RetailPackageTable({
                   >
                     {pkg.trackingCode}
                   </button>
-                  <StatusBadge status={pkg.status} label={pkg.statusText} />
+                  <RetailShipmentStatusBadge
+                    status={pkg.status}
+                    label={pkg.statusText}
+                  />
                 </div>
                 <p className={styles.mobileCardProduct}>{pkg.productName}</p>
                 {showCustomer && (

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { Button } from "@nexora/ui";
+import { RetailShipmentStatusBadge } from "../retail-packages/RetailShipmentStatusBadge.tsx";
 import { ArrowLeft, Check, Users, X } from "lucide-react";
 import { CustomerPicker } from "../customers/CustomerPicker.tsx";
 import type { Summary } from "../customers/types.ts";
 import { ShareCheckbox } from "./ShareControls.tsx";
-import { updateSet } from "./ShareConfigure.tsx";
+import { updateSet } from "./share-draft.ts";
 import type { ShareShipment } from "./share-draft.ts";
 import styles from "./sharing.module.css";
 
@@ -162,7 +163,10 @@ export function ResolveShareAssignments({
               />
               <div>
                 <code>{row.trackingCode}</code>
-                <small className={styles.status}>{row.status}</small>
+                <RetailShipmentStatusBadge
+                  status={row.stage ?? null}
+                  label={row.status}
+                />
               </div>
               <div className={styles.identity}>
                 <span title={row.productName}>{row.productName}</span>

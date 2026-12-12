@@ -812,27 +812,33 @@ tracks the owner-scoped read contract.
 
 ### Multi-Customer Shipment Sharing reference workflow — NEXORA-095
 
-The Retail feature can accept an explicit sharing workflow from its caller.
-Admission uses the active Workspace epoch, accepted list query and revision,
-and a distinct overlay reservation. It captures all checked Shipment IDs
-across pages and keeps the existing Retail selection when the modal closes.
-Production supplies no sharing workflow because selected-ID resolution,
-Customer-scoped counts and previews, share inventory, issuance and public
-tracking are unavailable. One fully linked Customer remains the separate
-single-customer route.
+The authenticated Retail page opens the sharing configuration for accepted
+Shipment selections across pages. Admission uses the active Workspace epoch,
+API identity, query, list revision and an exclusive overlay reservation.
+The dialog captures distinct Shipment UUIDs and preserves the Retail selection
+when it closes. An explicit fixture renderer is available for isolated
+reference verification.
 
-The sharing feature owns a modal-local draft and uses one Retail dialog
-for configure, unassigned resolution and results. Scope, counts and reuse
-predictions derive from the selected IDs, resolved Customer UUIDs and eligible
-counts supplied by the caller. Dynamic preview is bounded and read on demand.
-Expiry uses Vietnam end of day for custom dates. Link candidates contain
-metadata and the preview recomputes exact matches when scope, visibility or
-expiry changes.
+The production source reads the selected Shipment UUIDs using the existing
+owner-scoped Shipment detail endpoint, at up to four concurrent requests. It
+validates the returned Shipment and Customer projection before grouping.
+Definitively unavailable rows are excluded, recoverable reads can be retried,
+and access loss clears the draft's source. Fixed scope uses the verified
+selection independently of the unknown eligible totals and link inventory.
+Dynamic all-customer scope, link matching, issuance and public tracking
+require server capabilities. One eligible Customer uses the same shell in a
+single-customer configuration preview.
 
-Unassigned resolution uses the existing CustomerPicker and Shipment Assignment
-SDK. It saves expected-null commands grouped by target Customer in sequential
-batches of up to 100 Shipment UUIDs. Confirmed writes are retained when another
-batch fails. Bounded owner-scoped reads reconcile conflict or ambiguous
-responses. Unconfirmed transport outcomes remain guarded, and the workflow
-does not replay writes. The isolated browser fixture can present result and
-clipboard behavior with synthetic data. Production has no share issuer.
+The sharing feature keeps its draft in one Retail dialog for configuration,
+unassigned resolution and fixture results. Configurable visibility and
+expiry belong to the draft. Custom dates expire at Vietnam end of day.
+The fixture supplies independent authority for mixed scope, on-demand
+preview, link candidates and result presentation.
+
+Unassigned resolution reuses CustomerPicker, Shipment Assignment SDK and
+the assignment controller owned by the Retail page. It saves expected-null
+commands by target Customer in sequential batches of up to 100 Shipment UUIDs.
+The controller reserves each affected Shipment before the request. Confirmed
+writes survive partial failure. Bounded owner-scoped reads reconcile conflict
+or ambiguous responses. Unknown writes stay protected across both workflows
+and dialog closure until authoritative evidence permits release.

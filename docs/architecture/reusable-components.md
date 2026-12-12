@@ -323,12 +323,14 @@ This registry catalogues canonical, reusable technical components and shared voc
   - `export function SelectButton<T extends string>(props: SelectButtonProps<T>): JSX.Element`
 - **Intended Consumers**:
   - Retail Column Picker (`RetailColumnPicker.tsx`): single segmented with `appearance="text-actions"` for presets (all, basic, default) and multiple stacked for column visibility.
+  - Shipment Sharing: single segmented with `appearance="navy"` for scope, expiry and result filters.
   - Potential future consumer: `AddressForm.tsx` (address label chips, supports `allowEmpty=true`). Note: Customer UI is NOT migrated in PR #29.
 - **Supported Behavior**:
   - Exactly two supported modes and layouts:
-    1. `mode: "single", layout: "segmented"`: Composes `@nexora/ui` `Button` with `aria-pressed`, controlled single value, optional `allowEmpty` (default `false`). Supports `appearance?: "default" | "text-actions"`:
+    1. `mode: "single", layout: "segmented"`: Composes `@nexora/ui` `Button` with `aria-pressed`, controlled single value, optional `allowEmpty` (default `false`). Supports `appearance?: "default" | "text-actions" | "navy"`:
        - `"default"`: Segmented pill container with white raised button on selected item, subtle border and shadow.
        - `"text-actions"`: Flat action container with decorative `|` separators, hoverable transparent buttons without raised selected pill/shadow, designed for fast action presets.
+       - `"navy"`: A neutral track with a navy selected item and on-dark label. Use for dense modal decisions with a strong selected state.
     2. `mode: "multiple", layout: "stacked"`: Composes `@nexora/ui` `Checkbox` with native `input[type=checkbox]`, full-row clickability, custom trailing content support via `renderOption`. Concrete `appearance` values are rejected (`appearance?: never`); appearance is single/segmented-only. The compiler uses inherited strict mode without exactOptionalPropertyTypes, so explicit undefined retains standard optional-property behavior. Stacked items render muted slate for unselected rows and primary navy with muted background for selected rows.
   - Retail-specific unselected text uses `--color-colpicker-option-unselected-text`; shared muted-text defaults and other consumers are unchanged. Its search now uses the shared SearchInput composition, including native ref and consumer-owned clear/focus behavior (NEXORA-072).
   - Invariant: Toggling multiple stacked options preserves selected values outside the current filtered `options` list.

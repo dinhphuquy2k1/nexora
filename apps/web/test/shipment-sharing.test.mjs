@@ -195,6 +195,15 @@ test("presets start from issuance and custom expiry uses the end of a valid Viet
   }
 });
 
+function assignmentDetail(shipmentId, customerId) {
+  const customer = groups.find((group) => group.id === customerId);
+  return {
+    id: shipmentId,
+    customerId,
+    customer: customer ? { ...customer, status: "ACTIVE" } : null,
+  };
+}
+
 test("batches same target at 100, keeps partial commits and never replays ambiguous entries", async () => {
   const first = groups[0].id;
   const second = groups[1].id;
@@ -213,10 +222,10 @@ test("batches same target at 100, keeps partial commits and never replays ambigu
       });
     },
     async get(shipmentId) {
-      return {
-        id: shipmentId,
-        customerId: shipmentId === ids[101] ? first : null,
-      };
+      return assignmentDetail(
+        shipmentId,
+        shipmentId === ids[101] ? first : null,
+      );
     },
   };
   const output = await saveUnlinkedAssignments(
@@ -276,7 +285,7 @@ test("stops assignment after access loss and separates observations from confirm
         throw new TypeError("network");
       },
       async get() {
-        return { id: allIds[0], customerId: groups[0].id };
+        return assignmentDetail(allIds[0], groups[0].id);
       },
     },
     new globalThis.AbortController().signal,
@@ -300,7 +309,7 @@ test("reconciliation stays bounded when several batches have unknown outcomes", 
       },
       async get(shipmentId) {
         ++gets;
-        return { id: shipmentId, customerId: null };
+        return assignmentDetail(shipmentId, null);
       },
     },
     new globalThis.AbortController().signal,
@@ -310,4 +319,188 @@ test("reconciliation stays bounded when several batches have unknown outcomes", 
   assert.equal(gets, 100);
   assert.equal(output.length, 102);
   assert.ok(output.every(({ outcome }) => outcome === "unknown"));
+});
+
+test("fixed configuration keeps authoritative groups without inventory or dynamic counts", () => {
+  const input = {
+    ...source,
+    links: null,
+    groups: groups.map((group) => ({ ...group, eligibleCount: null })),
+  };
+  const view = compute(createShareDraft(), input);
+  assert.deepEqual(
+    [view.count, view.includedCount, view.unlinked.length],
+    [6, 5, 4],
+  );
+  assert.equal(view.inventoryKnown, false);
+  assert.equal(view.groups[0].eligibleCount, null);
+  assert.equal(view.createCount, null);
+});
+
+test("reference expiry display preserves hours and the near-whole-day threshold", async () => {
+  const { remainingShareLabel } = await import(
+    "../features/shipment-sharing/share-draft.ts"
+  );
+  const hour = 3_600_000;
+  assert.equal(remainingShareLabel(now + 5 * hour, now), "Còn 5 giờ");
+  assert.equal(
+    remainingShareLabel(now + (12 * 24 + 4) * hour, now),
+    "Còn 12 ngày",
+  );
+  assert.equal(
+    remainingShareLabel(now + 30 * 24 * hour - 60_000, now),
+    "Còn 30 ngày",
+  );
+  assert.equal(remainingShareLabel(now, now), "Đã hết hạn");
+});
+
+test("checks exact preview length, distinct IDs, and Customer scope", async () => {
+  const { isSharePreviewPage } = await import(
+    "../features/shipment-sharing/share-draft.ts"
+  );
+  const customerId = groups[0].id;
+  const first = selected[0];
+  assert.equal(
+    isSharePreviewPage({ total: 11, rows: [first] }, customerId, 2, 10),
+    true,
+  );
+  assert.equal(
+    isSharePreviewPage({ total: 11, rows: [] }, customerId, 3, 10),
+    true,
+  );
+  assert.equal(
+    isSharePreviewPage({ total: 11, rows: [first] }, customerId, 1, 10),
+    false,
+  );
+  assert.equal(
+    isSharePreviewPage({ total: 2, rows: [first, first] }, customerId, 1, 10),
+    false,
+  );
+  assert.equal(
+    isSharePreviewPage({ total: 1, rows: [selected[2]] }, customerId, 1, 10),
+    false,
+  );
+  assert.equal(
+    isSharePreviewPage(
+      { total: 1, rows: [{ ...first, id: "invalid" }] },
+      customerId,
+      1,
+      10,
+    ),
+    false,
+  );
+});
+
+test("source resolves cross-page UUIDs with four-way concurrency and no fake dynamic inventory", async () => {
+  const { readRetailShareSource } = await import(
+    "../features/shipment-sharing/read-retail-share-source.ts"
+  );
+  const { FIXTURE_DETAILS } = await import("./fixtures/retail-packages.ts");
+  let active = 0;
+  let peak = 0;
+  const reads = [];
+  const signal = new globalThis.AbortController().signal;
+  const resolved = await readRetailShareSource(
+    [...allIds, allIds[0]],
+    {
+      async get(shipmentId) {
+        reads.push(shipmentId);
+        peak = Math.max(peak, ++active);
+        await Promise.resolve();
+        --active;
+        if (shipmentId === allIds[8]) throw new ShipmentApiError(404, {});
+        if (shipmentId === allIds[9]) throw Error("Transient");
+        const customerId = selected.find(
+          (row) => row.id === shipmentId,
+        ).customerId;
+        return {
+          ...FIXTURE_DETAILS[0],
+          id: shipmentId,
+          customerId,
+          customer: customerId
+            ? {
+                id: customerId,
+                name: "Same name",
+                code: customerId.slice(-3),
+                status: "ACTIVE",
+              }
+            : null,
+        };
+      },
+    },
+    signal,
+  );
+  assert.deepEqual(
+    resolved.selected.map((row) => row.id),
+    allIds.slice(0, 8),
+  );
+  assert.deepEqual(resolved.missingIds, [allIds[8]]);
+  assert.equal(resolved.readFailed, true);
+  assert.equal(resolved.links, null);
+  assert.ok(resolved.groups.every((group) => group.eligibleCount === null));
+  assert.equal(resolved.groups.length, 5);
+  assert.equal(peak, 4);
+  assert.equal(reads.length, 10);
+  await assert.rejects(
+    readRetailShareSource(
+      allIds,
+      {
+        async get() {
+          throw new ShipmentApiError(403, {});
+        },
+      },
+      signal,
+    ),
+    { status: 403 },
+  );
+});
+
+test("reserves before POST, preserves ambiguous members and releases definitive outcomes", async () => {
+  const request = new Map([
+    [allIds[0], groups[0].id],
+    [allIds[1], groups[0].id],
+    [allIds[2], groups[1].id],
+    [allIds[3], groups[0].id],
+  ]);
+  const reserved = new Set();
+  const events = [];
+  await saveUnlinkedAssignments(
+    request,
+    {
+      async assignCustomer(command) {
+        assert.ok(command.shipments.every(({ id }) => reserved.has(id)));
+        if (command.customerId === groups[0].id) throw TypeError("transport");
+      },
+      async get(shipmentId) {
+        if (shipmentId === allIds[3])
+          return {
+            ...assignmentDetail(shipmentId, groups[0].id),
+            customer: null,
+          };
+        return assignmentDetail(
+          shipmentId,
+          shipmentId === allIds[0] ? groups[0].id : null,
+        );
+      },
+    },
+    new globalThis.AbortController().signal,
+    () => true,
+    {
+      reserve(customerId, ids) {
+        for (const id of ids) reserved.add(id);
+        return (id, outcome) => {
+          events.push([customerId, id, outcome]);
+          if (outcome === "release") reserved.delete(id);
+        };
+      },
+      onAccess() {
+        assert.fail("unexpected access notification");
+      },
+    },
+  );
+  assert.deepEqual([...reserved], [allIds[1], allIds[3]]);
+  assert.deepEqual(events, [
+    [groups[0].id, allIds[0], "release"],
+    [groups[1].id, allIds[2], "release"],
+  ]);
 });

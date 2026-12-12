@@ -47,6 +47,9 @@ import {
   visibleColumns,
 } from "./columns.ts";
 import { shipmentApi, type ShipmentApi } from "./api.ts";
+import { isUuid } from "@nexora/shared/validation";
+import { BulkShipmentShareDialog } from "../shipment-sharing/BulkShipmentShareDialog.tsx";
+import { readRetailShareSource } from "../shipment-sharing/read-retail-share-source.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
 import { retailListState } from "./list-state.ts";
@@ -70,7 +73,7 @@ import styles from "./retail-packages.module.css";
 export interface RetailPackageListPageProps {
   api?: ShipmentApi;
   initialSearch?: string;
-  /** Available only when the caller owns authoritative sharing data and issuance. */
+  /** The isolated reference fixture can supply additional sharing capabilities. */
   renderShareSession?: (selection: {
     ids: readonly string[];
     onClose: () => void;
@@ -457,16 +460,26 @@ export function RetailPackageListPage({
     shareSession &&
     (shareSession.epoch !== currentEpoch ||
       shareSession.api !== api ||
-      listAccessDenied ||
-      !renderShareSession)
+      listAccessDenied)
   ) {
     if (overlayReservationRef.current === "share")
       overlayReservationRef.current = null;
     setShareSession(null);
   }
+  const selectedShareIds = [
+    ...new Set(
+      Object.entries(rowSelection)
+        .filter(([id, selected]) => selected && isUuid(id))
+        .map(([id]) => id.toLowerCase()),
+    ),
+  ];
+  const loadRetailShare = useCallback(
+    (ids: readonly string[], signal: AbortSignal) =>
+      readRetailShareSource(ids, api, signal),
+    [api],
+  );
   const canAcceptShare =
-    Boolean(renderShareSession) &&
-    totalSelectedCount > 0 &&
+    selectedShareIds.length > 0 &&
     !navigationError &&
     selectionEnabled &&
     !listAccessDenied &&
@@ -487,6 +500,8 @@ export function RetailPackageListPage({
       overlayReservationRef.current !== null ||
       !trigger.isConnected ||
       trigger.disabled ||
+      !trigger.getClientRects().length ||
+      trigger.closest("[inert], [aria-hidden='true']") ||
       document.querySelector("dialog[open]")
     )
       return;
@@ -500,14 +515,11 @@ export function RetailPackageListPage({
     } catch {
       return;
     }
-    const ids = Object.entries(rowSelection)
-      .filter(([, selected]) => selected)
-      .map(([id]) => id);
-    if (ids.length === 0) return;
+
     overlayReservationRef.current = "share";
     committedAdmissionRef.current = null;
     closeCustomerMenu();
-    setShareSession({ ids, epoch: currentEpoch, api });
+    setShareSession({ ids: selectedShareIds, epoch: currentEpoch, api });
   }
 
   function closeShareSession() {
@@ -822,8 +834,8 @@ export function RetailPackageListPage({
       action={emptyAction}
     />
   );
-  const shareLabel = totalSelectedCount
-    ? `Chia sẻ (${totalSelectedCount})`
+  const shareLabel = selectedShareIds.length
+    ? `Chia sẻ (${selectedShareIds.length})`
     : "Chia sẻ kiện hàng";
   const bulkCustomerLabel = totalSelectedCount
     ? `Cập nhật khách hàng hàng loạt (${totalSelectedCount})`
@@ -857,18 +869,14 @@ export function RetailPackageListPage({
               disabled={!canAcceptShare}
               data-retail-bulk-action="share"
               aria-describedby={
-                renderShareSession ? undefined : bulkUnavailableId
+                canAcceptShare ? undefined : `${bulkUnavailableId}-share`
               }
               title={
-                renderShareSession
-                  ? undefined
-                  : "Chia sẻ kiện hàng chưa khả dụng"
-              }
-              onClick={
-                renderShareSession
-                  ? (event) => openShareSession(event.currentTarget)
+                selectedShareIds.length === 0
+                  ? "Chọn kiện hàng để cấu hình chia sẻ"
                   : undefined
               }
+              onClick={(event) => openShareSession(event.currentTarget)}
             >
               <Share2 aria-hidden="true" />
               {shareLabel}
@@ -884,6 +892,11 @@ export function RetailPackageListPage({
               <Link2 aria-hidden="true" />
               <span>{bulkCustomerLabel}</span>
             </Button>
+            <span className={styles.srOnly} id={`${bulkUnavailableId}-share`}>
+              {selectedShareIds.length === 0
+                ? "Chọn kiện hàng để cấu hình chia sẻ."
+                : "Danh sách kiện hàng chưa sẵn sàng."}
+            </span>
             <span className={styles.srOnly} id={bulkUnavailableId}>
               Tính năng hàng loạt chưa khả dụng.
             </span>
@@ -1141,11 +1154,22 @@ export function RetailPackageListPage({
         />
       )}
       {shareSession &&
-        renderShareSession?.({
-          ids: shareSession.ids,
-          onClose: closeShareSession,
-          onAssignmentsSettled: handleRefresh,
-        })}
+        (renderShareSession ? (
+          renderShareSession({
+            ids: shareSession.ids,
+            onClose: closeShareSession,
+            onAssignmentsSettled: handleRefresh,
+          })
+        ) : (
+          <BulkShipmentShareDialog
+            initialIds={shareSession.ids}
+            refreshSource={loadRetailShare}
+            assignmentApi={api}
+            assignmentGuard={assignment}
+            onClose={closeShareSession}
+            onAssignmentsSettled={handleRefresh}
+          />
+        ))}
       {detail && (
         <PackageDetailDrawer
           key={`${detail}:${detailRevision}`}

@@ -331,6 +331,10 @@ Column search inherits shared TextInput typography (14px / 400 / 20px); its lead
 
 SelectButton's standard segmented items inherit `Button` typography (`14px / 500 / 20px`); `.segmented.textActions` retains an intentional compact `11px` (`--font-size-xs`) exception for dense 336px popovers (`Tất cả | Cơ bản | Mặc định`). SelectButton's `appearance` belongs only to single/segmented props; multiple/stacked rejects concrete appearance values (`appearance?: never`), preserving its existing DOM/default styling.
 
+The shared `SelectButton` single/segmented `appearance="navy"` used by Shipment
+Sharing renders selected items with the shared inverse surface and on-dark
+text tokens. Shared component styles own its hover, focus and disabled states.
+
 ## AppShell Account disclosure — NEXORA-032
 
 AccountMenu owns the application-specific ZIP-inspired account summary and exactly

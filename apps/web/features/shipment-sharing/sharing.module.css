@@ -110,10 +110,7 @@
 .actions {
   gap: var(--space-2);
 }
-.actions > button {
-  max-width: 100%;
-  white-space: normal;
-}
+
 .strip,
 .scopePanel,
 .notice,
@@ -138,24 +135,7 @@
   align-items: center;
   gap: var(--space-1);
 }
-.shell :is(.segmented, .presets) > button[aria-pressed="true"] {
-  background-color: var(--color-primary);
-  color: var(--color-text-on-dark);
-}
-.shell
-  :is(.segmented, .presets)
-  > button[aria-pressed="true"]:hover:not(:disabled) {
-  background-color: var(--color-primary);
-  color: var(--color-text-on-dark);
-}
-.shell .checkbox input {
-  accent-color: var(--color-accent-hover);
-}
-.groupRow .segmented > button {
-  padding-inline: var(--space-2);
-  white-space: nowrap;
-  font-size: var(--font-size-sm);
-}
+
 .notice {
   background: var(--amber-50);
   border-color: var(--amber-400-60);
@@ -262,8 +242,7 @@
 .groupDetail .strip {
   background: var(--color-surface);
 }
-.tag,
-.status {
+.tag {
   display: inline-block;
   width: fit-content;
   border: 1px solid var(--color-border);
@@ -276,10 +255,7 @@
   background: var(--amber-50);
   margin-inline-start: var(--space-1);
 }
-.status {
-  color: var(--color-status-pending-text);
-  background: var(--color-status-pending-bg);
-}
+
 .preview > .sectionBar,
 .paging {
   padding: var(--space-2) var(--space-3);
@@ -333,8 +309,7 @@
 .settingsBody legend {
   font-weight: var(--font-weight-semibold);
 }
-.options,
-.presets {
+.options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--space-1) var(--space-2);

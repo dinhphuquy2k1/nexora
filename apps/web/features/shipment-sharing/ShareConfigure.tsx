@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Button, Checkbox, TextInput } from "@nexora/ui";
+import { Button, Checkbox, SelectButton, TextInput } from "@nexora/ui";
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,7 +15,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  remainingDays,
+  remainingShareLabel,
+  updateSet,
   matchingGroups,
   shareDateTime,
   visibilityFields,
@@ -66,13 +67,6 @@ export function createConfigureNavigation(): ConfigureNavigation {
   };
 }
 
-export function updateSet<T>(values: ReadonlySet<T>, value: T, add: boolean) {
-  const next = new Set(values);
-  if (add) next.add(value);
-  else next.delete(value);
-  return next;
-}
-
 type ScopeConfirmation = {
   scope: Scope;
   customerIds: readonly string[];
@@ -89,6 +83,7 @@ export function ShareConfigure({
   navigate,
   now,
   loadPreview,
+  sourceRevision,
   resolveUnassigned,
 }: {
   view: DraftView;
@@ -97,7 +92,8 @@ export function ShareConfigure({
   navigation: ConfigureNavigation;
   navigate: (state: ConfigureNavigation) => void;
   now: number;
-  loadPreview: LoadSharePreview;
+  loadPreview?: LoadSharePreview;
+  sourceRevision: number;
   resolveUnassigned: () => void;
 }) {
   const domId = useId();
@@ -125,6 +121,12 @@ export function ShareConfigure({
     global = false,
   ) {
     const mixed = global && view.globalScope === "mixed";
+    if (
+      scope === "all_customer" &&
+      (!view.dynamicPreview ||
+        groups.some((group) => group.eligibleCount === null))
+    )
+      return;
     if (groups.length === 0 || groups.every((group) => group.scope === scope)) {
       setPending(null);
       return;
@@ -220,6 +222,10 @@ export function ShareConfigure({
         </div>
         <ShareScopeControl
           label="Phạm vi chung"
+          allUnavailable={
+            !view.dynamicPreview ||
+            view.included.some((group) => group.eligibleCount === null)
+          }
           global
           value={view.globalScope}
           disabled={!view.includedCount}
@@ -229,6 +235,9 @@ export function ShareConfigure({
       {pending &&
         (pending.global || !navigation.expanded.has(pending.customerIds[0])) &&
         scopePrompt}
+      {!view.dynamicPreview && view.groups.length > 0 && (
+        <p className={styles.strip}>Phạm vi toàn bộ kiện chưa khả dụng.</p>
+      )}
       {view.included.some((group) => group.scope === "all_customer") && (
         <div className={styles.notice}>
           <AlertTriangle aria-hidden="true" />
@@ -321,8 +330,8 @@ export function ShareConfigure({
             const expanded = navigation.expanded.has(group.id);
             const previewOpen = navigation.openPreviews.has(group.id);
             const remaining = group.reuse.candidate
-              ? remainingDays(group.reuse.candidate.expiresAt, now)
-              : 0;
+              ? remainingShareLabel(group.reuse.candidate.expiresAt, now)
+              : null;
             const label = `${group.name} (${group.code})`;
             const expand = () =>
               navigate({
@@ -347,6 +356,9 @@ export function ShareConfigure({
                   </div>
                   <ShareScopeControl
                     value={group.scope}
+                    allUnavailable={
+                      !view.dynamicPreview || group.eligibleCount === null
+                    }
                     label={`Phạm vi ${group.code}`}
                     disabled={!group.included}
                     onScope={(scope) => requestScope([group], scope, false)}
@@ -355,24 +367,29 @@ export function ShareConfigure({
                     <strong>{group.count} kiện</strong>
                     <small>
                       {group.scope === "selected" ? "Đã chọn" : "Cố định"}{" "}
-                      {group.fixed.length}/{group.eligibleCount}
+                      {group.fixed.length}
+                      {group.eligibleCount === null
+                        ? ""
+                        : `/${group.eligibleCount}`}
                     </small>
                   </div>
                   <span
-                    className={`${styles.linkSummary} ${remaining > 0 ? styles.attention : ""}`}
+                    className={`${styles.linkSummary} ${remaining !== null ? styles.attention : ""}`}
                   >
-                    {remaining > 0 ? (
+                    {remaining !== null ? (
                       <Clock aria-hidden="true" />
                     ) : (
                       <Sparkles aria-hidden="true" />
                     )}
-                    {group.reuse.willReuse
-                      ? `Dùng lại · Còn ${remaining} ngày`
-                      : remaining > 0
-                        ? `Tạo mới · Cũ còn ${remaining} ngày`
-                        : draft.expiry === "custom"
-                          ? "Tạo mới · Hạn tùy chỉnh"
-                          : `Tạo mới · ${draft.expiry} ngày`}
+                    {!view.inventoryKnown
+                      ? "Chưa có dữ liệu liên kết"
+                      : group.reuse.willReuse
+                        ? `Dùng lại · ${remaining}`
+                        : remaining !== null
+                          ? `Tạo mới · Cũ ${remaining?.toLocaleLowerCase("vi")}`
+                          : draft.expiry === "custom"
+                            ? "Tạo mới · Hạn tùy chỉnh"
+                            : `Tạo mới · ${draft.expiry} ngày`}
                   </span>
                   <Button
                     variant="ghost"
@@ -452,7 +469,8 @@ export function ShareConfigure({
                               " · Liên kết cũ sắp hết hạn"}
                           </strong>
                           <small>
-                            Liên kết cũ còn {remaining} ngày (hết hạn{" "}
+                            Liên kết cũ {remaining?.toLocaleLowerCase("vi")}{" "}
+                            (hết hạn{" "}
                             {shareDateTime.format(
                               group.reuse.candidate.expiresAt,
                             )}
@@ -544,6 +562,7 @@ export function ShareConfigure({
                           })
                         }
                         load={loadPreview}
+                        sourceRevision={sourceRevision}
                         remove={remove}
                       />
                     )}
@@ -671,22 +690,25 @@ function ShareSettings({
                 <span>Hết hạn (VN) {shareDateTime.format(expiresAt)}</span>
               )}
             </div>
-            <div
-              className={styles.presets}
-              role="group"
-              aria-label="Thời hạn hiệu lực"
-            >
-              {presets.map((preset) => (
-                <Button
-                  key={preset}
-                  variant="secondary"
-                  aria-pressed={preset === draft.expiry}
-                  onClick={() => edit({ ...draft, expiry: preset })}
-                >
-                  {preset === "custom" ? "Tùy chỉnh" : `${preset} ngày`}
-                </Button>
-              ))}
-            </div>
+            <SelectButton
+              mode="single"
+              layout="segmented"
+              appearance="navy"
+              fluid
+              className={styles.segmented}
+              ariaLabel="Thời hạn hiệu lực"
+              options={presets.map((preset) => ({
+                value: String(preset),
+                label: preset === "custom" ? "Tùy chỉnh" : `${preset} ngày`,
+              }))}
+              value={String(draft.expiry)}
+              onValueChange={(value) => {
+                const expiry = presets.find(
+                  (preset) => String(preset) === value,
+                );
+                if (expiry) edit({ ...draft, expiry });
+              }}
+            />
             {draft.expiry === "custom" && (
               <div className={styles.inline}>
                 <TextInput

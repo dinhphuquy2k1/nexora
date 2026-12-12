@@ -46,16 +46,24 @@ export function SharePager({
   total,
   onPage,
   label,
+  showNextCount,
 }: {
   page: number;
   total: number;
   onPage: (page: number) => void;
   label: string;
+  showNextCount?: boolean;
 }) {
   const last = Math.max(1, Math.ceil(total / sharingPageSize));
   if (last < 2) return null;
   return (
     <div className={styles.paging}>
+      {showNextCount && page < last && (
+        <Button variant="secondary" onClick={() => onPage(page + 1)}>
+          Xem {Math.min(sharingPageSize, total - page * sharingPageSize)} kiện
+          còn lại
+        </Button>
+      )}
       <Pager
         page={page}
         pages={[]}
@@ -104,7 +112,6 @@ export function ShareCheckbox({
   return (
     <Checkbox
       aria-label={label}
-      className={styles.checkbox}
       checked={checked}
       disabled={disabled}
       ref={(input) => {
@@ -119,12 +126,14 @@ export function ShareScopeControl({
   value,
   label,
   global,
+  allUnavailable,
   disabled,
   onScope,
 }: {
   value: Scope | "mixed";
   label: string;
   global?: boolean;
+  allUnavailable?: boolean;
   disabled?: boolean;
   onScope: (scope: Scope) => void;
 }) {
@@ -132,13 +141,18 @@ export function ShareScopeControl({
     <SelectButton<Scope>
       mode="single"
       layout="segmented"
+      appearance="navy"
       className={styles.segmented}
       ariaLabel={label}
       disabled={disabled}
       value={value === "mixed" ? null : value}
       options={[
         { value: "selected", label: global ? "Kiện đã chọn" : "Đã chọn" },
-        { value: "all_customer", label: global ? "Toàn bộ kiện" : "Toàn bộ" },
+        {
+          value: "all_customer",
+          label: global ? "Toàn bộ kiện" : "Toàn bộ",
+          disabled: allUnavailable,
+        },
       ]}
       onValueChange={(scope) => {
         if (scope) onScope(scope);

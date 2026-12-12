@@ -1,4 +1,5 @@
 import { isUuid } from "@nexora/shared/validation";
+import type { RetailRow } from "../retail-packages/types.ts";
 
 export type Scope = "selected" | "all_customer";
 export type Preference = "AUTO" | "CREATE_NEW" | "REUSE_EXISTING";
@@ -24,6 +25,8 @@ export interface ShareShipment {
   readonly trackingCode: string;
   readonly productName: string;
   readonly status: string;
+  readonly stage?: RetailRow["status"];
+  readonly carrierLabel?: string;
   readonly packageCount: string;
   readonly weightKg: string;
 }
@@ -33,7 +36,7 @@ export interface ShareCustomer {
   readonly name: string;
   readonly code: string;
   readonly phone: string;
-  readonly eligibleCount: number;
+  readonly eligibleCount: number | null;
   readonly searchText: string;
 }
 
@@ -49,10 +52,12 @@ export interface ShareLinkMetadata {
 }
 
 export interface ShareSource {
-  readonly ownerId: string;
+  readonly ownerId: string | null;
   readonly selected: readonly ShareShipment[];
   readonly groups: readonly ShareCustomer[];
-  readonly links: readonly ShareLinkMetadata[];
+  readonly links: readonly ShareLinkMetadata[] | null;
+  readonly missingIds?: readonly string[];
+  readonly readFailed?: boolean;
 }
 
 export interface ShareDraft {
@@ -93,8 +98,20 @@ export const shareDateTime = new Intl.DateTimeFormat("vi-VN", {
   timeStyle: "short",
 });
 
-export function remainingDays(expiresAt: number, now: number): number {
-  return Math.ceil((expiresAt - now) / dayMs);
+export function remainingShareLabel(expiresAt: number, now: number): string {
+  const remaining = expiresAt - now;
+  if (!Number.isFinite(remaining) || remaining <= 0) return "Đã hết hạn";
+  if (remaining < dayMs) return `Còn ${Math.ceil(remaining / 3_600_000)} giờ`;
+  const wholeDays = Math.floor(remaining / dayMs);
+  const days = remaining % dayMs >= dayMs * 0.95 ? wholeDays + 1 : wholeDays;
+  return `Còn ${days} ngày`;
+}
+
+export function updateSet<T>(values: ReadonlySet<T>, value: T, add: boolean) {
+  const next = new Set(values);
+  if (add) next.add(value);
+  else next.delete(value);
+  return next;
 }
 
 export function shareExpiry(
@@ -205,7 +222,9 @@ export function computeShareDraft(
   source: ShareSource,
   draft: ShareDraft,
   now: number,
+  dynamicPreview = true,
 ) {
+  const inventoryKnown = source.ownerId !== null && source.links !== null;
   const ids = new Set(initialIds.map((id) => id.toLowerCase()));
   const groupsById = new Map(
     source.groups.map((group) => [group.id.toLowerCase(), group]),
@@ -249,30 +268,32 @@ export function computeShareDraft(
   for (const [id, initial] of grouped) {
     const customer = groupsById.get(id);
     if (!customer) continue;
-    if (
-      !Number.isSafeInteger(customer.eligibleCount) ||
-      customer.eligibleCount < initial.length
-    ) {
-      unresolvedCount += initial.length;
-      continue;
-    }
-    const scope = draft.scopes.get(id) ?? "selected";
+    const count = customer.eligibleCount;
+    const eligibleCount =
+      count !== null && Number.isSafeInteger(count) && count >= initial.length
+        ? count
+        : null;
+    const scope =
+      eligibleCount !== null && dynamicPreview
+        ? (draft.scopes.get(id) ?? "selected")
+        : "selected";
     const fixed = initial.filter((row) => !draft.removed.has(row.id));
     const removed = initial.filter((row) => draft.removed.has(row.id));
-    const all = scope === "all_customer";
+    const allCount = scope === "all_customer" ? eligibleCount : null;
     groups.push({
       ...customer,
       id,
+      eligibleCount,
       initial,
       fixed,
       removed,
       scope,
       included: !draft.excluded.has(id),
-      count: all ? customer.eligibleCount : fixed.length,
-      outside: all ? customer.eligibleCount - initial.length : 0,
-      reincluded: all ? removed.length : 0,
+      count: allCount ?? fixed.length,
+      outside: allCount === null ? 0 : allCount - initial.length,
+      reincluded: allCount === null ? 0 : removed.length,
       reuse: evaluateReuse({
-        ownerId: source.ownerId,
+        ownerId: source.ownerId ?? "",
         customerId: id,
         scope,
         fixedIds: fixed.map((row) => row.id),
@@ -281,7 +302,7 @@ export function computeShareDraft(
         requestedExpiry: expiresAt,
         preferReuse: draft.preferReuse,
         preference: draft.preferences.get(id) ?? "AUTO",
-        links: source.links,
+        links: inventoryKnown ? (source.links ?? []) : [],
       }),
     });
   }
@@ -291,6 +312,8 @@ export function computeShareDraft(
   return {
     initialCount: ids.size,
     unresolvedCount,
+    inventoryKnown,
+    dynamicPreview,
     groups,
     unlinked,
     included,
@@ -303,8 +326,8 @@ export function computeShareDraft(
     reincluded: included.reduce((sum, group) => sum + group.reincluded, 0),
     globalScope:
       scopes.size > 1 ? ("mixed" as const) : (included[0]?.scope ?? "selected"),
-    createCount: included.length - reuseCount,
-    reuseCount,
+    createCount: inventoryKnown ? included.length - reuseCount : null,
+    reuseCount: inventoryKnown ? reuseCount : null,
     expiresAt,
   };
 }
@@ -340,5 +363,28 @@ export function matchingGroups(groups: readonly ShareGroup[], query: string) {
         ...group.initial.flatMap((row) => [row.trackingCode, row.productName]),
       ].join(" "),
     ).includes(key),
+  );
+}
+
+export function isSharePreviewPage(
+  page: { readonly total: number; readonly rows: readonly ShareShipment[] },
+  customerId: string,
+  number: number,
+  size: number,
+): boolean {
+  if (
+    !Number.isSafeInteger(page.total) ||
+    page.total < 0 ||
+    !Number.isSafeInteger(number) ||
+    number < 1 ||
+    !Number.isSafeInteger(size) ||
+    size < 1
+  )
+    return false;
+  const count = Math.max(0, Math.min(size, page.total - (number - 1) * size));
+  return (
+    page.rows.length === count &&
+    page.rows.every((row) => isUuid(row.id) && row.customerId === customerId) &&
+    new Set(page.rows.map((row) => row.id.toLowerCase())).size === count
   );
 }

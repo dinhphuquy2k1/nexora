@@ -29,6 +29,13 @@ const id = (value: number) =>
 const now = Date.parse("2026-12-12T11:45:00Z");
 const ownerId = id(5000);
 const base = FIXTURE_DETAILS[0];
+const fixtureStages = [
+  "TO_ORIGIN_WAREHOUSE",
+  "AT_ORIGIN_WAREHOUSE",
+  "TO_DEST_WAREHOUSE",
+  "AT_DEST_WAREHOUSE",
+  "DELIVERED",
+] as const satisfies ReadonlyArray<ShipmentDetail["logisticsStage"]>;
 const customers: Summary[] = (
   [
     [125, "Nguyễn Thị Lan", "0988123456"],
@@ -91,6 +98,7 @@ function fixtureRow(
     ...structuredClone(base),
     id: id(6000 + index),
     trackingCode,
+    logisticsStage: fixtureStages[index % fixtureStages.length],
     itemSummary: { ...base.itemSummary, firstName: productName },
     customerId: customer?.id ?? null,
     customer: customer
@@ -162,6 +170,7 @@ function project(detail: ShipmentDetail): ShareShipment {
     trackingCode: row.trackingCode,
     productName: row.productName,
     status: row.statusText,
+    stage: row.status,
     packageCount: `${row.packageCount} kiện`,
     weightKg: `${row.weightKg} kg`,
   };

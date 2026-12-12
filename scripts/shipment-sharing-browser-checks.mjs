@@ -325,6 +325,12 @@ try {
   await clickText("Sao chép link", resultRows);
   await until(has("Không thể sao chép"));
   await until(has("Đã sao chép 0/3"));
+  const manualCopy = 'textarea[aria-label="Nội dung để sao chép thủ công"]';
+  await until(
+    `document.querySelector(${JSON.stringify(manualCopy)})?.value.includes("000000000125")`,
+  );
+  await screenshot("13-result-manual-copy");
+  await clickText("Đóng hướng dẫn");
   await evaluate(
     "Object.defineProperty(navigator.clipboard, 'writeText', { configurable:true, value:async value=>{ window.copiedFixtureValue = value; } })",
   );
@@ -333,6 +339,18 @@ try {
   assert.ok(
     (await evaluate("window.copiedFixtureValue")).includes("000000000125"),
   );
+  await clickText("Đã sao chép", '[role=group][aria-label="Lọc kết quả"]');
+  await until(
+    "document.querySelectorAll('dialog [id^=share-result-]').length === 1",
+  );
+  await clickText("Đến khách chưa sao chép tiếp theo");
+  await until(
+    "document.activeElement.id.startsWith('share-result-') && !document.activeElement.id.endsWith('000000000125')",
+  );
+  await until(
+    "document.querySelector('[role=group][aria-label=\"Lọc kết quả\"] button[aria-pressed=true]').textContent === 'Chưa sao chép'",
+  );
+  await screenshot("14-result-next-uncopied");
   await clickText("Thử lại 1 liên kết thất bại");
   await until(has("4/5 liên kết sẵn sàng"));
   assert.deepEqual(

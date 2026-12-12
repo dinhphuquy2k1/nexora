@@ -7,7 +7,9 @@ import { Share2, X } from "lucide-react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import type { Summary } from "../customers/types.ts";
 import { RetailPackageDialog } from "../retail-packages/RetailPackageDialog.tsx";
-import { shipmentApi } from "../retail-packages/api.ts";
+import { shipmentApi, type ShipmentApi } from "../retail-packages/api.ts";
+import { ShipmentApiError } from "../retail-packages/errors.ts";
+import type { useShipmentCustomerAssignment } from "../retail-packages/useShipmentCustomerAssignment.ts";
 import {
   ShareConfigure,
   createConfigureNavigation,
@@ -25,6 +27,7 @@ import {
 import {
   computeShareDraft,
   createShareDraft,
+  resolveShareLayout,
   type ShareSource,
 } from "./share-draft.ts";
 import {
@@ -34,11 +37,27 @@ import {
 import styles from "./sharing.module.css";
 
 type View = "configure" | "assign" | "result";
+const emptySource: ShareSource = {
+  ownerId: null,
+  selected: [],
+  groups: [],
+  links: null,
+};
+type SharingAssignment = Pick<
+  ReturnType<typeof useShipmentCustomerAssignment>,
+  | "pendingShipmentIds"
+  | "accessBlock"
+  | "reserveSharingBatch"
+  | "observeSharingLinkage"
+  | "recordSharingAccess"
+>;
 
 interface Props {
   readonly initialIds: readonly string[];
-  readonly initialSource: ShareSource;
-  readonly loadPreview: LoadSharePreview;
+  readonly initialSource?: ShareSource;
+  readonly loadPreview?: LoadSharePreview;
+  readonly assignmentApi?: ShipmentApi;
+  readonly assignmentGuard?: SharingAssignment;
   readonly refreshSource: (
     selectedIds: readonly string[],
     signal: AbortSignal,
@@ -53,6 +72,8 @@ export function BulkShipmentShareDialog({
   initialIds,
   initialSource,
   loadPreview,
+  assignmentApi = shipmentApi,
+  assignmentGuard,
   refreshSource,
   onClose,
   onAssignmentsSettled,
@@ -61,7 +82,10 @@ export function BulkShipmentShareDialog({
 }: Props) {
   const [initial] = useState(() => [...initialIds]);
   const [draft, setDraft] = useState(createShareDraft);
-  const [source, setSource] = useState(initialSource);
+  const [sourceRevision, setSourceRevision] = useState(0);
+  const [source, setSource] = useState<ShareSource | null>(
+    initialSource ?? null,
+  );
   const [navigation, setNavigation] = useState(createConfigureNavigation);
   const [view, setView] = useState<View>("configure");
   const [assignments, setAssignments] = useState<ReadonlyMap<string, Summary>>(
@@ -71,7 +95,8 @@ export function BulkShipmentShareDialog({
     ReadonlyMap<string, AssignmentSettlement>
   >(new Map());
   const [notice, setNotice] = useState("");
-  const [blocked, setBlocked] = useState(false);
+  const [writeDenied, setWriteDenied] = useState(false);
+  const [readError, setReadError] = useState<"retry" | "denied" | null>(null);
   const [stale, setStale] = useState(false);
   const [confirm, setConfirm] = useState<"back" | "close" | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -79,6 +104,7 @@ export function BulkShipmentShareDialog({
   const [results, setResults] = useState<readonly ShareResult[]>([]);
   const issueSnapshot = useRef<ShareIssueCommand | null>(null);
   const activeOperation = useRef<AbortController | null>(null);
+  const writing = useRef(false);
   const scroll = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const configureScroll = useRef(0);
@@ -91,6 +117,7 @@ export function BulkShipmentShareDialog({
     return () => {
       live.current = false;
       activeOperation.current?.abort();
+      activeOperation.current = null;
     };
   }, []);
   useEffect(() => {
@@ -102,13 +129,34 @@ export function BulkShipmentShareDialog({
     heading.current?.focus({ preventScroll: true });
   }, [view]);
 
+  useEffect(() => {
+    if (initialSource) return;
+    void refreshAfterAssignment(true);
+    // The accepted selection and read adapter are fixed for this modal session.
+  }, [initialSource, refreshSource]);
+
   const now = clock();
-  const summary = computeShareDraft(initial, source, draft, now);
+  const summary = computeShareDraft(
+    initial,
+    source ?? emptySource,
+    draft,
+    now,
+    Boolean(loadPreview),
+  );
+  const layout = resolveShareLayout(summary);
+  const blocked = writeDenied || Boolean(assignmentGuard?.accessBlock);
   const guarded = new Set(
     summary.unlinked
       .filter((row) => {
         const last = reviewed.get(row.id);
-        return last && last.outcome !== "rejected";
+        return (
+          Boolean(assignmentGuard?.pendingShipmentIds.includes(row.id)) ||
+          Boolean(
+            last &&
+              last.outcome !== "rejected" &&
+              (!assignmentGuard || "customerId" in last),
+          )
+        );
       })
       .map((row) => row.id),
   );
@@ -118,6 +166,7 @@ export function BulkShipmentShareDialog({
   const ownsSession = () => live.current && getCurrentSessionEpoch() === epoch;
   const canIssue = Boolean(
     issue &&
+      summary.inventoryKnown &&
       summary.includedCount &&
       !summary.emptyFixed &&
       summary.expiresAt !== null &&
@@ -133,7 +182,9 @@ export function BulkShipmentShareDialog({
       ? "Gắn khách hàng cho kiện hàng chưa liên kết"
       : view === "result"
         ? "Kết quả chia sẻ theo khách hàng"
-        : "Chia sẻ theo dõi cho nhiều khách hàng";
+        : layout === "single"
+          ? "Xem cấu hình chia sẻ cho một khách hàng"
+          : "Chia sẻ theo dõi cho nhiều khách hàng";
   const description =
     view === "assign"
       ? "Chọn khách hàng và lưu để đưa kiện vào bản nháp chia sẻ."
@@ -147,10 +198,11 @@ export function BulkShipmentShareDialog({
     setConfirm(null);
   }
 
-  function begin() {
+  function begin(write = false) {
     if (activeOperation.current || !ownsSession()) return null;
     const operation = new AbortController();
     activeOperation.current = operation;
+    writing.current = write;
     setBusy(true);
     return operation;
   }
@@ -166,6 +218,7 @@ export function BulkShipmentShareDialog({
   function finish(operation: AbortController) {
     if (!owns(operation)) return;
     activeOperation.current = null;
+    writing.current = false;
     setBusy(false);
   }
 
@@ -176,7 +229,7 @@ export function BulkShipmentShareDialog({
   }
 
   function close() {
-    if (activeOperation.current && ownsSession()) return;
+    if (writing.current && ownsSession()) return;
     if (
       view === "result" ||
       (view === "assign" ? assignments.size === 0 : !dirty)
@@ -190,9 +243,12 @@ export function BulkShipmentShareDialog({
   async function refresh(operation: AbortController) {
     const next = await refreshSource(initial, operation.signal);
     if (!owns(operation)) return false;
-    if (next.ownerId !== initialSource.ownerId)
+    if (source && next.ownerId !== source.ownerId)
       throw new Error("Shipment sharing owner changed.");
+    setReadError(null);
+    assignmentGuard?.observeSharingLinkage(epoch, next.selected);
     setSource(next);
+    setSourceRevision((previous) => previous + 1);
     setAssignments((before) => {
       const nextDrafts = new Map(before);
       for (const row of next.selected) {
@@ -204,13 +260,29 @@ export function BulkShipmentShareDialog({
     return true;
   }
 
-  async function refreshAfterAssignment() {
+  function markReadFailure(operation: AbortController, error: unknown) {
+    if (!owns(operation)) return;
+    if (
+      error instanceof ShipmentApiError &&
+      (error.status === 401 || error.status === 403)
+    ) {
+      setSource(null);
+      setReadError("denied");
+    } else {
+      setStale(true);
+      setReadError("retry");
+    }
+  }
+
+  async function refreshAfterAssignment(first = false) {
     const operation = begin();
     if (!operation) return;
     try {
-      if (await refresh(operation)) setNotice("Đã tải lại dữ liệu kiện hàng.");
-    } catch {
-      if (owns(operation)) setNotice("Chưa tải lại được dữ liệu kiện hàng.");
+      if (await refresh(operation)) {
+        if (!first) setNotice("Đã tải lại dữ liệu kiện hàng.");
+      }
+    } catch (error) {
+      markReadFailure(operation, error);
     } finally {
       finish(operation);
     }
@@ -218,7 +290,7 @@ export function BulkShipmentShareDialog({
 
   async function save() {
     if (!canAssign) return;
-    const operation = begin();
+    const operation = begin(true);
     if (!operation) return;
     const request = new Map(
       readyAssignments.flatMap(({ id }) => {
@@ -231,9 +303,35 @@ export function BulkShipmentShareDialog({
     try {
       const saved = await saveUnlinkedAssignments(
         request,
-        shipmentApi,
+        assignmentApi,
         operation.signal,
         () => owns(operation),
+        assignmentGuard && {
+          reserve(customerId, ids) {
+            const rows = readyAssignments.filter((row) => ids.includes(row.id));
+            const target = rows[0] && assignments.get(rows[0].id);
+            if (
+              !target ||
+              target.id.toLowerCase() !== customerId ||
+              rows.length !== ids.length
+            )
+              return null;
+            return assignmentGuard.reserveSharingBatch(
+              epoch,
+              rows.map((row) => ({
+                id: row.id,
+                trackingCode: row.trackingCode,
+                productName: row.productName,
+                carrierLabel: row.carrierLabel ?? "",
+                customerId: null,
+                customer: null,
+              })),
+              target,
+            );
+          },
+          onAccess: (reason) =>
+            assignmentGuard.recordSharingAccess(epoch, reason),
+        },
       );
       if (!owns(operation)) return;
       const nextDrafts = new Map(assignments);
@@ -254,7 +352,7 @@ export function BulkShipmentShareDialog({
       }
       setAssignments(nextDrafts);
       setReviewed(observations);
-      setBlocked(access);
+      setWriteDenied(access);
       if (confirmed || observed || changed) onAssignmentsSettled();
       const count = (
         [
@@ -275,11 +373,8 @@ export function BulkShipmentShareDialog({
       if (confirmed || observed || changed || unknown) {
         try {
           if (!(await refresh(operation))) return;
-        } catch {
-          if (owns(operation)) {
-            setStale(true);
-            setNotice(`${count}. Chưa tải lại được dữ liệu kiện hàng.`);
-          }
+        } catch (error) {
+          markReadFailure(operation, error);
           return;
         }
       }
@@ -292,11 +387,17 @@ export function BulkShipmentShareDialog({
   }
 
   async function generate(failed?: readonly string[]) {
-    if (!issue || blocked || stale || (!failed && !canIssue)) return;
-    const operation = begin();
+    if (!issue || !source || blocked || stale || (!failed && !canIssue)) return;
+    const operation = begin(true);
     if (!operation) return;
     try {
-      const fresh = computeShareDraft(initial, source, draft, clock());
+      const fresh = computeShareDraft(
+        initial,
+        source,
+        draft,
+        clock(),
+        Boolean(loadPreview),
+      );
       const previous = issueSnapshot.current;
       if (
         !failed &&
@@ -370,7 +471,7 @@ export function BulkShipmentShareDialog({
             variant="ghost-on-dark"
             icon
             aria-label="Đóng chia sẻ"
-            disabled={busy}
+            disabled={busy && writing.current}
             onClick={close}
           >
             <X aria-hidden="true" />
@@ -394,20 +495,54 @@ export function BulkShipmentShareDialog({
             </ShareConfirmation>
           )}
           {view !== "result" && notice && (
-            <div className={styles.notice} role="status">
-              <span>{notice}</span>
-              {(stale || (guarded.size > 0 && !blocked)) && (
+            <p className={styles.notice} role="status">
+              {notice}
+            </p>
+          )}
+          {!source && busy && (
+            <p role="status" className={styles.strip}>
+              Đang xác minh kiện hàng đã chọn…
+            </p>
+          )}
+          {readError === "denied" && (
+            <p role="alert" className={styles.notice}>
+              Bạn không còn quyền xem các kiện hàng này.
+            </p>
+          )}
+          {readError !== "denied" &&
+            (readError === "retry" ||
+              source?.readFailed ||
+              (guarded.size > 0 && !blocked && !busy)) && (
+              <div className={styles.notice}>
+                <span role="status">
+                  {readError === "retry" || source?.readFailed
+                    ? "Một số dữ liệu kiện hàng chưa tải được."
+                    : "Có kiện hàng đang chờ xác minh liên kết."}
+                </span>
                 <Button
                   variant="secondary"
                   disabled={busy}
                   onClick={() => void refreshAfterAssignment()}
                 >
-                  Tải lại dữ liệu
+                  {source ? "Tải lại dữ liệu" : "Thử lại"}
                 </Button>
-              )}
-            </div>
+              </div>
+            )}
+          {source && (source.missingIds?.length ?? 0) > 0 && (
+            <p role="status" className={styles.notice}>
+              {source.missingIds?.length} kiện hàng không còn khả dụng trong
+              phạm vi truy cập.
+            </p>
           )}
-          {view === "configure" && (
+          {source && layout === "single" && view === "configure" && (
+            <p className={styles.strip}>Bản xem cấu hình cho một khách hàng.</p>
+          )}
+          {source && blocked && !notice && (
+            <p role="status" className={styles.notice}>
+              Bạn không có quyền cập nhật liên kết khách hàng trong phiên này.
+            </p>
+          )}
+          {source && view === "configure" && (
             <ShareConfigure
               view={summary}
               draft={draft}
@@ -416,6 +551,7 @@ export function BulkShipmentShareDialog({
               navigate={setNavigation}
               now={now}
               loadPreview={loadPreview}
+              sourceRevision={sourceRevision}
               resolveUnassigned={() => {
                 configureScroll.current = scroll.current?.scrollTop ?? 0;
                 setConfirm(null);
@@ -423,7 +559,7 @@ export function BulkShipmentShareDialog({
               }}
             />
           )}
-          {view === "assign" && (
+          {source && view === "assign" && (
             <ResolveShareAssignments
               shipments={summary.unlinked}
               drafts={assignments}
@@ -440,6 +576,23 @@ export function BulkShipmentShareDialog({
           {view === "result" && (
             <ShareResults
               results={results}
+              messageDetails={
+                new Map(
+                  issueSnapshot.current?.items.map((item) => [
+                    item.customerId,
+                    {
+                      scope: item.scope,
+                      trackingCodes:
+                        summary.groups
+                          .find((group) => group.id === item.customerId)
+                          ?.initial.filter((row) =>
+                            item.fixedIds.includes(row.id),
+                          )
+                          .map((row) => row.trackingCode) ?? [],
+                    },
+                  ]),
+                )
+              }
               customers={
                 new Map(summary.groups.map((group) => [group.id, group]))
               }
@@ -450,7 +603,11 @@ export function BulkShipmentShareDialog({
           )}
         </div>
         <footer className={styles.footer}>
-          {view === "assign" ? (
+          {!source ? (
+            <Button variant="secondary" onClick={close}>
+              Đóng
+            </Button>
+          ) : view === "assign" ? (
             <>
               <span>
                 Đã chọn khách hàng cho{" "}
@@ -482,10 +639,10 @@ export function BulkShipmentShareDialog({
                 <strong>
                   {summary.count} kiện · {summary.includedCount} khách hàng
                 </strong>
-                {summary.createCount > 0 && (
+                {(summary.createCount ?? 0) > 0 && (
                   <span> │ {summary.createCount} tạo mới</span>
                 )}
-                {summary.reuseCount > 0 && (
+                {(summary.reuseCount ?? 0) > 0 && (
                   <span> · {summary.reuseCount} dùng lại</span>
                 )}
                 <small>
@@ -506,9 +663,11 @@ export function BulkShipmentShareDialog({
                   onClick={() => void generate()}
                 >
                   <Share2 aria-hidden="true" />
-                  {busy
-                    ? "Đang chuẩn bị…"
-                    : `${summary.reuseCount ? (summary.createCount ? "Chuẩn bị" : "Lấy") : "Tạo"} ${summary.includedCount} liên kết`}
+                  {!issue
+                    ? "Phát hành liên kết chưa khả dụng"
+                    : busy
+                      ? "Đang chuẩn bị…"
+                      : `${summary.reuseCount ? (summary.createCount ? "Chuẩn bị" : "Lấy") : "Tạo"} ${summary.includedCount} liên kết`}
                 </Button>
               </div>
             </>

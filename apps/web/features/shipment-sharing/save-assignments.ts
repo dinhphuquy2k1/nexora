@@ -1,7 +1,10 @@
 import { isUuid } from "@nexora/shared/validation";
 import type { ShipmentApi } from "../retail-packages/api.ts";
 import { assignmentFailure } from "../retail-packages/errors.ts";
-import { sameAssignmentUuid } from "../retail-packages/shipment-assignment-policy.ts";
+import {
+  hasValidAssignmentProjection,
+  sameAssignmentUuid,
+} from "../retail-packages/shipment-assignment-policy.ts";
 
 type AssignmentApi = Pick<ShipmentApi, "assignCustomer" | "get">;
 
@@ -16,6 +19,14 @@ export type AssignmentSettlement =
       readonly outcome: "rejected" | "unknown" | "access";
     };
 
+export interface BatchAssignmentGuard {
+  reserve(
+    customerId: string,
+    ids: readonly string[],
+  ): ((id: string, settle: "release" | "returned-error") => void) | null;
+  onAccess(reason: "forbidden" | "unauthenticated"): void;
+}
+
 const assignmentBatchLimit = 100; // Existing ShipmentCustomerAssignmentDto maxItems.
 
 export async function saveUnlinkedAssignments(
@@ -23,6 +34,7 @@ export async function saveUnlinkedAssignments(
   api: AssignmentApi,
   signal: AbortSignal,
   ownsSession: () => boolean,
+  guard?: BatchAssignmentGuard,
 ): Promise<AssignmentSettlement[]> {
   const groups = new Map<string, string[]>();
   const ids = new Set<string>();
@@ -49,6 +61,13 @@ export async function saveUnlinkedAssignments(
     ) {
       if (!current()) return settlements;
       const batch = shipmentIds.slice(start, start + assignmentBatchLimit);
+      const settle = guard?.reserve(customerId, batch);
+      if (guard && !settle) {
+        settlements.push(
+          ...batch.map((id) => ({ id, outcome: "rejected" as const })),
+        );
+        continue;
+      }
       let failure;
       try {
         await api.assignCustomer({
@@ -60,6 +79,10 @@ export async function saveUnlinkedAssignments(
         failure = assignmentFailure(error);
       }
       if (!current()) return settlements;
+      if (failure?.returnedServerError)
+        for (const id of batch) settle?.(id, "returned-error");
+      if (failure?.outcome !== "unknown")
+        for (const id of batch) settle?.(id, "release");
       if (!failure) {
         settlements.push(
           ...batch.map((id) => ({
@@ -74,6 +97,7 @@ export async function saveUnlinkedAssignments(
         failure.reason === "forbidden" ||
         failure.reason === "unauthenticated"
       ) {
+        guard?.onAccess(failure.reason);
         settlements.push(
           ...batch.map((id) => ({ id, outcome: "access" as const })),
         );
@@ -88,8 +112,12 @@ export async function saveUnlinkedAssignments(
           try {
             const row = await api.get(id, signal);
             if (!current()) return settlements;
-            if (sameAssignmentUuid(row.id, id)) {
-              if (row.customerId && isUuid(row.customerId)) {
+            if (
+              sameAssignmentUuid(row.id, id) &&
+              hasValidAssignmentProjection(row)
+            ) {
+              if (row.customerId) {
+                settle?.(id, "release");
                 settlements.push({
                   id,
                   customerId: row.customerId.toLowerCase(),
@@ -100,6 +128,7 @@ export async function saveUnlinkedAssignments(
                 continue;
               }
               if (row.customerId === null && failure.returnedServerError) {
+                settle?.(id, "release");
                 settlements.push({ id, outcome: "rejected" });
                 continue;
               }
@@ -111,6 +140,7 @@ export async function saveUnlinkedAssignments(
               readFailure.reason === "unauthenticated" ||
               readFailure.reason === "forbidden"
             ) {
+              guard?.onAccess(readFailure.reason);
               settlements.push({ id, outcome: "access" });
               return settlements;
             }
