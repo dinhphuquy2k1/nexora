@@ -489,7 +489,7 @@ export async function verifyRetailSelection({
       ? `Cập nhật khách hàng hàng loạt (${number})`
       : "Cập nhật khách hàng hàng loạt";
     return until(`Number(${count}?.dataset.retailSelectedCount ?? 0)===${number}
-      && ${node(share)}?.disabled && ${node(share)}.textContent.trim()===${JSON.stringify(shareLabel)}
+      && ${node(share)}?.disabled === (${number} === 0 || ${header}.disabled) && ${node(share)}.textContent.trim()===${JSON.stringify(shareLabel)}
       && ${node(bulkCustomer)}?.disabled && ${node(bulkCustomer)}.textContent.trim()===${JSON.stringify(bulkLabel)}`);
   };
   const offPage = () =>
@@ -630,7 +630,7 @@ export async function verifyRetailSelection({
   const bulkSideEffects = await evaluate(`(() => {
     const eventCount = window.__retailFixture.events.length;
     const url = location.href;
-    for (const button of [${node(share)}, ${node(bulkCustomer)}]) {
+    for (const button of [${node(bulkCustomer)}]) {
       button.focus();
       if (document.activeElement === button) return false;
       button.click();
@@ -639,6 +639,7 @@ export async function verifyRetailSelection({
       && !document.querySelector('dialog[open], [role=alert]');
   })()`);
   assert.equal(bulkSideEffects, true);
+  assert.equal(await evaluate(`${node(share)}.disabled`), false);
   await capture?.("one-and-native-mixed", 1440, 900);
   const { root } = await send("DOM.getDocument");
   const { nodeId } = await send("DOM.querySelector", {

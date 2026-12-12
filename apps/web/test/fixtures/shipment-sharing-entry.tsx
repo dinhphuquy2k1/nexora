@@ -1,0 +1,443 @@
+// Deterministic local fixture. Production routes do not import this module.
+import { StrictMode, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Button, ToastProvider } from "@nexora/ui";
+import { RetailPackageListPage } from "../../features/retail-packages/RetailPackageListPage.tsx";
+import { toRetailRow } from "../../features/retail-packages/row.ts";
+import type {
+  ShipmentDetail,
+  ShipmentCustomerAssignment,
+} from "../../features/retail-packages/types.ts";
+import type { Summary } from "../../features/customers/types.ts";
+import { BulkShipmentShareDialog } from "../../features/shipment-sharing/BulkShipmentShareDialog.tsx";
+import type { IssueShare } from "../../features/shipment-sharing/ShareResults.tsx";
+import type { LoadSharePreview } from "../../features/shipment-sharing/SharePreview.tsx";
+import {
+  computeShareDraft,
+  createShareDraft,
+  resolveShareLayout,
+  shareSearchKey,
+  type ShareLinkMetadata,
+  type ShareSource,
+  type ShareShipment,
+} from "../../features/shipment-sharing/share-draft.ts";
+import { createRetailFixtureApi, FIXTURE_DETAILS } from "./retail-packages.ts";
+import "../../styles/globals.css";
+
+const id = (value: number) =>
+  `00000000-0000-4000-8000-${String(value).padStart(12, "0")}`;
+const now = Date.parse("2026-12-12T11:45:00Z");
+const ownerId = id(5000);
+const base = FIXTURE_DETAILS[0];
+const fixtureStages = [
+  "TO_ORIGIN_WAREHOUSE",
+  "AT_ORIGIN_WAREHOUSE",
+  "TO_DEST_WAREHOUSE",
+  "AT_DEST_WAREHOUSE",
+  "DELIVERED",
+] as const satisfies ReadonlyArray<ShipmentDetail["logisticsStage"]>;
+const customers: Summary[] = (
+  [
+    [125, "Nguyễn Thị Lan", "0988123456"],
+    [
+      138,
+      "Công ty TNHH Thương mại Xuất nhập khẩu Thiết bị Gia dụng Đông Dương",
+      "0909554321",
+    ],
+    [127, "Lê Thu Hương", "0988888803"],
+    [137, "Nguyễn Thị Lan", "0988888804"],
+    [126, "Trần Hoàng Long", "0988888805"],
+  ] as const
+).map(([n, name, phone]) => ({
+  id: id(n),
+  code: `KH${String(n).padStart(6, "0")}`,
+  name,
+  phone,
+  status: "ACTIVE",
+  statusLabel: "Đang hoạt động",
+  email: null,
+  note: null,
+  createdAt: base.createdAt,
+  updatedAt: base.updatedAt,
+}));
+const customerAt = (index: number | null) =>
+  index === null ? null : customers[index];
+const linkedInitial = [0, 0, 1, 2, 3, 4, null, null, null, null];
+const tracking = [
+  "NXR8819201",
+  "HGB9920192",
+  "UNI84920312",
+  "YT33389923",
+  "JT77401165",
+  "UNI84921110",
+  "SF294810293",
+  "JT77381920",
+  "UNI84920114",
+  "UNI84920155",
+];
+const products = [
+  "Robot hút bụi lau nhà tự động giặt giẻ Ecovacs",
+  "Thùng mô hình lắp ráp Gundam",
+  "Áo len cardigan nữ dệt kim cổ tròn",
+  "Nồi chiên không dầu",
+  "Ghế công thái học",
+  "Bộ hộp đựng thực phẩm",
+  "Áo khoác phao nữ lông vũ phong cách Hàn Quốc",
+  "Giày thể thao sneaker nam đế khí êm ái",
+  "Bộ đèn bàn học chống cận cảm ứng LED",
+  "Bàn phím cơ không dây 75% keycap PBT hotswap",
+];
+
+function fixtureRow(
+  index: number,
+  customer: Summary | null,
+  trackingCode: string,
+  productName: string,
+): ShipmentDetail {
+  return {
+    ...structuredClone(base),
+    id: id(6000 + index),
+    trackingCode,
+    logisticsStage: fixtureStages[index % fixtureStages.length],
+    itemSummary: { ...base.itemSummary, firstName: productName },
+    customerId: customer?.id ?? null,
+    customer: customer
+      ? {
+          id: customer.id,
+          name: customer.name,
+          code: customer.code,
+          status: customer.status,
+        }
+      : null,
+    createdAt: new Date(now - index * 60_000).toISOString(),
+  };
+}
+
+const original = linkedInitial.map((index, row) =>
+  fixtureRow(
+    row + (row >= 8 ? 2 : 0),
+    customerAt(index),
+    tracking[row],
+    products[row],
+  ),
+);
+const initialIds = original.map(({ id: rowId }) => rowId);
+const extras = [23, 14, 11, 2, 7].flatMap((count, index) =>
+  Array.from({ length: count }, (_, row) => {
+    const n = 100 + index * 50 + row;
+    return fixtureRow(
+      n,
+      customers[index],
+      `NXR88${String(n).padStart(4, "0")}`,
+      index === 0 && row === 0
+        ? "Áo sơ mi lụa công sở tay dài dáng suông cao cấp"
+        : `Sản phẩm đang vận chuyển ${n}`,
+    );
+  }),
+);
+const table = [
+  ...original,
+  fixtureRow(8, null, "NEXORA-FIXTURE-1", "Kiện ngoài lựa chọn"),
+  fixtureRow(9, null, "NEXORA-FIXTURE-2", "Kiện ngoài lựa chọn"),
+  ...extras,
+];
+const postCalls: ShipmentCustomerAssignment[] = [];
+const issueCalls: string[][] = [];
+const previewCalls: object[] = [];
+const links: ShareLinkMetadata[] = [
+  { customer: 0, scope: "all_customer", days: 12 },
+  { customer: 1, scope: "selected", days: 12 },
+  { customer: 3, scope: "selected", days: 2 },
+  { customer: 3, scope: "all_customer", days: 3 },
+].map((entry, index) => ({
+  id: id(7100 + index),
+  ownerId,
+  customerId: customers[entry.customer].id,
+  scope: entry.scope === "selected" ? "selected" : "all_customer",
+  fixedIds: original
+    .filter((row) => row.customerId === customers[entry.customer].id)
+    .map((row) => row.id),
+  visibility: createShareDraft().visibility,
+  status: "active",
+  expiresAt: now + entry.days * 86_400_000,
+}));
+
+function project(detail: ShipmentDetail): ShareShipment {
+  const row = toRetailRow(detail);
+  return {
+    id: row.id,
+    customerId: row.customerId,
+    trackingCode: row.trackingCode,
+    productName: row.productName,
+    status: row.statusText,
+    stage: row.status,
+    packageCount: `${row.packageCount} kiện`,
+    weightKg: `${row.weightKg} kg`,
+  };
+}
+
+function source(selectedIds: readonly string[]): ShareSource {
+  return {
+    ownerId,
+    selected: table.filter((row) => selectedIds.includes(row.id)).map(project),
+    groups: customers.map((customer) => {
+      const eligible = table.filter((row) => row.customerId === customer.id);
+      return {
+        id: customer.id,
+        name: customer.name,
+        code: customer.code,
+        phone: customer.phone,
+        eligibleCount: eligible.length,
+        searchText: eligible
+          .map((row) => `${row.trackingCode} ${row.itemSummary.firstName}`)
+          .join(" "),
+      };
+    }),
+    links,
+  };
+}
+
+const createPreview =
+  (shipments: readonly ShipmentDetail[]): LoadSharePreview =>
+  async (request, signal) => {
+    signal.throwIfAborted();
+    previewCalls.push(request);
+    const { customerId, query, page, pageSize } = request;
+    const rows = shipments
+      .filter((row) => row.customerId === customerId)
+      .map(project)
+      .filter((row) =>
+        shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(
+          shareSearchKey(query),
+        ),
+      );
+    return {
+      rows: rows.slice((page - 1) * pageSize, page * pageSize),
+      total: rows.length,
+    };
+  };
+
+const preview = createPreview(table);
+
+const customerFixtures = Array.from(
+  { length: 10 },
+  (_, index) =>
+    customers[index] ?? {
+      ...customers[index % customers.length],
+      id: id(500 + index),
+      code: `KH00050${index}`,
+    },
+);
+const customerCounts = [12, 10, 9, 8, 4, 4, 0, 0, 0, 0];
+const customerRows = customerFixtures.flatMap((customer, index) =>
+  Array.from({ length: customerCounts[index] }, (_, position) =>
+    fixtureRow(
+      1000 + index * 30 + position,
+      customer,
+      `CUSTOMER${index}-${position + 1}`,
+      products[position % products.length],
+    ),
+  ),
+);
+const customerSource: ShareSource = {
+  ownerId,
+  selected: [],
+  links,
+  groups: customerFixtures.map(({ id, name, code, phone }, index) => ({
+    id,
+    name,
+    code,
+    phone,
+    eligibleCount: customerCounts[index],
+    searchText: customerRows
+      .filter((row) => row.customerId === id)
+      .map((row) => `${row.trackingCode} ${row.itemSummary.firstName}`)
+      .join(" "),
+  })),
+};
+const customerPreview = createPreview(customerRows);
+
+function CustomerSharingFixture() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <h1 tabIndex={-1} id="sharing-fixture-customer-heading">
+        Khách hàng
+      </h1>
+      <Button data-share-fixture-launch onClick={() => setOpen(true)}>
+        Chia sẻ (10)
+      </Button>
+      {open && (
+        <BulkShipmentShareDialog
+          entry={{
+            mode: "customers",
+            customerIds: customerFixtures.map(({ id }) => id),
+          }}
+          initialSource={customerSource}
+          refreshSource={async () => customerSource}
+          loadPreview={customerPreview}
+          issue={issue}
+          clock={() => now}
+          onClose={() => setOpen(false)}
+          returnFocus={() =>
+            document.getElementById("sharing-fixture-customer-heading")
+          }
+        />
+      )}
+    </>
+  );
+}
+
+const refresh = async (ids: readonly string[], signal: AbortSignal) => {
+  signal.throwIfAborted();
+  return source(ids);
+};
+
+const issue: IssueShare = async (command) => {
+  issueCalls.push(command.items.map((item) => item.customerId));
+  return command.items.map(({ customerId, reuseLinkId }, index) => {
+    if (issueCalls.length === 1 && index === 3)
+      return { customerId, outcome: "failed" };
+    if (issueCalls.length === 1 && index === 4)
+      return { customerId, outcome: "uncertain" };
+    const previous = links.find(
+      (link) => link.id === reuseLinkId && link.customerId === customerId,
+    );
+    return {
+      customerId,
+      outcome: previous ? "reused" : "created",
+      // Reserved test origin. No public resource is created or served.
+      url: `https://sharing-fixture.example.test/${customerId}`,
+      expiresAt: previous?.expiresAt ?? command.expiresAt,
+    };
+  });
+};
+
+const nativeFetch = window.fetch.bind(window);
+window.fetch = async (input, init) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  if (url.origin !== location.origin) return nativeFetch(input, init);
+  if (url.pathname === "/api/customers" && request.method === "GET") {
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const pageSize = Number(url.searchParams.get("pageSize") ?? 20);
+    const query = shareSearchKey(url.searchParams.get("q") ?? "");
+    const matches = customers.filter((customer) =>
+      shareSearchKey(
+        `${customer.name} ${customer.code} ${customer.phone}`,
+      ).includes(query),
+    );
+    return Response.json({
+      customers: matches.slice((page - 1) * pageSize, page * pageSize),
+      pagination: {
+        page,
+        pageSize,
+        total: matches.length,
+        totalPages: Math.ceil(matches.length / pageSize),
+      },
+    });
+  }
+  if (
+    url.pathname === "/api/shipments/customer-assignment" &&
+    request.method === "POST"
+  ) {
+    const command = (await request.json()) as ShipmentCustomerAssignment;
+    postCalls.push(command);
+    const target = customers.find(
+      (customer) => customer.id === command.customerId,
+    );
+    const rows = command.shipments.map(({ id }) =>
+      table.find((row) => row.id === id),
+    );
+    if (
+      !target ||
+      rows.some((row) => !row || row.customerId) ||
+      command.confirmReassignment ||
+      command.shipments.some(
+        ({ expectedCustomerId }) => expectedCustomerId !== null,
+      )
+    ) {
+      return Response.json(
+        { code: "SHIPMENT_CUSTOMER_ASSIGNMENT_CONFLICT" },
+        { status: 409 },
+      );
+    }
+    const customer = {
+      id: target.id,
+      code: target.code,
+      name: target.name,
+      status: target.status,
+    };
+    for (const row of rows) {
+      if (row) Object.assign(row, { customerId: target.id, customer });
+    }
+    return Response.json({
+      requestedCount: rows.length,
+      assignedCount: rows.length,
+      reassignedCount: 0,
+      unchangedCount: 0,
+      updatedCount: rows.length,
+      customer,
+      results: rows.map((row) => ({ shipmentId: row?.id, action: "ASSIGNED" })),
+    });
+  }
+  const detail =
+    request.method === "GET" &&
+    table.find((row) => url.pathname === `/api/shipments/${row.id}`);
+  if (detail) return Response.json({ shipment: detail });
+  return nativeFetch(input, init);
+};
+
+Object.assign(window, {
+  __sharingFixture: { initialIds, postCalls, issueCalls, previewCalls },
+});
+const search = location.search;
+const api = createRetailFixtureApi(table);
+createRoot(document.querySelector("#fixture-root")!).render(
+  <StrictMode>
+    <ToastProvider>
+      {new URLSearchParams(search).get("fixtureEntry") === "customers" ? (
+        <CustomerSharingFixture />
+      ) : (
+        <RetailPackageListPage
+          api={api}
+          initialSearch={search}
+          renderShareSession={({ ids, onClose, onAssignmentsSettled }) => {
+            const projected = source(ids);
+            const route = resolveShareLayout(
+              computeShareDraft(
+                { mode: "shipments", shipmentIds: ids },
+                projected,
+                createShareDraft(),
+                now,
+              ),
+            );
+            if (route !== "multi")
+              return (
+                <div role="status">
+                  {route === "single"
+                    ? "Chia sẻ một khách hàng chưa khả dụng."
+                    : "Không thể xác minh kiện đã chọn."}
+                  <button type="button" onClick={onClose}>
+                    Đóng thông báo
+                  </button>
+                </div>
+              );
+            return (
+              <BulkShipmentShareDialog
+                entry={{ mode: "shipments", shipmentIds: ids }}
+                initialSource={projected}
+                refreshSource={refresh}
+                loadPreview={preview}
+                issue={issue}
+                clock={() => now}
+                onClose={onClose}
+                onAssignmentsSettled={onAssignmentsSettled}
+              />
+            );
+          }}
+        />
+      )}
+    </ToastProvider>
+  </StrictMode>,
+);

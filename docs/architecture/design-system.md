@@ -331,6 +331,15 @@ Column search inherits shared TextInput typography (14px / 400 / 20px); its lead
 
 SelectButton's standard segmented items inherit `Button` typography (`14px / 500 / 20px`); `.segmented.textActions` retains an intentional compact `11px` (`--font-size-xs`) exception for dense 336px popovers (`Tất cả | Cơ bản | Mặc định`). SelectButton's `appearance` belongs only to single/segmented props; multiple/stacked rejects concrete appearance values (`appearance?: never`), preserving its existing DOM/default styling.
 
+The shared `SelectButton` navy appearance keeps a connected track for scope.
+Its outlined appearance gives the expiry choices separate neutral borders
+and a navy selected item. Both preserve the standard Button target. The
+optional `Checkbox appearance="accent"` paints a canonical orange selection
+with a white mark and restores the native high-contrast indicator in forced
+colors. Sharing and the Customer list use its default accent colors. Retail uses the
+shared `appearance="accent-strong"` for its stronger table selection color
+and retains its dark-header context.
+
 ## AppShell Account disclosure — NEXORA-032
 
 AccountMenu owns the application-specific ZIP-inspired account summary and exactly
@@ -478,7 +487,7 @@ follow each column's alignment and retain the existing loading policy.
 
 ### Retail row selection — NEXORA-091
 
-Retail styles the native shared Checkbox in its feature module while
+Retail composes the shared accent Checkbox and supplies its table-specific colors while
 retaining the default 36px target and 16px indicator. The table header uses
 the on-dark surface and focus ring. Table rows and cards use a light
 surface, a focus ring and an enabled unchecked border with at least
@@ -489,8 +498,9 @@ horizontal overflow, and the 184px Tracking column keeps Copy accessible.
 Actions can be hidden through the existing picker. Eye is interactive and
 Share uses a native disabled compact Button with an accessible description.
 Selected table cells and mobile cards use the same light accent surface,
-including pinned cells. The Retail command deck uses the default 36px
-secondary and emphasis Buttons for disabled Share and Bulk Customer Update.
+including pinned cells. The Retail command deck uses default 36px secondary
+and emphasis Buttons for Share and Bulk Customer Update. The modal entry
+activates with an accepted selection.
 The bulk customer label can wrap as the viewport narrows and keeps the
 standard minimum control height. On a narrow toolbar, Search wraps onto a
 separate line when sharing a row would leave too little typing space.

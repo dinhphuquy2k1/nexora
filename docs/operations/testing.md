@@ -2359,3 +2359,38 @@ contrast, keeping decorative probes separate from native state and
 keyboard checks. Carrier truncation keeps the full DOM label and title.
 Chromium's accessibility tree documents native states and semantics.
 Manual assistive-technology verification is separate.
+
+### NEXORA-095 Unified Shipment Sharing
+
+Build the isolated fixture and run the Chromium acceptance:
+
+```sh
+node scripts/build-retail-fixture.mjs artifacts/shipment-sharing-fixture apps/web/test/fixtures/shipment-sharing-entry.tsx
+node scripts/shipment-sharing-browser-checks.mjs
+```
+
+The fixture bundles the canonical Sharing workflow with deterministic data.
+Retail uses cross-page selection and 6/63/29 counts. The Customer fixture
+uses ten customers with 47 shipments, including customers with zero. The
+runner checks the shared orange checkbox, outlined expiry, three-column
+setting and aligned search, both entry modes, draft, preview, expiry,
+isolated result/clipboard and native zoom. Its screenshots are under
+`artifacts/shipment-sharing-browser`.
+
+The authenticated application check runs in the existing disposable release
+smoke with pinned tooling:
+
+```sh
+M3_EVIDENCE_DIR="$PWD/artifacts/retail-m3" WEB_PORT=127.0.0.1:3001 sh scripts/runtime-smoke.sh
+```
+
+The authenticated run exercises Retail fixed, all and mixed scope, both
+Customer entry points, cross-page selection, zero and authoritative counts,
+shared preview/settings, focus restoration, missing/denied data and
+session expiry. Existing Assignment checks cover expected-null writes,
+partial commits and retained uncertain results. Foundation publishes the
+application screenshots in `retail-sharing-application/` within the Retail
+M3 artifact. The restricted-role PostgreSQL integration uses real HTTP and
+checks exact Customer filters, hidden/foreign exclusion, pagination, count
+semantics and literal search. Inventory, reuse and result actions use
+synthetic fixture evidence.
