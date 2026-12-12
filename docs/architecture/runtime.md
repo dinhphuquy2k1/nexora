@@ -103,6 +103,12 @@ Admin role nexora retains existing database/object ownership and credentials:/co
 
 Startup is init → healthy PostgreSQL → genuine Prisma migrate deploy → transactional role provisioning → API → Web. Both fresh and retained-volume upgrades follow this order. New secrets use CSPRNG 32-byte hex, mode0600; existing files are never rotated, and empty/corrupt files fail closed. Transactional role provisioning operates with bounded lock and statement timeouts (`SET LOCAL lock_timeout='10s'`, `statement_timeout='30s'`) and precise retry classification for transient catalog conflicts (`55P03`, `XX000`/`simple_heap_update`), ensuring reliable startup and test harness isolation without hung processes or secret leakage. db-runtime repeats grants/password from the same retained runtime file without changing data. Profile test's quality service is a separate trusted fixture runner, reading admin credentials before dropping to the mapped checkout user; production API never receives its authority. See Database for exact grants and Setup for upgrade/recovery.
 
+After provisioning, API readiness rechecks assignment database compatibility on
+each existing probe cycle. Docker uses the same health endpoints and dependency
+order. Readiness can detect drift introduced after startup and does not repair
+it. Operators use the retained-volume deployment procedure to rerun the matching
+migration and provisioning jobs. The public response remains generic.
+
 ## Local mandatory ADMIN MFA runtime — NEXORA-022
 
 The compiled non-root API image includes dist/cli/mfa-enroll.js. API/one-off CLI receive only server-side IDENTITY_KEYRING_JSON and IDENTITY_ACTIVE_KEY_VERSION; Web, builds and migration services receive neither. No new runtime service/volume or automatic Identity key generation exists. Restart retains encrypted enrollment, replay steps, recovery use and pending challenges in PostgreSQL; operator-supplied old keys must remain available. Dedicated Identity keys are independent of Carrier keys and database credentials.

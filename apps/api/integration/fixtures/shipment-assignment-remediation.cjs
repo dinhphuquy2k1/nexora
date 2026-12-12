@@ -13,6 +13,7 @@ module.exports = async function verifyAssignmentRemediation(
     post,
     command,
     req,
+    base,
     restoreRuntime,
     updateProvider,
   },
@@ -56,6 +57,23 @@ module.exports = async function verifyAssignmentRemediation(
         broad: false,
       };
       assert.deepEqual(await permission(), expectedPrivileges);
+      const checkHealth = async (expected) => {
+        const live = await fetch(base + "/api/health/live");
+        assert.equal(live.status, 200);
+        assert.deepEqual(await live.json(), { status: "ok" });
+        const ready = await fetch(base + "/api/health/ready");
+        assert.equal(ready.status, expected ? 200 : 503);
+        assert.deepEqual(await ready.json(), {
+          status: expected ? "ok" : "unavailable",
+          checks: { database: expected, storage: true },
+          ...(!expected && {
+            code: "NOT_READY",
+            message: "Dịch vụ chưa sẵn sàng",
+            requestId: ready.headers.get("x-request-id"),
+          }),
+        });
+      };
+      await checkHealth(true);
       const assignment = command([entry(shipment)], target.id);
       try {
         // Only this integration suite's newly migrated disposable database is affected.
@@ -69,6 +87,7 @@ module.exports = async function verifyAssignmentRemediation(
           stamp: false,
           broad: false,
         });
+        await checkHealth(false);
         const failed = await post(assignment);
         assert.equal(failed.status, 500);
         assert.match(failed.requestId, /^[\da-f-]{36}$/i);
@@ -96,6 +115,7 @@ module.exports = async function verifyAssignmentRemediation(
       }
 
       assert.deepEqual(await permission(), expectedPrivileges);
+      await checkHealth(true);
       assert.deepEqual(await readRows([shipment]), [shipment]);
       const restored = await post(assignment);
       assert.equal(restored.status, 200, JSON.stringify(restored.body));

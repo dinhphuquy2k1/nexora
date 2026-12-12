@@ -54,6 +54,9 @@ export function shipmentError(error: unknown) {
 export const unresolvedAssignmentMessage =
   "Chưa thể xác nhận kết quả cập nhật của kiện hàng này.";
 
+export const pendingAssignmentMessage =
+  "Yêu cầu cập nhật của kiện hàng này có thể vẫn đang được xử lý. Hãy tải lại dữ liệu của kiện hàng để kiểm tra.";
+
 const assignmentMessages = {
   validation: "Dữ liệu gắn khách hàng không hợp lệ. Vui lòng kiểm tra lại.",
   unauthenticated: "Phiên đăng nhập đã hết hạn.",
@@ -119,7 +122,10 @@ export function assignmentFailure(error: unknown): AssignmentFailure {
       error.code !== "UNAUTHORIZED"
         ? "Cần xác thực lại để tiếp tục."
         : assignmentMessages[reason],
-    requestId: error instanceof ShipmentApiError ? error.requestId : undefined,
+    requestId:
+      error instanceof ShipmentApiError && error.hasCorrelatedRequestId
+        ? error.requestId
+        : undefined,
     returnedServerError:
       error instanceof ShipmentApiError &&
       error.status === 500 &&

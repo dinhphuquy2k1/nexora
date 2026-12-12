@@ -364,6 +364,7 @@ module.exports = async function verifyShipmentCustomerAssignment(
         post,
         command,
         req,
+        base,
         restoreRuntime,
         updateProvider,
       });

@@ -23,6 +23,7 @@ import {
 } from "./retail-column-picker-checks.mjs";
 // Extends the existing Chromium session; fixture origin exists only during this test.
 import assert from "node:assert/strict";
+import { isUuid } from "../packages/shared/src/validation/uuid.ts";
 import { createServer } from "node:http";
 import { URLSearchParams } from "node:url";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -3870,9 +3871,12 @@ export async function verifyRetailAssignmentE2E({
   readShipment,
   readCustomer,
   deactivateTarget,
+  induceAssignmentDrift,
+  readAssignmentDiagnostic,
+  restoreAssignmentRuntime,
 }) {
   const [a, b, c, foreign] = customers;
-  const [s1, s2, s3, s4] = shipments;
+  const [s1, s2, s3, s4, providerShipment] = shipments;
   const endpoint = "/api/shipments/customer-assignment";
   const input = "dialog[open] input[role=combobox]";
   const submit = "dialog[open] button[type=submit]";
@@ -3983,6 +3987,18 @@ export async function verifyRetailAssignmentE2E({
           ]);
         if (admitted.action === "UNCHANGED") assert.equal(body.updatedCount, 0);
         if (admitted.code) assert.equal(body.code, admitted.code);
+        if (admitted.code === "INTERNAL_ERROR") {
+          const header = p.responseHeaders.find(
+            ({ name }) => name.toLowerCase() === "x-request-id",
+          )?.value;
+          assert.ok(isUuid(header));
+          assert.deepEqual(body, {
+            code: "INTERNAL_ERROR",
+            message: "Lỗi hệ thống",
+            requestId: header,
+          });
+          admitted.requestId = header;
+        }
         if (admitted.drop) {
           admitted.drop();
           interruptedRequest = p.networkId;
@@ -3996,6 +4012,7 @@ export async function verifyRetailAssignmentE2E({
           status: p.responseStatusCode,
           action: admitted.action,
           code: admitted.code,
+          requestId: admitted.requestId,
           responseInterrupted: !!admitted.drop,
         });
         admitted = undefined;
@@ -4164,6 +4181,32 @@ export async function verifyRetailAssignmentE2E({
   function confirmCustomer() {
     return pointer("dialog[open] input[type=checkbox]");
   }
+  async function watchToasts() {
+    await evaluate(`(() => {
+      const selector = '[data-toast-id^="shipment-assignment-"]';
+      const ids = new Set();
+      const collect = records => {
+        for (const record of records) {
+          for (const node of [record.target, ...record.addedNodes]) {
+            if (!(node instanceof Element)) continue;
+            if (node.matches(selector)) ids.add(node.dataset.toastId);
+            for (const toast of node.querySelectorAll(selector)) ids.add(toast.dataset.toastId);
+          }
+        }
+      };
+      const observer = new MutationObserver(collect);
+      observer.observe(document.body, { childList: true, subtree: true });
+      window.__assignmentToastCount = () => {
+        collect(observer.takeRecords());
+        return ids.size;
+      };
+      window.__stopAssignmentToastObserver = () => observer.disconnect();
+      return true;
+    })()`);
+    observingToasts = true;
+  }
+  const noRecoveryBanner =
+    "![...document.querySelectorAll('[data-assignment-notice]')].some(node => !node.closest('dialog'))";
   const countRead = (path) =>
     reads.filter(({ url }) => url.pathname === path).length;
   const detailPath = (shipment) => "/api/shipments/" + shipment.id;
@@ -4187,7 +4230,7 @@ export async function verifyRetailAssignmentE2E({
     phase("E2E01");
     const initial = assertState(s1, null);
     await load(s1.tracking);
-    const query = await evaluate("location.search");
+    const initialQuery = await evaluate("location.search");
     await open(s1);
     await searchPicker(a);
     const detailBefore = countRead(detailPath(s1));
@@ -4219,33 +4262,6 @@ export async function verifyRetailAssignmentE2E({
       persistedAfterReload: true,
     });
 
-    phase("E2E07");
-    await open(s1, true);
-    await searchPicker(a);
-    await until(`document.querySelector(${JSON.stringify(submit)})?.textContent.includes('Hoàn tất') &&
-      !document.querySelector(${JSON.stringify(submit)}).disabled &&
-      !document.querySelector('dialog[open] input[type=checkbox], dialog[open] [role=note]')`);
-    await mutate(
-      {
-        scenario: "E2E07",
-        body: command(s1, a, a.id),
-        status: 200,
-        action: "UNCHANGED",
-      },
-      () => pointer(submit),
-    );
-    await until("!document.querySelector('dialog[open]')");
-    await shown(s1, a);
-    assert.deepEqual(assertState(s1, a.id), assigned);
-    assert.equal(await evaluate("location.search"), query);
-    assert.equal(
-      await evaluate(
-        "!!document.querySelector('[data-assignment-notice=unresolved]')",
-      ),
-      false,
-    );
-    record("E2E07", assigned, { unchangedAudit: true, modalClosed: true });
-
     phase("E2E02");
     assert.deepEqual(assertState(s1, a.id), assigned);
     await open(s1, true);
@@ -4270,7 +4286,7 @@ export async function verifyRetailAssignmentE2E({
     );
     await until("!document.querySelector('dialog[open]')");
     await shown(s1, b);
-    assert.equal(await evaluate("location.search"), query);
+    assert.equal(await evaluate("location.search"), initialQuery);
     const reassigned = assertWrite(s1, b, assigned);
     await reload(s1, b);
     record("E2E02", reassigned, {
@@ -4416,28 +4432,7 @@ export async function verifyRetailAssignmentE2E({
     assert.equal(footer, true);
     const beforeLossReads = countRead(detailPath(s3));
     const beforeLossList = countRead("/api/shipments");
-    await evaluate(`(() => {
-      const selector = '[data-toast-id^="shipment-assignment-"]';
-      const ids = new Set();
-      const collect = records => {
-        for (const record of records) {
-          for (const node of [record.target, ...record.addedNodes]) {
-            if (!(node instanceof Element)) continue;
-            if (node.matches(selector)) ids.add(node.dataset.toastId);
-            for (const toast of node.querySelectorAll(selector)) ids.add(toast.dataset.toastId);
-          }
-        }
-      };
-      const observer = new MutationObserver(collect);
-      observer.observe(document.body, { childList: true, subtree: true });
-      window.__assignmentToastCount = () => {
-        collect(observer.takeRecords());
-        return ids.size;
-      };
-      window.__stopAssignmentToastObserver = () => observer.disconnect();
-      return true;
-    })()`);
-    observingToasts = true;
+    await watchToasts();
     let committed;
     await mutate(
       {
@@ -4479,9 +4474,129 @@ export async function verifyRetailAssignmentE2E({
       listRefreshCount: countRead("/api/shipments") - beforeLossList,
       noticeCount,
     });
+    await evaluate("window.__stopAssignmentToastObserver(); true");
+    observingToasts = false;
+
+    phase("E2E08");
+    const beforeFault = assertState(providerShipment, null);
+    assert.equal(beforeFault.provider, "uniship");
+    assert.ok(isUuid(beforeFault.source_identity_id));
+    await load(providerShipment.tracking.slice(0, -1));
+    const query = await evaluate("location.search");
+    await open(providerShipment);
+    await searchPicker(b);
+    await watchToasts();
+    const beforeFailureReads = reads.length;
+    const beforeFailureAttempts = attempts;
+    await induceAssignmentDrift();
+    await mutate(
+      {
+        scenario: "E2E08-failure",
+        body: command(providerShipment, b, null),
+        status: 500,
+        code: "INTERNAL_ERROR",
+      },
+      () => pointer(submit),
+    );
+    const failedResponse = responses.at(-1);
+    const diagnostic = readAssignmentDiagnostic(failedResponse.requestId);
+    assert.deepEqual(assertState(providerShipment, null), beforeFault);
+    const observedOriginal = () =>
+      reads
+        .slice(beforeFailureReads)
+        .filter(({ url }) => url.pathname === detailPath(providerShipment));
+    await until(
+      () => observedOriginal().length === 1,
+      "authoritative detail GET after real 500",
+    );
+    const detail = await readResponse(observedOriginal()[0]);
+    assert.equal(detail.shipment.id, providerShipment.id);
+    assert.equal(detail.shipment.customerId, null);
+    await until(`${textHas("dialog[open] [role=alert]", "Vui lòng thử lại.")} &&
+      ${textHas("dialog[open] [role=alert]", failedResponse.requestId)} &&
+      ${textHas("dialog[open] [data-selected-overlay]", b.name)} &&
+      ${textHas("dialog[open] [data-selected-overlay]", readCustomer(b.id).code)} &&
+      document.querySelector(${JSON.stringify(input)})?.disabled === false &&
+      document.querySelector(${JSON.stringify(submit)})?.disabled === false`);
+    assert.equal(await evaluate("window.__assignmentToastCount()"), 0);
+    assert.equal(await evaluate(noRecoveryBanner), true);
+    assert.equal(attempts, beforeFailureAttempts + 1);
+
+    const retainedUpgrade = await restoreAssignmentRuntime();
+    assert.deepEqual(assertState(providerShipment, null), beforeFault);
+    assert.equal(attempts, beforeFailureAttempts + 1);
+    assert.equal(observedOriginal().length, 1);
+    assert.equal(await evaluate("window.__assignmentToastCount()"), 0);
+    await mutate(
+      {
+        scenario: "E2E08-retry",
+        body: command(providerShipment, b, null),
+        status: 200,
+        action: "ASSIGNED",
+      },
+      () => pointer(submit),
+    );
+    await until("!document.querySelector('dialog[open]')");
+    await shown(providerShipment, b);
+    const recovered = assertWrite(providerShipment, b, beforeFault);
+    await until("window.__assignmentToastCount() === 1");
+    await until(
+      textHas(
+        '[data-toast-id^="shipment-assignment-"]',
+        "Gắn khách hàng thành công.",
+      ),
+    );
+    assert.equal(await evaluate(noRecoveryBanner), true);
+    await open(s3, true);
+    await closeEditor();
+    assert.equal(await evaluate("location.search"), query);
+    assert.equal(attempts, beforeFailureAttempts + 2);
+    assert.equal(await evaluate("window.__assignmentToastCount()"), 1);
+    record("E2E08", recovered, {
+      diagnostic,
+      originalReadCount: 1,
+      retainedSelection: true,
+      editableAfterServerError: true,
+      modalClosed: true,
+      listUpdated: true,
+      noRecoveryBanner: true,
+      unrelatedEditorOpened: true,
+      noticeCount: 1,
+      retainedUpgrade,
+    });
+    await evaluate("window.__stopAssignmentToastObserver(); true");
+    observingToasts = false;
+
+    phase("E2E07");
+    await open(providerShipment, true);
+    await searchPicker(b);
+    await until(`document.querySelector(${JSON.stringify(submit)})?.textContent.includes('Hoàn tất') &&
+      !document.querySelector(${JSON.stringify(submit)}).disabled &&
+      !document.querySelector('dialog[open] input[type=checkbox], dialog[open] [role=note]')`);
+    await mutate(
+      {
+        scenario: "E2E07",
+        body: command(providerShipment, b, b.id),
+        status: 200,
+        action: "UNCHANGED",
+      },
+      () => pointer(submit),
+    );
+    await until("!document.querySelector('dialog[open]')");
+    await shown(providerShipment, b);
+    assert.deepEqual(assertState(providerShipment, b.id), recovered);
+    assert.equal(await evaluate("location.search"), query);
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('[data-assignment-notice=unresolved]')",
+      ),
+      false,
+    );
+    record("E2E07", recovered, { unchangedAudit: true, modalClosed: true });
+
     if (failure) throw failure;
     assert.deepEqual(runtimeErrors, []);
-    assert.equal(attempts, 8);
+    assert.equal(attempts, 10);
     evidence = {
       checkout: process.env.GITHUB_SHA ?? null,
       prHead: process.env.NEXORA_PR_HEAD ?? null,

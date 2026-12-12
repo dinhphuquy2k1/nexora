@@ -9,7 +9,7 @@ compose(){
   docker compose -p "$project" -f compose.yml "$@"
  fi
 }
-# Only this script's disposable project may be removed with volumes.
+# Give this script a unique disposable project and retain its volumes.
 project="nexora-smoke-$(node -e 'process.stdout.write(require("node:crypto").randomBytes(12).toString("hex"))')"
 export SYNC_ENABLED=false UNISHIP_LIVE_AUTHORIZED=false
 export CARRIER_KEYRING_JSON= CARRIER_ACTIVE_KEY_VERSION= UNISHIP_API_URL= UNISHIP_ACTIVATION_POLICY_JSON= UNISHIP_RECONCILIATION_POLICY_JSON=
@@ -91,8 +91,8 @@ cleanup(){
   if [ "$status" -ne 0 ]; then
     docker compose -p "$project" -f compose.yml logs --no-color --tail 60 >&2 || :
   fi
-  if docker compose -p "$project" -f compose.yml down -v --remove-orphans >/dev/null; then
-    printf 'Disposable Compose cleanup completed (%s)\n' "$project"
+  if docker compose -p "$project" -f compose.yml down --remove-orphans >/dev/null; then
+    printf 'Disposable Compose containers stopped, volumes retained (%s)\n' "$project"
   else
     [ "$status" -ne 0 ] || status=1
   fi

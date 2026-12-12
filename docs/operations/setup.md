@@ -173,6 +173,10 @@ Stop API/Web and external provisioning writers; retain postgres, credentials and
 
 If provisioning fails, API stays blocked. An authorized administrator must inspect role flags/membership/object ownership and credential-file custody; never resolve a conflict by granting API superuser, mounting admin credentials into API, deleting roles/data/volumes or silently rotating a secret. Restore the original admin secret from secure custody if damaged. Missing/corrupt retained files require deliberate custody recovery; there is no automatic password fallback. Development admin database-client instructions above are administrative access, not application credentials. Web has no DB credential access.
 
+For a Retail assignment failure or a new readiness 503 following an upgrade,
+use the profile-specific [assignment runtime procedure](deployment.md#retail-assignment-runtime-diagnostics--nexora-094).
+The procedure preserves the existing project and all named volumes.
+
 ## Mandatory ADMIN MFA rollout — Logical PR6/NEXORA-022
 
 For LOCAL use the trusted loopback deployment. PUBLIC_HTTPS additionally requires the dated public runbook and its release gates below. Preserve PostgreSQL, credentials, runtime_credentials and uploads. Before upgrade inventory ADMIN accounts with authorized database tooling and arrange access to each account's Nexora password and authenticator; do not ask administrators to share passwords. Verify host time synchronization and secure, independent Identity key custody (Configuration). A missing enrollment never permits password-only administrative login.

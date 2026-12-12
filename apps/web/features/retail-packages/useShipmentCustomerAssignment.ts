@@ -14,7 +14,7 @@ import {
   assignmentFailure,
   formatAssignmentReconciliationError,
   ShipmentApiError,
-  unresolvedAssignmentMessage,
+  pendingAssignmentMessage,
 } from "./errors.ts";
 import { toRetailRow } from "./row.ts";
 import {
@@ -71,6 +71,7 @@ type Recovery = Pick<
   | "selectedCustomer"
   | "writeOutcome"
   | "returnedServerError"
+  | "serverErrorRequestId"
   | "reconciliation"
   | "observation"
   | "errorMessage"
@@ -89,6 +90,7 @@ interface State {
   phase: AssignmentPhase;
   writeOutcome: AssignmentWriteOutcome | null;
   returnedServerError: boolean;
+  serverErrorRequestId?: string;
   reconciliation: AssignmentReconciliation;
   observation: AssignmentObservation | null;
   errorMessage: string | null;
@@ -287,6 +289,7 @@ export function useShipmentCustomerAssignment({
         selectedCustomer: live.selectedCustomer,
         writeOutcome: live.writeOutcome,
         returnedServerError: live.returnedServerError,
+        serverErrorRequestId: live.serverErrorRequestId,
         reconciliation: live.reconciliation,
         observation: live.observation,
         errorMessage: live.errorMessage,
@@ -424,7 +427,7 @@ export function useShipmentCustomerAssignment({
         ...observed,
         phase: "blocked",
         reconciliation: "unresolved",
-        errorMessage: unresolvedAssignmentMessage,
+        errorMessage: pendingAssignmentMessage,
       });
       return;
     }
@@ -460,11 +463,12 @@ export function useShipmentCustomerAssignment({
     if (live.writeOutcome === "unknown") {
       if (observation === "different-observed")
         errorMessage = changedLinkageMessage;
-      if (observation === "original-observed")
-        errorMessage =
-          shipment.customerId === null
-            ? "Kiện hàng chưa được gắn khách hàng. Vui lòng thử lại."
-            : "Liên kết khách hàng chưa thay đổi. Vui lòng thử lại.";
+      if (observation === "original-observed") {
+        const action = shipment.customerId === null ? "gắn" : "đổi";
+        errorMessage = `Không thể ${action} khách hàng do lỗi hệ thống. Vui lòng thử lại. Nếu lỗi tiếp tục xảy ra, hãy liên hệ quản trị viên.`;
+        if (live.serverErrorRequestId)
+          errorMessage += ` Mã yêu cầu ${live.serverErrorRequestId}.`;
+      }
     }
     publish({
       ...observed,
@@ -520,6 +524,9 @@ export function useShipmentCustomerAssignment({
         ...live,
         writeOutcome: failure.outcome,
         returnedServerError: failure.returnedServerError,
+        serverErrorRequestId: failure.returnedServerError
+          ? failure.requestId
+          : undefined,
         confirmation: null,
         errorMessage: failure.message,
         rejectionMessage:
@@ -577,6 +584,7 @@ export function useShipmentCustomerAssignment({
       phase: "writing",
       writeOutcome: null,
       returnedServerError: false,
+      serverErrorRequestId: undefined,
       reconciliation: "idle",
       observation: null,
       rejectionMessage: null,

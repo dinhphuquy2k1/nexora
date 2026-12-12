@@ -680,8 +680,12 @@ The original linkage can be observed before a delayed POST acquires its lock.
 When an unknown POST returns Nexora's HTTP 500 with a matching request UUID
 in the header and envelope, the handler has finished. If the subsequent GET
 still sees the original linkage, the editor can retry deliberately using that
-fresh snapshot while retaining the unknown POST outcome. Without that
-response evidence, an original observation retains the local write guard.
+fresh snapshot while retaining the unknown POST outcome. The local message
+offers a deliberate retry and shows the correlated request ID for support.
+The handler has awaited its transaction before emitting the error. Request
+correlation establishes response provenance and the timing of reconciliation.
+An ambiguous response followed by the original linkage retains the Shipment's
+write guard; the editor explains that the request may still be processing.
 Desktop and mobile rows expose a local action that reopens the recovery editor
 and permits a deliberate GET retry. Dismissing that editor parks its state by
 normalized Shipment UUID in the mounted controller. Other Shipments can open

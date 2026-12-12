@@ -9,13 +9,13 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-094
 Task Reference: docs/tasks/active/NEXORA-094-retail-customer-assignment.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-12-assignment-v2
-Reviewed baseline: fdc3a4bf9d6418ef6f0657f9366271cc55e886f7
-PR integration baseline: 94590dd6702bd2e909a9b3f90924f4ed21686bb1
-Design Snapshot: docs/tasks/design-reviews/NEXORA-094-rev-2026-12-12-assignment-v2.md
-Design SHA-256: 3e7ac07f0dd625ff9255c118ca815a3f0d299c5135f936a10aa63361cab3349b
+Plan revision: rev-2026-12-12-assignment-v3
+Reviewed baseline: 808fabb3ff0487deaa4b8fb6bc988256978aa2c4
+PR integration baseline: 808fabb3ff0487deaa4b8fb6bc988256978aa2c4
+Design Snapshot: docs/tasks/design-reviews/NEXORA-094-rev-2026-12-12-assignment-v3.md
+Design SHA-256: 604145d7b573e1d78da13f1d5e49950b09eb0e1bedd3325ec1c5824a4c484ff2
 
-The [versioned design review](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v2.md)
+The [versioned design review](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v3.md)
 records the reuse audit, domain and transaction boundaries, and test-first plan.
 
 | Component             | Existing implementations                            | Domain owner          | Reuse alternatives                     | Selected approach                                  | Rationale                                        | Risks                                        | Verification                                           |
@@ -23,6 +23,13 @@ records the reuse audit, domain and transaction boundaries, and test-first plan.
 | Assignment and grants | Shipment adapter and Database runtime provisioner   | Shipment and Database | Existing contract or second write path | Existing locked planner, UPDATE and provisioning   | Preserve owner, snapshot and audit semantics     | Missing privileges on retained installations | Signed worker-ingest and restricted-role HTTP fixtures |
 | Runtime diagnostics   | API ErrorFilter and request finish logger           | API transport         | Raw exception or closed projection     | Allowlisted Prisma/SQL diagnostics with request ID | Trace HTTP 500 without private data              | Driver error shape can change                | Central filter test and authenticated 42501 case       |
 | Editor and recovery   | Retail controller, Customer cell and shared Overlay | Retail                | Global operation or UUID-scoped record | Park blocked presentations by Shipment UUID        | Independent recovery and exact receipt ownership | Workspace and modal races                    | Strict Mode, browser and late-result assertions        |
+
+Round 3 reuses the Health readiness port for a read-only authority check and
+the canonical Compose runtime smoke for the retained installation and E2E08.
+The Database provisioner remains the grant owner. See the versioned audit
+for alternatives, risks and verification.
+
+Historical design revisions [v1](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v1.md) and [v2](../design-reviews/NEXORA-094-rev-2026-12-12-assignment-v2.md) retain their original audit.
 
 ## Domain invariants and Tactical DDD boundaries
 
@@ -56,13 +63,20 @@ Documentation Impact: REQUIRED
 
 Retail admits same-target completion and resumes unresolved operations from
 the affected row. The centralized HTTP filter emits allowlisted diagnostics
-for HTTP 500. Verification adds real restricted-role drift and recovery cases.
+for HTTP 500. Round 3 extends readiness to detect missing assignment authority under the
+restricted runtime login. A genuine server error with a correlated request ID
+and an original detail observation preserves deliberate editing. The
+authenticated Compose browser gate joins real drift, retained provisioning and
+retry in one journey.
 
 ### Canonical owners
 
 - docs/architecture/backend.md
+- docs/architecture/database.md
 - docs/architecture/frontend.md
-- docs/architecture/reusable-components.md
+- docs/architecture/runtime.md
+- docs/operations/deployment.md
+- docs/operations/setup.md
 - docs/operations/testing.md
 
 ### Documentation verification
@@ -86,6 +100,17 @@ for HTTP 500. Verification adds real restricted-role drift and recovery cases.
 | Returned 500 RED                   | Chromium SDK loopback reports blocked after original linkage despite a correlated completed Nexora response, before v2 implementation.                                                                                                                                                                                                        | 2026-12-12 | FAIL   |
 | Returned 500 GREEN                 | The 38-scenario controller browser run distinguishes matching and mismatched request IDs. A correlated response reopens editing after one GET and one POST, with the POST outcome still unknown.                                                                                                                                              | 2026-12-12 | PASS   |
 
+## Round 3 acceptance
+
+| Claim         | Evidence                                                                                                                                                                          | Date       | Result |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Readiness RED | Restricted-role HTTP regression at the v2 baseline returned 200 after the three column grants were deliberately revoked. The new assertion expected 503, with liveness still 200. | 2026-12-12 | FAIL   |
+
+Exact-source hosted CI, the retained startup and E2E08 evidence are recorded in
+[PR #91](https://github.com/dinhphuquy2k1/nexora/pull/91). Owner-installation
+acceptance requires the actual request correlation, then a successful deliberate
+assignment and matching UI completion on the same retained installation.
+
 ## Limitations
 
 The reported installation and its request diagnostics are unavailable. The
@@ -94,6 +119,8 @@ existing provisioning. It cannot identify the original installation's state.
 The candidate adds safe HTTP diagnostics while preserving assignment semantics
 and runtime grants.
 
-Exact-head hosted and independent review disposition belongs in the pull
-request. The local canonical Docker quality build reached container creation
-before the Cloud VFS disk filled. Its full runtime gate remains open. Owner review is required if an independent reviewer is unavailable.
+The previous exact-head Foundation run 48933077557 passed on attempt 2. Its
+first Development attempt encountered a Chromium startup deadline. The Round 3
+local canonical image build exhausted the Cloud VFS disk. Hosted evidence for
+the new source and independent review disposition belong in the pull request.
+Owner review is required if an independent reviewer is unavailable.
