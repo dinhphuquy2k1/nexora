@@ -82,5 +82,17 @@ the scoped association and acceptance criteria.
 ## Release review
 
 The supplied PO brief records the disabled actions and permits removing the
-disabled Create placeholder. GitHub has no separate approval receipt or
-independent review on the inspected source. Owner merge review remains due.
+disabled Create placeholder. The full-diff technical self-review found no
+blocking Retail issue. The existing list controls and browser assertions
+remain the owners of the selection, focus, pagination and reflow behavior.
+
+[Foundation attempt 3](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556)
+passed the Release Retail browser checks on 2026-12-12 at 10:43:36 UTC (workflow
+completion). It tested source `2eb90ad873870153a30e5b259a7622ad0773c90e`
+at merge checkout `211b113f5fb2193b4660cc25ef17ceb2769459fd`. The
+[NEXORA-094 verification checkpoint](NEXORA-094-retail-customer-assignment.md#pre-merge-verification-checkpoint)
+retains the run details and earlier failed attempts. Final-head checks are
+tracked in [PR #91](https://github.com/dinhphuquy2k1/nexora/pull/91).
+
+**INDEPENDENT REVIEW UNAVAILABLE — OWNER REVIEW REQUIRED.** GitHub had no
+submitted review or review thread at the pre-merge checkpoint.

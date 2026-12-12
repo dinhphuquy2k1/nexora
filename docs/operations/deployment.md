@@ -42,11 +42,12 @@ Role provisioning is idempotent and fail-closed on unsafe role/custody conflicts
 
 In a trusted terminal on the affected host, reuse the installation's existing
 Compose project, profile and environment. Match the ID of the failing
-`POST /api/shipments/customer-assignment` to the API log. This reads existing
-logs and container metadata.
+`POST /api/shipments/customer-assignment` to the API log. Replace
+`<REQUEST_ID>` with that request's ID. This reads existing logs and container
+metadata.
 
 ```sh
-request_id='8199efbc-208b-4739-97dd-03e497437630'
+request_id='<REQUEST_ID>'
 docker compose logs --no-color api | grep -F -- "$request_id"
 docker compose ps -a
 docker inspect --format '{{.Image}}' "$(docker compose ps -q api)"

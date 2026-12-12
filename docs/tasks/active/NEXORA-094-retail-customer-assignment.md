@@ -121,9 +121,8 @@ authenticated browser smoke runs the direct failure and retry sequence.
 | Retained smoke assertion order | Foundation run 48954348592 reordered the same PostgreSQL mount entries after startup. The test compared their array order. The corrected comparison keys each mount by destination and retains every mount field.                                                                                          | 2026-12-12 | FAIL   |
 
 Historical retained startup and earlier browser evidence are recorded in
-[PR #91](https://github.com/dinhphuquy2k1/nexora/pull/91). Owner-installation
-acceptance requires the actual request correlation, then a successful deliberate
-assignment and matching UI completion on the same retained installation.
+[PR #91](https://github.com/dinhphuquy2k1/nexora/pull/91). The later Development
+acceptance is recorded below.
 
 ## Round 4 evidence
 
@@ -135,14 +134,48 @@ assignment and matching UI completion on the same retained installation.
 | Restricted-role assignment | 27 integration tests passed, including a worker-ingested Shipment, real assignment and no-op audit, owner isolation, stale writes and a transaction rollback with the sanitized SQL diagnostic.                                                                               | 2026-12-12 | PASS   |
 | Authenticated browser      | The validated Cloud Compose project, with host-packaged API and Web, passed E2E01–E2E08. Ten POSTs included a fixture-row persistence failure, one deliberate successful retry and the later audit-preserving UNCHANGED. The modal runner also passed all 22 required checks. | 2026-12-12 | PASS   |
 
-## Limitations
+## Owner-reported Development acceptance
 
-The owner supplied request ID `8199efbc-208b-4739-97dd-03e497437630`. The original
-API log and affected installation are unavailable. Historical permission-drift
-and fixture errors establish disposable mechanisms. The reported cause remains
-unverified.
+On 2026-12-12, the owner reported that the API rebuild succeeded and retrying
+assignment of an existing customer passed. The successful Assignment API
+outcome is owner-reported. The installed source or image SHA, modal closure
+and table update, linkage after reload, manual same-customer submission and
+manual reassignment were not independently verified. Automated
+`UNCHANGED` and reassignment results are recorded separately below.
 
-The previous Foundation evidence remains historical. The Round 3 local
-canonical image build exhausted the Cloud VFS disk. Current verification and
-independent review disposition belong in PR #91. Owner review is required if
-an independent reviewer is unavailable.
+The original failing POST was reported under request ID
+`8199efbc-208b-4739-97dd-03e497437630`. The owner supplied a separate
+Development log for request `0edea8d4-8473-4133-a355-55ad78de7f5e` with
+HTTP 500, Prisma `P2010` and PostgreSQL `42501`. The affected installation,
+the original matching log and the failed statement are unavailable. The
+owner suspected the process had been running an older build. The successful
+retry and the separate insufficient-privilege log leave the historical
+HTTP 500 root cause unverified.
+
+## Pre-merge verification checkpoint
+
+These results apply to source `2eb90ad873870153a30e5b259a7622ad0773c90e`,
+prior to the documentation cleanup. Hosted PR checks tested merge checkout
+`211b113f5fb2193b4660cc25ef17ceb2769459fd` on base
+`ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546`. Final-head checks are tracked
+in [PR #91](https://github.com/dinhphuquy2k1/nexora/pull/91).
+
+| Claim                                                  | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Date       | Result |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Foundation attempt 1                                   | The [Foundation run](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/attempts/1) stopped on a Retail popover width assertion (267 actual, 268 expected).                                                                                                                                                                                                                                                                                                                                                                             | 2026-12-12 | FAIL   |
+| Foundation attempt 2                                   | On the same source, the [Foundation run](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/attempts/2) stopped before Retail when the runner could not start Chromium.                                                                                                                                                                                                                                                                                                                                                                 | 2026-12-12 | FAIL   |
+| Foundation attempt 3                                   | Run [48961393556](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556) completed at 10:43:36 UTC. [Fast Static](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/job/150597391744), [Development Quality](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/job/150597392450), [Release Operations](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/job/150597390339) and [Docker Foundation](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/job/150601608989) passed. | 2026-12-12 | PASS   |
+| Release Retail and Assignment                          | In the same [Release job](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/job/150597390339), `sh scripts/runtime-smoke.sh` passed the Retail selection, focus and reflow checks and E2E01–E2E08 with ten real browser POSTs. Assertions covered committed assignment and reassignment, stale conflict, owner isolation, same-customer audit preservation, and a genuine PostgreSQL rollback with short local feedback and one deliberate successful retry.                                                                           | 2026-12-12 | PASS   |
+| Governance, scoped verification and optional selection | [Preflight 48961393600](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393600/job/150591188678) completed at 10:07:49 UTC. [Targeted Sync PostgreSQL 48961393543](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393543/job/150591188642) completed at 10:12:23 UTC. [Public HTTPS 48961393587](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393587) completed selection at 10:07:42 UTC with both optional jobs skipped.                                                                                          | 2026-12-12 | PASS   |
+
+GitHub verified source association for [browser artifact 16612099651](https://github.com/dinhphuquy2k1/nexora/actions/runs/48961393556/artifacts/16612099651),
+created at 10:42:56 UTC and available at inspection (1,312,395 bytes).
+GitHub reported digest
+`sha256:f55f1fbe7d9489d379091e32153a35660dee8c322f9e8da3d8b62fb52c0a59bc`.
+The digest was not recomputed and screenshots were not manually reviewed
+at this checkpoint.
+
+The full-diff technical self-review found no blocking code defect.
+**INDEPENDENT REVIEW UNAVAILABLE — OWNER REVIEW REQUIRED.** GitHub had no
+submitted review or review thread at the checkpoint. The earlier Round 3
+local canonical image build failure remains historical.
