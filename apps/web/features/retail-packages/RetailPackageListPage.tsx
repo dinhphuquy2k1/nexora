@@ -128,11 +128,6 @@ export function RetailPackageListPage({
     [detailRevision, setDetailRevision] = useState(0);
 
   const assignment = useShipmentCustomerAssignment({ api });
-  const [shareSession, setShareSession] = useState<{
-    ids: readonly string[];
-    epoch: number;
-    api: ShipmentApi;
-  } | null>(null);
   const requiredReadRevision = useRef(0);
   const selectionAdmissionRef = useRef<object | null>(null);
   const overlayReservationRef = useRef<
@@ -193,6 +188,11 @@ export function RetailPackageListPage({
     api: ShipmentApi;
     ids: RowSelectionState;
   }>({ scope: null, api, ids: emptyRetailRowSelection });
+  const [shareSession, setShareSession] = useState<{
+    ids: readonly string[];
+    epoch: number;
+    api: ShipmentApi;
+  } | null>(null);
   const clearSelection = useCallback(() => {
     setSelection((current) => ({ ...current, ids: emptyRetailRowSelection }));
   }, []);
