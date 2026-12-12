@@ -42,6 +42,9 @@ export function shipmentError(error: unknown) {
   };
 }
 
+export const unresolvedAssignmentMessage =
+  "Chưa thể xác nhận kết quả cập nhật của kiện hàng này.";
+
 const assignmentMessages = {
   validation: "Dữ liệu gắn khách hàng không hợp lệ. Vui lòng kiểm tra lại.",
   unauthenticated: "Phiên đăng nhập đã hết hạn.",
@@ -128,6 +131,8 @@ export function formatAssignmentReconciliationError(
     case 404:
       return `${write} Kiện hàng hiện không khả dụng để đối chiếu.`;
     default:
-      return `${write} Chưa thể tải dữ liệu đối chiếu.`;
+      return outcome === "unknown"
+        ? unresolvedAssignmentMessage
+        : `${write} Chưa thể tải dữ liệu đối chiếu.`;
   }
 }

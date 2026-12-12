@@ -1096,14 +1096,14 @@ export async function runCustomerAssignmentModalChecks({
     const pos = popup.closest('[style*="position: fixed"]') || popup.parentElement;
     const footer = document.querySelector('dialog footer');
     const opts = [...document.querySelectorAll('[role="option"]')];
-    const opt1 = document.querySelector('[data-fixture-option="cust-001"]');
+    const opt1 = document.querySelector('[data-fixture-option="00000000-0000-4000-8000-000000000001"]');
     const av1 = opt1.querySelector('span');
     const name1 = opt1.querySelector('[class*="optionName"]');
     const code1 = opt1.querySelector('[class*="optionCode"]');
     const phone1 = opt1.querySelector('[class*="optionPhone"]');
     const dot1 = opt1.querySelector('[class*="metadataSeparator"]');
     const meta1 = opt1.querySelector('[class*="optionMetadata"]');
-    const noPhoneOpt = document.querySelector('[data-fixture-option="cust-012"]');
+    const noPhoneOpt = document.querySelector('[data-fixture-option="00000000-0000-4000-8000-000000000012"]');
     const pr = popup.getBoundingClientRect();
     const fr = footer.getBoundingClientRect();
     const optRects = opts.slice(0, 5).map(o => {
@@ -1464,9 +1464,11 @@ export async function runCustomerAssignmentModalChecks({
       `F09 filtered total must say 1, got: ${filteredFooterText}`,
     );
     // Select matching customer inside open dialog & cancel
-    await clickCenter('[data-fixture-option="cust-006"]');
+    await clickCenter(
+      '[data-fixture-option="00000000-0000-4000-8000-000000000006"]',
+    );
     await until(
-      `JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).selectedId === 'cust-006' && !document.querySelector('[role="listbox"]')`,
+      `JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).selectedId === '00000000-0000-4000-8000-000000000006' && !document.querySelector('[role="listbox"]')`,
       "select filtered customer inside modal",
     );
     await clickCenter("dialog footer button[data-variant='secondary']");
@@ -1828,7 +1830,7 @@ export async function runCustomerAssignmentModalChecks({
       summaryText: summary.textContent.trim(),
       alertCount: dlg.querySelectorAll('[role="alert"]').length,
       alertText: alert?.textContent.trim() || null,
-      hasRawUuid: dlg.textContent.includes('cust-001'),
+      hasRawUuid: dlg.textContent.includes('00000000-0000-4000-8000-000000000001'),
       hasComparison: !!cmp,
       submitDisabled: submit.disabled,
       cancelDisabled: cancel.disabled,
@@ -2001,26 +2003,33 @@ export async function runCustomerAssignmentModalChecks({
     await snap("reassignment-confirmed");
     await clickCenter("#assignment-customer-input");
     await until(
-      `!!document.querySelector('[data-fixture-option="cust-003"]')`,
-      "reopen for cust-003",
+      `!!document.querySelector('[data-fixture-option="00000000-0000-4000-8000-000000000003"]')`,
+      "reopen for 00000000-0000-4000-8000-000000000003",
     );
-    await clickCenter('[data-fixture-option="cust-003"]');
+    await clickCenter(
+      '[data-fixture-option="00000000-0000-4000-8000-000000000003"]',
+    );
     await until(
       `JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).confirmation === null && document.querySelector('dialog input[type="checkbox"]').checked === false`,
       "B -> C clears confirmation",
     );
     await clickCenter("#assignment-customer-input");
     await until(
-      `!!document.querySelector('[data-fixture-option="cust-002"]')`,
-      "reopen for cust-002",
+      `!!document.querySelector('[data-fixture-option="00000000-0000-4000-8000-000000000002"]')`,
+      "reopen for 00000000-0000-4000-8000-000000000002",
     );
-    await clickCenter('[data-fixture-option="cust-002"]');
+    await clickCenter(
+      '[data-fixture-option="00000000-0000-4000-8000-000000000002"]',
+    );
     await until(
-      `JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).selectedId === 'cust-002' && !document.querySelector('[role="listbox"]')`,
-      "reselected cust-002",
+      `JSON.parse(document.querySelector('[data-assignment-fixture-state]').textContent).selectedId === '00000000-0000-4000-8000-000000000002' && !document.querySelector('[role="listbox"]')`,
+      "reselected 00000000-0000-4000-8000-000000000002",
     );
     const afterBackToB = await getFixtureState();
-    assert.equal(afterBackToB.selectedId, "cust-002");
+    assert.equal(
+      afterBackToB.selectedId,
+      "00000000-0000-4000-8000-000000000002",
+    );
     assert.equal(
       afterBackToB.confirmation,
       null,

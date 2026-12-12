@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 import { RetailPackageDialog } from "./RetailPackageDialog.tsx";
 import type { RetailRow } from "./types.ts";
+import {
+  matchesAssignmentConfirmation,
+  sameAssignmentUuid,
+} from "./shipment-assignment-policy.ts";
 import styles from "./CustomerAssignmentModal.module.css";
 
 export type CustomerAssignmentMode = "assign" | "reassign";
@@ -48,6 +52,7 @@ export interface CustomerAssignmentModalProps {
     confirmation: AssignmentConfirmation | null,
   ) => void;
   readonly busy?: boolean;
+  readonly reconciling?: boolean;
   readonly blocked?: boolean;
   readonly submitAllowed?: boolean;
   readonly errorMessage?: string | null;
@@ -151,6 +156,7 @@ export function CustomerAssignmentModal({
   confirmation,
   onConfirmationChange,
   busy = false,
+  reconciling = false,
   blocked = false,
   submitAllowed = true,
   errorMessage = null,
@@ -172,7 +178,7 @@ export function CustomerAssignmentModal({
     isReassign &&
     shipment !== null &&
     selectedCustomer !== null &&
-    selectedCustomer.id === shipment.customerId;
+    sameAssignmentUuid(selectedCustomer.id, shipment.customerId);
 
   const isConfirmed =
     isReassign &&
@@ -181,11 +187,7 @@ export function CustomerAssignmentModal({
     shipment.customerId !== null &&
     selectedCustomer !== null &&
     selectedCustomer.status === CustomerStatus.ACTIVE &&
-    !isSameCustomer &&
-    confirmation !== null &&
-    confirmation.shipmentId === shipment.id &&
-    confirmation.expectedCustomerId === shipment.customerId &&
-    confirmation.targetCustomerId === selectedCustomer.id;
+    matchesAssignmentConfirmation(shipment, selectedCustomer, confirmation);
 
   const canSubmit =
     shipment !== null &&
@@ -195,7 +197,7 @@ export function CustomerAssignmentModal({
     !busy &&
     !blocked &&
     !hasInconsistentCustomerProjection &&
-    (!isReassign || (!isSameCustomer && isConfirmed));
+    (!isReassign || isSameCustomer || isConfirmed);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -268,7 +270,8 @@ export function CustomerAssignmentModal({
   const trackingLabel = shipment?.trackingCode || "—";
   const sourceLabel = shipment?.carrierLabel || "—";
   const productLabel = shipment?.productName || "—";
-  const submitLabel = resolveSubmitLabel(mode, busy);
+  const submitLabel =
+    isSameCustomer && !busy ? "Hoàn tất" : resolveSubmitLabel(mode, busy);
 
   function handleDismiss() {
     if (busy) return;
@@ -379,7 +382,7 @@ export function CustomerAssignmentModal({
                   </div>
                 </dl>
 
-                {isReassign && (
+                {isReassign && !isSameCustomer && (
                   <div className={styles.warningPanel} role="note">
                     <AlertTriangle
                       className={styles.warningIcon}
@@ -397,8 +400,7 @@ export function CustomerAssignmentModal({
                   {picker}
                   {isSameCustomer && (
                     <p className={styles.sameCustomerNotice} role="status">
-                      Kiện hàng này hiện đã được liên kết với khách hàng bạn vừa
-                      chọn. Vui lòng chọn khách hàng khác.
+                      Kiện hàng đã được liên kết với khách hàng này.
                     </p>
                   )}
                 </div>
@@ -465,7 +467,10 @@ export function CustomerAssignmentModal({
               </>
             )}
 
-            {displayedErrorMessage && (
+            {reconciling && (
+              <p role="status">Đang kiểm tra kết quả cập nhật…</p>
+            )}
+            {!reconciling && displayedErrorMessage && (
               <div className={styles.errorAlert} role="alert">
                 <AlertCircle className={styles.errorIcon} aria-hidden="true" />
                 <span className={styles.errorText}>

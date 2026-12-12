@@ -663,37 +663,54 @@ before an outdated anchor can be used. Phone lookup distinguishes loading, a suc
 Customer Detail requires a nonblank phone, so blank or mismatched data is a
 read error.
 
-### Retail Shipment customer assignment mutation — NEXORA-080 Task 03
+### Retail Shipment customer assignment mutation
 
-The Retail feature owns the page-scoped `useShipmentCustomerAssignment` controller.
-A submitted assignment captures one internal Shipment UUID, the expected nullable
-Customer UUID and the explicit confirmation tuple for reassignment. Admission
-acquires a synchronous write guard. Workspace epoch, editor session, operation
-and reconciliation attempt ownership fence retained callbacks and late settlements.
+Retail mounts one `useShipmentCustomerAssignment` controller per page. The
+command captures the Shipment UUID and expected nullable Customer UUID. Selecting
+the already linked ACTIVE Customer submits the same command with a fresh expected
+UUID and completes on `UNCHANGED`. Only a move to another Customer requires the
+explicit confirmation tuple. A synchronous write guard and ownership checks on
+workspace epoch, modal session, operation and read attempt fence duplicate
+submissions and late results.
 
-The controller tracks confirmed, rejected and unknown POST outcomes separately
-from the owner-scoped Shipment detail GET. An uncertain outcome holds the write
-guard through modal dismissal and may be resumed while its controller is mounted.
-The guard and recovery live within the mounted page controller. Reload, unmount
-and another tab have separate lifetimes. Acknowledgement repeats the detail GET
-and releases the guard only when the linkage still matches the observation the
-user reviewed. Recovery never retries the assignment POST. Synchronous
-ownership guards gate commands immediately. Render state supplies the editor
-projection and hides stale workspace state before layout cleanup.
+The controller retains three POST outcomes: confirmed, rejected and unknown.
+The owner-scoped Shipment detail GET independently observes linkage. Each
+reconciliation runs one GET. A failed read or an unknown POST whose original
+linkage is still observed keeps that Shipment protected from a new write. The
+original linkage can be observed before a delayed POST acquires its lock.
+Desktop and mobile rows expose a local action that reopens the recovery editor
+and permits a deliberate GET retry. Dismissing that editor parks its state by
+normalized Shipment UUID in the mounted controller. Other Shipments can open
+their own editors. Reopening a protected Shipment resumes its stored operation.
+Workspace replacement or teardown discards the mounted controller's records.
+Recovery sends no automatic POST or background GET.
 
-A completion receipt carries the authoritative detail and presentation session.
-The page must consume the exact receipt before it refreshes the list or closes
-the confirmed same-presentation editor. A confirmed write with a different
-current linkage produces informational feedback. If the subsequent list read
-fails, the previous rows remain visible with an error notice and a read retry.
-The earlier write outcome stays confirmed.
+An unknown POST whose target linkage is observed settles with informational
+feedback about the observed state. If the observed linkage differs from both
+the target and the original, the editor adopts the fresh snapshot and clears
+confirmation. A deliberate subsequent move requires a new confirmation. These
+observations retain the unknown POST outcome and carry no server action.
+Business rejections keep their own messages and use authoritative revalidation
+when required.
 
-Retail list integration is implemented in Task 04 (`v10`): `RetailPackageListPage` mounts one `useShipmentCustomerAssignment({ api })` controller, enables valid UUID unlinked (`Gắn khách hàng`) and linked (`Thay đổi khách hàng`) triggers across both desktop cells and `[data-mobile-customer]` mobile cards while rendering inconsistent projections as `"Chưa xác minh được khách hàng"` without customer links, menus, or triggers. Opening an editor enforces synchronous workspace epoch, layout-committed admission, canonical live URL (`parseRetailQuery`/`tryRetailQueryString`), current `read.revision`, overlay exclusivity (`assignment` vs `detail`), current-row projection equality, and `openSession(...)` success before closing `CustomerActionsMenu`. Pending `searchDraft` edits invalidate committed admission synchronously. List authorization denial hides the active editor projection and blocks protected assignment actions through loading and ordinary errors for the current Workspace epoch and API. An accepted ready read for the current key and revision releases the page gate. Ordinary list failures without a prior denial preserve the authoritative editor. Controller access restrictions continue to apply after list recovery. `RetailPackageDialog` (`returnFocusTarget`) restores usable triggers on cancel/Escape, falls back to `#retail-packages-heading` when confirmed or unavailable, and returns `null` after workspace epoch replacement; `CustomerAssignmentModal` supports nullable recovery mode and preserves focus across body transitions. Exact-identity completion receipts consume `{ workspaceEpoch, operationId }` once, call background `handleRefresh()` preserving query parameters, and dismiss only confirmed same-presentation editors.
+The page consumes a completion receipt once by exact workspace epoch and
+operation ID, then runs the existing background list refresh against the current
+query. Confirmed writes and observed targets close the matching Shipment and
+presentation session and return focus to `#retail-packages-heading`. Confirmed
+writes with a different current linkage display informational feedback. List
+read failure retains the accepted rows and the confirmed write outcome and
+offers a list read retry. Refresh preserves filters, pagination and manual row
+selection within the accepted read scope.
 
-A settled access block is separate from an unresolved operation. A verified POST
-401 stops requests in that workspace context. A rejected POST 403 settles after
-an authoritative read while write access stays blocked. Reconciliation failures
-retain the POST outcome.
+Opening an editor requires a valid UUID projection on the current accepted
+list revision, matching URL query, committed admission and overlay exclusivity.
+A pending search draft invalidates admission synchronously. List authorization
+denial hides the editor projection and blocks protected requests through
+loading and ordinary errors until a current authorized read is accepted.
+Assignment authentication or authorization failure keeps the controller's
+global access gate closed. Cancel or Escape restores the usable row action,
+with heading fallback when the action is unavailable. Session replacement
+suppresses return focus from the prior workspace.
 
 ### Create and Edit Customer drawers
 

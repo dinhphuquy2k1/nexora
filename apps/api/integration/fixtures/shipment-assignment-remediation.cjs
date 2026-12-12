@@ -5,7 +5,17 @@ const { LogisticsStage } = require("@nexora/shared/shipment");
 
 module.exports = async function verifyAssignmentRemediation(
   t,
-  { db, owner, other, customer, post, command, req },
+  {
+    db,
+    owner,
+    other,
+    customer,
+    post,
+    command,
+    req,
+    restoreRuntime,
+    updateProvider,
+  },
 ) {
   const target = await customer(owner, "Review active assignment");
   const readRows = (rows) =>
@@ -17,6 +27,86 @@ module.exports = async function verifyAssignmentRemediation(
     id,
     expectedCustomerId: customerId,
   });
+
+  await t.test(
+    "canonical provisioning repairs missing assignment grants in the same database",
+    async (context) => {
+      const diagnostic = context.mock.method(console, "error");
+      const trackingCode = "remediation-retained-acl";
+      await updateProvider(trackingCode, trackingCode);
+      const shipment = await db.shipment.findFirstOrThrow({
+        where: { ownerUserId: owner.id, trackingCode },
+      });
+      assert.ok(shipment.sourceIdentityId);
+      assert.equal(shipment.customerId, null);
+      const permission = async () => {
+        const [result] = await db.$queryRaw`
+        SELECT
+          has_column_privilege('nexora_app', 'shipments', 'customer_id', 'UPDATE') AS link,
+          has_column_privilege('nexora_app', 'shipments', 'updated_by_user_id', 'UPDATE') AS actor,
+          has_column_privilege('nexora_app', 'shipments', 'updated_at', 'UPDATE') AS stamp,
+          has_table_privilege('nexora_app', 'shipments', 'UPDATE') AS broad
+      `;
+        return result;
+      };
+      const expectedPrivileges = {
+        link: true,
+        actor: true,
+        stamp: true,
+        broad: false,
+      };
+      assert.deepEqual(await permission(), expectedPrivileges);
+      const assignment = command([entry(shipment)], target.id);
+      try {
+        // Only this integration suite's newly migrated disposable database is affected.
+        await db.$executeRaw`
+        REVOKE UPDATE(customer_id, updated_by_user_id, updated_at)
+        ON public.shipments FROM nexora_app
+      `;
+        assert.deepEqual(await permission(), {
+          link: false,
+          actor: false,
+          stamp: false,
+          broad: false,
+        });
+        const failed = await post(assignment);
+        assert.equal(failed.status, 500);
+        assert.match(failed.requestId, /^[\da-f-]{36}$/i);
+        assert.deepEqual(failed.body, {
+          code: "INTERNAL_ERROR",
+          message: "Lỗi hệ thống",
+          requestId: failed.requestId,
+        });
+        assert.deepEqual(
+          diagnostic.mock.calls
+            .map(({ arguments: [log] }) => JSON.parse(log))
+            .find(({ requestId }) => requestId === failed.requestId),
+          {
+            level: "error",
+            event: "http_error",
+            status: 500,
+            requestId: failed.requestId,
+            errorCode: "P2010",
+            sqlState: "42501",
+          },
+        );
+        assert.deepEqual(await readRows([shipment]), [shipment]);
+      } finally {
+        await restoreRuntime();
+      }
+
+      assert.deepEqual(await permission(), expectedPrivileges);
+      assert.deepEqual(await readRows([shipment]), [shipment]);
+      const restored = await post(assignment);
+      assert.equal(restored.status, 200, JSON.stringify(restored.body));
+      assert.deepEqual(restored.body.results, [
+        { shipmentId: shipment.id, action: "ASSIGNED" },
+      ]);
+      const [linked] = await readRows([shipment]);
+      assert.equal(linked.customerId, target.id);
+      assert.equal(linked.updatedByUserId, owner.id);
+    },
+  );
 
   await t.test(
     "assignment accepts 100 in request order and rejects 101 without writes",

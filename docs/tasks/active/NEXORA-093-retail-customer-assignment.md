@@ -1,0 +1,88 @@
+# NEXORA-093 · Fix Retail Customer Assignment Runtime Failure and Scoped Mutation Recovery
+
+Status: VERIFICATION PENDING
+Capability: IMPLEMENTED
+Verification: PARTIALLY VERIFIED
+
+## Design Review & Reuse Decision
+
+Task ID: NEXORA-093
+Task Reference: docs/tasks/active/NEXORA-093-retail-customer-assignment.md
+Classification: SIGNIFICANT
+Plan revision: rev-2026-12-12-assignment-v2
+Reviewed baseline: ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546
+Design Snapshot: docs/tasks/design-reviews/NEXORA-093-rev-2026-12-12-assignment-v2.md
+Design SHA-256: 8968349f240690df446d111dbd4cf282320722a4412c9481b69576d6a34d5a5c
+
+The [versioned design review](../design-reviews/NEXORA-093-rev-2026-12-12-assignment-v2.md)
+records the reuse audit, domain and transaction boundaries, and test-first plan.
+
+| Component             | Existing implementations                            | Domain owner          | Reuse alternatives                     | Selected approach                                  | Rationale                                        | Risks                                        | Verification                                           |
+| --------------------- | --------------------------------------------------- | --------------------- | -------------------------------------- | -------------------------------------------------- | ------------------------------------------------ | -------------------------------------------- | ------------------------------------------------------ |
+| Assignment and grants | Shipment adapter and Database runtime provisioner   | Shipment and Database | Existing contract or second write path | Existing locked planner, UPDATE and provisioning   | Preserve owner, snapshot and audit semantics     | Missing privileges on retained installations | Signed worker-ingest and restricted-role HTTP fixtures |
+| Runtime diagnostics   | API ErrorFilter and request finish logger           | API transport         | Raw exception or closed projection     | Allowlisted Prisma/SQL diagnostics with request ID | Trace HTTP 500 without private data              | Driver error shape can change                | Central filter test and authenticated 42501 case       |
+| Editor and recovery   | Retail controller, Customer cell and shared Overlay | Retail                | Global operation or UUID-scoped record | Park blocked presentations by Shipment UUID        | Independent recovery and exact receipt ownership | Workspace and modal races                    | Strict Mode, browser and late-result assertions        |
+
+## Domain invariants and Tactical DDD boundaries
+
+Shipment owns the aggregate root and Customer linkage. Customer owns active
+eligibility. The application passes trusted actor and strict command through
+the existing write port. Infrastructure locks owner, Customer and ordered
+Shipment roots before persistence; a fresh same-target command preserves audit
+fields. The API owns the failure envelope. The Retail feature owns recovery
+presentation and treats observations independently from write outcomes.
+
+## Acceptance
+
+- Authenticated restricted-role assignment of an existing provider Shipment with committed linkage and safe error handling.
+- Same-customer completion with no audit change; strict stale and confirmed reassignment behavior.
+- Shipment-local recovery, exact receipt ownership and GET-only reconciliation without mandatory acknowledgement.
+- Stable accepted-list query, filters, page, selection and focus.
+- Exact-source tests, browser and Docker evidence, and independent review disposition.
+
+## Documentation Impact
+
+Documentation Impact: REQUIRED
+
+### Changed facts
+
+Retail admits same-target completion and resumes unresolved operations from
+the affected row. The centralized HTTP filter emits allowlisted diagnostics
+for HTTP 500. Verification adds real restricted-role drift and recovery cases.
+
+### Canonical owners
+
+- docs/architecture/backend.md
+- docs/architecture/frontend.md
+- docs/architecture/reusable-components.md
+- docs/operations/testing.md
+
+### Documentation verification
+
+- pnpm docs:check
+- pnpm preflight:check
+
+## Evidence
+
+| Claim                              | Evidence                                                                                                                                                                                                                                                                                                                                      | Date       | Result |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Baseline                           | Clean main at ff547f0b8f4d4360ca4c6e8f3fd5fe7bc7b38546                                                                                                                                                                                                                                                                                        | 2026-12-12 | PASS   |
+| Same-customer RED                  | Node policy regression failed with same-customer rejection on baseline.                                                                                                                                                                                                                                                                       | 2026-12-12 | FAIL   |
+| Scoped recovery RED                | Chromium controller fixture rejected opening Shipment B when Shipment A was dismissed with an unresolved operation.                                                                                                                                                                                                                           | 2026-12-12 | FAIL   |
+| Diagnostic RED                     | HTTP filter test received the safe response but found no request-correlated diagnostic on baseline.                                                                                                                                                                                                                                           | 2026-12-12 | FAIL   |
+| Canonical Docker baseline          | PostgreSQL 17.11, 21 applied migrations, restricted nexora_app, API image c75480433a3d. An existing provider-backed fixture returned HTTP 200 ASSIGNED and then UNCHANGED with the entire row unchanged.                                                                                                                                      | 2026-12-12 | PASS   |
+| Retained-volume drift reproduction | Deliberately removing the three column grants on an isolated Compose project returned HTTP 500 (request a1a34d13-7b2d-4ed9-82a3-f875c9062d34), with PostgreSQL 42501 and no row change. The same database and existing canonical db-runtime job restored the scoped grants. HTTP 200 followed (request 4cc5cb09-49b6-4fe9-ae4b-62a3b661b2a5). | 2026-12-12 | PASS   |
+| API unit and HTTP filter           | Pinned Node 24.19.0 ran the Shipment assignment and HTTP filter Node tests (29 passes), including safe driver metadata projection.                                                                                                                                                                                                            | 2026-12-12 | PASS   |
+| Restricted-role HTTP integration   | 28 tests on PostgreSQL 17.11 with worker-ingested fixture; forced grant drift logged P2010/42501, canonical reprovision restored exact grants, and the affected row linked on the next explicit request.                                                                                                                                      | 2026-12-12 | PASS   |
+| Focused Retail tests               | 72 Node assertions including same-customer UI admission, access and late receipt fencing.                                                                                                                                                                                                                                                     | 2026-12-12 | PASS   |
+
+## Limitations
+
+The reported installation and its request diagnostics are unavailable. The
+controlled permission failure establishes a reproducible mechanism and verifies
+existing provisioning. It cannot identify the original installation's state.
+The candidate adds safe HTTP diagnostics while preserving assignment semantics
+and runtime grants.
+
+Exact-head hosted and independent review disposition belongs in the pull
+request. Owner review is required if an independent reviewer is unavailable.

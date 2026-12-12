@@ -970,27 +970,27 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
   };
 
   const sampleLinkedShipment = {
-    id: "ship-2",
+    id: "aaaaaaaa-1111-4111-8111-111111111112",
     trackingCode: "SF294810999",
     carrierLabel: "Uniship",
     productName: "Laptop Gaming ASUS ROG Strix",
-    customerId: "cust-1",
+    customerId: "bbbbbbbb-2222-4222-8222-222222222221",
     customer: {
-      id: "cust-1",
+      id: "bbbbbbbb-2222-4222-8222-222222222221",
       code: "KH000125",
       name: "Nguyễn Thị Lan",
     },
   };
 
   const activeCustomerB = {
-    id: "cust-2",
+    id: "bbbbbbbb-2222-4222-8222-222222222222",
     code: "KH000126",
     name: "Trần Hoàng Long",
     status: "ACTIVE",
   };
 
   const inactiveCustomer = {
-    id: "cust-3",
+    id: "bbbbbbbb-2222-4222-8222-222222222223",
     code: "KH000127",
     name: "Lê Thu Hương",
     status: "INACTIVE",
@@ -1064,9 +1064,9 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
     );
 
     const validConfirmation = {
-      shipmentId: "ship-2",
-      expectedCustomerId: "cust-1",
-      targetCustomerId: "cust-2",
+      shipmentId: "aaaaaaaa-1111-4111-8111-111111111112",
+      expectedCustomerId: "bbbbbbbb-2222-4222-8222-222222222221",
+      targetCustomerId: "bbbbbbbb-2222-4222-8222-222222222222",
     };
 
     const inactiveHtml = render(
@@ -1088,9 +1088,9 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
         shipment: sampleLinkedShipment,
         selectedCustomer: inactiveCustomer,
         confirmation: {
-          shipmentId: "ship-2",
-          expectedCustomerId: "cust-1",
-          targetCustomerId: "cust-3",
+          shipmentId: "aaaaaaaa-1111-4111-8111-111111111112",
+          expectedCustomerId: "bbbbbbbb-2222-4222-8222-222222222221",
+          targetCustomerId: "bbbbbbbb-2222-4222-8222-222222222223",
         },
         onConfirmationChange() {},
         picker: React.createElement("div"),
@@ -1157,9 +1157,18 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
 
     // Mismatched targetCustomerId, shipmentId, and expectedCustomerId each immediately disable submit
     for (const staleConfirmation of [
-      { ...validConfirmation, targetCustomerId: "cust-other" },
-      { ...validConfirmation, shipmentId: "ship-other" },
-      { ...validConfirmation, expectedCustomerId: "cust-wrong-expected" },
+      {
+        ...validConfirmation,
+        targetCustomerId: "bbbbbbbb-2222-4222-8222-222222222224",
+      },
+      {
+        ...validConfirmation,
+        shipmentId: "aaaaaaaa-1111-4111-8111-111111111113",
+      },
+      {
+        ...validConfirmation,
+        expectedCustomerId: "bbbbbbbb-2222-4222-8222-222222222225",
+      },
     ]) {
       const staleHtml = render(
         React.createElement(CustomerAssignmentModal, {
@@ -1180,15 +1189,15 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
       React.createElement(CustomerAssignmentModal, {
         shipment: sampleLinkedShipment,
         selectedCustomer: {
-          id: "cust-1",
+          id: "bbbbbbbb-2222-4222-8222-222222222221",
           code: "KH000125",
           name: "Nguyễn Thị Lan",
           status: "ACTIVE",
         },
         confirmation: {
-          shipmentId: "ship-2",
-          expectedCustomerId: "cust-1",
-          targetCustomerId: "cust-1",
+          shipmentId: "aaaaaaaa-1111-4111-8111-111111111112",
+          expectedCustomerId: "bbbbbbbb-2222-4222-8222-222222222221",
+          targetCustomerId: "bbbbbbbb-2222-4222-8222-222222222221",
         },
         onConfirmationChange() {},
         picker: React.createElement("div"),
@@ -1198,9 +1207,14 @@ describe("NEXORA-080 — RetailPackageDialog compact layout & CustomerAssignment
     );
     assert.match(
       sameCustomerHtml,
-      /Kiện hàng này hiện đã được liên kết với khách hàng bạn vừa chọn/,
+      /Kiện hàng đã được liên kết với khách hàng này/,
     );
-    assert.match(sameCustomerHtml, /<button[^>]*disabled=""[^>]*type="submit"/);
+    assert.doesNotMatch(sameCustomerHtml, /type="checkbox"|role="note"/);
+    assert.match(sameCustomerHtml, /type="submit"[^>]*><span>Hoàn tất<\/span>/);
+    assert.doesNotMatch(
+      sameCustomerHtml,
+      /<button[^>]*disabled=""[^>]*type="submit"/,
+    );
   });
 
   it("CustomerAssignmentModal blocks all three inconsistent customer projection states (busy:false, blocked:false) and keeps CustomerCell disabled", () => {

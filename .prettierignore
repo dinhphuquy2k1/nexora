@@ -14,3 +14,6 @@ docs/tasks/design-reviews/NEXORA-041-rev-2026-11-11-m5-r2-v3.md
 
 # NEXORA-085 recovery v2 preserves the handoff's immutable v1 raw digest.
 docs/tasks/design-reviews/NEXORA-085-rev-2026-12-09-table-platform-wp1-v1.md
+
+# NEXORA-093 v2 preserves the pre-code v1 snapshot bytes.
+docs/tasks/design-reviews/NEXORA-093-rev-2026-12-12-assignment-v1.md

@@ -2765,7 +2765,7 @@ export async function verifyRetailBrowser({
     const readyExpr =
       "document.querySelector('[data-read-state]')?.dataset.readState==='ready'";
     const successCountExpr =
-      "[...document.querySelectorAll('[data-toast-message]')].filter(e=>/Đã (gắn|thay đổi) khách hàng/.test(e.textContent)).length";
+      "[...document.querySelectorAll('[data-toast-message]')].filter(e=>/(Gắn|Cập nhật) khách hàng thành công/.test(e.textContent)).length";
     const lan = "00000000-0000-4000-8000-000000000125";
     const long = "00000000-0000-4000-8000-000000000126";
     const assignRow0Sel = `${row0Prefix} [data-column=customer] button`;
@@ -3191,7 +3191,7 @@ export async function verifyRetailBrowser({
       "document.querySelector('[data-read-state]')?.dataset.readState==='ready'",
     );
 
-    // INT09 unknown outcome -> explicit acknowledgement -> fresh GET -> refresh without success toast
+    // INT09 target observed after a lost response settles with one detail read.
     await pickerPointer(send, evaluate, pencilRow1Sel);
     await until("!!document.querySelector('dialog[open]')");
     await selectPickerCustomer(
@@ -3209,32 +3209,21 @@ export async function verifyRetailBrowser({
     );
     const readsBeforeInt09 = await evaluate(getCountExpr);
     const toastBeforeInt09 = await evaluate(successCountExpr);
+    const listBeforeInt09 = await evaluate(listCountExpr);
     await clickDialogButton("Thay đổi khách hàng");
-    await until(
-      "[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Đã kiểm tra')",
-    );
-    assert.equal(
-      await evaluate("window.__retailFixture.assignmentCalls.length"),
-      assignsBeforeInt09 + 1,
-      "INT09 unknown write must never auto-retry POST",
-    );
-    assert.equal(await evaluate(getCountExpr), readsBeforeInt09 + 1);
-    assert.equal(await evaluate(successCountExpr), toastBeforeInt09);
-    const listBeforeAck = await evaluate(listCountExpr);
-    await clickDialogButton("Đã kiểm tra");
-    await until(`${listCountExpr} === ${listBeforeAck + 1} && ${readyExpr} &&
+    await until(`!document.querySelector('dialog[open]') && ${listCountExpr} === ${listBeforeInt09 + 1} && ${readyExpr} &&
       document.querySelector(${JSON.stringify(row1Prefix + " [data-column=customer]")})?.textContent.includes('Phạm Minh Anh')`);
-    assert.equal(await evaluate(getCountExpr), readsBeforeInt09 + 2);
+    assert.equal(await evaluate(getCountExpr), readsBeforeInt09 + 1);
     assert.equal(await evaluate(postCountExpr), assignsBeforeInt09 + 1);
     assert.equal(await evaluate(successCountExpr), toastBeforeInt09);
     assert.equal(
-      await evaluate("!!document.querySelector('dialog[open]')"),
-      true,
+      await evaluate(
+        "!!document.querySelector('[data-assignment-notice=unresolved]')",
+      ),
+      false,
     );
-    await clickDialogButton("Hủy");
-    await until("!document.querySelector('dialog[open]')");
 
-    // INT10 shipment=null GET 404 recovery + closed notice + resume + GET 200 + terminal POST 403
+    // INT10 confirmed write, unavailable detail and Shipment-local retry.
     const row2AssignSel = `${row2Prefix} [data-column=customer] button`;
     await pickerPointer(send, evaluate, row2AssignSel);
     await until("!!document.querySelector('dialog[open]')");
@@ -3249,9 +3238,21 @@ export async function verifyRetailBrowser({
     );
     await clickDialogButton("Đóng");
     await until(
-      "!document.querySelector('dialog[open]') && !!document.querySelector('[data-assignment-notice=\"unresolved\"]')",
+      `!document.querySelector('dialog[open]') && document.querySelector(${JSON.stringify(row2AssignSel)})?.textContent.includes('Kiểm tra cập nhật')`,
     );
-    // INT12: Detail drawer opens when unresolved recovery is closed, and blocks resume while detail is open!
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('[data-assignment-notice=unresolved]')",
+      ),
+      false,
+    );
+    await pickerPointer(send, evaluate, pencilRow1Sel);
+    await until(
+      "!!document.querySelector('dialog[open] [data-assignment-mode=reassign]')",
+    );
+    await key("Escape");
+    await until("!document.querySelector('dialog[open]')");
+    // INT12 detail and assignment remain mutually exclusive.
     await pickerPointer(
       send,
       evaluate,
@@ -3262,20 +3263,16 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate(
-        "document.querySelector('[data-assignment-notice=\"unresolved\"] button').disabled",
+        `document.querySelector(${JSON.stringify(row2AssignSel)}).disabled`,
       ),
       true,
       "INT12 open detail drawer blocks assignment resume",
     );
     await key("Escape");
     await until("!document.querySelector('dialog[open]')");
-    await pickerPointer(
-      send,
-      evaluate,
-      '[data-assignment-notice="unresolved"] button',
-    );
+    await pickerPointer(send, evaluate, row2AssignSel);
     await until(
-      "!!document.querySelector('dialog[open] [data-assignment-mode=\"recovery\"]')",
+      `!!document.querySelector('dialog[open] [data-assignment-mode="recovery"]')`,
     );
     await clickDialogButton("Tải lại dữ liệu");
     await until("!document.querySelector('dialog[open]')");
@@ -3846,7 +3843,7 @@ export async function verifyRetailAssignmentE2E({
   const command = (shipment, customer, original) => ({
     customerId: customer.id,
     shipments: [{ id: shipment.id, expectedCustomerId: original }],
-    confirmReassignment: original !== null,
+    confirmReassignment: original !== null && original !== customer.id,
   });
   const phase = (name) => checks.step("RETAIL_ASSIGNMENT_" + name);
   const record = (name, state, ui) => {
@@ -3935,6 +3932,7 @@ export async function verifyRetailAssignmentE2E({
               action: admitted.action,
             },
           ]);
+        if (admitted.action === "UNCHANGED") assert.equal(body.updatedCount, 0);
         if (admitted.code) assert.equal(body.code, admitted.code);
         if (admitted.drop) {
           admitted.drop();
@@ -4119,7 +4117,6 @@ export async function verifyRetailAssignmentE2E({
   }
   const countRead = (path) =>
     reads.filter(({ url }) => url.pathname === path).length;
-  const clickAck = () => pointer("dialog[open] button[data-e2e-ack]");
   const detailPath = (shipment) => "/api/shipments/" + shipment.id;
   await send("Network.enable");
   socket.addEventListener("message", listener);
@@ -4172,6 +4169,33 @@ export async function verifyRetailAssignmentE2E({
       headingFocused: true,
       persistedAfterReload: true,
     });
+
+    phase("E2E07");
+    await open(s1, true);
+    await searchPicker(a);
+    await until(`document.querySelector(${JSON.stringify(submit)})?.textContent.includes('Hoàn tất') &&
+      !document.querySelector(${JSON.stringify(submit)}).disabled &&
+      !document.querySelector('dialog[open] input[type=checkbox], dialog[open] [role=note]')`);
+    await mutate(
+      {
+        scenario: "E2E07",
+        body: command(s1, a, a.id),
+        status: 200,
+        action: "UNCHANGED",
+      },
+      () => pointer(submit),
+    );
+    await until("!document.querySelector('dialog[open]')");
+    await shown(s1, a);
+    assert.deepEqual(assertState(s1, a.id), assigned);
+    assert.equal(await evaluate("location.search"), query);
+    assert.equal(
+      await evaluate(
+        "!!document.querySelector('[data-assignment-notice=unresolved]')",
+      ),
+      false,
+    );
+    record("E2E07", assigned, { unchangedAudit: true, modalClosed: true });
 
     phase("E2E02");
     assert.deepEqual(assertState(s1, a.id), assigned);
@@ -4342,6 +4366,7 @@ export async function verifyRetailAssignmentE2E({
     })()`);
     assert.equal(footer, true);
     const beforeLossReads = countRead(detailPath(s3));
+    const beforeLossList = countRead("/api/shipments");
     await evaluate(`(() => {
       const selector = '[data-toast-id^="shipment-assignment-"]';
       const ids = new Set();
@@ -4386,38 +4411,28 @@ export async function verifyRetailAssignmentE2E({
       () => countRead(detailPath(s3)) > beforeLossReads,
       "initial reconciliation GET",
     );
+    await until("!document.querySelector('dialog[open]')");
     await until(
-      `[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent.trim()==='Đã kiểm tra')`,
+      () => countRead("/api/shipments") === beforeLossList + 1,
+      "the automatic receipt refreshes the list once",
     );
-    const beforeAck = countRead(detailPath(s3));
-    const beforeAckList = countRead("/api/shipments");
-    await evaluate(
-      `[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent.trim()==='Đã kiểm tra').setAttribute('data-e2e-ack','');true`,
-    );
-    await clickAck();
-    await until(
-      () =>
-        countRead(detailPath(s3)) === beforeAck + 1 &&
-        countRead("/api/shipments") === beforeAckList + 1,
-      "acknowledgement fresh GET and list refresh",
-    );
+    assert.equal(countRead(detailPath(s3)), beforeLossReads + 1);
     assert.deepEqual(assertState(s3, a.id), committed);
-    await closeEditor();
     await send("Emulation.clearDeviceMetricsOverride");
     await shown(s3, a);
-    const successToastCount = await evaluate("window.__assignmentToastCount()");
-    assert.equal(successToastCount, 0);
+    const noticeCount = await evaluate("window.__assignmentToastCount()");
+    assert.equal(noticeCount, 1);
     record("E2E06", committed, {
       committedBeforeInterruption: true,
       transportFailureObserved: true,
-      unknownAcknowledged: true,
-      freshGetCount: countRead(detailPath(s3)) - beforeAck,
-      listRefreshCount: countRead("/api/shipments") - beforeAckList,
-      successToastCount,
+      targetObserved: true,
+      freshGetCount: countRead(detailPath(s3)) - beforeLossReads,
+      listRefreshCount: countRead("/api/shipments") - beforeLossList,
+      noticeCount,
     });
     if (failure) throw failure;
     assert.deepEqual(runtimeErrors, []);
-    assert.equal(attempts, 7);
+    assert.equal(attempts, 8);
     evidence = {
       checkout: process.env.GITHUB_SHA ?? null,
       prHead: process.env.NEXORA_PR_HEAD ?? null,
