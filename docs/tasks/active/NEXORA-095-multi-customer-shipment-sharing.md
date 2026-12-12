@@ -136,12 +136,18 @@ Retail and Customer share the same modal, controls, preview and draft. The
 new exact Shipment filters are additive. This task retains owner visual
 acceptance after automated testing.
 
-| Verification              | Round 3 evidence                                                                                                                                                                                                                                                                                                |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reference fixture         | 6/63/29 Retail totals and 10 Customer groups with 47 shipments, including zero. Both modes were checked in Chromium at native 200% and 400% zoom.                                                                                                                                                               |
-| Authenticated application | The disposable browser journey passed on both routes, including cross-page selection, known-zero Customer, all/mixed Retail scope and row Share.                                                                                                                                                                |
-| Shipment database         | Restricted-role HTTP/PostgreSQL verifies exact customer filtering, hidden and foreign cases, literal search and deterministic pages. The first run rejected an incomplete hidden-row fixture. The next run encountered the existing performance limit under concurrent local checks. A serial run passed 27/27. |
-| Final checkout            | Exact-source build, screenshot archives and hosted gate results are recorded in the PR.                                                                                                                                                                                                                         |
+## Evidence
+
+| Claim                     | Evidence                                                                                                                                                                             | Date       | Result |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Reference fixture         | Chromium verified 6/63/29 Retail totals and 10 Customer groups with 47 shipments, including zero. Both modes passed native 200% and 400% zoom.                                       | 2026-12-12 | PASS   |
+| Authenticated application | The disposable browser journey passed on both routes, including cross-page selection, known-zero Customer, all/mixed Retail scope and row Share.                                     | 2026-12-12 | PASS   |
+| Shipment database         | Restricted-role HTTP/PostgreSQL verifies exact customer filtering, hidden and foreign cases, literal search and deterministic pages. The focused suite passed 27/27 on a serial run. | 2026-12-12 | PASS   |
+| Workspace quality         | `pnpm quality` passed 1,356 tests with no failures, typecheck and production build.                                                                                                  | 2026-12-12 | PASS   |
+
+The first database run rejected an incomplete hidden-row fixture. The second
+hit the existing performance limit during concurrent local checks. The final
+screenshot archives and hosted gate results are recorded in PR #92.
 
 ## Review
 
