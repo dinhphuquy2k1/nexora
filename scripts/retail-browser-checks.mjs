@@ -3887,6 +3887,7 @@ export async function verifyRetailAssignmentE2E({
   const reads = [];
   const runtimeErrors = [];
   const transportFailures = new Set();
+  const cancelledRequests = new Set();
   const scenarios = {};
   const started = performance.now();
   let expected, admitted, failure, interruptedRequest;
@@ -3947,8 +3948,11 @@ export async function verifyRetailAssignmentE2E({
         message.params.type === "error")
     )
       runtimeErrors.push(message.method);
-    if (message.method === "Network.loadingFailed")
+    if (message.method === "Network.loadingFailed") {
       transportFailures.add(message.params.requestId);
+      if (message.params.canceled)
+        cancelledRequests.add(message.params.requestId);
+    }
     if (message.method === "Network.responseReceived") {
       const { response, type } = message.params;
       const url = new URL(response.url);
@@ -4017,7 +4021,19 @@ export async function verifyRetailAssignmentE2E({
         });
         admitted = undefined;
       } else if (["GET", "HEAD", "OPTIONS"].includes(request.method)) {
-        await send("Fetch.continueRequest", { requestId });
+        try {
+          await send("Fetch.continueRequest", { requestId });
+        } catch (error) {
+          // Navigation and the picker can cancel an obsolete read while CDP
+          // is resuming it. Keep every mutation under strict interception.
+          if (
+            !(error instanceof Error) ||
+            !error.message.includes("Invalid InterceptionId")
+          )
+            throw error;
+          if (!cancelledRequests.has(p.networkId)) await delay(200);
+          if (!cancelledRequests.has(p.networkId)) throw error;
+        }
       } else {
         attempts++;
         assert.equal(url.origin, baseUrl);

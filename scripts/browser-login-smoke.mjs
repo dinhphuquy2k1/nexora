@@ -470,9 +470,18 @@ try {
       const operation = pending.get(message.id);
       if (operation) {
         pending.delete(message.id);
-        if (message.error)
-          operation.reject(new Error("Browser command failed"));
-        else operation.resolve(message.result);
+        if (message.error) {
+          const invalidInterceptionId = /^Invalid InterceptionId\.?$/.test(
+            message.error.message,
+          );
+          operation.reject(
+            new Error(
+              invalidInterceptionId
+                ? "Invalid InterceptionId"
+                : "Browser command failed",
+            ),
+          );
+        } else operation.resolve(message.result);
       }
     }
     if (message.method === "Network.requestWillBeSentExtraInfo") {
