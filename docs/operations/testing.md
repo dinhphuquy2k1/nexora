@@ -2359,3 +2359,29 @@ contrast, keeping decorative probes separate from native state and
 keyboard checks. Carrier truncation keeps the full DOM label and title.
 Chromium's accessibility tree documents native states and semantics.
 Manual assistive-technology verification is separate.
+
+### NEXORA-095 Shipment Sharing reference workflow
+
+After the frozen install and workspace package builds, bundle the isolated
+fixture with the Retail fixture builder and run the Chromium checks:
+
+```sh
+node scripts/build-retail-fixture.mjs artifacts/shipment-sharing-fixture apps/web/test/fixtures/shipment-sharing-entry.tsx
+node scripts/shipment-sharing-browser-checks.mjs
+```
+
+The fixture mounts the existing Retail page with synthetic cross-page
+selection, a bounded preview provider and test result data. The existing
+CustomerPicker and Shipment Assignment SDK run against an isolated browser
+transport fixture. The runner checks fixed, all and mixed scope counts,
+confirmation and undo, customers with identical names, bounded preview
+and pagination, draft-only bulk edits, explicit save, preserved custom
+expiry, per-customer results, clipboard outcome, retry and focus. It stores
+viewport screenshots under ignored `artifacts/shipment-sharing-browser`.
+Production continues to render a disabled Share button.
+
+The Web Node tests exercise reuse matching, Vietnam expiry and assignment
+batch boundaries and outcomes. The unchanged restricted-role Shipment
+integration suite verifies the actual Assignment API, lock ordering, stale
+and no-op behavior, owner isolation and rollback. The reference result
+fixture supplies no evidence of production link issuance or public access.

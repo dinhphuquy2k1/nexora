@@ -1127,6 +1127,18 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   max-width: calc(100vw - 32px);
   border-color: var(--color-border-subtle);
 }
+.packageOverlay.packageOverlaySharing[open] {
+  width: min(840px, calc(100vw - var(--space-4)));
+  max-width: calc(100vw - var(--space-4));
+}
+.packageOverlaySharing::backdrop {
+  backdrop-filter: blur(2px);
+}
+@media (max-height: 250px) {
+  .packageOverlay.packageOverlaySharing[open] {
+    max-height: calc(100dvh - var(--space-2));
+  }
+}
 .formGroup > :is(input, select) {
   width: 100%;
 }

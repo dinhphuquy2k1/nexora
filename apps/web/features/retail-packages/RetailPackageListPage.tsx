@@ -70,6 +70,12 @@ import styles from "./retail-packages.module.css";
 export interface RetailPackageListPageProps {
   api?: ShipmentApi;
   initialSearch?: string;
+  /** Available only when the caller owns authoritative sharing data and issuance. */
+  renderShareSession?: (selection: {
+    ids: readonly string[];
+    onClose: () => void;
+    onAssignmentsSettled: () => void;
+  }) => React.ReactNode;
 }
 
 const TAB_ICONS: Record<RetailTabKey, React.ReactNode> = {
@@ -106,6 +112,7 @@ const RETAIL_TAB_ITEMS: readonly TabBarItem<RetailTabKey>[] = STATUS_TABS.map(
 export function RetailPackageListPage({
   api = shipmentApi,
   initialSearch = "",
+  renderShareSession,
 }: RetailPackageListPageProps) {
   const { query, invalid, change, navigationError } =
     useRetailQuery(initialSearch);
@@ -121,9 +128,16 @@ export function RetailPackageListPage({
     [detailRevision, setDetailRevision] = useState(0);
 
   const assignment = useShipmentCustomerAssignment({ api });
+  const [shareSession, setShareSession] = useState<{
+    ids: readonly string[];
+    epoch: number;
+    api: ShipmentApi;
+  } | null>(null);
   const requiredReadRevision = useRef(0);
   const selectionAdmissionRef = useRef<object | null>(null);
-  const overlayReservationRef = useRef<"assignment" | "detail" | null>(null);
+  const overlayReservationRef = useRef<
+    "assignment" | "detail" | "share" | null
+  >(null);
   const committedAdmissionRef = useRef<{
     workspaceEpoch: number;
     queryCanonical: string | null;
@@ -439,6 +453,69 @@ export function RetailPackageListPage({
     );
   }, [currentEpoch, api]);
 
+  if (
+    shareSession &&
+    (shareSession.epoch !== currentEpoch ||
+      shareSession.api !== api ||
+      listAccessDenied ||
+      !renderShareSession)
+  ) {
+    if (overlayReservationRef.current === "share")
+      overlayReservationRef.current = null;
+    setShareSession(null);
+  }
+  const canAcceptShare =
+    Boolean(renderShareSession) &&
+    totalSelectedCount > 0 &&
+    !navigationError &&
+    selectionEnabled &&
+    !listAccessDenied &&
+    searchDraft === query.search &&
+    !assignment.isOpen &&
+    assignment.completion === null &&
+    detail === null &&
+    shareSession === null;
+
+  function openShareSession(trigger: HTMLButtonElement) {
+    if (
+      !canAcceptShare ||
+      !selectionAdmission ||
+      selectionAdmissionRef.current !== selectionAdmission ||
+      latestSearchDraft.current !== query.search ||
+      selectionAdmission.revision < requiredReadRevision.current ||
+      !canRequestAssignment() ||
+      overlayReservationRef.current !== null ||
+      !trigger.isConnected ||
+      trigger.disabled ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    try {
+      if (
+        tryRetailQueryString(
+          parseRetailQuery(new URLSearchParams(window.location.search)),
+        ) !== canonicalQuery
+      )
+        return;
+    } catch {
+      return;
+    }
+    const ids = Object.entries(rowSelection)
+      .filter(([, selected]) => selected)
+      .map(([id]) => id);
+    if (ids.length === 0) return;
+    overlayReservationRef.current = "share";
+    committedAdmissionRef.current = null;
+    closeCustomerMenu();
+    setShareSession({ ids, epoch: currentEpoch, api });
+  }
+
+  function closeShareSession() {
+    if (overlayReservationRef.current === "share")
+      overlayReservationRef.current = null;
+    setShareSession(null);
+  }
+
   const canAcceptNewAssignment =
     !navigationError &&
     hasAuthorizedReadyRead &&
@@ -447,6 +524,7 @@ export function RetailPackageListPage({
     visibility.customer !== false &&
     !assignment.isOpen &&
     detail === null &&
+    shareSession === null &&
     !assignment.blocked &&
     assignment.completion === null;
 
@@ -581,11 +659,7 @@ export function RetailPackageListPage({
 
   const handleOpenDetail = useCallback(
     (row: RetailRow) => {
-      if (
-        assignment.isOpen ||
-        overlayReservationRef.current === "assignment" ||
-        overlayReservationRef.current === "detail"
-      ) {
+      if (assignment.isOpen || overlayReservationRef.current !== null) {
         return;
       }
       committedAdmissionRef.current = null;
@@ -780,10 +854,21 @@ export function RetailPackageListPage({
             <Button
               variant="secondary"
               className={styles.sharePlaceholder}
-              disabled
+              disabled={!canAcceptShare}
               data-retail-bulk-action="share"
-              aria-describedby={bulkUnavailableId}
-              title="Chia sẻ kiện hàng chưa khả dụng"
+              aria-describedby={
+                renderShareSession ? undefined : bulkUnavailableId
+              }
+              title={
+                renderShareSession
+                  ? undefined
+                  : "Chia sẻ kiện hàng chưa khả dụng"
+              }
+              onClick={
+                renderShareSession
+                  ? (event) => openShareSession(event.currentTarget)
+                  : undefined
+              }
             >
               <Share2 aria-hidden="true" />
               {shareLabel}
@@ -1055,6 +1140,12 @@ export function RetailPackageListPage({
           }}
         />
       )}
+      {shareSession &&
+        renderShareSession?.({
+          ids: shareSession.ids,
+          onClose: closeShareSession,
+          onAssignmentsSettled: handleRefresh,
+        })}
       {detail && (
         <PackageDetailDrawer
           key={`${detail}:${detailRevision}`}

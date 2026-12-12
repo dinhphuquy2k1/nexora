@@ -2,11 +2,12 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Overlay } from "@nexora/ui";
 import styles from "./retail-packages.module.css";
-export type RetailPackageDialogSize = "detail" | "compact";
+export type RetailPackageDialogSize = "detail" | "compact" | "sharing";
 
 const DIALOG_OVERLAY_CLASS: Record<RetailPackageDialogSize, string> = {
   detail: styles.packageOverlay,
   compact: `${styles.packageOverlay} ${styles.packageOverlayCompact}`,
+  sharing: `${styles.packageOverlay} ${styles.packageOverlaySharing}`,
 };
 
 function isFocusableReturnTarget(element: HTMLElement): boolean {

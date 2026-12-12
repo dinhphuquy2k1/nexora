@@ -809,3 +809,30 @@ the full label if truncated. The internal Shipment–Carrier Connection link
 is absent from the list projection, so the Retail list has no authoritative
 account display name. [NEXORA-093](../tasks/active/NEXORA-093-shipment-carrier-account-projection.md)
 tracks the owner-scoped read contract.
+
+### Multi-Customer Shipment Sharing reference workflow — NEXORA-095
+
+The Retail feature can accept an explicit sharing workflow from its caller.
+Admission uses the active Workspace epoch, accepted list query and revision,
+and a distinct overlay reservation. It captures all checked Shipment IDs
+across pages and keeps the existing Retail selection when the modal closes.
+Production supplies no sharing workflow because selected-ID resolution,
+Customer-scoped counts and previews, share inventory, issuance and public
+tracking are unavailable. One fully linked Customer remains the separate
+single-customer route.
+
+The sharing feature owns a modal-local draft and uses one Retail dialog
+for configure, unassigned resolution and results. Scope, counts and reuse
+predictions derive from the selected IDs, resolved Customer UUIDs and eligible
+counts supplied by the caller. Dynamic preview is bounded and read on demand.
+Expiry uses Vietnam end of day for custom dates. Link candidates contain
+metadata and the preview recomputes exact matches when scope, visibility or
+expiry changes.
+
+Unassigned resolution uses the existing CustomerPicker and Shipment Assignment
+SDK. It saves expected-null commands grouped by target Customer in sequential
+batches of up to 100 Shipment UUIDs. Confirmed writes are retained when another
+batch fails. Bounded owner-scoped reads reconcile conflict or ambiguous
+responses. Unconfirmed transport outcomes remain guarded, and the workflow
+does not replay writes. The isolated browser fixture can present result and
+clipboard behavior with synthetic data. Production has no share issuer.
