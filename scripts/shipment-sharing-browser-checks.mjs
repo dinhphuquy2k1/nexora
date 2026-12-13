@@ -155,15 +155,145 @@ try {
       mobile: false,
     });
   }
-  async function escape() {
+  async function key(key, code, windowsVirtualKeyCode, modifiers) {
     for (const type of ["keyDown", "keyUp"]) {
       await send("Input.dispatchKeyEvent", {
         type,
-        key: "Escape",
-        code: "Escape",
-        windowsVirtualKeyCode: 27,
+        key,
+        code,
+        windowsVirtualKeyCode,
+        modifiers,
       });
     }
+  }
+  const escape = () => key("Escape", "Escape", 27);
+  const discard = "[role=alertdialog]";
+  const scrollBody = "dialog [aria-busy]";
+  async function clickPoint({ x, y }) {
+    for (const type of ["mousePressed", "mouseReleased"])
+      await send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
+  }
+  async function backdrop() {
+    await clickPoint(
+      await evaluate(`(() => {
+        const box = document.querySelector("dialog[open]").getBoundingClientRect();
+        return {x: Math.floor(box.left / 2), y: Math.floor(box.top + box.height / 2)};
+      })()`),
+    );
+  }
+  async function assignBulk() {
+    const picker = '[aria-label="Mở Chọn khách hàng áp dụng"]';
+    await pointer(picker);
+    await until("document.querySelector('[role=option] [data-customer-id]')");
+    await pointer(
+      '[role=option]:has([data-customer-id="00000000-0000-4000-8000-000000000125"])',
+    );
+    await clickText("Áp dụng");
+    await until(has("4/4"));
+  }
+  async function confirmationFits() {
+    const panel = await evaluate(`(() => {
+      const node = document.querySelector("[role=alertdialog]");
+      const rect = node.getBoundingClientRect();
+      const outer = node.closest("dialog").getBoundingClientRect();
+      const title = document.getElementById(node.getAttribute("aria-labelledby"));
+      const description = document.getElementById(node.getAttribute("aria-describedby"));
+      const viewport = rect.x >= 0 && rect.y >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      const inDialog = rect.y >= outer.y && rect.bottom <= outer.bottom && rect.x >= outer.x && rect.right <= outer.right;
+      return {viewport,inDialog,wrap:node.scrollWidth <= node.clientWidth, nativeDialogs:document.querySelectorAll("dialog[open]").length,
+        noNestedScroll:node.scrollHeight <= node.clientHeight + 1,
+        safeButtons:[...node.querySelectorAll("button")].every(button => button.getBoundingClientRect().bottom <= rect.bottom),
+        geometry: {width:innerWidth, height:innerHeight, panel:rect.toJSON(), overlay:outer.toJSON()},
+        title:title?.textContent.trim(), description:description?.textContent.trim()};
+    })()`);
+    const { geometry, ...checks } = panel;
+    assert.deepEqual(
+      checks,
+      {
+        viewport: true,
+        inDialog: true,
+        wrap: true,
+        nativeDialogs: 1,
+        noNestedScroll: true,
+        safeButtons: true,
+        title: "Hủy thay đổi chưa lưu?",
+        description:
+          "Bạn đã chọn khách hàng cho 4 kiện hàng nhưng chưa lưu. Những lựa chọn này sẽ bị mất.",
+      },
+      JSON.stringify(geometry),
+    );
+  }
+  async function verifyConfigurationDismissal(trigger, retail) {
+    await viewport(1366, 520);
+    const requests = await evaluate(
+      "[window.__sharingFixture.postCalls.length, window.__sharingFixture.issueCalls.length]",
+    );
+    const cases = [
+      ["initial", "x", 0],
+      ["expiry", "cancel", 1],
+      ["visibility", "x", 0.5],
+      ["inclusion", "escape", 0],
+      [retail ? "scope" : "expiry", "backdrop", 0.5],
+    ];
+    for (const [change, method, fraction] of cases) {
+      await pointer(trigger);
+      await until("document.querySelector('[data-sharing-summary]')");
+      if (change === "expiry" || change === "visibility")
+        await clickText("Tùy chỉnh");
+      if (change === "expiry") await clickText("7 ngày");
+      if (change === "visibility") {
+        const product = "dialog fieldset input[data-check-visibility]";
+        await until(`(() => {
+          const label = [...document.querySelectorAll("dialog fieldset label")]
+            .find(node => node.textContent.trim() === "Tên sản phẩm");
+          const checkbox = label?.querySelector("input");
+          checkbox?.setAttribute("data-check-visibility", "");
+          return checkbox?.checked;
+        })()`);
+        await pointer(product);
+        await until(
+          `document.querySelector(${JSON.stringify(product)})?.checked === false`,
+        );
+      }
+      if (change === "scope")
+        await clickText("Toàn bộ kiện", '[aria-label="Phạm vi chung"]');
+      if (change === "inclusion")
+        await pointer("dialog [data-share-customer] input[type=checkbox]");
+      const [offset, max] = await evaluate(`(() => {
+        const body = document.querySelector(${JSON.stringify(scrollBody)});
+        const max = body.scrollHeight - body.clientHeight;
+        body.scrollTop = max * ${fraction};
+        return [body.scrollTop, max];
+      })()`);
+      if (fraction > 0)
+        assert.ok(max > 0 && Math.abs(offset - max * fraction) <= 1);
+      if (method === "x") await pointer('button[aria-label="Đóng chia sẻ"]');
+      if (method === "cancel") await clickText("Hủy", "dialog footer");
+      if (method === "escape") await escape();
+      if (method === "backdrop") await backdrop();
+      await until("!document.querySelector('dialog[open]')");
+      await until(`document.activeElement.matches(${JSON.stringify(trigger)})`);
+      if (retail)
+        assert.equal(
+          await evaluate(
+            "document.querySelector('[data-retail-selected-count]').dataset.retailSelectedCount",
+          ),
+          "10",
+        );
+    }
+    assert.deepEqual(
+      await evaluate(
+        "[window.__sharingFixture.postCalls.length, window.__sharingFixture.issueCalls.length]",
+      ),
+      requests,
+    );
+    await viewport(1366, 768);
   }
   async function clickRow(index) {
     const id = await evaluate(`window.__sharingFixture.initialIds[${index}]`);
@@ -172,9 +302,10 @@ try {
     await pointer(checkbox);
   }
   async function openJourney() {
+    const previous = await evaluate("performance.timeOrigin");
     await send("Page.navigate", { url: `${origin}/?pageSize=10` });
     await until(
-      "window.__sharingFixture && document.querySelector('[data-read-state=ready]')",
+      `performance.timeOrigin !== ${previous} && window.__sharingFixture && document.querySelector('[data-read-state=ready]')`,
     );
     assert.equal(
       await evaluate(
@@ -346,24 +477,155 @@ try {
     `document.querySelector(${JSON.stringify(input("Ngày hết hạn tại Việt Nam"))}).scrollIntoView({block:"center"}); true`,
   );
   await screenshot("09-custom");
+  await clickText("Hủy", "dialog footer");
+  await until("!document.querySelector('dialog[open]')");
+  await until("document.activeElement.dataset.retailBulkAction === 'share'");
+  assert.equal(await evaluate("window.__sharingFixture.postCalls.length"), 0);
+  assert.equal(
+    await evaluate(
+      "document.querySelector('[data-retail-selected-count]').dataset.retailSelectedCount",
+    ),
+    "10",
+  );
+  await pointer('[data-retail-bulk-action="share"]');
+  await until(has("Sẽ chia sẻ 6 kiện", "[data-sharing-summary]"));
+  await clickText("Tùy chỉnh");
+  await clickText("Tùy chỉnh", '[role=group][aria-label="Thời hạn hiệu lực"]');
+  await enter(input("Ngày hết hạn tại Việt Nam"), "2027-01-11");
   await clickText("Xử lý ngay");
   await until(has("0/4"));
   await screenshot("10-unlinked");
   await pointer(input("Chọn tất cả kiện chưa liên kết"));
   await until(has("Đã chọn 4 kiện"));
   await screenshot("11-bulk");
-  const picker = '[aria-label="Mở Chọn khách hàng áp dụng"]';
-  await pointer(picker);
-  await until("document.querySelector('[role=option] [data-customer-id]')");
-  await pointer(
-    '[role=option]:has([data-customer-id="00000000-0000-4000-8000-000000000125"])',
-  );
-  await clickText("Áp dụng");
-  await until(has("4/4"));
+  await clickText("Quay lại chia sẻ");
+  await until(has("23:59"));
+  for (const close of [
+    () => pointer('button[aria-label="Đóng chia sẻ"]'),
+    escape,
+    backdrop,
+  ]) {
+    await clickText("Xử lý ngay");
+    await until(has("0/4"));
+    await close();
+    await until("!document.querySelector('dialog[open]')");
+    await until("document.activeElement.dataset.retailBulkAction === 'share'");
+    await pointer('[data-retail-bulk-action="share"]');
+    await until(has("Sẽ chia sẻ 6 kiện", "[data-sharing-summary]"));
+  }
+  await clickText("Tùy chỉnh");
+  await clickText("Tùy chỉnh", '[role=group][aria-label="Thời hạn hiệu lực"]');
+  await enter(input("Ngày hết hạn tại Việt Nam"), "2027-01-11");
+  await clickText("Xử lý ngay");
+  await pointer(input("Chọn tất cả kiện chưa liên kết"));
+  await assignBulk();
   assert.equal(await evaluate("window.__sharingFixture.postCalls.length"), 0);
   await clickText("Quay lại chia sẻ");
-  await until(has("Bỏ các lựa chọn gắn khách hàng chưa lưu"));
-  await clickText("Hủy thay đổi");
+  await until(has("Hủy thay đổi chưa lưu?", discard));
+  await confirmationFits();
+  await clickText("Tiếp tục chỉnh sửa", discard);
+  await until(
+    "document.activeElement.textContent.trim() === 'Quay lại chia sẻ'",
+  );
+  await viewport(1366, 430);
+  const assignmentLayout = `(() => {
+    const body = document.querySelector(${JSON.stringify(scrollBody)});
+    const dialog = body.closest("dialog");
+    return { scroll:body.scrollTop, maximum:body.scrollHeight - body.clientHeight,
+      header:dialog.querySelector("header").getBoundingClientRect().toJSON(),
+      footer:dialog.querySelector("footer").getBoundingClientRect().toJSON() };
+  })()`;
+  await evaluate(
+    `document.querySelector(${JSON.stringify(scrollBody)}).scrollTop = 99999; true`,
+  );
+  const atBottom = await evaluate(assignmentLayout);
+  assert.ok(atBottom.scroll > 0 && atBottom.scroll === atBottom.maximum);
+  await clickText("Quay lại", "dialog footer");
+  await until(has("Hủy thay đổi chưa lưu?", discard));
+  await confirmationFits();
+  assert.deepEqual(await evaluate(assignmentLayout), atBottom);
+  const focusedLabel = "document.activeElement.textContent.trim()";
+  await until(`${focusedLabel} === 'Tiếp tục chỉnh sửa'`);
+  assert.equal(
+    await evaluate(
+      "getComputedStyle(document.querySelector('dialog [data-toast-viewport=modal]')).visibility",
+    ),
+    "hidden",
+  );
+  for (const [modifiers, expected] of [
+    [8, "Hủy thay đổi"],
+    [0, "Tiếp tục chỉnh sửa"],
+    [0, "Hủy thay đổi"],
+    [0, "Tiếp tục chỉnh sửa"],
+  ]) {
+    await key("Tab", "Tab", 9, modifiers);
+    await until(`${focusedLabel} === ${JSON.stringify(expected)}`);
+  }
+  const headerClose = await evaluate(`(() => {
+    const button = document.querySelector('button[aria-label="Đóng chia sẻ"]');
+    const box = button.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    return {x,y,clickThrough:button.contains(document.elementFromPoint(x,y)),inert:!!button.closest("[inert]")};
+  })()`);
+  assert.equal(headerClose.clickThrough, false);
+  assert.equal(headerClose.inert, true);
+  await clickPoint(headerClose);
+  await backdrop();
+  await confirmationFits();
+  await screenshot("15-assignment-confirmation-scroll-end");
+  await escape();
+  await until(
+    `!document.querySelector(${JSON.stringify(discard)}) && document.querySelector('dialog[open]')`,
+  );
+  await until(`${focusedLabel} === 'Quay lại'`);
+  assert.deepEqual(await evaluate(assignmentLayout), atBottom);
+  assert.equal(
+    await evaluate(
+      "getComputedStyle(document.querySelector('dialog [data-toast-viewport=modal]')).visibility",
+    ),
+    "visible",
+  );
+  await until(has("4/4"));
+
+  for (const openConfirmation of [
+    () => pointer('button[aria-label="Đóng chia sẻ"]'),
+    escape,
+    backdrop,
+  ]) {
+    await openConfirmation();
+    await until(has("Hủy thay đổi chưa lưu?", discard));
+    await confirmationFits();
+    await clickText("Tiếp tục chỉnh sửa", discard);
+    await until(
+      `!document.querySelector(${JSON.stringify(discard)}) && document.querySelector('dialog[open]')`,
+    );
+    await until(has("4/4"));
+  }
+  await viewport(390, 640);
+  await clickText("Quay lại", "dialog footer");
+  await confirmationFits();
+  await screenshot("16-assignment-confirmation-mobile");
+  await clickText("Hủy thay đổi", discard);
+  await until(has("23:59"));
+  await clickText("Xử lý ngay");
+  await until(has("0/4"));
+  assert.equal(await evaluate("window.__sharingFixture.postCalls.length"), 0);
+  await viewport(1366, 768);
+  await pointer(input("Chọn tất cả kiện chưa liên kết"));
+  await assignBulk();
+  await pointer('button[aria-label="Đóng chia sẻ"]');
+  await clickText("Hủy thay đổi", discard);
+  await until("!document.querySelector('dialog[open]')");
+  await until("document.activeElement.dataset.retailBulkAction === 'share'");
+  assert.equal(await evaluate("window.__sharingFixture.postCalls.length"), 0);
+  await pointer('[data-retail-bulk-action="share"]');
+  await until(has("Sẽ chia sẻ 6 kiện", "[data-sharing-summary]"));
+  await clickText("Tùy chỉnh");
+  await clickText("Tùy chỉnh", '[role=group][aria-label="Thời hạn hiệu lực"]');
+  await enter(input("Ngày hết hạn tại Việt Nam"), "2027-01-11");
+  await clickText("Xử lý ngay");
+  await pointer(input("Chọn tất cả kiện chưa liên kết"));
+  await assignBulk();
   await clickText("Lưu và tiếp tục");
   await until(has("Sẽ chia sẻ 10 kiện", "[data-sharing-summary]"));
   await until(has("23:59"));
@@ -434,6 +696,10 @@ try {
   );
 
   await openJourney();
+  await escape();
+  await verifyConfigurationDismissal('[data-retail-bulk-action="share"]', true);
+  await pointer('[data-retail-bulk-action="share"]');
+  await until(has("Sẽ chia sẻ 6 kiện", "[data-sharing-summary]"));
   for (const [width, height] of [
     [1366, 520],
     [768, 1024],
@@ -503,6 +769,7 @@ try {
   await escape();
   await until("!document.querySelector('dialog[open]')");
   await until("document.activeElement.matches('[data-share-fixture-launch]')");
+  await verifyConfigurationDismissal("[data-share-fixture-launch]", false);
   await pointer("[data-share-fixture-launch]");
   await until(has("Hiệu lực 30 ngày"));
   for (const [width, height] of [
@@ -581,10 +848,23 @@ try {
       );
     }
   }
+  await setNativeZoom(1);
+  await viewport(1366, 768);
+  await openJourney();
+  await clickText("Xử lý ngay");
+  await pointer(input("Chọn tất cả kiện chưa liên kết"));
+  await assignBulk();
+  await clickText("Quay lại", "dialog footer");
+  await send("Emulation.clearDeviceMetricsOverride");
+  for (const zoom of [2, 4]) {
+    await setNativeZoom(zoom);
+    await confirmationFits();
+    await screenshot(`assignment-confirmation-zoom-${zoom * 100}`);
+  }
   await send("Target.closeTarget", { targetId });
   assert.deepEqual(exceptions, []);
   console.log(
-    "Shipment sharing Chromium PASS: both entries, 6/63/29 and 10/47 with zero, computed controls, preview, settings, clipboard, focus and zoom",
+    "Shipment sharing Chromium PASS: both entries, strict configuration dismissal, Assignment confirmation and discard, computed controls, preview, clipboard, focus and native zoom",
   );
 } finally {
   socket?.close();

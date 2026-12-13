@@ -8,6 +8,52 @@
 .overlay::backdrop {
   backdrop-filter: blur(2px);
 }
+.overlay:has(.discardLayer) > [data-toast-viewport="modal"] {
+  visibility: hidden;
+}
+.dialogContent[inert] {
+  isolation: isolate;
+}
+.discardLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: var(--space-2);
+  background: color-mix(in srgb, var(--color-primary) 30%, transparent);
+}
+.discardPanel {
+  display: grid;
+  gap: var(--space-3);
+  width: min(100%, 420px);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-lg);
+}
+.discardPanel h3,
+.discardPanel p {
+  margin: 0;
+}
+.discardPanel h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xl);
+}
+.discardPanel h3 svg {
+  flex: none;
+  width: var(--icon-control-default);
+  height: var(--icon-control-default);
+  color: var(--color-accent-text);
+}
+.discardPanel .actions {
+  justify-content: flex-end;
+}
 .shell {
   display: flex;
   flex-direction: column;
@@ -449,6 +495,17 @@
 }
 
 @media (max-height: 250px) {
+  .discardLayer,
+  .discardPanel {
+    padding: var(--space-2);
+  }
+  .discardPanel {
+    gap: var(--space-1);
+    line-height: var(--line-height-snug);
+  }
+  .discardPanel h3 {
+    font-size: var(--font-size-base);
+  }
   .overlay[open],
   .shell {
     max-height: calc(100dvh - var(--space-2));

@@ -1,7 +1,15 @@
 "use client";
 
-import { Overlay } from "@nexora/ui";
-import { useEffect, useRef, type ReactNode } from "react";
+import { Button, Overlay } from "@nexora/ui";
+import { TriangleAlert } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from "react";
 import styles from "./sharing.module.css";
 
 function canRestoreFocus(
@@ -19,11 +27,17 @@ export function SharingDialogShell({
   label,
   onClose,
   returnFocus,
+  discardAssignments,
   children,
 }: {
   label: string;
   onClose: () => void;
   returnFocus?: () => HTMLElement | null;
+  discardAssignments?: {
+    count: number;
+    onContinue: () => void;
+    onDiscard: () => void;
+  };
   children: ReactNode;
 }) {
   const trigger = useRef(
@@ -35,6 +49,43 @@ export function SharingDialogShell({
   const resolve = useRef(returnFocus);
   resolve.current = returnFocus;
   const mounted = useRef(false);
+  const overlayHost = useRef<HTMLDivElement>(null);
+  const focusedAction = useRef<HTMLElement>(null);
+  const continueButton = useRef<HTMLButtonElement>(null);
+  const restoreAction = useRef(false);
+  const confirmationId = useId();
+  const confirming = Boolean(discardAssignments);
+  const onContinue = discardAssignments?.onContinue;
+
+  const continueEditing = useCallback(() => {
+    if (!onContinue) return;
+    restoreAction.current = true;
+    onContinue();
+  }, [onContinue]);
+
+  useLayoutEffect(() => {
+    const host = overlayHost.current;
+    if (!confirming || !host) return;
+    function cancel(event: Event) {
+      // Handle native Escape before Overlay treats it as a full dismissal.
+      event.preventDefault();
+      event.stopPropagation();
+      continueEditing();
+    }
+    host.addEventListener("cancel", cancel, true);
+    return () => host.removeEventListener("cancel", cancel, true);
+  }, [confirming, continueEditing]);
+
+  useLayoutEffect(() => {
+    if (confirming) {
+      continueButton.current?.focus({ preventScroll: true });
+    } else if (restoreAction.current) {
+      restoreAction.current = false;
+      if (canRestoreFocus(focusedAction.current))
+        focusedAction.current.focus({ preventScroll: true });
+    }
+  }, [confirming]);
+
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -48,8 +99,75 @@ export function SharingDialogShell({
     };
   }, []);
   return (
-    <Overlay open label={label} onDismiss={onClose} className={styles.overlay}>
-      {children}
-    </Overlay>
+    <div ref={overlayHost}>
+      <Overlay
+        open
+        label={label}
+        onDismiss={() => {
+          if (confirming)
+            continueButton.current?.focus({ preventScroll: true });
+          else onClose();
+        }}
+        className={styles.overlay}
+      >
+        <div
+          className={styles.dialogContent}
+          inert={confirming}
+          onFocusCapture={(event) => {
+            if (event.target instanceof HTMLElement)
+              focusedAction.current = event.target;
+          }}
+          onClickCapture={(event) => {
+            const button =
+              event.target instanceof Element
+                ? event.target.closest("button")
+                : null;
+            if (button) focusedAction.current = button;
+          }}
+        >
+          {children}
+        </div>
+        {discardAssignments && (
+          <div
+            className={styles.discardLayer}
+            onPointerDown={(event) => {
+              if (event.target === event.currentTarget) event.preventDefault();
+            }}
+          >
+            <section
+              className={styles.discardPanel}
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby={confirmationId + "-title"}
+              aria-describedby={confirmationId + "-message"}
+            >
+              <h3 id={confirmationId + "-title"}>
+                <TriangleAlert aria-hidden="true" />
+                Hủy thay đổi chưa lưu?
+              </h3>
+              <p id={confirmationId + "-message"}>
+                Bạn đã chọn khách hàng cho {discardAssignments.count} kiện hàng
+                nhưng chưa lưu. Những lựa chọn này sẽ bị mất.
+              </p>
+              <div className={styles.actions}>
+                <Button
+                  ref={continueButton}
+                  variant="secondary"
+                  onClick={continueEditing}
+                >
+                  Tiếp tục chỉnh sửa
+                </Button>
+                <Button
+                  variant="emphasis"
+                  onClick={discardAssignments.onDiscard}
+                >
+                  Hủy thay đổi
+                </Button>
+              </div>
+            </section>
+          </div>
+        )}
+      </Overlay>
+    </div>
   );
 }

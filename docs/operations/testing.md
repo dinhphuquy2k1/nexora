@@ -2377,6 +2377,14 @@ setting and aligned search, both entry modes, draft, preview, expiry,
 isolated result/clipboard and native zoom. Its screenshots are under
 `artifacts/shipment-sharing-browser`.
 
+The dismissal regression exercises immediate configuration close from both
+entries and confirms that no mutation is sent. Retail Assignment checks both
+Back controls, Close, Escape and backdrop, with and without unsaved choices.
+The focus and scroll checks open the confirmation at the end of the Assignment
+scroller, verify the safe action and Tab order, and exercise continue and the
+two discard destinations. The fixture captures the short desktop viewport,
+mobile and native 200% and 400% zoom.
+
 The authenticated application check runs in the existing disposable release
 smoke with pinned tooling:
 
@@ -2388,7 +2396,10 @@ The authenticated run exercises Retail fixed, all and mixed scope, both
 Customer entry points, cross-page selection, zero and authoritative counts,
 shared preview/settings, focus restoration, missing/denied data and
 session expiry. Existing Assignment checks cover expected-null writes,
-partial commits and retained uncertain results. Foundation publishes the
+partial commits and retained uncertain results. The authenticated browser
+holds one disposable Assignment POST to check in-flight dismissal refusal,
+then verifies that discarding a remaining draft preserves a confirmed write
+and the existing unknown-outcome guard. Foundation publishes the
 application screenshots in `retail-sharing-application/` within the Retail
 M3 artifact. The restricted-role PostgreSQL integration uses real HTTP and
 checks exact Customer filters, hidden/foreign exclusion, pagination, count

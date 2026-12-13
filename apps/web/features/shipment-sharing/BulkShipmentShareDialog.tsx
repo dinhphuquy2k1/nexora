@@ -17,7 +17,6 @@ import {
   ShareConfigure,
   createConfigureNavigation,
 } from "./ShareConfigure.tsx";
-import { ShareConfirmation } from "./ShareControls.tsx";
 import type { LoadSharePreview } from "./SharePreview.tsx";
 import { ResolveShareAssignments } from "./ResolveShareAssignments.tsx";
 import {
@@ -112,7 +111,6 @@ export function BulkShipmentShareDialog({
   const [readError, setReadError] = useState<"retry" | "denied" | null>(null);
   const [stale, setStale] = useState(false);
   const [confirm, setConfirm] = useState<"back" | "close" | null>(null);
-  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<readonly ShareResult[]>([]);
   const issueSnapshot = useRef<ShareIssueCommand | null>(null);
@@ -206,12 +204,6 @@ export function BulkShipmentShareDialog({
         ? "Sao chép riêng liên kết hoặc tin nhắn để gửi cho từng khách hàng."
         : "Mỗi khách hàng nhận một liên kết riêng và chỉ xem được kiện hàng của chính mình.";
 
-  function edit(next: typeof draft) {
-    setDirty(true);
-    setDraft(next);
-    setConfirm(null);
-  }
-
   function begin(write = false) {
     if (activeOperation.current || !ownsSession()) return null;
     const operation = new AbortController();
@@ -244,14 +236,18 @@ export function BulkShipmentShareDialog({
 
   function close() {
     if (writing.current && ownsSession()) return;
-    if (
-      view === "result" ||
-      (view === "assign" ? assignments.size === 0 : !dirty)
-    ) {
-      onClose();
-    } else {
+    if (view === "assign" && assignments.size > 0) {
       setConfirm("close");
+      return;
     }
+    onClose();
+  }
+
+  function discardAssignments() {
+    setAssignments(new Map());
+    setConfirm(null);
+    if (confirm === "close") onClose();
+    else setView("configure");
   }
 
   async function refresh(operation: AbortController) {
@@ -478,7 +474,20 @@ export function BulkShipmentShareDialog({
   }
 
   return (
-    <SharingDialogShell label={title} onClose={close} returnFocus={returnFocus}>
+    <SharingDialogShell
+      label={title}
+      onClose={close}
+      returnFocus={returnFocus}
+      discardAssignments={
+        confirm
+          ? {
+              count: assignments.size,
+              onContinue: () => setConfirm(null),
+              onDiscard: discardAssignments,
+            }
+          : undefined
+      }
+    >
       <div
         className={styles.shell}
         data-sharing-view={view}
@@ -505,22 +514,6 @@ export function BulkShipmentShareDialog({
           </Button>
         </header>
         <div ref={scroll} className={styles.body} aria-busy={busy}>
-          {confirm && (
-            <ShareConfirmation
-              onCancel={() => setConfirm(null)}
-              onConfirm={() => {
-                const action = confirm;
-                setConfirm(null);
-                setAssignments(new Map());
-                if (action === "close") onClose();
-                else setView("configure");
-              }}
-            >
-              {view === "assign"
-                ? "Bỏ các lựa chọn gắn khách hàng chưa lưu?"
-                : "Bỏ thay đổi trong bản nháp chia sẻ?"}
-            </ShareConfirmation>
-          )}
           {view !== "result" && notice && (
             <p className={styles.notice} role="status">
               {notice}
@@ -571,7 +564,7 @@ export function BulkShipmentShareDialog({
             <ShareConfigure
               view={summary}
               draft={draft}
-              edit={edit}
+              edit={setDraft}
               navigation={navigation}
               navigate={setNavigation}
               now={now}
@@ -581,7 +574,6 @@ export function BulkShipmentShareDialog({
               sourceRevision={sourceRevision}
               resolveUnassigned={() => {
                 configureScroll.current = scroll.current?.scrollTop ?? 0;
-                setConfirm(null);
                 setView("assign");
               }}
             />
@@ -590,10 +582,7 @@ export function BulkShipmentShareDialog({
             <ResolveShareAssignments
               shipments={summary.unlinked}
               drafts={assignments}
-              edit={(next) => {
-                setAssignments(next);
-                setConfirm(null);
-              }}
+              edit={setAssignments}
               unknown={guarded}
               epoch={epoch}
               disabled={busy || blocked || stale}

@@ -4729,6 +4729,7 @@ export async function verifyRetailShareE2E({
   let readFault = null;
   let writeFault = null;
   let holdDetail = false;
+  let holdAssignment = false;
   let operationError;
   const listener = (event) => {
     const message = JSON.parse(event.data);
@@ -4758,7 +4759,10 @@ export async function verifyRetailShareE2E({
     const { requestId, request } = message.params;
     const path = new URL(request.url).pathname;
     const id = path.split("/").at(-1);
-    if (request.method === "GET" && holdDetail && allowedIds.has(id)) {
+    if (
+      (request.method === "GET" && holdDetail && allowedIds.has(id)) ||
+      (request.method === "POST" && holdAssignment && path === assignmentPath)
+    ) {
       paused.add(requestId);
       return;
     }
@@ -4809,8 +4813,9 @@ export async function verifyRetailShareE2E({
       })
       .finally(() => handling.delete(operation));
   };
-  async function continueDetails() {
+  async function releasePausedRequests() {
     holdDetail = false;
+    holdAssignment = false;
     await Promise.all(
       [...paused].map((requestId) =>
         send("Fetch.continueRequest", { requestId }),
@@ -4883,12 +4888,28 @@ export async function verifyRetailShareE2E({
       `performance.timeOrigin !== ${previous} && ${query("[data-read-state=ready]")}`,
     );
   }
-  async function close() {
-    await button("Đóng chia sẻ");
-    const discard = `(${text(dialog, "Bỏ thay đổi trong bản nháp chia sẻ")} || ${text(dialog, "Bỏ các lựa chọn gắn khách hàng chưa lưu")})`;
-    await until(`!${query(dialog)} || ${discard}`);
-    if (await evaluate(`Boolean(${discard})`)) await button("Xác nhận");
+  async function escape() {
+    for (const type of ["keyDown", "keyUp"])
+      await send("Input.dispatchKeyEvent", {
+        type,
+        key: "Escape",
+        code: "Escape",
+        windowsVirtualKeyCode: 27,
+      });
+  }
+  async function close(label = "Đóng chia sẻ") {
+    if (label === "Escape") await escape();
+    else await button(label);
     await until(`!${query(dialog)}`);
+  }
+  const discard = "dialog[open] [role=alertdialog]";
+  async function closeUnsavedAssignment(count) {
+    const sent = posts.length;
+    await button("Đóng chia sẻ");
+    await until(text(discard, `đã chọn khách hàng cho ${count} kiện hàng`));
+    await button("Hủy thay đổi", discard);
+    await until(`!${query(dialog)}`);
+    assert.equal(posts.length, sent, "Discard never sends an Assignment POST");
   }
   async function typeValue(selector, value) {
     await until(query(selector));
@@ -4983,7 +5004,7 @@ export async function verifyRetailShareE2E({
     await click(share);
     await until(text(dialog, "Đang xác minh kiện hàng đã chọn"));
     await capture("04-loading");
-    await continueDetails();
+    await releasePausedRequests();
     await until(text("[data-sharing-summary]", "2/2 khách hàng"));
     assert.ok(reads.has(first.id) && reads.has(second.id));
     const globalScope = 'dialog [role=group][aria-label="Phạm vi chung"]';
@@ -5027,7 +5048,7 @@ export async function verifyRetailShareE2E({
     );
     await capture("08-settings");
     await checkCustomExpiry("19-retail-custom");
-    await close();
+    await close("Hủy");
     await until(chosen(2));
     await until("document.activeElement.dataset.retailBulkAction === 'share'");
     await capture("09-selection-preserved");
@@ -5040,6 +5061,8 @@ export async function verifyRetailShareE2E({
     await capture("10-read-retry");
     await button("Tải lại dữ liệu");
     await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
+    await button("Tùy chỉnh");
+    await button("7 ngày");
     await close();
     readFault = { status: 404, id: first.id };
     await click(share);
@@ -5084,7 +5107,44 @@ export async function verifyRetailShareE2E({
     );
     await capture("12-assignment-draft");
     assert.equal(posts.length, 0);
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1366,
+      height: 430,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const assignmentScroll = await evaluate(`(() => {
+      const body = document.querySelector('dialog [aria-busy]');
+      body.scrollTop = body.scrollHeight;
+      return body.scrollTop;
+    })()`);
+    assert.ok(assignmentScroll > 0);
+    await button("Quay lại", "dialog footer");
+    await until(text(discard, "đã chọn khách hàng cho 3 kiện hàng"));
+    await capture("20-retail-assignment-discard-at-bottom");
+    await escape();
+    await until(`!${query(discard)} && ${query(dialog)}`);
+    await until("document.activeElement.textContent.trim() === 'Quay lại'");
+    assert.equal(
+      await evaluate("document.querySelector('dialog [aria-busy]').scrollTop"),
+      assignmentScroll,
+    );
+    assert.equal(posts.length, 0);
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1366,
+      height: 768,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    holdAssignment = true;
     await button("Lưu và tiếp tục");
+    await until(`${query('button[aria-label="Đóng chia sẻ"]')}.disabled`);
+    for (let i = 0; paused.size === 0 && i < 50; ++i) await delay(50);
+    assert.equal(paused.size, 1, "Authenticated Assignment POST is in flight");
+    await escape();
+    assert.equal(await evaluate(`Boolean(${query(dialog)})`), true);
+    assert.equal(await evaluate(`Boolean(${query(discard)})`), false);
+    await releasePausedRequests();
     await until(text("[data-sharing-summary]", "2/2 khách hàng"));
     await until(text(dialog, "Hiệu lực 7 ngày"));
     assert.equal(posts.length, 2);
@@ -5142,7 +5202,8 @@ export async function verifyRetailShareE2E({
     assert.equal(readShipment(uncertain.id).customer_id, null);
     assert.equal(posts.length, 4);
     await capture("16-partial-and-unknown");
-    await close();
+    await closeUnsavedAssignment(1);
+    assert.equal(readShipment(committed.id).customer_id, customers[0].id);
     const singleAction = `[data-package-id="${uncertain.id}"] [data-column=customer] button`;
     await until(text(singleAction, "Kiểm tra cập nhật"));
     await click(singleAction);
@@ -5189,7 +5250,7 @@ export async function verifyRetailShareE2E({
     await button("Lưu và tiếp tục");
     await until(text(dialog, "quyền truy cập đã thay đổi"));
     assert.equal(readShipment(denied.id).customer_id, null);
-    await close();
+    await closeUnsavedAssignment(1);
     await click(share);
     await until(
       text(dialog, "Bạn không có quyền cập nhật liên kết khách hàng"),
@@ -5204,7 +5265,7 @@ export async function verifyRetailShareE2E({
     await click(share);
     await until(text(dialog, "Đang xác minh kiện hàng đã chọn"));
     await revokeSession();
-    await continueDetails();
+    await releasePausedRequests();
     await until(
       'location.pathname === "/login" && !document.querySelector("[data-sharing-summary]")',
     );
@@ -5303,7 +5364,7 @@ export async function verifyRetailShareE2E({
     );
     await capture("27-customer-settings");
     await checkCustomExpiry("29-customer-custom");
-    await close();
+    await close("Escape");
     await until(customerSelected(2));
     await until(
       `document.activeElement.matches(${JSON.stringify(customerToolbar)})`,
@@ -5314,7 +5375,9 @@ export async function verifyRetailShareE2E({
     await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
     await until(text(group(linked), customerShipmentCount(linked) + " kiện"));
     await capture("28-customer-row-share");
-    await close();
+    await button("Tùy chỉnh");
+    await button("7 ngày");
+    await close("Escape");
     await until(customerSelected(2));
     await until(`document.activeElement.matches(${JSON.stringify(rowShare)})`);
     await button("Bỏ chọn", "body");

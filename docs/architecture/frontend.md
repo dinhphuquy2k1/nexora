@@ -829,6 +829,15 @@ defaults to all eligible shipments, keeps customers with a known zero and
 omits scope editing and unassigned resolution. A single group uses the
 shared configuration preview. The full single-customer layout is deferred.
 
+Temporary Sharing configuration dismisses directly from either entry and
+retains the list selection. Retail asks for confirmation only when leaving
+the Assignment view with unsaved Customer choices. A centered confirmation
+inside the existing native Overlay keeps the Assignment scroller mounted
+and makes the background content inert. Continuing restores the previous
+focus without moving the scroll position. Discarding removes only the local
+choices and follows the requested Back or Close action. Committed changes
+and unresolved writes retain their existing Assignment semantics.
+
 The Retail source validates Shipment detail identity. Both sources resolve
 Customer identity and per-customer totals with up to four concurrent reads.
 Dynamic previews use exact Customer UUID filtering and the authenticated
