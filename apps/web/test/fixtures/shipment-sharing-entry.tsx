@@ -228,7 +228,14 @@ const customerFixtures = Array.from(
       code: `KH00050${index}`,
     },
 );
-const customerCounts = [12, 10, 9, 8, 4, 4, 0, 0, 0, 0];
+const fixtureParams = new URLSearchParams(location.search);
+const checkoutPreviewThresholds =
+  fixtureParams.get("fixturePreview") === "thresholds";
+const customerCounts = checkoutPreviewThresholds
+  ? [0, 1, 5, 6, 4, 4, 0, 0, 0, 0]
+  : [12, 10, 9, 8, 4, 4, 0, 0, 0, 0];
+const selectionSize = Number(fixtureParams.get("fixtureCustomerCount")) || 10;
+const customerFixtureSelection = customerFixtures.slice(0, selectionSize);
 const customerRows = customerFixtures.flatMap((customer, index) =>
   Array.from({ length: customerCounts[index] }, (_, position) =>
     fixtureRow(
@@ -248,7 +255,8 @@ const customerSource: ShareSource = {
     name,
     code,
     phone,
-    eligibleCount: customerCounts[index],
+    eligibleCount:
+      checkoutPreviewThresholds && index === 4 ? null : customerCounts[index],
     searchText: customerRows
       .filter((row) => row.customerId === id)
       .map((row) => `${row.trackingCode} ${row.itemSummary.firstName}`)
@@ -265,13 +273,13 @@ function CustomerSharingFixture() {
         Khách hàng
       </h1>
       <Button data-share-fixture-launch onClick={() => setOpen(true)}>
-        Chia sẻ (10)
+        Chia sẻ ({customerFixtureSelection.length})
       </Button>
       {open && (
         <BulkShipmentShareDialog
           entry={{
             mode: "customers",
-            customerIds: customerFixtures.map(({ id }) => id),
+            customerIds: customerFixtureSelection.map(({ id }) => id),
           }}
           initialSource={customerSource}
           refreshSource={async () => customerSource}

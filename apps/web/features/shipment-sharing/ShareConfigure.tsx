@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { Button, Checkbox, SelectButton, TextInput } from "@nexora/ui";
 import {
@@ -11,6 +11,7 @@ import {
   Clock,
   List,
   LockKeyhole,
+  Phone,
   Settings2,
   ShieldCheck,
   Sparkles,
@@ -31,6 +32,7 @@ import {
 } from "./share-draft.ts";
 import {
   SharePreview,
+  SharePreviewEmpty,
   type PreviewPosition,
   type LoadSharePreview,
 } from "./SharePreview.tsx";
@@ -78,6 +80,7 @@ type ScopeConfirmation = {
   mixed: boolean;
   global: boolean;
   reincluded: number;
+  context: string;
 };
 
 export function ShareConfigure({
@@ -107,7 +110,9 @@ export function ShareConfigure({
 }) {
   const domId = useId();
   const [searchEpoch] = useState(getCurrentSessionEpoch);
-  const [pending, setPending] = useState<ScopeConfirmation | null>(null);
+  const [requestedScope, setPending] = useState<ScopeConfirmation | null>(null);
+  const scopePromptRef = useRef<HTMLDivElement>(null);
+  const scopeTrigger = useRef<HTMLElement>(null);
   const undo = navigation.undo;
   const customerMode = view.entryMode === "customers";
   const query = navigation.search.trim();
@@ -174,6 +179,38 @@ export function ShareConfigure({
   );
   const start = (page - 1) * sharingPageSize;
   const pageGroups = filtered.slice(start, start + sharingPageSize);
+  const scopeContext = JSON.stringify([
+    sourceRevision,
+    navigation.search,
+    page,
+  ]);
+  const pending =
+    requestedScope?.context === scopeContext &&
+    (requestedScope.global ||
+      pageGroups.some(
+        (group) => group.id === requestedScope.customerIds[0] && group.included,
+      ))
+      ? requestedScope
+      : null;
+  if (requestedScope && !pending) setPending(null);
+
+  useLayoutEffect(() => {
+    const prompt = scopePromptRef.current;
+    if (!pending || !prompt) return;
+    const cancel = prompt.querySelector("button");
+    prompt.scrollIntoView({ block: "nearest", inline: "nearest" });
+    cancel?.parentElement?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+    cancel?.focus({ preventScroll: true });
+  }, [pending]);
+
+  function finishScope() {
+    setPending(null);
+    if (scopeTrigger.current?.isConnected)
+      scopeTrigger.current.focus({ preventScroll: true });
+  }
 
   function applyScope(request: ScopeConfirmation) {
     const scopes = new Map(draft.scopes);
@@ -202,6 +239,7 @@ export function ShareConfigure({
       scope,
       mixed,
       global,
+      context: scopeContext,
       customerIds: groups.map(({ id }) => id),
       reincluded:
         scope === "all_customer"
@@ -210,8 +248,11 @@ export function ShareConfigure({
               .reduce((sum, group) => sum + group.removed.length, 0)
           : 0,
     };
-    if (mixed || request.reincluded) setPending(request);
-    else applyScope(request);
+    if (mixed || request.reincluded) {
+      if (document.activeElement instanceof HTMLElement)
+        scopeTrigger.current = document.activeElement;
+      setPending(request);
+    } else applyScope(request);
   }
 
   function include(groups: readonly ShareGroup[], selected: boolean) {
@@ -239,36 +280,63 @@ export function ShareConfigure({
   }
 
   const scopePrompt = pending && (
-    <ShareConfirmation
-      onConfirm={() => applyScope(pending)}
-      onCancel={() => setPending(null)}
+    <div
+      ref={scopePromptRef}
+      data-sharing-scope-confirmation={pending.global ? "global" : "row"}
     >
-      {pending.mixed && "Áp dụng phạm vi chung sẽ ghi đè cấu hình riêng. "}
-      {pending.reincluded > 0 &&
-        `${pending.reincluded} kiện đã bỏ sẽ được đưa lại vào phạm vi chia sẻ.`}
-    </ShareConfirmation>
+      <ShareConfirmation
+        onConfirm={() => {
+          if (getCurrentSessionEpoch() !== searchEpoch) return;
+          applyScope(pending);
+          finishScope();
+        }}
+        onCancel={finishScope}
+      >
+        {pending.mixed && "Áp dụng phạm vi chung sẽ ghi đè cấu hình riêng. "}
+        {pending.reincluded > 0 &&
+          `${pending.reincluded} kiện đã bỏ sẽ được đưa lại vào phạm vi chia sẻ.`}
+      </ShareConfirmation>
+    </div>
   );
+  let requestedExpiry = `${draft.expiry} ngày`;
+  if (draft.expiry === "custom")
+    requestedExpiry =
+      view.expiresAt === null
+        ? "Hạn tùy chỉnh"
+        : `Đến ${formatShareDateTime(view.expiresAt)}`;
 
   return (
     <>
       <div className={styles.strip} aria-live="polite" data-sharing-summary>
+        {customerMode ? (
+          <span>
+            Đã chọn:{" "}
+            <strong>
+              {view.includedCount}/{view.groups.length} khách hàng
+            </strong>
+          </span>
+        ) : (
+          <span>
+            Ban đầu <strong>{view.initialCount} kiện</strong>
+          </span>
+        )}
         <span>
-          Ban đầu{" "}
-          <strong>
-            {view.initialCount} {customerMode ? "khách hàng" : "kiện"}
-          </strong>
-        </span>
-        <span>
-          Sẽ chia sẻ{" "}
+          {customerMode ? "Sẽ chia sẻ: " : "Sẽ chia sẻ "}
           <strong>
             {view.count === null
               ? "Chưa xác định số kiện"
               : `${view.count} kiện`}
           </strong>
         </span>
-        <strong>
-          {view.includedCount}/{view.groups.length} khách hàng
-        </strong>
+        {customerMode ? (
+          <span className={styles.muted}>
+            Toàn bộ kiện hiện có và kiện mới phát sinh
+          </span>
+        ) : (
+          <strong>
+            {view.includedCount}/{view.groups.length} khách hàng
+          </strong>
+        )}
         {view.unlinked.length > 0 && (
           <span className={styles.attention}>
             {view.unlinked.length} chưa liên kết
@@ -312,34 +380,33 @@ export function ShareConfigure({
           />
         </div>
       )}
-      {pending &&
-        (pending.global || !navigation.expanded.has(pending.customerIds[0])) &&
-        scopePrompt}
+      {pending?.global && scopePrompt}
       {!view.dynamicPreview && view.groups.length > 0 && (
         <p className={styles.strip}>Phạm vi toàn bộ kiện chưa khả dụng.</p>
       )}
-      {view.included.some((group) => group.scope === "all_customer") && (
-        <div className={styles.notice}>
-          <AlertTriangle aria-hidden="true" />
-          <span>
-            {!customerMode && view.count !== null && (
-              <>
-                <strong>{view.count} kiện</strong> sẽ được chia sẻ.{" "}
-                <strong className={styles.attention}>
-                  {view.outside} kiện ngoài lựa chọn ban đầu.
-                </strong>{" "}
-              </>
-            )}
-            {view.reincluded > 0 &&
-              `${view.reincluded} kiện đã bỏ được đưa lại vào phạm vi. `}
-            Kiện mới của khách chọn “Toàn bộ” sẽ tự hiển thị khi liên kết còn
-            hiệu lực.
-          </span>
-        </div>
-      )}
+      {!customerMode &&
+        view.included.some((group) => group.scope === "all_customer") && (
+          <div className={styles.notice}>
+            <AlertTriangle aria-hidden="true" />
+            <span>
+              {view.count !== null && (
+                <>
+                  <strong>{view.count} kiện</strong> sẽ được chia sẻ.{" "}
+                  <strong className={styles.attention}>
+                    {view.outside} kiện ngoài lựa chọn ban đầu.
+                  </strong>{" "}
+                </>
+              )}
+              {view.reincluded > 0 &&
+                `${view.reincluded} kiện đã bỏ được đưa lại vào phạm vi. `}
+              Kiện mới của khách chọn “Toàn bộ” sẽ tự hiển thị khi liên kết còn
+              hiệu lực.
+            </span>
+          </div>
+        )}
       {view.emptyFixed && (
         <p className={styles.notice} role="alert">
-          Có khách hàng chưa còn kiện nào trong phạm vi cố định. Hãy khôi phục
+          Có khách hàng không còn kiện nào trong phạm vi cố định. Hãy khôi phục
           kiện hoặc bỏ chọn khách hàng đó.
         </p>
       )}
@@ -372,17 +439,23 @@ export function ShareConfigure({
             {navigation.expanded.size > 0 && (
               <Button
                 presentation="inline"
+                className={styles.collapseAll}
                 onClick={() => navigate({ ...navigation, expanded: new Set() })}
               >
                 Thu gọn tất cả ({navigation.expanded.size})
               </Button>
             )}
           </div>
-          <ShareSearch
-            label="Tìm khách hàng, mã vận đơn, sản phẩm"
-            value={navigation.search}
-            onChange={(search) => navigate({ ...navigation, search, page: 1 })}
-          />
+          {(view.groups.length > 3 || query.length > 0) && (
+            <ShareSearch
+              label="Tìm khách hàng, mã vận đơn, sản phẩm"
+              value={navigation.search}
+              onChange={(search) => {
+                setPending(null);
+                navigate({ ...navigation, search, page: 1 });
+              }}
+            />
+          )}
         </div>
         {searchPending && (
           <p className={styles.message} role="status">
@@ -436,9 +509,18 @@ export function ShareConfigure({
           {pageGroups.map((group) => {
             const expanded = navigation.expanded.has(group.id);
             const previewOpen = navigation.openPreviews.has(group.id);
-            const remaining = group.reuse.candidate
-              ? remainingShareLabel(group.reuse.candidate.expiresAt, now)
-              : null;
+            const emptyFixed = group.scope === "selected" && group.count === 0;
+            const panelId = `${domId}-${group.id}`;
+            const previewId = `${panelId}-preview`;
+            const links =
+              group.included && !emptyFixed && view.inventoryKnown
+                ? shareLinkPresentation(
+                    group,
+                    draft.preferences.get(group.id) === "CREATE_NEW",
+                    requestedExpiry,
+                    now,
+                  )
+                : null;
             const label = `${group.name} (${group.code})`;
             const expand = () =>
               navigate({
@@ -452,68 +534,83 @@ export function ShareConfigure({
                 data-share-customer={group.code}
                 data-share-customer-id={group.id}
               >
-                <div className={styles.groupRow} data-expanded={expanded}>
-                  <ShareCheckbox
-                    label={`Chọn ${label}`}
-                    checked={group.included}
-                    onChange={(selected) => include([group], selected)}
-                  />
+                <div
+                  className={styles.groupRow}
+                  data-sharing-customer-row=""
+                  data-expanded={expanded}
+                  data-excluded={!group.included}
+                  onClick={(event) => {
+                    if (
+                      event.target instanceof Element &&
+                      !event.target.closest("[data-sharing-row-control]")
+                    )
+                      expand();
+                  }}
+                >
+                  <div
+                    data-sharing-row-control=""
+                    className={styles.rowSelection}
+                  >
+                    <ShareCheckbox
+                      label={`Chọn ${label}`}
+                      checked={group.included}
+                      onChange={(selected) => include([group], selected)}
+                    />
+                  </div>
                   <div className={styles.identity}>
                     <strong title={group.name}>{group.name}</strong>
-                    <code>{group.code}</code>
+                    <div className={styles.identityMeta}>
+                      <code>{group.code}</code>
+                      {group.removed.length > 0 && (
+                        <span className={styles.attention}>
+                          Đã loại {group.removed.length} kiện
+                        </span>
+                      )}
+                    </div>
                   </div>
                   {!customerMode && (
-                    <ShareScopeControl
-                      value={group.scope}
-                      allUnavailable={
-                        !view.dynamicPreview || group.eligibleCount === null
-                      }
-                      label={`Phạm vi ${group.code}`}
-                      disabled={!group.included}
-                      onScope={(scope) => requestScope([group], scope, false)}
-                    />
+                    <div
+                      data-sharing-row-control=""
+                      className={styles.rowScope}
+                    >
+                      <ShareScopeControl
+                        value={group.scope}
+                        allUnavailable={
+                          !view.dynamicPreview || group.eligibleCount === null
+                        }
+                        label={`Phạm vi ${group.code}`}
+                        disabled={!group.included}
+                        onScope={(scope) => requestScope([group], scope, false)}
+                      />
+                    </div>
                   )}
                   <div className={styles.groupCount}>
-                    <strong>
-                      {group.count === null
-                        ? "Chưa xác định"
-                        : `${group.count} kiện`}
-                    </strong>
-                    {!customerMode && (
-                      <small>
-                        {group.scope === "selected" ? "Đã chọn" : "Cố định"}{" "}
-                        {group.fixed.length}
-                        {group.eligibleCount === null
-                          ? ""
-                          : `/${group.eligibleCount}`}
-                      </small>
-                    )}
+                    <ShareGroupCount
+                      group={group}
+                      customerMode={customerMode}
+                      emptyFixed={emptyFixed}
+                    />
                   </div>
                   <span
-                    className={`${styles.linkSummary} ${remaining !== null ? styles.attention : ""}`}
+                    className={`${styles.linkSummary} ${links?.warning ? styles.attention : ""}`}
+                    title={
+                      group.included && !view.inventoryKnown
+                        ? "Chưa có dữ liệu liên kết"
+                        : links?.summary
+                    }
                   >
-                    {view.inventoryKnown &&
-                      (remaining !== null ? (
-                        <Clock aria-hidden="true" />
-                      ) : (
-                        <Sparkles aria-hidden="true" />
-                      ))}
-                    {!view.inventoryKnown
-                      ? "—"
-                      : group.reuse.willReuse
-                        ? `Dùng lại · ${remaining}`
-                        : remaining !== null
-                          ? `Tạo mới · Cũ ${remaining?.toLocaleLowerCase("vi")}`
-                          : draft.expiry === "custom"
-                            ? "Tạo mới · Hạn tùy chỉnh"
-                            : `Tạo mới · ${draft.expiry} ngày`}
+                    {links && <links.Icon aria-hidden="true" />}
+                    <span>{links?.summary ?? "—"}</span>
                   </span>
                   <Button
+                    data-sharing-row-control=""
+                    className={styles.rowDisclosure}
                     variant="ghost"
                     icon
                     aria-expanded={expanded}
-                    aria-controls={`${domId}-${group.id}`}
+                    aria-controls={panelId}
                     aria-label={`${expanded ? "Thu gọn" : "Mở chi tiết"} ${group.code}`}
+                    title={`${expanded ? "Thu gọn" : "Mở chi tiết"} ${label}`}
                     onClick={expand}
                   >
                     {expanded ? (
@@ -523,181 +620,190 @@ export function ShareConfigure({
                     )}
                   </Button>
                 </div>
-                {expanded && (
-                  <div
-                    className={styles.groupDetail}
-                    id={`${domId}-${group.id}`}
-                  >
-                    <div className={styles.sectionBar}>
-                      <div className={styles.inline}>
-                        <strong>{group.name}</strong>
-                        <code>{group.code}</code>
-                        {group.phone && <span>{group.phone}</span>}
-                      </div>
-                      <Button presentation="inline" onClick={expand}>
-                        Thu gọn
-                      </Button>
-                    </div>
-                    {!customerMode && (
-                      <div className={styles.strip}>
-                        <span>
-                          Ban đầu <strong>{group.initial.length}</strong>
-                        </span>
-                        <span>
-                          Lựa chọn riêng{" "}
-                          <strong>{group.fixed.length} kiện</strong>
-                        </span>
-                        {group.outside > 0 && (
-                          <strong className={styles.attention}>
-                            +{group.outside} ngoài lựa chọn ban đầu
-                          </strong>
-                        )}
-                        {group.removed.length > 0 && (
-                          <Button
-                            presentation="inline"
-                            onClick={() => restore(group.removed)}
-                          >
-                            Khôi phục {group.removed.length} kiện đã bỏ
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                    {pending?.customerIds.length === 1 &&
-                      pending.customerIds[0] === group.id &&
-                      !pending.global &&
-                      scopePrompt}
-                    {group.reuse.candidate && (
-                      <div
-                        className={
-                          group.reuse.short || group.reuse.soon
-                            ? styles.notice
-                            : styles.strip
-                        }
-                      >
-                        <div>
-                          <strong>
-                            {group.reuse.willReuse
-                              ? "Đang chọn dùng lại liên kết cũ"
-                              : draft.preferences.get(group.id) === "CREATE_NEW"
-                                ? "Tạo liên kết mới"
-                                : "Gợi ý tạo mới"}
-                            {group.reuse.short &&
-                              " · Liên kết cũ ngắn hơn thời hạn yêu cầu"}
-                            {!group.reuse.short &&
-                              group.reuse.soon &&
-                              " · Liên kết cũ sắp hết hạn"}
-                          </strong>
-                          <small>
-                            Liên kết cũ {remaining?.toLocaleLowerCase("vi")}{" "}
-                            (hết hạn{" "}
-                            {formatShareDateTime(
-                              group.reuse.candidate.expiresAt,
-                            )}
-                            ).{" "}
-                            {group.reuse.willReuse
-                              ? "Thời hạn giữ nguyên."
-                              : "Tạo mới không tự thu hồi liên kết cũ."}
-                          </small>
+                {!pending?.global &&
+                  pending?.customerIds[0] === group.id &&
+                  scopePrompt}
+                <div id={panelId} hidden={!expanded}>
+                  {expanded && (
+                    <div className={styles.groupDetail}>
+                      <div className={styles.sectionBar}>
+                        <div className={styles.inline}>
+                          <strong>{group.name}</strong>
+                          <code>{group.code}</code>
+                          {group.phone && (
+                            <span
+                              className={`${styles.inline} ${styles.muted}`}
+                            >
+                              <Phone aria-hidden="true" /> {group.phone}
+                            </span>
+                          )}
                         </div>
                         <Button
-                          variant="secondary"
-                          disabled={!group.included}
-                          onClick={() => {
-                            const preferences = new Map(draft.preferences);
-                            preferences.set(
-                              group.id,
-                              group.reuse.willReuse
-                                ? "CREATE_NEW"
-                                : "REUSE_EXISTING",
-                            );
-                            edit({ ...draft, preferences });
-                          }}
+                          presentation="inline"
+                          className={styles.collapseOne}
+                          onClick={expand}
                         >
-                          {group.reuse.willReuse
-                            ? "Tạo liên kết mới"
-                            : group.reuse.short
-                              ? "Vẫn dùng liên kết cũ"
-                              : "Dùng lại liên kết hiện có"}
+                          Thu gọn
                         </Button>
                       </div>
-                    )}
-                    {group.reuse.otherActive > 0 && (
-                      <div className={styles.notice}>
-                        <span>
-                          Khách hàng còn {group.reuse.otherActive} liên kết khác
-                          đang hoạt động.
-                        </span>
-                        <Button
-                          variant="secondary"
-                          disabled
-                          title="Quản lý liên kết chưa khả dụng"
-                        >
-                          Quản lý liên kết
-                        </Button>
-                      </div>
-                    )}
-                    <div className={styles.sectionBar}>
-                      <Button
-                        variant="secondary"
-                        aria-expanded={previewOpen}
-                        onClick={() =>
-                          navigate({
-                            ...navigation,
-                            openPreviews: updateSet(
-                              navigation.openPreviews,
-                              group.id,
-                              !previewOpen,
-                            ),
-                          })
-                        }
-                      >
-                        <List aria-hidden="true" />
-                        {previewOpen
-                          ? "Ẩn danh sách kiện hàng"
-                          : group.count === null
-                            ? "Xem danh sách kiện hàng"
-                            : `Xem danh sách ${group.count} kiện hàng`}
-                      </Button>
-                      {group.outside > 0 && (
-                        <small className={styles.attention}>
-                          +{group.outside} kiện ngoài lựa chọn ban đầu
-                        </small>
-                      )}
-                    </div>
-                    {previewOpen && (
-                      <SharePreview
-                        group={group}
-                        position={
-                          navigation.previews.get(group.id) ?? {
-                            query: "",
-                            page: 1,
+                      {!customerMode &&
+                        (group.scope === "all_customer" ||
+                          group.removed.length > 0) && (
+                          <div className={styles.strip}>
+                            <span>
+                              Ban đầu <strong>{group.initial.length}</strong>
+                            </span>
+                            <span>
+                              Lựa chọn riêng{" "}
+                              <strong>{group.fixed.length} kiện</strong>
+                            </span>
+                            {group.outside > 0 && (
+                              <strong className={styles.attention}>
+                                +{group.outside} ngoài lựa chọn ban đầu
+                              </strong>
+                            )}
+                            {group.removed.length > 0 && (
+                              <Button
+                                presentation="inline"
+                                onClick={() => restore(group.removed)}
+                              >
+                                Khôi phục {group.removed.length} kiện đã loại
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      {links && (
+                        <div
+                          className={
+                            links.warning ? styles.notice : styles.linkCard
                           }
-                        }
-                        setPosition={(position) =>
-                          navigate({
-                            ...navigation,
-                            previews: new Map(navigation.previews).set(
-                              group.id,
-                              position,
-                            ),
-                          })
-                        }
-                        load={loadPreview}
-                        sourceRevision={sourceRevision}
-                        onReadDenied={onReadDenied}
-                        customerMode={customerMode}
-                        remove={remove}
-                      />
-                    )}
-                  </div>
-                )}
+                        >
+                          <div>
+                            <strong className={styles.inline}>
+                              <links.Icon aria-hidden="true" /> {links.title}
+                            </strong>
+                            <small>{links.description}</small>
+                          </div>
+                          {group.reuse.candidate && (
+                            <Button
+                              variant="secondary"
+                              onClick={() => {
+                                const preferences = new Map(draft.preferences);
+                                preferences.set(
+                                  group.id,
+                                  group.reuse.willReuse
+                                    ? "CREATE_NEW"
+                                    : "REUSE_EXISTING",
+                                );
+                                edit({ ...draft, preferences });
+                              }}
+                            >
+                              {group.reuse.willReuse
+                                ? "Tạo liên kết mới"
+                                : group.reuse.short
+                                  ? "Vẫn dùng liên kết cũ"
+                                  : "Dùng lại liên kết hiện có"}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                      {links && group.reuse.otherActive > 0 && (
+                        <div className={styles.notice}>
+                          <span>
+                            Khách hàng còn {group.reuse.otherActive} liên kết
+                            khác đang hoạt động.
+                          </span>
+                          <Button
+                            variant="secondary"
+                            disabled
+                            title="Quản lý liên kết chưa khả dụng"
+                          >
+                            Quản lý liên kết
+                          </Button>
+                        </div>
+                      )}
+                      {(group.count !== 0 || previewOpen) && (
+                        <div className={styles.sectionBar}>
+                          <Button
+                            variant="secondary"
+                            aria-expanded={previewOpen}
+                            aria-controls={previewId}
+                            onClick={() =>
+                              navigate({
+                                ...navigation,
+                                openPreviews: updateSet(
+                                  navigation.openPreviews,
+                                  group.id,
+                                  !previewOpen,
+                                ),
+                              })
+                            }
+                          >
+                            <List aria-hidden="true" />
+                            {previewOpen && "Ẩn danh sách kiện hàng"}
+                            {!previewOpen &&
+                              (group.count === null
+                                ? "Xem danh sách kiện hàng"
+                                : `Xem danh sách ${group.count} kiện hàng`)}
+                            {previewOpen &&
+                              group.count !== null &&
+                              ` (${group.count})`}
+                            {previewOpen ? (
+                              <ChevronDown aria-hidden="true" />
+                            ) : (
+                              <ChevronRight aria-hidden="true" />
+                            )}
+                          </Button>
+                          {group.outside > 0 && (
+                            <small className={styles.attention}>
+                              +{group.outside} kiện ngoài lựa chọn ban đầu
+                            </small>
+                          )}
+                        </div>
+                      )}
+                      {group.count === 0 && !previewOpen && (
+                        <SharePreviewEmpty dynamic={!emptyFixed} />
+                      )}
+                      <div id={previewId} hidden={!previewOpen}>
+                        {previewOpen && (
+                          <SharePreview
+                            group={group}
+                            position={
+                              navigation.previews.get(group.id) ?? {
+                                query: "",
+                                page: 1,
+                              }
+                            }
+                            setPosition={(position) =>
+                              navigate({
+                                ...navigation,
+                                previews: new Map(navigation.previews).set(
+                                  group.id,
+                                  position,
+                                ),
+                              })
+                            }
+                            load={loadPreview}
+                            sourceRevision={sourceRevision}
+                            onReadDenied={onReadDenied}
+                            customerMode={customerMode}
+                            remove={remove}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             );
           })}
           <SharePager
             page={page}
             total={filtered.length}
-            onPage={(next) => navigate({ ...navigation, page: next })}
+            onPage={(next) => {
+              setPending(null);
+              navigate({ ...navigation, page: next });
+            }}
             label="Trang khách hàng"
           />
         </div>
@@ -728,6 +834,87 @@ export function ShareConfigure({
       />
     </>
   );
+}
+
+function ShareGroupCount({
+  group,
+  customerMode,
+  emptyFixed,
+}: {
+  group: ShareGroup;
+  customerMode: boolean;
+  emptyFixed: boolean;
+}) {
+  if (!group.included)
+    return <span className={styles.muted}>Không chia sẻ</span>;
+  if (emptyFixed)
+    return (
+      <>
+        <strong className={styles.attention}>0 kiện cố định</strong>
+        <small>Khôi phục hoặc đổi phạm vi</small>
+      </>
+    );
+  if (group.count === null) return <strong>Chưa xác định</strong>;
+
+  let metadata = group.count === 0 ? "Chưa có kiện hàng" : "Toàn bộ kiện";
+  if (!customerMode) {
+    const scope = group.scope === "selected" ? "Đã chọn" : "Cố định";
+    const eligible =
+      group.eligibleCount === null ? "" : `/${group.eligibleCount}`;
+    metadata = `${scope} ${group.fixed.length}${eligible}`;
+  }
+  return (
+    <>
+      <strong>{group.count} kiện</strong>
+      <small>{metadata}</small>
+    </>
+  );
+}
+
+function shareLinkPresentation(
+  group: ShareGroup,
+  explicitCreate: boolean,
+  expiry: string,
+  now: number,
+) {
+  const { candidate, short, soon, willReuse } = group.reuse;
+  const newTitle = `Tạo liên kết mới · Hiệu lực ${expiry.toLocaleLowerCase("vi")}`;
+  const newSummary = `Tạo mới · ${expiry}`;
+  if (!candidate)
+    return {
+      summary: newSummary,
+      title: newTitle,
+      description: "Chưa có liên kết phù hợp đang hoạt động.",
+      warning: false,
+      Icon: Sparkles,
+    };
+  const remaining = remainingShareLabel(candidate.expiresAt, now);
+  const expiryDate = formatShareDateTime(candidate.expiresAt);
+  const oldLink = `Liên kết cũ ${remaining.toLocaleLowerCase("vi")} (hết hạn ${expiryDate}).`;
+  const warning = short || soon;
+  const reason = short
+    ? "Liên kết cũ ngắn hơn thời hạn yêu cầu"
+    : "Liên kết cũ sắp hết hạn";
+  if (willReuse)
+    return {
+      summary: `Dùng lại · ${remaining}`,
+      title: warning
+        ? `Đang chọn dùng lại liên kết cũ · ${reason}`
+        : "Dùng lại liên kết hiện có",
+      description: `${oldLink} Thời hạn giữ nguyên.`,
+      warning,
+      Icon: warning ? Clock : ShieldCheck,
+    };
+  return {
+    summary:
+      warning && !explicitCreate
+        ? `Tạo mới · Cũ ${remaining.toLocaleLowerCase("vi")}`
+        : newSummary,
+    title: warning && !explicitCreate ? `Gợi ý tạo mới · ${reason}` : newTitle,
+    description: `${oldLink} Tạo mới không tự thu hồi liên kết cũ.`,
+    warning: warning && !explicitCreate,
+    Icon: warning && !explicitCreate ? Clock : Sparkles,
+  };
 }
 
 function ShareSettings({

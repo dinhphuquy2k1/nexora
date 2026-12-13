@@ -35,6 +35,18 @@ export interface PreviewPosition {
   readonly page: number;
 }
 
+export function SharePreviewEmpty({ dynamic }: { dynamic: boolean }) {
+  return (
+    <p className={styles.previewEmpty}>
+      {dynamic
+        ? "Khách hàng chưa có kiện hàng. Kiện mới phát sinh sẽ tự hiển thị khi liên kết còn hiệu lực."
+        : "Không còn kiện nào trong phạm vi cố định."}
+    </p>
+  );
+}
+
+const emptyPage = { rows: [], total: 0 } satisfies PreviewPage;
+
 export function SharePreview({
   group,
   position,
@@ -56,6 +68,8 @@ export function SharePreview({
 }) {
   const { query, page } = position;
   const dynamic = group.scope === "all_customer";
+  const scopeTotal = dynamic ? group.count : group.fixed.length;
+  const searching = query.trim().length > 0;
   const key = JSON.stringify([group.id, query, page, sourceRevision]);
   const [remote, setRemote] = useState<{
     key: string;
@@ -65,7 +79,7 @@ export function SharePreview({
   const [attempt, setAttempt] = useState(0);
   const [epoch] = useState(getCurrentSessionEpoch);
   useEffect(() => {
-    if (!dynamic || !load) return;
+    if (!dynamic || !load || scopeTotal === 0) return;
     const controller = new AbortController();
     const timer = setTimeout(
       () => {
@@ -98,7 +112,18 @@ export function SharePreview({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [dynamic, group.id, key, load, page, query, attempt, epoch, onReadDenied]);
+  }, [
+    dynamic,
+    group.id,
+    key,
+    load,
+    page,
+    query,
+    attempt,
+    epoch,
+    onReadDenied,
+    scopeTotal,
+  ]);
 
   const fixed = group.fixed.filter((row) =>
     shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(
@@ -110,37 +135,54 @@ export function SharePreview({
     Math.max(1, Math.ceil(fixed.length / sharingPageSize)),
   );
   const start = ((dynamic ? page : fixedPage) - 1) * sharingPageSize;
-  const shown = dynamic
-    ? remote?.key === key && remote.load === load
-      ? remote.value
-      : undefined
-    : {
-        rows: fixed.slice(start, start + sharingPageSize),
-        total: fixed.length,
-      };
+  let shown: PreviewPage | null | undefined;
+  if (scopeTotal === 0) shown = emptyPage;
+  else if (!dynamic)
+    shown = {
+      rows: fixed.slice(start, start + sharingPageSize),
+      total: fixed.length,
+    };
+  else if (remote?.key === key && remote.load === load) shown = remote.value;
   const initial = new Set(group.initial.map((row) => row.id));
   const removed = new Set(group.removed.map((row) => row.id));
   const lastPage = shown
     ? Math.max(1, Math.ceil(shown.total / sharingPageSize))
     : 1;
   const resizePage = dynamic && shown && page > lastPage;
+  const showSearch = scopeTotal === null || scopeTotal > 5 || searching;
   return (
     <div className={styles.preview}>
-      <div className={styles.sectionBar}>
-        {shown && shown.total > 0 && !resizePage && (
-          <strong>
-            Hiển thị {start + 1}–{start + shown.rows.length}/{shown.total} kiện
-          </strong>
-        )}
-        <ShareSearch
-          value={query}
-          onChange={(value) => setPosition({ query: value, page: 1 })}
-          label="Tìm mã vận đơn, tên sản phẩm"
-        />
-      </div>
+      {(showSearch || (shown && shown.total > 0)) && (
+        <div className={`${styles.sectionBar} ${styles.previewHeader}`}>
+          {shown && !resizePage && (shown.total > 0 || searching) && (
+            <div>
+              <strong>
+                {shown.total > 0
+                  ? `Hiển thị ${start + 1}–${start + shown.rows.length}/${shown.total} kiện`
+                  : "0 kết quả"}
+              </strong>
+              {searching && scopeTotal !== null && (
+                <span className={styles.muted}>
+                  {" "}
+                  (trên tổng {scopeTotal} kiện sẽ chia sẻ)
+                </span>
+              )}
+            </div>
+          )}
+          {showSearch && (
+            <ShareSearch
+              value={query}
+              onChange={(value) => setPosition({ query: value, page: 1 })}
+              label="Tìm mã vận đơn, tên sản phẩm"
+            />
+          )}
+        </div>
+      )}
       {shown === undefined && (
         <p className={styles.message} role="status">
-          Đang tải danh sách kiện hàng…
+          {load
+            ? "Đang tải danh sách kiện hàng…"
+            : "Chưa có dữ liệu kiện hàng."}
         </p>
       )}
       {shown === null && (
@@ -168,9 +210,17 @@ export function SharePreview({
           </Button>
         </div>
       )}
-      {shown?.total === 0 && !resizePage && (
-        <p className={styles.message}>Không tìm thấy kiện hàng.</p>
-      )}
+      {shown?.total === 0 &&
+        !resizePage &&
+        (scopeTotal === 0 ? (
+          <SharePreviewEmpty dynamic={dynamic} />
+        ) : (
+          <p className={styles.previewEmpty}>
+            {searching
+              ? "Không tìm thấy kiện hàng phù hợp."
+              : "Chưa có kiện hàng trong dữ liệu hiện tại."}
+          </p>
+        ))}
       {!resizePage &&
         shown?.rows.map((row) => (
           <div className={styles.previewRow} key={row.id}>

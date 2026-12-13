@@ -829,6 +829,23 @@ defaults to all eligible shipments, keeps customers with a known zero and
 omits scope editing and unassigned resolution. A single group uses the
 shared configuration preview. The full single-customer layout is deferred.
 
+The compact Customer row restores disclosure from every non-control
+pointer area. Checkbox and scope areas retain their own behavior. A single
+native disclosure button exposes a UUID-bound panel to keyboard and
+assistive technology. Expanded groups remain independent. Customer
+summary presents the included count, shipment total and future-shipment
+scope together. Excluded, known-zero, empty-fixed and unknown counts
+carry distinct labels.
+
+Group search appears above three groups or with an active query. Preview
+search appears above five effective shipments, for unknown totals or while
+a query is active. The filtered result count and effective sharing count
+stay separate. A known-zero Customer does not fetch an empty preview.
+Global scope confirmation appears beneath the scope selector. A
+per-customer confirmation appears beneath its row whether expanded or
+collapsed. Changing the search, page, inclusion or source invalidates a
+pending request. The inline actions scroll into view within Sharing.
+
 Temporary Sharing configuration dismisses directly from either entry and
 retains the list selection. Retail asks for confirmation only when leaving
 the Assignment view with unsaved Customer choices. A centered confirmation

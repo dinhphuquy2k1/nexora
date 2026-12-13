@@ -5016,10 +5016,21 @@ export async function verifyRetailShareE2E({
       );
     await until(text(dialog, "Phát hành liên kết chưa khả dụng"));
     await capture("05-fixed");
-    const expand = await evaluate(
-      "document.querySelector('dialog button[aria-label^=\"Mở chi tiết\"]').getAttribute('aria-label')",
+    const firstGroup = group(first.customer);
+    const firstRow = firstGroup + " [data-sharing-customer-row]";
+    const firstDisclosure = firstRow + " button[aria-expanded]";
+    await click(firstRow + " strong[title]");
+    await until(
+      `${query(firstDisclosure)}?.getAttribute("aria-expanded") === "true"`,
     );
-    await button(expand);
+    await click(firstRow + " input[type=checkbox]");
+    await until(text(firstRow, "Không chia sẻ"));
+    assert.equal(
+      await evaluate(`${query(firstDisclosure)}.getAttribute("aria-expanded")`),
+      "true",
+    );
+    await click(firstRow + " input[type=checkbox]");
+    await until(text("[data-sharing-summary]", "2/2 khách hàng"));
     await capture("06-expanded");
     await button("Xem danh sách 1 kiện hàng");
     await capture("07-preview");
@@ -5041,6 +5052,14 @@ export async function verifyRetailShareE2E({
     );
     await until(text(dialog, "Tùy từng khách"));
     await capture("18-retail-mixed");
+    await button("Kiện đã chọn", globalScope);
+    const scopeConfirmation = '[data-sharing-scope-confirmation="global"]';
+    await until(
+      `${query(scopeConfirmation)}?.previousElementSibling.querySelector('[aria-label="Phạm vi chung"]')`,
+    );
+    await capture("30-retail-contextual-confirmation");
+    await button("Hủy thay đổi", scopeConfirmation);
+    await until(`!${query(scopeConfirmation)}`);
     await button("Tùy chỉnh");
     await until(text(dialog, "Thông tin hiển thị với khách hàng"));
     await evaluate(
@@ -5306,6 +5325,10 @@ export async function verifyRetailShareE2E({
     await click(customerToolbar);
     await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
     await until(text(group(zeroCustomerId), "0 kiện"));
+    await until(text(group(zeroCustomerId), "Chưa có kiện hàng"));
+    await until(
+      `!${query('dialog input[aria-label="Tìm khách hàng, mã vận đơn, sản phẩm"]')}`,
+    );
     await capture("22-customer-single-zero");
     await close();
     await until(
@@ -5324,8 +5347,20 @@ export async function verifyRetailShareE2E({
     await until(`${query(dialog)} && ${query(customerToolbar)}?.disabled`);
     await button("Đóng biểu mẫu");
     await until(`!${query(dialog)}`);
+    const additional = await evaluate(
+      `Array.from(document.querySelectorAll('tbody tr[data-customer-id]')).map(row=>row.dataset.customerId).filter(id=>id!==${JSON.stringify(linked)}).slice(0,2)`,
+    );
+    assert.equal(additional.length, 2);
+    for (const id of additional) await click(customerSelection(id));
+    await until(customerSelected(4));
     await click(customerToolbar);
-    await until(text("[data-sharing-summary]", "2/2 khách hàng"));
+    await until(text("[data-sharing-summary]", "Đã chọn: 4/4 khách hàng"));
+    await until(
+      text(
+        "[data-sharing-summary]",
+        "Toàn bộ kiện hiện có và kiện mới phát sinh",
+      ),
+    );
     assert.equal(
       await evaluate(
         `Boolean(${query('dialog [role=group][aria-label^="Phạm vi"]')})`,
@@ -5342,13 +5377,13 @@ export async function verifyRetailShareE2E({
     ).tracking;
     await typeValue(groupSearch, linkedTracking);
     await until(`${query(group(linked))} && !${query(group(zeroCustomerId))}`);
-    await until(text("[data-sharing-summary]", "2/2 khách hàng"));
+    await until(text("[data-sharing-summary]", "4/4 khách hàng"));
     await button("Xóa tìm kiếm");
     await until(query(group(zeroCustomerId)));
-    const expandCustomer = await evaluate(
-      `${query(group(linked) + ' button[aria-label^="Mở chi tiết"]')}.getAttribute("aria-label")`,
+    await click(group(linked) + " [data-sharing-customer-row] strong[title]");
+    await until(
+      `${query(group(linked) + " button[aria-controls][aria-expanded=true]")}`,
     );
-    await button(expandCustomer);
     await capture("25-customer-expanded");
     await button(
       `Xem danh sách ${customerShipmentCount(linked)} kiện hàng`,
@@ -5365,7 +5400,7 @@ export async function verifyRetailShareE2E({
     await capture("27-customer-settings");
     await checkCustomExpiry("29-customer-custom");
     await close("Escape");
-    await until(customerSelected(2));
+    await until(customerSelected(4));
     await until(
       `document.activeElement.matches(${JSON.stringify(customerToolbar)})`,
     );
@@ -5378,7 +5413,7 @@ export async function verifyRetailShareE2E({
     await button("Tùy chỉnh");
     await button("7 ngày");
     await close("Escape");
-    await until(customerSelected(2));
+    await until(customerSelected(4));
     await until(`document.activeElement.matches(${JSON.stringify(rowShare)})`);
     await button("Bỏ chọn", "body");
     await until(`${query(customerToolbar)}?.disabled`);

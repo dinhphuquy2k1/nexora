@@ -157,12 +157,14 @@ try {
   }
   async function key(key, code, windowsVirtualKeyCode, modifiers) {
     for (const type of ["keyDown", "keyUp"]) {
+      const text = { Enter: "\r", Space: " " }[code];
       await send("Input.dispatchKeyEvent", {
         type,
         key,
         code,
         windowsVirtualKeyCode,
         modifiers,
+        ...(text && type === "keyDown" ? { text, unmodifiedText: text } : {}),
       });
     }
   }
@@ -349,6 +351,123 @@ try {
   await send("Page.enable");
   await viewport(1366, 768);
   await openJourney();
+  const firstGroup = "[data-share-customer=KH000125]";
+  await pointer(firstGroup + " strong[title]");
+  assert.equal(
+    await evaluate(
+      `document.querySelector("${firstGroup} button[aria-controls][aria-expanded]")?.getAttribute("aria-expanded")`,
+    ),
+    "true",
+    "Clicking the Customer name expands the compact row",
+  );
+  await pointer(firstGroup + " code");
+  assert.equal(
+    await evaluate(
+      `document.querySelector("${firstGroup} button[aria-controls][aria-expanded]")?.getAttribute("aria-expanded")`,
+    ),
+    "false",
+    "Clicking the Customer code collapses the same row",
+  );
+  async function checkCompactRow(code, retail) {
+    const group = `[data-share-customer=${code}]`;
+    const row = group + " [data-sharing-customer-row]";
+    const trigger = row + " button[aria-expanded]";
+    const checked = row + " input[type=checkbox]";
+    const expanded = `document.querySelector(${JSON.stringify(trigger)}).getAttribute("aria-expanded")`;
+    const count = row + ` > :nth-child(${retail ? 4 : 3})`;
+    const mode = retail ? "retail" : "customer";
+    await pickerPointer(send, evaluate, row + " strong[title]", "hover");
+    await until(
+      `document.querySelector(${JSON.stringify(row)}).matches(":hover")`,
+    );
+    await screenshot(`${mode}-hover`);
+    await pointer(checked);
+    await until(has("Không chia sẻ", row));
+    await screenshot(`${mode}-excluded`);
+    await pointer(row + " label");
+    await until(`document.querySelector(${JSON.stringify(checked)}).checked`);
+    for (const [selector, open] of [
+      [row + " strong[title]", true],
+      [row + " code", false],
+      [count + " strong", true],
+      [count + " small", false],
+      [count + " + span", true],
+      [trigger + " svg", false],
+    ]) {
+      await pointer(selector);
+      await until(`${expanded} === '${open}'`);
+    }
+    const blank = await evaluate(`(() => {
+      const node = document.querySelector(${JSON.stringify(row)});
+      const box = node.getBoundingClientRect();
+      const x = box.left + 2, y = box.top + box.height / 2;
+      return {x,y,hit:document.elementFromPoint(x,y)===node};
+    })()`);
+    assert.equal(blank.hit, true);
+    await clickPoint(blank);
+    await until(`${expanded} === 'true'`);
+    await pointer(checked);
+    await until(has("Không chia sẻ", row));
+    assert.equal(await evaluate(expanded), "true");
+    if (retail) {
+      const unavailable = row + ' [role="group"] button:last-child';
+      assert.equal(
+        await evaluate(
+          `document.querySelector(${JSON.stringify(unavailable)}).disabled`,
+        ),
+        true,
+      );
+      await pointer(unavailable);
+      assert.equal(await evaluate(expanded), "true");
+    }
+    await pointer(row + " label");
+    await until(`document.querySelector(${JSON.stringify(checked)}).checked`);
+    assert.equal(await evaluate(expanded), "true");
+    await evaluate(
+      `document.querySelector(${JSON.stringify(trigger)}).focus();true`,
+    );
+    await until(`document.activeElement.matches(${JSON.stringify(trigger)})`);
+    await key("Enter", "Enter", 13);
+    await until(`${expanded} === 'false'`);
+    await key(" ", "Space", 32);
+    await until(`${expanded} === 'true'`);
+    await clickText("Thu gọn", group);
+    await until(`${expanded} === 'false'`);
+  }
+  async function recordGroupGeometry(entry) {
+    const metrics = await evaluate(`(() => {
+      const root = document.querySelector('[data-sharing-groups]');
+      const header = root.querySelector('[data-sharing-customer-row]').parentElement.parentElement.firstElementChild;
+      const row = root.querySelector('[data-sharing-customer-row]');
+      const rect = node => {const r=node.getBoundingClientRect();return {left:r.left,width:r.width,height:r.height,top:r.top,bottom:r.bottom};};
+      const [dialog, footer, title] = ['dialog[open]','dialog footer','dialog header'].map(s=>rect(document.querySelector(s)));
+      const search = rect(root.querySelector('input:not([type=checkbox])'));
+      const heading = root.querySelector('strong');
+      const style = node => {const s=getComputedStyle(node); return {font:s.fontSize, weight:s.fontWeight, lineHeight:s.lineHeight, color:s.color, background:s.backgroundColor, padding:s.padding, gap:s.gap, border:s.borderTopColor};};
+      return {dialog,footer,title,search,header:[...header.children].map(rect),row:[...row.children].map(rect),
+        tracks:getComputedStyle(row).gridTemplateColumns, headerTracks:getComputedStyle(header).gridTemplateColumns,
+        style:style(row), heading:style(heading), name:style(row.querySelector('strong')), code:style(row.querySelector('code')),
+        rowBox:rect(row), selection:style(row.querySelector('input')), hover:row.matches(':hover')};
+    })()`);
+    assert.equal(metrics.headerTracks, metrics.tracks);
+    for (const [index, cell] of metrics.header.entries())
+      assert.ok(Math.abs(cell.left - metrics.row[index].left) <= 1);
+    assert.equal(metrics.search.width, 288);
+    await writeFile(
+      join(evidence, `${entry}-row-geometry.json`),
+      JSON.stringify(metrics, null, 2),
+    );
+  }
+  await checkCompactRow("KH000125", true);
+  await recordGroupGeometry("retail");
+  await pointer(firstGroup + " strong[title]");
+  await pointer("[data-share-customer=KH000137] strong[title]");
+  await until(has("Thu gọn tất cả (2)"));
+  await evaluate(
+    `document.querySelector(${JSON.stringify(scrollBody)}).scrollTop=0;true`,
+  );
+  await screenshot("retail-multiple-expanded");
+  await clickText("Thu gọn tất cả (2)");
   const controlPaint = await evaluate(`(() => {
     const dialog = document.querySelector("dialog[open]");
     const row = dialog.querySelector("[data-share-customer]");
@@ -392,7 +511,8 @@ try {
   await until(has("Dùng lại · Còn 12 ngày"));
   await screenshot("04-reuse");
   await clickText("Tạo liên kết mới", "[data-share-customer=KH000125]");
-  await until(has("Tạo mới · Cũ còn 12 ngày"));
+  await until(has("Tạo mới · 30 ngày", firstGroup));
+  await until(has("Liên kết cũ còn 12 ngày", firstGroup));
   await screenshot("05-create");
   await clickText("Xem danh sách 25 kiện hàng");
   await until(has("Hiển thị 1–10/25 kiện"));
@@ -403,6 +523,8 @@ try {
   await until(has("Hiển thị 11–20/25 kiện"));
   await enter(input("Tìm mã vận đơn, tên sản phẩm"), "Ecovacs");
   await until(has("Hiển thị 1–1/1 kiện"));
+  await until(has("trên tổng 25 kiện sẽ chia sẻ"));
+  await screenshot("retail-preview-filtered");
   assert.equal(
     await evaluate("window.__sharingFixture.previewCalls.at(-1).page"),
     1,
@@ -411,18 +533,60 @@ try {
   await clickText("Đã chọn", "[data-share-customer=KH000125]");
   await until(has("Sẽ chia sẻ 6 kiện", "[data-sharing-summary]"));
   await enter(input("Tìm mã vận đơn, tên sản phẩm"), "");
+  await until(
+    `!document.querySelector(${JSON.stringify(input("Tìm mã vận đơn, tên sản phẩm"))})`,
+  );
   await pointer('[aria-label="Bỏ kiện NXR8819201 khỏi bản nháp"]');
   await until(has("Sẽ chia sẻ 5 kiện", "[data-sharing-summary]"));
+  await until(has("Đã loại 1 kiện", firstGroup));
+  await pointer('[aria-label="Bỏ kiện HGB9920192 khỏi bản nháp"]');
+  await until(has("0 kiện cố định", firstGroup));
+  await until(has("Không còn kiện nào trong phạm vi cố định.", firstGroup));
+  assert.equal(
+    await evaluate(
+      "document.querySelector('dialog footer button:last-child').disabled",
+    ),
+    true,
+  );
+  await screenshot("retail-empty-fixed");
+  await clickText("Hoàn tác");
+  await until(has("Sẽ chia sẻ 5 kiện", "[data-sharing-summary]"));
+  await pointer(firstGroup + " strong[title]");
+  await until(
+    `document.querySelector("${firstGroup} [aria-expanded]").getAttribute("aria-expanded")==="false"`,
+  );
   await clickText("Toàn bộ", "[data-share-customer=KH000125]");
   await until(has("1 kiện đã bỏ sẽ được đưa lại"));
+  const rowPrompt = firstGroup + " [data-sharing-scope-confirmation=row]";
+  await until(
+    `document.querySelector(${JSON.stringify(rowPrompt)})?.previousElementSibling.matches("[data-sharing-customer-row]")`,
+  );
+  assert.equal(
+    await evaluate(
+      "document.querySelectorAll('[data-sharing-scope-confirmation]').length",
+    ),
+    1,
+  );
+  await screenshot("retail-row-scope-confirmation");
+  await enter(input("Tìm khách hàng, mã vận đơn, sản phẩm"), "Không khớp 0101");
+  await until(`!document.querySelector("[data-sharing-scope-confirmation]")`);
+  await until(has("Không tìm thấy khách hàng"));
+  await enter(input("Tìm khách hàng, mã vận đơn, sản phẩm"), "");
+  await until(has("Đã loại 1 kiện", firstGroup));
+  await pointer(firstGroup + " strong[title]");
+  await clickText("Toàn bộ", firstGroup);
+  await until(`document.querySelector(${JSON.stringify(rowPrompt)})`);
   await clickText("Xác nhận");
   await until(has("Sẽ chia sẻ 29 kiện", "[data-sharing-summary]"));
   await until(has("23 kiện ngoài lựa chọn ban đầu"));
   await screenshot("07-mixed");
   await clickText("Kiện đã chọn");
   await until(has("ghi đè cấu hình riêng"));
+  await until(
+    `document.querySelector('[data-sharing-scope-confirmation=global]')?.previousElementSibling.querySelector('[aria-label="Phạm vi chung"]')`,
+  );
   await clickText("Xác nhận");
-  await clickText("Hoàn tác");
+  await clickText("Khôi phục 1 kiện đã loại", firstGroup);
   await until(has("Sẽ chia sẻ 6 kiện", "[data-sharing-summary]"));
   await enter(input("Tìm khách hàng, mã vận đơn, sản phẩm"), "nguyen thi lan");
   await until(
@@ -728,7 +892,7 @@ try {
       `performance.timeOrigin !== ${previous} && document.querySelector("[data-share-fixture-launch]")`,
     );
     await pointer("[data-share-fixture-launch]");
-    await until(has("Sẽ chia sẻ 47 kiện", "[data-sharing-summary]"));
+    await until(has("Sẽ chia sẻ: 47 kiện", "[data-sharing-summary]"));
   }
 
   await viewport(1366, 768);
@@ -740,6 +904,48 @@ try {
     false,
   );
   await screenshot("customer-01-default-zero");
+  await until(
+    has("Toàn bộ kiện hiện có và kiện mới phát sinh", "[data-sharing-summary]"),
+  );
+  assert.equal(
+    await evaluate(
+      "document.querySelector('[data-sharing-summary]').textContent.includes('Ban đầu')",
+    ),
+    false,
+  );
+  await recordGroupGeometry("customer");
+  await checkCompactRow("KH000125", false);
+  for (const code of ["KH000125", "KH000138"])
+    await pointer(`[data-share-customer=${code}] strong[title]`);
+  await until(has("Thu gọn tất cả (2)"));
+  await evaluate(
+    `document.querySelector(${JSON.stringify(scrollBody)}).scrollTop=0;true`,
+  );
+  await screenshot("customer-multiple-expanded");
+  await clickText("Thu gọn tất cả (2)");
+  const zeroGroup = "[data-share-customer=KH000506]";
+  await pointer(zeroGroup + " strong[title]");
+  await until(has("Khách hàng chưa có kiện hàng", zeroGroup));
+  assert.equal(
+    await evaluate(
+      `[...document.querySelectorAll("${zeroGroup} button[aria-controls]")].some(button=>button.innerText.startsWith("Xem danh sách"))`,
+    ),
+    false,
+  );
+  assert.equal(
+    await evaluate("window.__sharingFixture.previewCalls.length"),
+    0,
+  );
+  await screenshot("customer-expanded-zero");
+  await clickText("Thu gọn tất cả (1)");
+  for (const code of ["KH000125", "KH000137"])
+    await pointer(`[data-share-customer=${code}] strong[title]`);
+  await until(has("Thu gọn tất cả (2)"));
+  await pointer("[data-share-customer=KH000125] strong[title]");
+  await until(
+    "document.querySelector('[data-share-customer=KH000137] button[aria-controls][aria-expanded=true]')",
+  );
+  await clickText("Thu gọn tất cả (1)");
   await clickText("Tùy chỉnh");
   await until(has("Hiệu lực 30 ngày"));
   await evaluate(
@@ -763,6 +969,16 @@ try {
     "document.querySelector('[aria-label=\"Tìm mã vận đơn, tên sản phẩm\"]').scrollIntoView({block:'center'});true",
   );
   await screenshot("customer-05-preview");
+  await enter(input("Tìm mã vận đơn, tên sản phẩm"), "Ecovacs");
+  await until(has("Hiển thị 1–2/2 kiện", "[data-share-customer=KH000125]"));
+  await until(
+    has("trên tổng 12 kiện sẽ chia sẻ", "[data-share-customer=KH000125]"),
+  );
+  await screenshot("customer-preview-filtered");
+  await pointer(
+    '[data-share-customer=KH000125] button[aria-label="Xóa tìm kiếm"]',
+  );
+  await until(has("Hiển thị 1–10/12 kiện", "[data-share-customer=KH000125]"));
   await clickText("Chuẩn bị 10 liên kết");
   await until(has("8/10 liên kết sẵn sàng"));
   await screenshot("customer-06-result");
@@ -862,6 +1078,131 @@ try {
     await screenshot(`assignment-confirmation-zoom-${zoom * 100}`);
   }
   await send("Target.closeTarget", { targetId });
+  await viewport(1366, 768);
+  async function customerThresholdFixture(params, count) {
+    const previous = await evaluate("performance.timeOrigin");
+    await send("Page.navigate", {
+      url: origin + "/?fixtureEntry=customers&" + params,
+    });
+    await until(
+      `performance.timeOrigin !== ${previous} && document.querySelector("[data-share-fixture-launch]")`,
+    );
+    await pointer("[data-share-fixture-launch]");
+    await until(
+      has(`Đã chọn: ${count}/${count} khách hàng`, "[data-sharing-summary]"),
+    );
+  }
+  const groupSearch = input("Tìm khách hàng, mã vận đơn, sản phẩm");
+  for (const count of [1, 3, 4]) {
+    await customerThresholdFixture("fixtureCustomerCount=" + count, count);
+    assert.equal(
+      await evaluate(
+        `Boolean(document.querySelector(${JSON.stringify(groupSearch)}))`,
+      ),
+      count > 3,
+    );
+    await screenshot(`customer-group-search-${count}`);
+  }
+  await enter(groupSearch, "Không khớp 0101");
+  await until(has("Không tìm thấy khách hàng"));
+  await until(`document.querySelector(${JSON.stringify(groupSearch)})`);
+  await pointer('dialog button[aria-label="Xóa tìm kiếm"]');
+  await until(has("Đã chọn: 4/4 khách hàng", "[data-sharing-summary]"));
+  await customerThresholdFixture(
+    "fixturePreview=thresholds&fixtureCustomerCount=5",
+    5,
+  );
+  for (const [code, count] of [
+    ["KH000125", 0],
+    ["KH000138", 1],
+    ["KH000127", 5],
+    ["KH000137", 6],
+    ["KH000126", null],
+  ]) {
+    const group = `[data-share-customer=${code}]`;
+    const previewSearch = `${group} ${input("Tìm mã vận đơn, tên sản phẩm")}`;
+    await pointer(group + " strong[title]");
+    if (count === 0) {
+      await until(has("Khách hàng chưa có kiện hàng", group));
+      assert.equal(
+        await evaluate("window.__sharingFixture.previewCalls.length"),
+        0,
+      );
+    } else {
+      await clickText(
+        count === null
+          ? "Xem danh sách kiện hàng"
+          : `Xem danh sách ${count} kiện hàng`,
+        group,
+      );
+      await until(has("Hiển thị 1–", group));
+    }
+    assert.equal(
+      await evaluate(
+        `Boolean(document.querySelector(${JSON.stringify(previewSearch)}))`,
+      ),
+      count === null || count > 5,
+    );
+    if (count === 6) {
+      await enter(previewSearch, "Không khớp 0101");
+      await until(has("Không tìm thấy kiện hàng phù hợp.", group));
+      await until(has("trên tổng 6 kiện sẽ chia sẻ", group));
+      await screenshot("customer-preview-zero-matches");
+      await pointer(group + ' button[aria-label="Xóa tìm kiếm"]');
+      await until(has("Hiển thị 1–6/6 kiện", group));
+    }
+    await clickText("Thu gọn", group);
+  }
+  await customerThresholdFixture("fixtureCustomerCount=4", 4);
+  await clickText("Tùy chỉnh");
+  await clickText("Tùy chỉnh", '[role=group][aria-label="Thời hạn hiệu lực"]');
+  await enter(input("Ngày hết hạn tại Việt Nam"), "2026-12-13");
+  await pointer("[data-share-customer=KH000137] strong[title]");
+  await until(has("Liên kết cũ sắp hết hạn", "[data-share-customer=KH000137]"));
+  await pointer("[data-share-customer=KH000138] strong[title]");
+  await until(
+    has(
+      "Tạo liên kết mới · Hiệu lực đến 13/12/2026 · 23:59",
+      "[data-share-customer=KH000138]",
+    ),
+  );
+  await screenshot("customer-expiry-recommendations");
+
+  await openJourney();
+  await viewport(1366, 440);
+  const bottomGroup = "[data-share-customer=KH000126]";
+  await pointer(bottomGroup + " strong[title]");
+  await clickText("Xem danh sách 1 kiện hàng", bottomGroup);
+  await pointer('[aria-label="Bỏ kiện UNI84921110 khỏi bản nháp"]');
+  await pointer(bottomGroup + " strong[title]");
+  await clickText("Toàn bộ", bottomGroup);
+  const lowerPrompt = bottomGroup + " [data-sharing-scope-confirmation=row]";
+  await until(`(() => {
+    const prompt = document.querySelector(${JSON.stringify(lowerPrompt)});
+    const body = document.querySelector(${JSON.stringify(scrollBody)});
+    if (!prompt || !body?.scrollTop) return false;
+    const bounds = body.getBoundingClientRect();
+    const actions = [...prompt.querySelectorAll("button")];
+    return actions.length === 2 && actions.every(button => {
+      const box = button.getBoundingClientRect();
+      return box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1;
+    });
+  })()`);
+  await screenshot("retail-scope-confirmation-near-footer");
+  await clickText("Hủy thay đổi", lowerPrompt);
+  await until(`!document.querySelector(${JSON.stringify(lowerPrompt)})`);
+  await until(has("0 kiện cố định", bottomGroup));
+  await viewport(1366, 768);
+  const previousNavigation = await evaluate("performance.timeOrigin");
+  await send("Page.navigate", { url: origin + "/?pageSize=10" });
+  await until(
+    `performance.timeOrigin!==${previousNavigation} && document.querySelector('[data-read-state=ready]')`,
+  );
+  await clickRow(0);
+  await pointer('[data-retail-bulk-action="share"]');
+  await until(has("Bản xem cấu hình cho một khách hàng"));
+  await until(`!document.querySelector(${JSON.stringify(groupSearch)})`);
+  await screenshot("retail-one-group-preview");
   assert.deepEqual(exceptions, []);
   console.log(
     "Shipment sharing Chromium PASS: both entries, strict configuration dismissal, Assignment confirmation and discard, computed controls, preview, clipboard, focus and native zoom",

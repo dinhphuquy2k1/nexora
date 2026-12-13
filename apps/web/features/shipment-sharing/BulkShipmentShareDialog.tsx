@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@nexora/ui";
 import { CustomerStatus } from "@nexora/shared";
-import { Share2, X } from "lucide-react";
+import { Share2, Users, X } from "lucide-react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import type { Summary } from "../customers/types.ts";
 import { SharingDialogShell } from "./SharingDialogShell.tsx";
@@ -203,6 +203,8 @@ export function BulkShipmentShareDialog({
       : view === "result"
         ? "Sao chép riêng liên kết hoặc tin nhắn để gửi cho từng khách hàng."
         : "Mỗi khách hàng nhận một liên kết riêng và chỉ xem được kiện hàng của chính mình.";
+  const HeaderIcon =
+    view === "configure" && initial.mode === "customers" ? Users : Share2;
 
   function begin(write = false) {
     if (activeOperation.current || !ownsSession()) return null;
@@ -495,7 +497,7 @@ export function BulkShipmentShareDialog({
       >
         <header className={styles.header}>
           <div className={styles.shareIcon}>
-            <Share2 aria-hidden="true" />
+            <HeaderIcon aria-hidden="true" />
           </div>
           <div>
             <h2 ref={heading} tabIndex={-1}>

@@ -2385,6 +2385,15 @@ scroller, verify the safe action and Tab order, and exercise continue and the
 two discard destinations. The fixture captures the short desktop viewport,
 mobile and native 200% and 400% zoom.
 
+Round 5 uses real pointer events across the compact row and both independent
+control areas. It verifies native Enter and Space disclosure, UUID-bound
+expansion for duplicate names, matched header and row geometry, and search
+thresholds against the unfiltered group or shipment set. The focused
+fixture exercises collapsed and expanded scope confirmations, stale
+context invalidation, zero, unknown and empty-fixed counts, link states
+and separate effective and filtered totals. Capture ZIP comparisons from
+the executable source with equivalent data, viewport and fixture clock.
+
 The authenticated application check runs in the existing disposable release
 smoke with pinned tooling:
 
