@@ -51,7 +51,10 @@ import { BulkShipmentShareDialog } from "../shipment-sharing/BulkShipmentShareDi
 import { createCustomerShareReads } from "../shipment-sharing/read-customer-share-source.ts";
 import { readRetailShareSource } from "../shipment-sharing/read-retail-share-source.ts";
 import { useSharePreparation } from "../shipment-sharing/useSharePreparation.ts";
-import { ShareActionIcon } from "../shipment-sharing/ShareActionIcon.tsx";
+import {
+  ShareActionIcon,
+  SharePreparationStatus,
+} from "../shipment-sharing/ShareActionIcon.tsx";
 import type {
   ShareEntry,
   ShareSource,
@@ -473,7 +476,13 @@ export function RetailPackageListPage({
   const sharingReads = useMemo(() => createCustomerShareReads(api), [api]);
   const loadRetailShare = useCallback(
     (ids: readonly string[], signal: AbortSignal) =>
-      readRetailShareSource(ids, api, signal, sharingReads.readSource),
+      readRetailShareSource(
+        ids,
+        api,
+        signal,
+        sharingReads.readSource,
+        sharingReads.schedule,
+      ),
     [api, sharingReads],
   );
   const readShare = prepareShareSource ?? loadRetailShare;
@@ -931,6 +940,9 @@ export function RetailPackageListPage({
             <span className={styles.srOnly} role="status">
               {sharePending && "Đang chuẩn bị dữ liệu chia sẻ."}
             </span>
+            {sharePending && (
+              <SharePreparationStatus onCancel={sharing.cancel} />
+            )}
             <span className={styles.srOnly} id={`${bulkUnavailableId}-share`}>
               {selectedShareIds.length === 0
                 ? "Chọn kiện hàng để cấu hình chia sẻ."

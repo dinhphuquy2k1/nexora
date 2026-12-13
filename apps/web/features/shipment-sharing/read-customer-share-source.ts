@@ -17,12 +17,25 @@ import {
   type ShareSource,
 } from "./share-draft.ts";
 
-const concurrentShareReads = 4;
+import { createShareReadQueue, sharingReadLimit } from "./share-read-queue.ts";
+
+function typedShareReadError(error: unknown) {
+  return error instanceof ShipmentApiError || error instanceof CustomerApiError
+    ? error
+    : undefined;
+}
 
 export function shareReadStatus(error: unknown) {
-  return error instanceof ShipmentApiError || error instanceof CustomerApiError
-    ? error.status
-    : undefined;
+  return typedShareReadError(error)?.status;
+}
+
+export function isConfirmedShareExpiry(error: unknown) {
+  const failure = typedShareReadError(error);
+  return failure?.status === 401 && failure.code === "UNAUTHORIZED";
+}
+
+function stopsShareReadBatch(error: unknown) {
+  return isShareAccessDenied(error) || shareReadStatus(error) === 429;
 }
 
 export function isShareAccessDenied(error: unknown) {
@@ -56,7 +69,7 @@ export async function readInShareBatches<T>(
         values.set(id, result);
       } catch (error) {
         if (requestSignal.aborted) return;
-        if (isShareAccessDenied(error)) {
+        if (stopsShareReadBatch(error)) {
           cancellation.abort();
           throw error;
         }
@@ -67,13 +80,18 @@ export async function readInShareBatches<T>(
   }
 
   await Promise.all(
-    Array.from({ length: Math.min(concurrentShareReads, ids.length) }, next),
+    Array.from({ length: Math.min(sharingReadLimit, ids.length) }, next),
   );
   signal.throwIfAborted();
   return { values, missingIds, readFailed };
 }
 
-export function projectShareShipment(shipment: ShipmentSummary): ShareShipment {
+export function projectShareShipment(
+  shipment: ShipmentSummary,
+  itemNames: readonly string[] = shipment.itemSummary.firstName === null
+    ? []
+    : [shipment.itemSummary.firstName],
+): ShareShipment {
   if (!hasValidAssignmentProjection(shipment))
     throw Error("MALFORMED_RESPONSE");
   const row = toRetailRow(shipment);
@@ -82,6 +100,7 @@ export function projectShareShipment(shipment: ShipmentSummary): ShareShipment {
     customerId: row.customerId?.toLowerCase() ?? null,
     trackingCode: row.trackingCode,
     productName: row.productName,
+    itemNames,
     carrierLabel: row.carrierLabel,
     status: row.statusText,
     stage: row.status,
@@ -94,17 +113,20 @@ export function createCustomerShareReads(
   shipments: Pick<ShipmentApi, "list"> = shipmentApi,
   customers: Pick<typeof customerApi, "get"> = customerApi,
 ) {
+  const schedule = createShareReadQueue();
   const loadPreview: LoadSharePreview = async (
     { customerId, query, page, pageSize },
     signal,
   ) => {
-    const list = await shipments.list(
-      { customerId, shipmentQ: query.trim() || undefined, page, pageSize },
-      signal,
+    const list = await schedule(signal, () =>
+      shipments.list(
+        { customerId, shipmentQ: query.trim() || undefined, page, pageSize },
+        signal,
+      ),
     );
     const result = {
       total: list.pagination.total,
-      rows: list.shipments.map(projectShareShipment),
+      rows: list.shipments.map((shipment) => projectShareShipment(shipment)),
     };
     if (
       list.pagination.page !== page ||
@@ -128,7 +150,9 @@ export function createCustomerShareReads(
       async (id, request) => {
         let identity = fallbacks.get(id);
         try {
-          const customer = await customers.get(id, request);
+          const customer = await schedule(request, () =>
+            customers.get(id, request),
+          );
           if (!sameAssignmentUuid(customer.id, id))
             throw Error("MALFORMED_RESPONSE");
           identity = {
@@ -137,12 +161,11 @@ export function createCustomerShareReads(
             name: customer.name,
             phone: customer.phone,
             eligibleCount: null,
-            searchText: "",
           };
         } catch (error) {
           if (
             !identity ||
-            isShareAccessDenied(error) ||
+            stopsShareReadBatch(error) ||
             shareReadStatus(error) === 404
           )
             throw error;
@@ -156,7 +179,7 @@ export function createCustomerShareReads(
           );
           return { ...identity, eligibleCount: total };
         } catch (error) {
-          if (isShareAccessDenied(error)) throw error;
+          if (stopsShareReadBatch(error)) throw error;
           incomplete = true;
           return identity;
         }
@@ -197,8 +220,9 @@ export function createCustomerShareReads(
     );
   }
 
-  return { loadPreview, readSource, searchGroups };
+  return { loadPreview, readSource, searchGroups, schedule };
 }
 
-export const customerShareReads = createCustomerShareReads();
-export type SearchShareGroups = typeof customerShareReads.searchGroups;
+export type SearchShareGroups = ReturnType<
+  typeof createCustomerShareReads
+>["searchGroups"];

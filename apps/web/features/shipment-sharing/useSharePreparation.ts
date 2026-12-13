@@ -5,7 +5,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import {
   checkedShareIds,
-  isShareAccessDenied,
+  isConfirmedShareExpiry,
   shareReadStatus,
 } from "./read-customer-share-source.ts";
 import {
@@ -15,6 +15,9 @@ import {
   type ShareEntry,
   type ShareSource,
 } from "./share-draft.ts";
+
+const preparationDeadlineMs = 20_000;
+const readFailureMessage = "Chưa thể tải dữ liệu chia sẻ. Vui lòng thử lại.";
 
 type Scope = object | string;
 type SourceReader = (
@@ -30,6 +33,7 @@ type Opening = {
   admission: object;
   scope: Scope;
   controller: AbortController;
+  deadline?: ReturnType<typeof setTimeout>;
 };
 type PreparationState =
   | { status: "preparing"; opening: Opening }
@@ -77,11 +81,24 @@ export function useSharePreparation({
   const feedbackId = useId();
   const isReserved = useCallback(() => operation.current !== null, []);
 
-  function clear(opening: Opening) {
+  function clear(opening: Opening, restoreFocus = false) {
     if (operation.current !== opening) return;
     operation.current = null;
+    clearTimeout(opening.deadline);
     opening.controller.abort();
     setState(null);
+    if (restoreFocus) {
+      requestAnimationFrame(() => {
+        if (
+          !operation.current &&
+          inWorkspace(opening) &&
+          document.activeElement === document.body &&
+          isVisibleTrigger(opening.trigger) &&
+          !opening.trigger.disabled
+        )
+          opening.trigger.focus({ preventScroll: true });
+      });
+    }
   }
 
   useLayoutEffect(() => {
@@ -100,6 +117,7 @@ export function useSharePreparation({
     () => () => {
       const opening = operation.current;
       operation.current = null;
+      clearTimeout(opening?.deadline);
       opening?.controller.abort();
     },
     [],
@@ -126,6 +144,7 @@ export function useSharePreparation({
         clear(opening);
         return;
       }
+      clearTimeout(opening.deadline);
       const { groups, unlinked } = computeShareDraft(
         opening.entry,
         source,
@@ -141,20 +160,25 @@ export function useSharePreparation({
         id: feedbackId,
         tone: "error",
         message: source.readFailed
-          ? "Chưa thể tải dữ liệu chia sẻ. Vui lòng thử lại."
+          ? readFailureMessage
           : "Dữ liệu đã chọn không còn khả dụng để chia sẻ.",
       });
     } catch (error) {
-      if (owns(opening) && shareReadStatus(error) !== 401)
+      if (owns(opening) && !isConfirmedShareExpiry(error)) {
+        const status = shareReadStatus(error);
         toast.enqueue({
           id: feedbackId,
           tone: "error",
-          message: isShareAccessDenied(error)
-            ? "Bạn không còn quyền xem dữ liệu đã chọn."
-            : "Chưa thể tải dữ liệu chia sẻ. Vui lòng thử lại.",
+          message:
+            status === 403
+              ? "Bạn không còn quyền xem dữ liệu đã chọn."
+              : status === 429
+                ? "Có quá nhiều yêu cầu chia sẻ. Vui lòng thử lại sau."
+                : readFailureMessage,
         });
+      }
     }
-    clear(opening);
+    clear(opening, owns(opening));
   }
 
   function start(entry: ShareEntry, trigger: HTMLButtonElement) {
@@ -185,6 +209,16 @@ export function useSharePreparation({
     operation.current = opening;
     toast.dismiss(feedbackId);
     setState({ status: "preparing", opening });
+    opening.deadline = setTimeout(() => {
+      if (owns(opening))
+        toast.enqueue({
+          id: feedbackId,
+          tone: "error",
+          message:
+            "Chuẩn bị dữ liệu chia sẻ mất nhiều thời gian hơn dự kiến. Vui lòng thử lại hoặc chọn ít dữ liệu hơn.",
+        });
+      clear(opening, owns(opening));
+    }, preparationDeadlineMs);
     void prepare(opening, ids);
   }
 
@@ -194,6 +228,11 @@ export function useSharePreparation({
     pending: state?.status === "preparing" ? state.opening : null,
     session:
       state?.status === "open" && state.opening.scope === scope ? state : null,
+    cancel: () => {
+      if (state?.status !== "preparing" || operation.current !== state.opening)
+        return;
+      clear(state.opening, true);
+    },
     close: () => {
       if (state?.status === "open") clear(state.opening);
     },

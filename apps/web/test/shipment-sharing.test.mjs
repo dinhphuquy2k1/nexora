@@ -5,6 +5,8 @@ import {
   createShareDraft,
   evaluateReuse,
   matchingGroups,
+  matchesShareShipment,
+  reconcileShareCount,
   resolveShareLayout,
   shareExpiry,
 } from "../features/shipment-sharing/share-draft.ts";
@@ -20,13 +22,12 @@ const groups = [25, 15, 12, 3, 8].map((eligibleCount, i) => ({
   code: `KH${i}`,
   phone: "",
   eligibleCount,
-  searchText: i === 1 ? "unique product" : "",
 }));
 const selected = [0, 0, 1, 2, 3, 4, null, null, null, null].map((i, n) => ({
   id: id(n + 1),
   customerId: i === null ? null : groups[i].id,
   trackingCode: `TRACK${n}`,
-  productName: "",
+  productName: n === 2 ? "unique product" : "",
   status: "",
   packageCount: "",
   weightKg: "",
@@ -567,5 +568,181 @@ test("the sharing date displays padded Vietnam time and date independently of lo
   assert.equal(
     formatShareDateTime(Date.parse("2027-01-11T14:41:00Z")),
     "11/01/2027 · 21:41",
+  );
+});
+
+test("fixed Shipment search is literal across individual raw fields", () => {
+  const row = {
+    trackingCode: "NX_42",
+    productName: "Áo +1",
+    itemNames: ["Áo % len", "Hộp B"],
+  };
+  for (const q of ["  NX_42 ", "_", "%", "áO", "HỘP B"])
+    assert.equal(matchesShareShipment(row, q), true, q);
+  for (const q of ["ao", "a\u0301o", "+1", "42 Áo", "len Hộp", "\\"])
+    assert.equal(matchesShareShipment(row, q), false, q);
+  const draft = { ...createShareDraft(), removed: new Set([selected[2].id]) };
+  assert.deepEqual(matchingGroups(compute(draft).groups, "unique product"), []);
+});
+
+test("current count reconciliation changes the derived total and preserves fixed IDs", () => {
+  const customer = groups[0].id;
+  const dynamic = {
+    ...createShareDraft(),
+    scopes: new Map([[customer, "all_customer"]]),
+  };
+  const updated = reconcileShareCount(source, customer, {
+    total: 28,
+    rows: [],
+  });
+  assert.equal(compute(dynamic, updated).count, 32);
+  assert.strictEqual(updated.selected, source.selected);
+  assert.strictEqual(
+    reconcileShareCount(updated, customer, { total: 28, rows: [] }),
+    updated,
+  );
+  const conflicting = reconcileShareCount(updated, customer, {
+    total: 1,
+    rows: [selected[0]],
+  });
+  assert.equal(compute(dynamic, conflicting).count, null);
+  assert.equal(compute(createShareDraft(), conflicting).count, 6);
+  assert.equal(conflicting.groups[0].countConflict, true);
+  assert.strictEqual(
+    reconcileShareCount(conflicting, customer, { total: 28, rows: [] }),
+    conflicting,
+  );
+  const replacement = { ...selected[1], id: id(999) };
+  const identityConflict = reconcileShareCount(source, customer, {
+    total: 2,
+    rows: [selected[0], replacement],
+  });
+  assert.equal(identityConflict.groups[0].countConflict, true);
+  const foreignLinkage = { ...selected[2], customerId: customer };
+  assert.equal(
+    reconcileShareCount(source, customer, {
+      total: 28,
+      rows: [foreignLinkage],
+    }).groups[0].countConflict,
+    true,
+  );
+});
+
+test("Sharing queue bounds overlapping reads and drops cancelled work before dispatch", async () => {
+  const { createShareReadQueue } = await import(
+    "../features/shipment-sharing/share-read-queue.ts"
+  );
+  const schedule = createShareReadQueue();
+  const session = new globalThis.AbortController();
+  const cancelled = new globalThis.AbortController();
+  const activeAbort = new globalThis.AbortController();
+  const deferred = () => Promise.withResolvers();
+  const jobs = Array.from({ length: 4 }, deferred);
+  const launched = [];
+  const reads = jobs.map(({ promise }, index) =>
+    schedule(index === 0 ? activeAbort.signal : session.signal, () => {
+      launched.push(index);
+      return promise;
+    }),
+  );
+  const skip = schedule(cancelled.signal, async () =>
+    assert.fail("queued read started"),
+  );
+  const next = schedule(session.signal, async () => {
+    launched.push(4);
+    return "available";
+  });
+  await Promise.resolve();
+  assert.deepEqual(launched, [0, 1, 2, 3]);
+  cancelled.abort();
+  activeAbort.abort();
+  await assert.rejects(skip, { name: "AbortError" });
+  assert.deepEqual(launched, [0, 1, 2, 3]);
+  jobs[1].reject(new Error("read failure"));
+  await assert.rejects(reads[1], /read failure/);
+  assert.equal(await next, "available");
+  assert.deepEqual(launched, [0, 1, 2, 3, 4]);
+  jobs[0].resolve("late");
+  await assert.rejects(reads[0], { name: "AbortError" });
+  for (const job of jobs.slice(2)) job.resolve("done");
+  await Promise.all(reads.slice(2));
+});
+
+test("source applies the same four-slot budget to preview, search and preparation", async () => {
+  const { createCustomerShareReads } = await import(
+    "../features/shipment-sharing/read-customer-share-source.ts"
+  );
+  const gate = Promise.withResolvers();
+  let active = 0;
+  let peak = 0;
+  let calls = 0;
+  async function read(value) {
+    ++calls;
+    peak = Math.max(peak, ++active);
+    await gate.promise;
+    --active;
+    return value;
+  }
+  const sharing = createCustomerShareReads(
+    {
+      list: ({ page, pageSize }) =>
+        read({
+          shipments: [],
+          pagination: { page, pageSize, total: 0 },
+        }),
+    },
+    {
+      get: (customerId) =>
+        read({ id: customerId, name: "Customer", code: "KH1", phone: "" }),
+    },
+  );
+  const { signal } = new globalThis.AbortController();
+  const ids = groups.map(({ id }) => id);
+  const operations = [
+    ...ids.map((customerId) =>
+      sharing.loadPreview(
+        { customerId, query: "", page: 1, pageSize: 10 },
+        signal,
+      ),
+    ),
+    sharing.readSource(ids, signal),
+    sharing.searchGroups(ids, "test", signal),
+  ];
+  const settled = Promise.all(operations);
+  await Promise.resolve();
+  assert.equal(calls, 4);
+  gate.resolve();
+  await settled;
+  assert.equal(peak, 4);
+  assert.equal(calls, 20);
+});
+
+test("rate limiting stops further preparation reads and confirmed expiry uses the typed response code", async () => {
+  const { isConfirmedShareExpiry, readInShareBatches } = await import(
+    "../features/shipment-sharing/read-customer-share-source.ts"
+  );
+  const { signal } = new globalThis.AbortController();
+  const launched = [];
+  await assert.rejects(
+    readInShareBatches(allIds, signal, async (id, request) => {
+      launched.push(id);
+      if (id === allIds[0]) throw new ShipmentApiError(429, {});
+      await Promise.resolve();
+      request.throwIfAborted();
+    }),
+    { status: 429 },
+  );
+  assert.equal(launched.length, 4);
+  assert.equal(
+    isConfirmedShareExpiry(new ShipmentApiError(401, { code: "UNAUTHORIZED" })),
+    true,
+  );
+  assert.equal(
+    isConfirmedShareExpiry(new ShipmentApiError(401, { code: "OTHER" })),
+    false,
+  );
+  assert.equal(
+    isConfirmedShareExpiry(new ShipmentApiError(503, { code: "UNAUTHORIZED" })),
+    false,
   );
 });

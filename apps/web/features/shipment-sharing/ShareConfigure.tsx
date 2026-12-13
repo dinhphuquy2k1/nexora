@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { Button, Checkbox, SelectButton, TextInput } from "@nexora/ui";
 import {
@@ -94,6 +94,7 @@ export function ShareConfigure({
   sourceRevision,
   searchGroups,
   onReadDenied,
+  onCountObserved,
   resolveUnassigned,
 }: {
   view: DraftView;
@@ -106,6 +107,7 @@ export function ShareConfigure({
   sourceRevision: number;
   searchGroups?: SearchShareGroups;
   onReadDenied: () => void;
+  onCountObserved: React.ComponentProps<typeof SharePreview>["onCountObserved"];
   resolveUnassigned: () => void;
 }) {
   const domId = useId();
@@ -118,7 +120,7 @@ export function ShareConfigure({
   const query = navigation.search.trim();
   const local = new Set(matchingGroups(view.groups, query).map(({ id }) => id));
   const unresolvedIds = view.groups
-    .filter(({ id }) => !local.has(id))
+    .filter(({ id, scope }) => scope === "all_customer" && !local.has(id))
     .map(({ id }) => id)
     .join(",");
   const searchKey = JSON.stringify([query, unresolvedIds, sourceRevision]);
@@ -127,7 +129,7 @@ export function ShareConfigure({
     result: ReadonlySet<string> | null;
   }>();
   const [searchAttempt, setSearchAttempt] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!searchGroups || !query || !unresolvedIds) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -767,6 +769,7 @@ export function ShareConfigure({
                       <div id={previewId} hidden={!previewOpen}>
                         {previewOpen && (
                           <SharePreview
+                            key={group.scope}
                             group={group}
                             position={
                               navigation.previews.get(group.id) ?? {
@@ -786,6 +789,7 @@ export function ShareConfigure({
                             load={loadPreview}
                             sourceRevision={sourceRevision}
                             onReadDenied={onReadDenied}
+                            onCountObserved={onCountObserved}
                             customerMode={customerMode}
                             remove={remove}
                           />

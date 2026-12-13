@@ -6,6 +6,7 @@ import {
   readInShareBatches,
   type createCustomerShareReads,
 } from "./read-customer-share-source.ts";
+import { createShareReadQueue } from "./share-read-queue.ts";
 import type { ShareCustomer, ShareSource } from "./share-draft.ts";
 
 export async function readRetailShareSource(
@@ -13,13 +14,17 @@ export async function readRetailShareSource(
   api: Pick<ShipmentApi, "get">,
   signal: AbortSignal,
   readCustomers?: ReturnType<typeof createCustomerShareReads>["readSource"],
+  schedule = createShareReadQueue(),
 ): Promise<ShareSource> {
   const ids = checkedShareIds(selectedIds);
   const customers = new Map<string, ShareCustomer>();
   const result = await readInShareBatches(ids, signal, async (id, request) => {
-    const detail = await api.get(id, request);
+    const detail = await schedule(request, () => api.get(id, request));
     if (!sameAssignmentUuid(detail.id, id)) throw Error("MALFORMED_RESPONSE");
-    const row = projectShareShipment(detail);
+    const row = projectShareShipment(
+      detail,
+      detail.items.map(({ name }) => name),
+    );
     if (row.customerId && detail.customer) {
       customers.set(row.customerId, {
         id: row.customerId,
@@ -27,7 +32,6 @@ export async function readRetailShareSource(
         code: detail.customer.code,
         phone: "",
         eligibleCount: null,
-        searchText: "",
       });
     }
     return row;

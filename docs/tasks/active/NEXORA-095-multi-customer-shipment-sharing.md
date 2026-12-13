@@ -9,10 +9,14 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-095
 Task Reference: docs/tasks/active/NEXORA-095-multi-customer-shipment-sharing.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-13-sharing-v6
-Reviewed baseline: dc6073c59fd1085ff950ad5bb1fd35aa4b286bd5
-Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-13-sharing-v6.md
-Design SHA-256: eba2f72b535bc837c20d2ebac1962695da124fb223b07d2c440e77fb2d252382
+Plan revision: rev-2026-12-13-sharing-v7
+Reviewed baseline: a16e671b792145f4cb2cf0fb1c6e75a8e6e8ba4c
+Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-13-sharing-v7.md
+Design SHA-256: 381f9d10600526efd5bbf417cf96893a81f3ba84745b0a81625c160132553647
+
+The [v7 design](../design-reviews/NEXORA-095-rev-2026-12-13-sharing-v7.md) records
+the measured read path, preparation and modal read ownership, literal search,
+production availability and the external owner merge blocker.
 
 The [v6 design](../design-reviews/NEXORA-095-rev-2026-12-13-sharing-v6.md) records
 the pre-open source, shared request ownership, trigger feedback, focus and
@@ -199,6 +203,73 @@ The Round 6 canonical owners are the frontend architecture and testing
 guide. There is no Round 6 change to the public UI, SDK, API, schema,
 domain, token or dependency contracts.
 
+## Round 7 Sharing stability and maintainability
+
+Preparation has a 20-second operation budget, explicit cancellation and
+typed read-failure handling. A four-slot coordinator owns actual GET dispatch
+for preparation, refresh, preview and group search. Current unfiltered preview
+observations reconcile eligible counts from one source. A contradiction with
+selected Shipment linkage or identity requires refresh. Fixed Shipment search
+uses each raw tracking code and raw item name, while Customer identity search
+continues to fold accents. Production Configure explains that issuance is
+unavailable. Retail Assignment continues to own its real write and recovery.
+
+The Retail presentation owners are `retail-packages/row.ts` and
+`retail-packages/RetailShipmentStatusBadge.tsx`. The Customer and Retail SDK
+adapters, Workspace transport, native Overlay, Button and Assignment policy
+are reused. No component rewrite or shared package transfer is required.
+
+**EXTERNAL MERGE BLOCKER — OWNER ACTION REQUIRED.** GitHub reported
+`main` as unprotected, an empty read-visible rule set and insufficient
+permissions for protection details. Effective protection remains unverified.
+The owner must verify protection and anti-bypass settings on `main`, the
+required workflow names, required review and stale-approval policy before merge.
+
+### Round 7 workload evidence
+
+Authenticated Chromium against a production Web build, live SDK/API and
+synthetic data on disposable PostgreSQL 17.11. Baseline
+`a16e671b792145f4cb2cf0fb1c6e75a8e6e8ba4c` and the V7 read implementation
+were sampled once per matrix cell. The recorded metric is click-to-first
+Configure. All completed workloads issued distinct requests. Peak counts for
+a workload matched between builds. Browser latency was injected at the
+request boundary. Percentiles and server lock wait times were not measured.
+
+| Workload                   | Size | GETs | Peak | Normal ms, before → candidate |            +250 ms per GET, before → candidate |
+| -------------------------- | ---: | ---: | ---: | ----------------------------: | ---------------------------------------------: |
+| Customer                   |    1 |    2 |    1 |                     150 → 169 |                                      572 → 739 |
+| Customer                   |   10 |   20 |    4 |                     351 → 485 |                                    1735 → 1785 |
+| Customer                   |   20 |   40 |    4 |                     599 → 549 |                                    2862 → 3016 |
+| Customer                   |   50 |  100 |    4 |                   1238 → 1236 |                                    7333 → 7558 |
+| Customer                   |  100 |  200 |    4 |                   2152 → 3277 |                                  14701 → 15118 |
+| Retail, one customer       |    1 |    3 |    1 |                     125 → 107 |                                      865 → 907 |
+| Retail, one customer       |   10 |   12 |    4 |                     256 → 230 |                                    1421 → 1486 |
+| Retail, one customer       |   50 |   52 |    4 |                     684 → 926 |                                    4298 → 4465 |
+| Retail, one customer       |  100 |  102 |    4 |                   1389 → 1696 |                                    7975 → 8415 |
+| Retail, distinct customers |    1 |    3 |    1 |                     112 → 104 |                                      859 → 881 |
+| Retail, distinct customers |   10 |   30 |    4 |                     459 → 422 |                                    2699 → 2807 |
+| Retail, distinct customers |   50 |  150 |    4 |                   1706 → 1782 |                                  11117 → 12352 |
+| Retail, distinct customers |  100 |  300 |    4 |                   3369 → 4017 | 21543 → 20 s deadline, 256 distinct dispatched |
+
+Customer uses `2C` GETs and Retail uses `S + 2C`. An exclusive owner lock
+continues to protect the backend Shipment read transaction. It limits the
+benefit of parallel client requests. This is a bounded-deadline operating
+observation. A separately designed batch or aggregate read remains outside
+the frontend change.
+
+Application probes reproduced silent unconfirmed 401 in the baseline. The
+candidate shows safe feedback and preserves the Workspace route. HTTP
+403/404/500/503 show appropriate feedback. In the ten-customer 429 probe,
+only four reads were dispatched. Cancellation at each of the two production
+read stages retains selection, geometry and focus. A preview updated 101 to
+103 eligible shipments, and the filtered two rows left the effective total
+at 103. Focused tests cover cancelled queue entries, abort-ignoring transport
+settlement, stale generations and the same-total changed-identity conflict.
+
+The independent code review found and rechecked the count identity, focus,
+live announcements and search threshold fixes. Exact HEAD verification and
+owner visual acceptance are tracked in PR #92.
+
 ## Evidence
 
 | Claim                             | Evidence                                                                                                                                                                                                                               | Date       | Result |
@@ -226,6 +297,8 @@ hit the existing performance limit during concurrent local checks. The final
 screenshot archives and hosted gate results are recorded in PR #92.
 
 ## Review
+
+The following disposition belongs to Round 6.
 
 **INDEPENDENT REVIEW UNAVAILABLE — OWNER REVIEW REQUIRED.** The
 preparation, reference interaction and source self-review are distinct from an independent

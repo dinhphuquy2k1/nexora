@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { Button } from "@nexora/ui";
 import { Package, X } from "lucide-react";
 import { RetailShipmentStatusBadge } from "../retail-packages/RetailShipmentStatusBadge.tsx";
 import { SharePager, ShareSearch, sharingPageSize } from "./ShareControls.tsx";
 import {
-  shareSearchKey,
+  matchesShareShipment,
   isSharePreviewPage,
   type ShareGroup,
   type ShareShipment,
@@ -54,6 +54,7 @@ export function SharePreview({
   load,
   sourceRevision,
   onReadDenied,
+  onCountObserved,
   customerMode,
   remove,
 }: {
@@ -63,12 +64,18 @@ export function SharePreview({
   load?: LoadSharePreview;
   sourceRevision: number;
   onReadDenied: () => void;
+  onCountObserved: (
+    customerId: string,
+    page: PreviewPage,
+    revision: number,
+  ) => void;
   customerMode: boolean;
   remove: (row: ShareShipment) => void;
 }) {
   const { query, page } = position;
   const dynamic = group.scope === "all_customer";
   const scopeTotal = dynamic ? group.count : group.fixed.length;
+  const knownEmpty = scopeTotal === 0;
   const searching = query.trim().length > 0;
   const key = JSON.stringify([group.id, query, page, sourceRevision]);
   const [remote, setRemote] = useState<{
@@ -78,8 +85,11 @@ export function SharePreview({
   }>();
   const [attempt, setAttempt] = useState(0);
   const [epoch] = useState(getCurrentSessionEpoch);
-  useEffect(() => {
-    if (!dynamic || !load || scopeTotal === 0) return;
+  const [openedWithUnknownTotal] = useState(
+    () => dynamic && scopeTotal === null,
+  );
+  useLayoutEffect(() => {
+    if (!dynamic || !load || knownEmpty || group.countConflict) return;
     const controller = new AbortController();
     const timer = setTimeout(
       () => {
@@ -97,6 +107,8 @@ export function SharePreview({
               sharingPageSize,
             );
             setRemote({ key, load, value: valid ? result : null });
+            if (valid && !searching)
+              onCountObserved(group.id, result, sourceRevision);
           },
           (error) => {
             if (controller.signal.aborted || getCurrentSessionEpoch() !== epoch)
@@ -122,21 +134,22 @@ export function SharePreview({
     attempt,
     epoch,
     onReadDenied,
-    scopeTotal,
+    onCountObserved,
+    knownEmpty,
+    group.countConflict,
+    searching,
+    sourceRevision,
   ]);
 
-  const fixed = group.fixed.filter((row) =>
-    shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(
-      shareSearchKey(query),
-    ),
-  );
+  const fixed = group.fixed.filter((row) => matchesShareShipment(row, query));
   const fixedPage = Math.min(
     page,
     Math.max(1, Math.ceil(fixed.length / sharingPageSize)),
   );
   const start = ((dynamic ? page : fixedPage) - 1) * sharingPageSize;
   let shown: PreviewPage | null | undefined;
-  if (scopeTotal === 0) shown = emptyPage;
+  if (dynamic && group.countConflict) return null;
+  if (knownEmpty) shown = emptyPage;
   else if (!dynamic)
     shown = {
       rows: fixed.slice(start, start + sharingPageSize),
@@ -149,7 +162,11 @@ export function SharePreview({
     ? Math.max(1, Math.ceil(shown.total / sharingPageSize))
     : 1;
   const resizePage = dynamic && shown && page > lastPage;
-  const showSearch = scopeTotal === null || scopeTotal > 5 || searching;
+  const showSearch =
+    openedWithUnknownTotal ||
+    scopeTotal === null ||
+    scopeTotal > 5 ||
+    searching;
   return (
     <div className={styles.preview}>
       {(showSearch || (shown && shown.total > 0)) && (

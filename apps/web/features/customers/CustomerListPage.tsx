@@ -35,8 +35,11 @@ import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { isUuid } from "@nexora/shared/validation";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import { BulkShipmentShareDialog } from "../shipment-sharing/BulkShipmentShareDialog.tsx";
-import { customerShareReads } from "../shipment-sharing/read-customer-share-source.ts";
-import { ShareActionIcon } from "../shipment-sharing/ShareActionIcon.tsx";
+import { createCustomerShareReads } from "../shipment-sharing/read-customer-share-source.ts";
+import {
+  ShareActionIcon,
+  SharePreparationStatus,
+} from "../shipment-sharing/ShareActionIcon.tsx";
 import { useSharePreparation } from "../shipment-sharing/useSharePreparation.ts";
 import { emptyCustomerSelection } from "./customer-table-model.ts";
 import styles from "./customers.module.css";
@@ -178,10 +181,11 @@ export function CustomerListPage({
     () => (acceptedRead ? { key, settledId: read.settledId, selection } : null),
     [acceptedRead, key, read.settledId, selection],
   );
+  const [sharingReads] = useState(createCustomerShareReads);
   const sharing = useSharePreparation({
     admission: shareAdmission,
     scope: selectionScope,
-    readSource: customerShareReads.readSource,
+    readSource: sharingReads.readSource,
     canComplete: canCompleteShare,
   });
   const {
@@ -467,6 +471,9 @@ export function CustomerListPage({
             <span className={styles.srOnly} role="status">
               {sharePending && "Đang chuẩn bị dữ liệu chia sẻ."}
             </span>
+            {sharePending && (
+              <SharePreparationStatus onCancel={sharing.cancel} />
+            )}
             <span id="customer-share-description" className={styles.srOnly}>
               Chọn khách hàng để cấu hình chia sẻ.
             </span>
@@ -679,9 +686,9 @@ export function CustomerListPage({
           entry={share.opening.entry}
           initialSource={share.source}
           originatingTrigger={share.opening.trigger}
-          refreshSource={customerShareReads.readSource}
-          loadPreview={customerShareReads.loadPreview}
-          searchGroups={customerShareReads.searchGroups}
+          refreshSource={sharingReads.readSource}
+          loadPreview={sharingReads.loadPreview}
+          searchGroups={sharingReads.searchGroups}
           returnFocus={() => document.getElementById("customer-heading")}
           onClose={sharing.close}
         />

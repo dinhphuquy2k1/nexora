@@ -31,6 +31,7 @@ export interface ShareShipment {
   readonly customerId: string | null;
   readonly trackingCode: string;
   readonly productName: string;
+  readonly itemNames?: readonly string[];
   readonly status: string;
   readonly stage?: RetailRow["status"];
   readonly carrierLabel?: string;
@@ -44,7 +45,7 @@ export interface ShareCustomer {
   readonly code: string;
   readonly phone: string;
   readonly eligibleCount: number | null;
-  readonly searchText: string;
+  readonly countConflict?: boolean;
 }
 
 export interface ShareLinkMetadata {
@@ -379,19 +380,71 @@ export function shareSearchKey(value: string): string {
     .trim();
 }
 
-export function matchingGroups(groups: readonly ShareGroup[], query: string) {
-  const key = shareSearchKey(query);
-  return groups.filter((group) =>
-    shareSearchKey(
-      [
-        group.name,
-        group.code,
-        group.phone,
-        group.searchText,
-        ...group.initial.flatMap((row) => [row.trackingCode, row.productName]),
-      ].join(" "),
-    ).includes(key),
+export function matchesShareShipment(row: ShareShipment, query: string) {
+  const key = query.trim().toLowerCase();
+  return [row.trackingCode, ...(row.itemNames ?? [row.productName])].some(
+    (field) => field.toLowerCase().includes(key),
   );
+}
+
+export function matchingGroups(groups: readonly ShareGroup[], query: string) {
+  if (!query.trim()) return groups;
+  const key = shareSearchKey(query);
+  return groups.filter(
+    (group) =>
+      (key &&
+        [group.name, group.code, group.phone].some((field) =>
+          shareSearchKey(field).includes(key),
+        )) ||
+      (group.scope === "selected" &&
+        group.fixed.some((row) => matchesShareShipment(row, query))),
+  );
+}
+
+export function reconcileShareCount(
+  source: ShareSource,
+  customerId: string,
+  { total, rows }: { total: number; rows: readonly ShareShipment[] },
+): ShareSource {
+  const group = source.groups.find(({ id }) => id === customerId);
+  if (
+    !group ||
+    group.countConflict ||
+    !Number.isSafeInteger(total) ||
+    total < 0
+  )
+    return source;
+
+  const selected = new Map(
+    source.selected.map((row) => [
+      row.id.toLowerCase(),
+      row.customerId?.toLowerCase() ?? null,
+    ]),
+  );
+  const expected = new Set(
+    [...selected].flatMap(([id, owner]) => (owner === customerId ? [id] : [])),
+  );
+  let linkageConflict = false;
+  for (const row of rows) {
+    const id = row.id.toLowerCase();
+    if (selected.has(id) && selected.get(id) !== customerId)
+      linkageConflict = true;
+    expected.add(id);
+  }
+  const countConflict = linkageConflict || total < expected.size;
+  if (!countConflict && total === group.eligibleCount) return source;
+  return {
+    ...source,
+    groups: source.groups.map((current) =>
+      current === group
+        ? {
+            ...group,
+            eligibleCount: countConflict ? null : total,
+            countConflict,
+          }
+        : current,
+    ),
+  };
 }
 
 export function isSharePreviewPage(

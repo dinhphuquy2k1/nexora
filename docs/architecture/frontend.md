@@ -831,7 +831,12 @@ route or session can invalidate preparation. Cancelled and late results
 cannot open a dialog or release another request's reservation. A usable
 partial source keeps its missing/read-failure notices and unknown counts.
 Unusable sources leave selection available for an explicit retry outside
-the modal. There is no second initial read after prepared source injection.
+the modal. Preparation has a 20-second overall deadline and a keyboard-accessible
+cancel action outside the modal. Both release the originating control and
+abort reads while retaining selection. SDK GETs keep their Workspace timeout.
+The Workspace boundary handles confirmed unauthorized responses. Unconfirmed
+401 and transient failures use safe Sharing feedback. A 429 stops the current
+batch. There is no second initial read after prepared source injection.
 
 On accepting a Retail source, the page forwards actual observed linkages to
 the existing Assignment controller. A missing shipment supplies no
@@ -857,7 +862,12 @@ carry distinct labels.
 Group search appears above three groups or with an active query. Preview
 search appears above five effective shipments, for unknown totals or while
 a query is active. The filtered result count and effective sharing count
-stay separate. A known-zero Customer does not fetch an empty preview.
+stay separate. A validated unfiltered preview from the active source revision
+can update the dialog's effective Customer count. A contradiction with selected
+Shipment identities makes the eligible total unknown and requests an explicit
+refresh. Fixed memberships are stable. A known-zero Customer does not fetch an
+empty preview. The Configure header lets staff explicitly refresh the source
+and retain the draft.
 Global scope confirmation appears beneath the scope selector. A
 per-customer confirmation appears beneath its row whether expanded or
 collapsed. Changing the search, page, inclusion or source invalidates a
@@ -873,13 +883,19 @@ choices and follows the requested Back or Close action. Committed changes
 and unresolved writes retain their existing Assignment semantics.
 
 The Retail source validates Shipment detail identity. Both sources resolve
-Customer identity and per-customer totals with up to four concurrent reads.
-Dynamic previews use exact Customer UUID filtering and the authenticated
-Shipment SDK. Group search uses Customer identity and eligible shipment
-matches. Preview searches use tracking and product text. Unknown and
+Customer identity and per-customer totals. A feature-local queue limits actual
+Sharing GET dispatches to four across preparation, refresh, group search and
+preview for each page's reader set. Dynamic previews use exact Customer UUID
+filtering and the authenticated Shipment SDK. All-customer groups delegate
+Shipment text search to that API. Fixed groups search only their included fixed
+Shipment identities, using literal case-insensitive, accent-sensitive matching
+against each raw tracking code or item name. Customer identity search keeps
+accent folding. Unknown and
 unavailable data remain distinct from zero. Aborted, stale and denied reads
 cannot publish customer data across sessions. Inventory, issuance, link
-management and public tracking require their own capabilities.
+management and public tracking require their own capabilities. Production
+Configure announces the unavailable issuance capability while Retail Assignment
+continues to persist eligible customer linkages.
 
 Retail unassigned resolution uses CustomerPicker, the existing
 expected-null Assignment SDK and the page-owned restoration controller. It

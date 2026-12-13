@@ -1145,6 +1145,10 @@ try {
       ),
       count === null || count > 5,
     );
+    if (count === null) {
+      await until(has("Hiển thị 1–4/4 kiện", group));
+      await until(has("Ẩn danh sách kiện hàng (4)", group));
+    }
     if (count === 6) {
       await enter(previewSearch, "Không khớp 0101");
       await until(has("Không tìm thấy kiện hàng phù hợp.", group));
@@ -1155,6 +1159,27 @@ try {
     }
     await clickText("Thu gọn", group);
   }
+  await customerThresholdFixture(
+    "fixturePreview=revision&fixtureCustomerCount=1",
+    1,
+  );
+  const observationCalls = "window.__sharingFixture.countObservationCalls";
+  const observationGroup = "[data-share-customer=KH000125]";
+  await pointer(observationGroup + " strong[title]");
+  await clickText("Xem danh sách 12 kiện hàng", observationGroup);
+  await until(`${observationCalls}.length===1`);
+  await pointer('[aria-label="Tải lại dữ liệu chia sẻ"]');
+  await until(
+    `${observationCalls}.length===2 && ${observationCalls}[0].signal.aborted`,
+  );
+  await evaluate(`${observationCalls}[1].complete(); true`);
+  await until(has("Hiển thị 1–10/13 kiện", observationGroup));
+  await evaluate(`${observationCalls}[0].complete(); true`);
+  await until(has("Sẽ chia sẻ: 13 kiện", "[data-sharing-summary]"));
+  await until(has("Hiển thị 1–10/13 kiện", observationGroup));
+  console.log(
+    "Sharing count observation PASS: late unfiltered result after refresh cannot replace the new count",
+  );
   await customerThresholdFixture("fixtureCustomerCount=4", 4);
   await clickText("Tùy chỉnh");
   await clickText("Tùy chỉnh", '[role=group][aria-label="Thời hạn hiệu lực"]');
@@ -1258,6 +1283,67 @@ try {
   assert.equal(await evaluate("window.__sharingFixture.postCalls.length"), 0);
   console.log(
     "Sharing preparation race PASS: stale rejection, new reservation, lost trigger, late success after epoch change",
+  );
+  const deadlineNavigation = await evaluate("performance.timeOrigin");
+  await send("Page.navigate", {
+    url: origin + "/?pageSize=10#preparation-deadline",
+  });
+  await until(
+    `performance.timeOrigin!==${deadlineNavigation} && document.querySelector('[data-read-state=ready]')`,
+  );
+  await clickRow(0);
+  await pointer(shareAction);
+  await until(`${sharingPending} && ${preparing}.length===1`);
+  const cancelLabel = "Hủy chuẩn bị chia sẻ";
+  await screenshot("retail-preparation-cancellable");
+  await evaluate(
+    `[...document.querySelectorAll("button")].find(button => button.innerText===${JSON.stringify(cancelLabel)}).focus(); true`,
+  );
+  await key("Enter", "Enter", 13);
+  await until(
+    `!(${sharingPending}) && ${preparing}[0].signal.aborted && document.activeElement.matches('${shareAction}')`,
+  );
+  await evaluate(`${preparing}[0].complete(); true`);
+  assert.equal(
+    await evaluate(
+      "Boolean(document.querySelector('[data-toast-message], dialog[open]'))",
+    ),
+    false,
+  );
+
+  await pointer(shareAction);
+  await until(`${sharingPending} && ${preparing}.length===2`);
+  await evaluate(
+    `[...document.querySelectorAll("button")].find(button => button.innerText===${JSON.stringify(cancelLabel)}).focus(); true`,
+  );
+  await evaluate("window.__sharingFixture.fireDeadline(); true");
+  await until(`!(${sharingPending}) && ${preparing}[1].signal.aborted`);
+  await until(
+    has("Chuẩn bị dữ liệu chia sẻ mất nhiều thời gian hơn dự kiến.", "body"),
+  );
+  await until(`document.activeElement.matches('${shareAction}')`);
+  await screenshot("retail-preparation-timeout");
+  await pointer(shareAction);
+  await until(`${sharingPending} && ${preparing}.length===3`);
+  await evaluate("window.__sharingFixture.fireDeadline(); true");
+  await until(`!(${sharingPending}) && ${preparing}[2].signal.aborted`);
+  await pointer(shareAction);
+  await until(`${sharingPending} && ${preparing}.length===4`);
+  await evaluate(
+    `${preparing}[1].complete(); ${preparing}[2].complete(true); true`,
+  );
+  await until(`${sharingPending} && !document.querySelector('dialog[open]')`);
+  assert.equal(
+    await evaluate("Boolean(document.querySelector('[data-toast-message]'))"),
+    false,
+  );
+  await evaluate(`${preparing}[3].complete(); true`);
+  await until(has("Ban đầu 1 kiện", "[data-sharing-summary]"));
+  await screenshot("retail-preparation-retry-configure");
+  await escape();
+  await until(`document.activeElement.matches('${shareAction}')`);
+  console.log(
+    "Sharing deadline PASS: keyboard cancel, selection retained, non-cooperative timeout, late success/rejection, retry and focus",
   );
   assert.deepEqual(exceptions, []);
   console.log(

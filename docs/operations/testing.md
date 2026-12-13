@@ -2405,6 +2405,18 @@ ownership, trigger fallback, and Workspace epoch fencing. The authenticated
 runner also exercises failures outside the modal, an explicit retry,
 known zero, partial source, focus restoration and Assignment recovery.
 
+Round 7 tests preparation deadline and cancellation with a deterministic clock
+and a reader that can settle after cancellation. The Sharing unit suite checks
+the four-GET coordinator, queued cancellation, slot release, authoritative
+count reconciliation and literal Shipment search. For performance observations,
+use a disposable authenticated account and the same build, browser, viewport and
+network profile for the full selection matrix. Record total and distinct Sharing
+GETs, peak outstanding GETs, click-to-first-configured-frame time, and any
+deadline outcomes. Customer requires two GETs per customer. Retail requires one
+per selected Shipment and two per distinct linked customer. Compare local and
+delayed samples with the reviewed source and record the candidate SHA. These
+observations are not an SLA.
+
 The authenticated application check runs in the existing disposable release
 smoke with pinned tooling:
 

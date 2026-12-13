@@ -1,9 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button } from "@nexora/ui";
 import { CustomerStatus } from "@nexora/shared";
-import { Share2, Users, X } from "lucide-react";
+import { RefreshCw, Share2, Users, X } from "lucide-react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import type { Summary } from "../customers/types.ts";
 import { SharingDialogShell } from "./SharingDialogShell.tsx";
@@ -17,7 +23,7 @@ import {
   ShareConfigure,
   createConfigureNavigation,
 } from "./ShareConfigure.tsx";
-import type { LoadSharePreview } from "./SharePreview.tsx";
+import type { LoadSharePreview, PreviewPage } from "./SharePreview.tsx";
 import { ResolveShareAssignments } from "./ResolveShareAssignments.tsx";
 import {
   ShareResults,
@@ -30,6 +36,7 @@ import {
   computeShareDraft,
   createShareDraft,
   resolveShareLayout,
+  reconcileShareCount,
   shareEntryIds,
   type ShareEntry,
   type ShareSource,
@@ -96,8 +103,10 @@ export function BulkShipmentShareDialog({
       : { mode: entry.mode, shipmentIds: [...entry.shipmentIds] },
   );
   const [draft, setDraft] = useState(createShareDraft);
-  const [sourceRevision, setSourceRevision] = useState(0);
-  const [source, setSource] = useState<ShareSource | null>(initialSource);
+  const [{ source, revision: sourceRevision }, setReadState] = useState<{
+    source: ShareSource | null;
+    revision: number;
+  }>({ source: initialSource, revision: 0 });
   const [navigation, setNavigation] = useState(createConfigureNavigation);
   const [view, setView] = useState<View>("configure");
   const [assignments, setAssignments] = useState<ReadonlyMap<string, Summary>>(
@@ -123,7 +132,7 @@ export function BulkShipmentShareDialog({
   const [epoch] = useState(getCurrentSessionEpoch);
   const live = useRef(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     live.current = true;
     return () => {
       live.current = false;
@@ -149,6 +158,7 @@ export function BulkShipmentShareDialog({
     Boolean(loadPreview),
   );
   const layout = resolveShareLayout(summary);
+  const countConflict = summary.groups.some((group) => group.countConflict);
   const blocked = writeDenied || Boolean(assignmentGuard?.accessBlock);
   const guarded = new Set(
     summary.unlinked
@@ -180,6 +190,7 @@ export function BulkShipmentShareDialog({
       !busy &&
       !blocked &&
       !stale &&
+      !countConflict &&
       guarded.size === 0,
   );
   const canAssign = !busy && !blocked && !stale && readyAssignments.length > 0;
@@ -196,7 +207,9 @@ export function BulkShipmentShareDialog({
       ? "Chọn khách hàng và lưu để đưa kiện vào bản nháp chia sẻ."
       : view === "result"
         ? "Sao chép riêng liên kết hoặc tin nhắn để gửi cho từng khách hàng."
-        : "Mỗi khách hàng nhận một liên kết riêng và chỉ xem được kiện hàng của chính mình.";
+        : issue
+          ? "Mỗi khách hàng nhận một liên kết riêng và chỉ xem được kiện hàng của chính mình."
+          : "Bạn có thể xem và cấu hình phạm vi chia sẻ. Hiện chưa thể phát hành liên kết theo dõi.";
   const HeaderIcon =
     view === "configure" && initial.mode === "customers" ? Users : Share2;
 
@@ -253,8 +266,7 @@ export function BulkShipmentShareDialog({
       throw new Error("Shipment sharing owner changed.");
     setReadError(null);
     assignmentGuard?.observeSharingLinkage(epoch, next.selected);
-    setSource(next);
-    setSourceRevision((previous) => previous + 1);
+    setReadState(({ revision }) => ({ source: next, revision: revision + 1 }));
     setAssignments((before) => {
       const nextDrafts = new Map(before);
       for (const row of next.selected) {
@@ -272,9 +284,23 @@ export function BulkShipmentShareDialog({
     activeOperation.current = null;
     writing.current = false;
     setBusy(false);
-    setSource(null);
+    setReadState(({ revision }) => ({ source: null, revision: revision + 1 }));
     setReadError("denied");
   }, [epoch]);
+
+  const observeCount = useCallback(
+    (customerId: string, page: PreviewPage, revision: number) => {
+      if (!live.current || getCurrentSessionEpoch() !== epoch) return;
+      setReadState((current) => {
+        if (!current.source || current.revision !== revision) return current;
+        const updated = reconcileShareCount(current.source, customerId, page);
+        return updated === current.source
+          ? current
+          : { ...current, source: updated };
+      });
+    },
+    [epoch],
+  );
 
   function markReadFailure(operation: AbortController, error: unknown) {
     if (!owns(operation)) return;
@@ -498,6 +524,18 @@ export function BulkShipmentShareDialog({
             </h2>
             <p>{description}</p>
           </div>
+          {source && view === "configure" && (
+            <Button
+              variant="ghost-on-dark"
+              icon
+              aria-label="Tải lại dữ liệu chia sẻ"
+              title="Tải lại dữ liệu chia sẻ"
+              disabled={busy}
+              onClick={() => void refreshAfterAssignment()}
+            >
+              <RefreshCw aria-hidden="true" />
+            </Button>
+          )}
           <Button
             variant="ghost-on-dark"
             icon
@@ -522,12 +560,15 @@ export function BulkShipmentShareDialog({
           {readError !== "denied" &&
             (readError === "retry" ||
               source?.readFailed ||
+              countConflict ||
               (guarded.size > 0 && !blocked && !busy)) && (
               <div className={styles.notice}>
                 <span role="status">
-                  {readError === "retry" || source?.readFailed
-                    ? "Một số dữ liệu kiện hàng chưa tải được."
-                    : "Có kiện hàng đang chờ xác minh liên kết."}
+                  {countConflict
+                    ? "Số kiện hiện tại không khớp với lựa chọn ban đầu. Hãy tải lại dữ liệu."
+                    : readError === "retry" || source?.readFailed
+                      ? "Một số dữ liệu kiện hàng chưa tải được."
+                      : "Có kiện hàng đang chờ xác minh liên kết."}
                 </span>
                 <Button
                   variant="secondary"
@@ -561,6 +602,7 @@ export function BulkShipmentShareDialog({
               loadPreview={loadPreview}
               searchGroups={searchGroups}
               onReadDenied={denyRead}
+              onCountObserved={observeCount}
               sourceRevision={sourceRevision}
               resolveUnassigned={() => {
                 configureScroll.current = scroll.current?.scrollTop ?? 0;

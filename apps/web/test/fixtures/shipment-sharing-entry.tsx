@@ -14,6 +14,7 @@ import type { IssueShare } from "../../features/shipment-sharing/ShareResults.ts
 import type { LoadSharePreview } from "../../features/shipment-sharing/SharePreview.tsx";
 import {
   createShareDraft,
+  matchesShareShipment,
   shareSearchKey,
   type ShareLinkMetadata,
   type ShareSource,
@@ -99,6 +100,9 @@ function fixtureRow(
     trackingCode,
     logisticsStage: fixtureStages[index % fixtureStages.length],
     itemSummary: { ...base.itemSummary, firstName: productName },
+    items: base.items.map((item, index) =>
+      index === 0 ? { ...item, name: productName } : item,
+    ),
     customerId: customer?.id ?? null,
     customer: customer
       ? {
@@ -168,6 +172,7 @@ function project(detail: ShipmentDetail): ShareShipment {
     customerId: row.customerId,
     trackingCode: row.trackingCode,
     productName: row.productName,
+    itemNames: detail.items.map(({ name }) => name),
     status: row.statusText,
     stage: row.status,
     packageCount: `${row.packageCount} kiện`,
@@ -187,9 +192,6 @@ function source(selectedIds: readonly string[]): ShareSource {
         code: customer.code,
         phone: customer.phone,
         eligibleCount: eligible.length,
-        searchText: eligible
-          .map((row) => `${row.trackingCode} ${row.itemSummary.firstName}`)
-          .join(" "),
       };
     }),
     links,
@@ -205,18 +207,29 @@ const createPreview =
     const rows = shipments
       .filter((row) => row.customerId === customerId)
       .map(project)
-      .filter((row) =>
-        shareSearchKey(`${row.trackingCode} ${row.productName}`).includes(
-          shareSearchKey(query),
-        ),
-      );
+      .filter((row) => matchesShareShipment(row, query));
     return {
       rows: rows.slice((page - 1) * pageSize, page * pageSize),
       total: rows.length,
     };
   };
 
+const createGroupSearch =
+  (shipments: readonly ShipmentDetail[]) =>
+  async (ids: readonly string[], query: string, signal: AbortSignal) => {
+    signal.throwIfAborted();
+    const target = new Set(ids);
+    return new Set(
+      shipments
+        .filter((row) => row.customerId && target.has(row.customerId))
+        .map(project)
+        .filter((row) => matchesShareShipment(row, query))
+        .flatMap((row) => (row.customerId ? [row.customerId] : [])),
+    );
+  };
+
 const preview = createPreview(table);
+const searchGroups = createGroupSearch(table);
 
 const customerFixtures = Array.from(
   { length: 10 },
@@ -256,13 +269,34 @@ const customerSource: ShareSource = {
     phone,
     eligibleCount:
       checkoutPreviewThresholds && index === 4 ? null : customerCounts[index],
-    searchText: customerRows
-      .filter((row) => row.customerId === id)
-      .map((row) => `${row.trackingCode} ${row.itemSummary.firstName}`)
-      .join(" "),
   })),
 };
 const customerPreview = createPreview(customerRows);
+const customerSearchGroups = createGroupSearch(customerRows);
+
+const deferCountObservation =
+  fixtureParams.get("fixturePreview") === "revision";
+const countObservationCalls: {
+  signal: AbortSignal;
+  complete: () => void;
+}[] = [];
+const revisedCustomerSource: ShareSource = {
+  ...customerSource,
+  groups: customerSource.groups.map((group, index) =>
+    index === 0 ? { ...group, eligibleCount: 13 } : group,
+  ),
+};
+const customerRevisionPreview: LoadSharePreview = async (request, signal) => {
+  const page = await customerPreview(request, signal);
+  const total = countObservationCalls.length === 0 ? 11 : 13;
+  // Let the stale result arrive after cancellation to verify the publication fence.
+  return new Promise((resolve) => {
+    countObservationCalls.push({
+      signal,
+      complete: () => resolve({ ...page, total }),
+    });
+  });
+};
 
 function CustomerSharingFixture() {
   const [open, setOpen] = useState(false);
@@ -281,8 +315,13 @@ function CustomerSharingFixture() {
             customerIds: customerFixtureSelection.map(({ id }) => id),
           }}
           initialSource={customerSource}
-          refreshSource={async () => customerSource}
-          loadPreview={customerPreview}
+          refreshSource={async () =>
+            deferCountObservation ? revisedCustomerSource : customerSource
+          }
+          loadPreview={
+            deferCountObservation ? customerRevisionPreview : customerPreview
+          }
+          searchGroups={customerSearchGroups}
           issue={issue}
           clock={() => now}
           onClose={() => setOpen(false)}
@@ -395,7 +434,19 @@ window.fetch = async (input, init) => {
   return nativeFetch(input, init);
 };
 
-const deferPreparation = location.hash === "#defer-preparation";
+const testDeadline = location.hash === "#preparation-deadline";
+const deferPreparation = testDeadline || location.hash === "#defer-preparation";
+let fireDeadline: (() => void) | undefined;
+if (testDeadline) {
+  const setTimer = window.setTimeout.bind(window);
+  Object.defineProperty(window, "setTimeout", {
+    value: (handler: TimerHandler, timeout?: number, ...args: unknown[]) => {
+      if (timeout === 20_000 && typeof handler === "function")
+        fireDeadline = () => handler(...args);
+      return setTimer(handler, timeout, ...args);
+    },
+  });
+}
 const preparationCalls: {
   ids: readonly string[];
   signal: AbortSignal;
@@ -421,7 +472,9 @@ Object.assign(window, {
     postCalls,
     issueCalls,
     previewCalls,
+    countObservationCalls,
     preparationCalls,
+    fireDeadline: () => fireDeadline?.(),
     startNewWorkspaceSession,
   },
 });
@@ -453,6 +506,7 @@ createRoot(document.querySelector("#fixture-root")!).render(
               }
               refreshSource={refresh}
               loadPreview={preview}
+              searchGroups={searchGroups}
               issue={issue}
               clock={() => now}
               onClose={onClose}
