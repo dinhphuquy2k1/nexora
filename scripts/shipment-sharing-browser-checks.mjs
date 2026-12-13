@@ -453,6 +453,7 @@ try {
     for (const [index, cell] of metrics.header.entries())
       assert.ok(Math.abs(cell.left - metrics.row[index].left) <= 1);
     assert.equal(metrics.search.width, 288);
+    assert.ok(metrics.dialog.height <= 768 * 0.92 + 1);
     await writeFile(
       join(evidence, `${entry}-row-geometry.json`),
       JSON.stringify(metrics, null, 2),

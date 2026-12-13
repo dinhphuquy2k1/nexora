@@ -420,12 +420,10 @@ createRoot(document.querySelector("#fixture-root")!).render(
                 now,
               ),
             );
-            if (route !== "multi")
+            if (route === "unavailable")
               return (
                 <div role="status">
-                  {route === "single"
-                    ? "Chia sẻ một khách hàng chưa khả dụng."
-                    : "Không thể xác minh kiện đã chọn."}
+                  Không thể xác minh kiện đã chọn.
                   <button type="button" onClick={onClose}>
                     Đóng thông báo
                   </button>

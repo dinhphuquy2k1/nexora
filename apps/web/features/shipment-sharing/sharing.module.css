@@ -1,7 +1,10 @@
+.overlay[open],
+.shell {
+  max-height: min(92dvh, calc(100dvh - var(--space-8)));
+}
 .overlay[open] {
   width: min(840px, calc(100vw - var(--space-4)));
   max-width: calc(100vw - var(--space-4));
-  max-height: calc(100dvh - var(--space-8));
   padding: 0;
   overflow: hidden;
 }
@@ -57,7 +60,6 @@
 .shell {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - var(--space-8));
   color: var(--color-text);
   font-size: var(--font-size-base);
   line-height: var(--line-height-normal);
