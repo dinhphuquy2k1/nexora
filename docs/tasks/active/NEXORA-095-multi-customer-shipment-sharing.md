@@ -218,6 +218,7 @@ domain, token or dependency contracts.
 | V6 initial preparation RED        | On the reviewed HEAD, holding the initial response left an open modal without configuration. Reproduced through Retail toolbar, Customer toolbar and Customer row using authenticated Chromium.                                        | 2026-12-13 | FAIL   |
 | V6 authenticated preparation      | The deferred response passed through Retail toolbar, Customer toolbar and row Share on the built application. Geometry remained stable from first configured frame to settled frame. The nine-customer selection used 18 scoped reads. | 2026-12-13 | PASS   |
 | V6 reservation and focus          | The isolated Chromium fixture rejected a late failure without clearing the next operation, restored focus to the heading when the trigger became hidden, and ignored late success after a session change.                              | 2026-12-13 | PASS   |
+| V6 broad quality first pass       | Two VM-based list test harnesses opened production React or CSS dependencies without their established stub or loader. The test harness follow-up retains their existing measurements and admission assertions.                        | 2026-12-13 | FAIL   |
 
 The first database run rejected an incomplete hidden-row fixture. The second
 hit the existing performance limit during concurrent local checks. The final

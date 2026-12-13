@@ -106,6 +106,15 @@ function recover({
               queuedReceipt = fn;
           },
         };
+      if (name === "../shipment-sharing/useSharePreparation.ts")
+        return {
+          // This VM exercises pagination and Assignment admission outside React.
+          useSharePreparation: () => ({
+            pending: null,
+            session: null,
+            isReserved: () => false,
+          }),
+        };
       if (name === "./useShipmentCustomerAssignment.ts")
         return {
           useShipmentCustomerAssignment: () => ({

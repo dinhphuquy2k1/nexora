@@ -155,7 +155,11 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
               },
             }),
           };
-        if (name === "./CustomerBadge.tsx" || name === "./Feedback.tsx")
+        if (
+          name === "./CustomerBadge.tsx" ||
+          name === "./Feedback.tsx" ||
+          name === "../shipment-sharing/ShareActionIcon.tsx"
+        )
           return loadComponent(new URL(name, file));
         if (name === "@nexora/ui")
           return loadComponent(
