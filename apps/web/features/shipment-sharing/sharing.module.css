@@ -655,7 +655,7 @@
 
 .preparationStatus {
   position: fixed;
-  z-index: var(--z-index-sticky, 10);
+  z-index: 10;
   inset-inline-end: var(--space-4);
   inset-block-end: var(--space-4);
   max-inline-size: calc(100vw - 2 * var(--space-4));
