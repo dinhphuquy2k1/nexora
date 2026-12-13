@@ -11,7 +11,6 @@ import Link from "next/link";
 import { Button, Checkbox, EmptyState } from "@nexora/ui";
 import {
   Package,
-  Share2,
   Edit3,
   Power,
   MapPin,
@@ -30,6 +29,7 @@ import {
 } from "./customer-table-model.ts";
 import { CustomerBadge } from "./CustomerBadge.tsx";
 import { Feedback } from "./Feedback.tsx";
+import { ShareActionIcon } from "../shipment-sharing/ShareActionIcon.tsx";
 import styles from "./customers.module.css";
 const columnClass: Partial<Record<CustomerColumnKey, string>> = {
   selection: `${styles.stickySelection} ${styles.centeredColumn}`,
@@ -89,6 +89,7 @@ export function CustomerTable({
   onSelectionChange,
   selectionEnabled = false,
   onShare,
+  preparingShareId,
   onToggleStatus,
   togglingId,
   powerUnavailable = false,
@@ -108,6 +109,7 @@ export function CustomerTable({
   onSelectionChange?: OnChangeFn<RowSelectionState>;
   selectionEnabled?: boolean;
   onShare?: (customer: Summary, trigger: HTMLButtonElement) => void;
+  preparingShareId?: string;
   onToggleStatus?: (c: Summary) => void;
   togglingId?: string | null;
   powerUnavailable?: boolean;
@@ -372,11 +374,17 @@ export function CustomerTable({
                         !onShare
                       }
                       aria-label={`Chia sẻ theo dõi ${customer.code}`}
+                      aria-busy={preparingShareId === customer.id.toLowerCase()}
                       onClick={(event) =>
                         onShare?.(customer, event.currentTarget)
                       }
                     >
-                      <Share2 size={14} aria-hidden="true" />
+                      <ShareActionIcon
+                        preparing={
+                          preparingShareId === customer.id.toLowerCase()
+                        }
+                        size={14}
+                      />
                     </Button>
                     <Button
                       icon

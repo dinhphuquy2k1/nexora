@@ -820,7 +820,24 @@ including toolbar and single-row entry. Each list owns its controlled table
 selection, preserves it through same-scope paging and closes the dialog
 without clearing it. Search, filter and Workspace changes fence selection.
 Overlay admission requires a settled current read and no competing overlay.
-The shared native Overlay restores the trigger or the originating heading.
+The feature-local preparation hook reserves one accepted read and snapshots
+the selected UUIDs, settled list admission, session and actual Share trigger.
+The originating button shows progress in its existing icon slot. Retail
+toolbar, Customer toolbar and Customer row keep the modal unmounted until
+the source can configure at least one group or resolve an unlinked shipment.
+
+The list still owns query, read and selection admission. A new read, query,
+route or session can invalidate preparation. Cancelled and late results
+cannot open a dialog or release another request's reservation. A usable
+partial source keeps its missing/read-failure notices and unknown counts.
+Unusable sources leave selection available for an explicit retry outside
+the modal. There is no second initial read after prepared source injection.
+
+On accepting a Retail source, the page forwards actual observed linkages to
+the existing Assignment controller. A missing shipment supplies no
+observation. Explicit refresh after Assignment still belongs to the modal.
+The native Overlay contains focus. Sharing restores the captured Share
+trigger, or the page heading if the trigger is unavailable.
 
 Each modal owns a fresh draft, with shared visibility, expiry, Vietnam date
 format, preview, reuse and result presentation. Retail defaults to selected

@@ -13,15 +13,14 @@ import { BulkShipmentShareDialog } from "../../features/shipment-sharing/BulkShi
 import type { IssueShare } from "../../features/shipment-sharing/ShareResults.tsx";
 import type { LoadSharePreview } from "../../features/shipment-sharing/SharePreview.tsx";
 import {
-  computeShareDraft,
   createShareDraft,
-  resolveShareLayout,
   shareSearchKey,
   type ShareLinkMetadata,
   type ShareSource,
   type ShareShipment,
 } from "../../features/shipment-sharing/share-draft.ts";
 import { createRetailFixtureApi, FIXTURE_DETAILS } from "./retail-packages.ts";
+import { startNewWorkspaceSession } from "../../lib/api/workspace-auth.ts";
 import "../../styles/globals.css";
 
 const id = (value: number) =>
@@ -396,8 +395,35 @@ window.fetch = async (input, init) => {
   return nativeFetch(input, init);
 };
 
+const deferPreparation = location.hash === "#defer-preparation";
+const preparationCalls: {
+  ids: readonly string[];
+  signal: AbortSignal;
+  complete: (failure?: boolean) => void;
+}[] = [];
+function prepareFixtureSource(ids: readonly string[], signal: AbortSignal) {
+  if (!deferPreparation) return Promise.resolve(source(ids));
+  // Deliberately allow late settlement after abort to exercise the consumer fence.
+  return new Promise<ShareSource>((resolve, reject) => {
+    preparationCalls.push({
+      ids,
+      signal,
+      complete: (failure) =>
+        failure
+          ? reject(new Error("Fixture read failed"))
+          : resolve(source(ids)),
+    });
+  });
+}
 Object.assign(window, {
-  __sharingFixture: { initialIds, postCalls, issueCalls, previewCalls },
+  __sharingFixture: {
+    initialIds,
+    postCalls,
+    issueCalls,
+    previewCalls,
+    preparationCalls,
+    startNewWorkspaceSession,
+  },
 });
 const search = location.search;
 const api = createRetailFixtureApi(table);
@@ -410,38 +436,29 @@ createRoot(document.querySelector("#fixture-root")!).render(
         <RetailPackageListPage
           api={api}
           initialSearch={search}
-          renderShareSession={({ ids, onClose, onAssignmentsSettled }) => {
-            const projected = source(ids);
-            const route = resolveShareLayout(
-              computeShareDraft(
-                { mode: "shipments", shipmentIds: ids },
-                projected,
-                createShareDraft(),
-                now,
-              ),
-            );
-            if (route === "unavailable")
-              return (
-                <div role="status">
-                  Không thể xác minh kiện đã chọn.
-                  <button type="button" onClick={onClose}>
-                    Đóng thông báo
-                  </button>
-                </div>
-              );
-            return (
-              <BulkShipmentShareDialog
-                entry={{ mode: "shipments", shipmentIds: ids }}
-                initialSource={projected}
-                refreshSource={refresh}
-                loadPreview={preview}
-                issue={issue}
-                clock={() => now}
-                onClose={onClose}
-                onAssignmentsSettled={onAssignmentsSettled}
-              />
-            );
-          }}
+          prepareShareSource={prepareFixtureSource}
+          renderShareSession={({
+            entry,
+            source: prepared,
+            trigger,
+            onClose,
+            onAssignmentsSettled,
+          }) => (
+            <BulkShipmentShareDialog
+              entry={entry}
+              initialSource={prepared}
+              originatingTrigger={trigger}
+              returnFocus={() =>
+                document.getElementById("retail-packages-heading")
+              }
+              refreshSource={refresh}
+              loadPreview={preview}
+              issue={issue}
+              clock={() => now}
+              onClose={onClose}
+              onAssignmentsSettled={onAssignmentsSettled}
+            />
+          )}
         />
       )}
     </ToastProvider>

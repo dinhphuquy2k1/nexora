@@ -58,7 +58,8 @@ type SharingAssignment = Pick<
 
 interface Props {
   readonly entry: ShareEntry;
-  readonly initialSource?: ShareSource;
+  readonly initialSource: ShareSource;
+  readonly originatingTrigger?: HTMLButtonElement;
   readonly loadPreview?: LoadSharePreview;
   readonly searchGroups?: SearchShareGroups;
   readonly returnFocus?: () => HTMLElement | null;
@@ -77,6 +78,7 @@ interface Props {
 export function BulkShipmentShareDialog({
   entry,
   initialSource,
+  originatingTrigger,
   loadPreview,
   searchGroups,
   returnFocus,
@@ -95,9 +97,7 @@ export function BulkShipmentShareDialog({
   );
   const [draft, setDraft] = useState(createShareDraft);
   const [sourceRevision, setSourceRevision] = useState(0);
-  const [source, setSource] = useState<ShareSource | null>(
-    initialSource ?? null,
-  );
+  const [source, setSource] = useState<ShareSource | null>(initialSource);
   const [navigation, setNavigation] = useState(createConfigureNavigation);
   const [view, setView] = useState<View>("configure");
   const [assignments, setAssignments] = useState<ReadonlyMap<string, Summary>>(
@@ -139,12 +139,6 @@ export function BulkShipmentShareDialog({
         view === "configure" ? configureScroll.current : 0;
     heading.current?.focus({ preventScroll: true });
   }, [view]);
-
-  useEffect(() => {
-    if (initialSource) return;
-    void refreshAfterAssignment(true);
-    // The accepted selection and read adapter are fixed for this modal session.
-  }, [initialSource, refreshSource]);
 
   const now = clock();
   const summary = computeShareDraft(
@@ -292,13 +286,11 @@ export function BulkShipmentShareDialog({
     }
   }
 
-  async function refreshAfterAssignment(first = false) {
+  async function refreshAfterAssignment() {
     const operation = begin();
     if (!operation) return;
     try {
-      if (await refresh(operation)) {
-        if (!first) setNotice("Đã tải lại dữ liệu kiện hàng.");
-      }
+      if (await refresh(operation)) setNotice("Đã tải lại dữ liệu kiện hàng.");
     } catch (error) {
       markReadFailure(operation, error);
     } finally {
@@ -480,6 +472,7 @@ export function BulkShipmentShareDialog({
       label={title}
       onClose={close}
       returnFocus={returnFocus}
+      originatingTrigger={originatingTrigger}
       discardAssignments={
         confirm
           ? {
@@ -519,11 +512,6 @@ export function BulkShipmentShareDialog({
           {view !== "result" && notice && (
             <p className={styles.notice} role="status">
               {notice}
-            </p>
-          )}
-          {!source && busy && (
-            <p role="status" className={styles.strip}>
-              Đang xác minh kiện hàng đã chọn…
             </p>
           )}
           {readError === "denied" && (

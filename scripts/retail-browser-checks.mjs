@@ -4729,6 +4729,8 @@ export async function verifyRetailShareE2E({
   let readFault = null;
   let writeFault = null;
   let holdDetail = false;
+  let holdCustomerId = null;
+  let initialRequests = [];
   let holdAssignment = false;
   let operationError;
   const listener = (event) => {
@@ -4742,6 +4744,13 @@ export async function verifyRetailShareE2E({
         /^\/api\/shipments\/[^/]+$/.test(url.pathname)
       )
         reads.add(url.pathname.split("/").at(-1));
+      if (
+        request.method === "GET" &&
+        (/^\/api\/(shipments|customers)\/[^/]+$/.test(url.pathname) ||
+          (url.pathname === "/api/shipments" &&
+            url.searchParams.has("customerId")))
+      )
+        initialRequests.push(url.pathname + url.search);
       if (
         request.method === "POST" &&
         url.pathname === "/api/shipments/customer-assignment"
@@ -4761,6 +4770,9 @@ export async function verifyRetailShareE2E({
     const id = path.split("/").at(-1);
     if (
       (request.method === "GET" && holdDetail && allowedIds.has(id)) ||
+      (request.method === "GET" &&
+        holdCustomerId &&
+        path === "/api/customers/" + holdCustomerId) ||
       (request.method === "POST" && holdAssignment && path === assignmentPath)
     ) {
       paused.add(requestId);
@@ -4799,12 +4811,17 @@ export async function verifyRetailShareE2E({
           : status === 404
             ? "NOT_FOUND"
             : "INTERNAL_ERROR";
-      operation = send("Fetch.fulfillRequest", {
-        requestId,
-        responseCode: status,
-        responseHeaders: [{ name: "content-type", value: "application/json" }],
-        body: Buffer.from(JSON.stringify({ code })).toString("base64"),
-      });
+      operation =
+        status === 0
+          ? send("Fetch.failRequest", { requestId, errorReason: "Failed" })
+          : send("Fetch.fulfillRequest", {
+              requestId,
+              responseCode: status,
+              responseHeaders: [
+                { name: "content-type", value: "application/json" },
+              ],
+              body: Buffer.from(JSON.stringify({ code })).toString("base64"),
+            });
     } else operation = send("Fetch.continueRequest", { requestId });
     handling.add(operation);
     operation
@@ -4815,11 +4832,16 @@ export async function verifyRetailShareE2E({
   };
   async function releasePausedRequests() {
     holdDetail = false;
+    holdCustomerId = null;
     holdAssignment = false;
     await Promise.all(
-      [...paused].map((requestId) =>
-        send("Fetch.continueRequest", { requestId }),
-      ),
+      [...paused].map(async (requestId) => {
+        try {
+          await send("Fetch.continueRequest", { requestId });
+        } catch (error) {
+          if (!String(error).includes("Invalid InterceptionId")) throw error;
+        }
+      }),
     );
     paused.clear();
   }
@@ -4867,15 +4889,129 @@ export async function verifyRetailShareE2E({
     })()`);
     await click(`[${marker}]`);
   }
-  async function capture(name) {
+  async function capture(name, settleMs = 160) {
     if (!evidenceDir) return;
     await evaluate("document.fonts.ready.then(() => true)");
-    await delay(160);
+    if (settleMs) await delay(settleMs);
     const { data } = await send("Page.captureScreenshot", { format: "png" });
     await writeFile(
       resolve(evidenceDir, name + ".png"),
       Buffer.from(data, "base64"),
     );
+  }
+  async function prepareSharing(
+    entry,
+    trigger,
+    expectedRequests,
+    competingTrigger,
+  ) {
+    const buttonGeometry = `(() => {
+      const button = ${query(trigger)};
+      const { width, height, x, y } = button.getBoundingClientRect();
+      return { width, height, x, y };
+    })()`;
+    const original = await evaluate(buttonGeometry);
+    await capture(`prep-${entry}-before`);
+    initialRequests = [];
+    await evaluate(`(() => {
+      window.__shareFirstFrame = null;
+      const observer = new MutationObserver(() => {
+        const dialog = document.querySelector('dialog[open] [data-sharing-view]');
+        if (!dialog) return;
+        const modal = dialog.closest('dialog');
+        window.__shareFirstFrame = {
+          summary: Boolean(modal.querySelector('[data-sharing-summary]')),
+          footer: Boolean(modal.querySelector('footer')),
+          size: [modal.offsetWidth, modal.offsetHeight],
+          edges: [modal.querySelector('header').offsetTop, modal.querySelector('header').offsetHeight, modal.querySelector('footer')?.offsetTop, modal.querySelector('footer')?.offsetHeight],
+        };
+        observer.disconnect();
+      });
+      observer.observe(document.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+      return true;
+    })()`);
+    const started = performance.now();
+    await click(trigger);
+    await until(
+      `!document.querySelector('dialog[open]') && ${query(trigger)}?.getAttribute('aria-busy') === 'true'`,
+    );
+    for (let wait = 0; !paused.size && wait < 100; wait++) await delay(20);
+    assert.ok(paused.size > 0, "Initial requests are held in the browser");
+    const loading = await evaluate(buttonGeometry);
+    assert.deepEqual(loading, original);
+    if (competingTrigger) {
+      await until(
+        `${query(competingTrigger)}?.disabled && ${query(competingTrigger)}?.getAttribute('aria-busy') === 'false'`,
+      );
+      await evaluate(`${query(competingTrigger)}.click(); true`);
+    }
+    assert.equal(
+      await evaluate(
+        "document.querySelectorAll('button[aria-busy=true]').length",
+      ),
+      1,
+    );
+    for (const key of ["Enter", " "]) {
+      await send("Input.dispatchKeyEvent", {
+        type: "keyDown",
+        key,
+        code: key === "Enter" ? "Enter" : "Space",
+      });
+      await send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key,
+        code: key === "Enter" ? "Enter" : "Space",
+      });
+    }
+    await evaluate(
+      `(() => { ${query(trigger)}.click(); ${query(trigger)}.click(); return true; })()`,
+    );
+    assert.equal(await evaluate("window.__shareFirstFrame"), null);
+    await capture(`prep-${entry}-loading`);
+    const released = performance.now();
+    await releasePausedRequests();
+    await until(
+      "window.__shareFirstFrame?.summary && window.__shareFirstFrame?.footer",
+    );
+    const elapsedMs = Math.round(performance.now() - started);
+    const fromReleaseMs = Math.round(performance.now() - released);
+    await capture(`prep-${entry}-first-visible`, 0);
+    await until(`Boolean(${query(dialog + " [data-sharing-groups]")})`);
+    const frames = await evaluate(`(() => {
+      const modal = ${query(dialog)};
+      return { initial: window.__shareFirstFrame, settled: {
+        size: [modal.offsetWidth, modal.offsetHeight],
+        edges: [modal.querySelector('header').offsetTop, modal.querySelector('header').offsetHeight, modal.querySelector('footer').offsetTop, modal.querySelector('footer').offsetHeight],
+      }};
+    })()`);
+    assert.deepEqual(frames.initial.size, frames.settled.size);
+    assert.deepEqual(frames.initial.edges, frames.settled.edges);
+    await capture(`prep-${entry}-settled`);
+    assert.equal(initialRequests.length, expectedRequests);
+    assert.equal(new Set(initialRequests).size, expectedRequests);
+    assert.ok(
+      initialRequests.every(
+        (path) =>
+          !path.startsWith("/api/shipments?") ||
+          new URL(path, baseUrl).searchParams.get("pageSize") === "1",
+      ),
+    );
+    const after = await evaluate(buttonGeometry);
+    assert.deepEqual(after, original);
+    const evidence = {
+      entry,
+      requests: initialRequests.length,
+      elapsedMs,
+      fromReleaseMs,
+      button: { before: original, loading, after },
+      frames,
+    };
+    if (evidenceDir)
+      await writeFile(
+        resolve(evidenceDir, `prep-${entry}.json`),
+        JSON.stringify(evidence, null, 2) + "\n",
+      );
+    console.log("SHARING_PREPARATION_PASS", JSON.stringify(evidence));
   }
   async function navigate(search, pageSize = 5) {
     const url =
@@ -4962,6 +5098,10 @@ export async function verifyRetailShareE2E({
           urlPattern: baseUrl + "/api/shipments/*",
           requestStage: "Request",
         },
+        {
+          urlPattern: baseUrl + "/api/customers/*",
+          requestStage: "Request",
+        },
       ],
     });
     await navigate(prefix);
@@ -5001,10 +5141,7 @@ export async function verifyRetailShareE2E({
       `!${query(dialog)} && ${query(share)} && !${query(share)}.disabled`,
     );
     holdDetail = true;
-    await click(share);
-    await until(text(dialog, "Đang xác minh kiện hàng đã chọn"));
-    await capture("04-loading");
-    await releasePausedRequests();
+    await prepareSharing("retail-toolbar", share, 6);
     await until(text("[data-sharing-summary]", "2/2 khách hàng"));
     assert.ok(reads.has(first.id) && reads.has(second.id));
     const globalScope = 'dialog [role=group][aria-label="Phạm vi chung"]';
@@ -5072,36 +5209,72 @@ export async function verifyRetailShareE2E({
     await until("document.activeElement.dataset.retailBulkAction === 'share'");
     await capture("09-selection-preserved");
 
+    holdDetail = true;
+    await click(share);
+    await until(`${query(share)}?.getAttribute("aria-busy") === "true"`);
+    await typeValue('input[aria-label="Tìm kiếm kiện lẻ"]', first.tracking);
+    await until(`${query(share)}?.getAttribute("aria-busy") === "false"`);
+    await releasePausedRequests();
+    await until(`!${query(dialog)} && ${query("[data-read-state=ready]")}`);
+    await navigate(prefix);
+    await click(checkbox(first.id));
+    const pageOfSecond = (await rowIds()).includes(second.id) ? 1 : 2;
+    if (pageOfSecond === 2) {
+      await button("Trang sau", "body");
+      await until(
+        "new URLSearchParams(location.search).get('page') === '2' && !!document.querySelector('[data-read-state=ready]')",
+      );
+    }
+    await click(checkbox(second.id));
+    await until(chosen(2));
+    readFault = { status: 404, id: first.id };
+    await click(share);
+    await until(text(dialog, "1 kiện hàng không còn khả dụng"));
+    await until(text("[data-sharing-summary]", "1/1 khách hàng"));
+    await capture("prep-retail-partial-missing");
+    await close();
+    await until(chosen(2));
+
     await navigate(first.tracking, 10);
     await click(checkbox(first.id));
-    readFault = { status: 500, id: first.id };
+    const message = "[data-toast-message]";
+    async function initialFailure(fault, reason, captureName) {
+      readFault = { ...fault, id: first.id };
+      await click(share);
+      await until(text(message, reason));
+      await until(
+        `!${query(dialog)} && ${query(share)} && !${query(share)}.disabled`,
+      );
+      await until(chosen(1));
+      await capture(captureName);
+    }
+    await initialFailure(
+      { status: 500 },
+      "Chưa thể tải dữ liệu chia sẻ",
+      "10-read-retry",
+    );
     await click(share);
-    await until(text(dialog, "Một số dữ liệu kiện hàng chưa tải được"));
-    await capture("10-read-retry");
-    await button("Tải lại dữ liệu");
     await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
     await button("Tùy chỉnh");
     await button("7 ngày");
     await close();
-    readFault = { status: 404, id: first.id };
-    await click(share);
-    await until(text(dialog, "1 kiện hàng không còn khả dụng"));
-    await capture("14-missing");
-    assert.equal(
-      await evaluate(
-        `${query("[data-sharing-summary]")}.innerText.includes("0/0 khách hàng")`,
-      ),
-      true,
+    await initialFailure(
+      { status: 404 },
+      "Dữ liệu đã chọn không còn khả dụng",
+      "14-missing",
     );
-    await close();
-    readFault = { status: 403, id: first.id };
-    await click(share);
-    await until(text(dialog, "Bạn không còn quyền xem"));
-    await capture("15-read-denied");
-    assert.equal(
-      await evaluate(`Boolean(${query("[data-sharing-summary]")})`),
-      false,
+    await initialFailure(
+      { status: 403 },
+      "Bạn không còn quyền xem",
+      "15-read-denied",
     );
+    await initialFailure(
+      { status: 0 },
+      "Chưa thể tải dữ liệu chia sẻ",
+      "prep-network-failure",
+    );
+    await click(share);
+    await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
     await close();
 
     await navigate(prefix + "U", 10);
@@ -5282,7 +5455,9 @@ export async function verifyRetailShareE2E({
     await until(chosen(1));
     holdDetail = true;
     await click(share);
-    await until(text(dialog, "Đang xác minh kiện hàng đã chọn"));
+    await until(
+      `!document.querySelector('dialog[open]') && ${query(share)}?.getAttribute('aria-busy') === 'true'`,
+    );
     await revokeSession();
     await releasePausedRequests();
     await until(
@@ -5322,7 +5497,13 @@ export async function verifyRetailShareE2E({
     await click(customerSelection(zeroCustomerId));
     await until(customerSelected(1));
     await until(`${query('thead input[type="checkbox"]')}.indeterminate`);
-    await click(customerToolbar);
+    holdCustomerId = zeroCustomerId;
+    await prepareSharing(
+      "customer-toolbar",
+      customerToolbar,
+      2,
+      customerRow(zeroCustomerId) + ' button[aria-label^="Chia sẻ theo dõi"]',
+    );
     await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
     await until(text(group(zeroCustomerId), "0 kiện"));
     await until(text(group(zeroCustomerId), "Chưa có kiện hàng"));
@@ -5406,7 +5587,8 @@ export async function verifyRetailShareE2E({
     );
     const rowShare =
       customerRow(linked) + ' button[aria-label^="Chia sẻ theo dõi"]';
-    await click(rowShare);
+    holdCustomerId = linked;
+    await prepareSharing("customer-row", rowShare, 2, customerToolbar);
     await until(text(dialog, "Bản xem cấu hình cho một khách hàng"));
     await until(text(group(linked), customerShipmentCount(linked) + " kiện"));
     await capture("28-customer-row-share");
@@ -5415,6 +5597,30 @@ export async function verifyRetailShareE2E({
     await close("Escape");
     await until(customerSelected(4));
     await until(`document.activeElement.matches(${JSON.stringify(rowShare)})`);
+    const largePage = await evaluate("performance.timeOrigin");
+    await send("Page.navigate", {
+      url:
+        baseUrl +
+        "/customers?" +
+        new URLSearchParams({ q: customerListPrefix, pageSize: "20" }),
+    });
+    await until(`performance.timeOrigin !== ${largePage} && ${customerReady}`);
+    const largeSelection = await evaluate(
+      "document.querySelectorAll('tbody tr[data-customer-id]').length",
+    );
+    assert.ok(largeSelection >= 8 && largeSelection <= 10);
+    await click('thead input[type="checkbox"]');
+    await until(customerSelected(largeSelection));
+    holdCustomerId = linked;
+    await prepareSharing("customer-large", customerToolbar, largeSelection * 2);
+    await until(
+      text(
+        "[data-sharing-summary]",
+        `${largeSelection}/${largeSelection} khách hàng`,
+      ),
+    );
+    await close("Escape");
+    await until(customerSelected(largeSelection));
     await button("Bỏ chọn", "body");
     await until(`${query(customerToolbar)}?.disabled`);
     await click(customerSelection(linked));

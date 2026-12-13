@@ -636,3 +636,19 @@
     padding-block: var(--space-1);
   }
 }
+
+@keyframes sharePreparationRotation {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.preparingIcon {
+  animation: sharePreparationRotation 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preparingIcon {
+    animation: none;
+  }
+}

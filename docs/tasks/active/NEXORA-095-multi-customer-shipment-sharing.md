@@ -9,10 +9,14 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-095
 Task Reference: docs/tasks/active/NEXORA-095-multi-customer-shipment-sharing.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-13-sharing-v5
-Reviewed baseline: 74ea11effc0e041234b6b7f5b81be80ab2d51522
-Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-13-sharing-v5.md
-Design SHA-256: 999d92916ae19f7e69baef8ad1ef56d7d69653838f6884d7ce95c1e0aa49c8f3
+Plan revision: rev-2026-12-13-sharing-v6
+Reviewed baseline: dc6073c59fd1085ff950ad5bb1fd35aa4b286bd5
+Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-13-sharing-v6.md
+Design SHA-256: eba2f72b535bc837c20d2ebac1962695da124fb223b07d2c440e77fb2d252382
+
+The [v6 design](../design-reviews/NEXORA-095-rev-2026-12-13-sharing-v6.md) records
+the pre-open source, shared request ownership, trigger feedback, focus and
+Assignment observation plan for Retail and both Customer entry points.
 
 The [v5 design](../design-reviews/NEXORA-095-rev-2026-12-13-sharing-v5.md) records
 the owner feedback on reference drift and chevron-only interaction, the executable
@@ -180,22 +184,40 @@ labels track its stated leader review constraints.
 | L09 | Keep public shared controls, server contracts, global tokens and dependency versions.          |
 | L10 | Inspect matched visuals and exact-head evidence from both authenticated routes.                |
 
+## Round 6 prepare Sharing before opening
+
+The accepted Retail or Customer selection now starts a feature-owned
+preparation with a captured trigger and page admission. Only that button
+shows busy feedback. The page opens Sharing once with usable data after
+revalidating ownership. Unusable initial reads leave selection and retry
+on the list. Usable partial reads keep their existing limitations.
+Retail observes returned linkage through its existing Assignment
+controller before opening. Focus restores to the actual trigger or the
+list heading. Preview and search continue to load on demand.
+
+The Round 6 canonical owners are the frontend architecture and testing
+guide. There is no Round 6 change to the public UI, SDK, API, schema,
+domain, token or dependency contracts.
+
 ## Evidence
 
-| Claim                             | Evidence                                                                                                                                                                                                                              | Date       | Result |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Reference fixture                 | Chromium verified 6/63/29 Retail totals and 10 Customer groups with 47 shipments, including zero. Both modes passed native 200% and 400% zoom.                                                                                        | 2026-12-12 | PASS   |
-| Authenticated application         | The disposable browser journey passed on both routes, including cross-page selection, known-zero Customer, all/mixed Retail scope and row Share.                                                                                      | 2026-12-12 | PASS   |
-| Shipment database                 | Restricted-role HTTP/PostgreSQL verifies exact customer filtering, hidden and foreign cases, literal search and deterministic pages. The focused suite passed 27/27 on a serial run.                                                  | 2026-12-12 | PASS   |
-| Workspace quality                 | `pnpm quality` passed 1,356 tests with no failures, typecheck and production build.                                                                                                                                                   | 2026-12-12 | PASS   |
-| V4 dismissal RED                  | The focused Chromium close assertion failed on the reviewed HEAD because edited configuration stayed open with an inline discard prompt.                                                                                              | 2026-12-13 | FAIL   |
-| V4 dismissal GREEN                | The Chromium fixture passed direct close on both entries, Assignment confirmation and both discard paths, focus containment, retained scroll, mobile and native 200% and 400% zoom.                                                   | 2026-12-13 | PASS   |
-| V4 focused contracts              | The existing Sharing and Web form-control test files passed 26/26.                                                                                                                                                                    | 2026-12-13 | PASS   |
-| V4 authenticated browser          | The built Web and API passed both Sharing entries against disposable PostgreSQL. Retail blocked in-flight dismissal and preserved a partial commit and unknown-outcome recovery after discard. Customer generated no Assignment POST. | 2026-12-13 | PASS   |
-| V5 row RED                        | The reviewed build's disclosure remained closed after a Chromium pointer click on the Customer name.                                                                                                                                  | 2026-12-13 | FAIL   |
-| V5 executable comparison          | The supplied ZIP matched its SHA-256, installed from its bundled frozen lockfile, built and ran in Chromium. Equivalent Sharing fixtures were captured at 1366 × 768 with the same inputs, Inter and clock.                           | 2026-12-13 | PASS   |
-| V5 local Chromium                 | Both entry modes passed the pointer and keyboard row matrix, contextual scopes, counts, conditional search, v4 dismissal and 200%/400% zoom.                                                                                          | 2026-12-13 | PASS   |
-| V5 local authenticated acceptance | Retail and Customer passed against disposable PostgreSQL. Retail kept partial commits and zero unknown-write replays. Customer retained selection across pages and displayed authoritative zero and positive results.                 | 2026-12-13 | PASS   |
+| Claim                             | Evidence                                                                                                                                                                                                                               | Date       | Result |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Reference fixture                 | Chromium verified 6/63/29 Retail totals and 10 Customer groups with 47 shipments, including zero. Both modes passed native 200% and 400% zoom.                                                                                         | 2026-12-12 | PASS   |
+| Authenticated application         | The disposable browser journey passed on both routes, including cross-page selection, known-zero Customer, all/mixed Retail scope and row Share.                                                                                       | 2026-12-12 | PASS   |
+| Shipment database                 | Restricted-role HTTP/PostgreSQL verifies exact customer filtering, hidden and foreign cases, literal search and deterministic pages. The focused suite passed 27/27 on a serial run.                                                   | 2026-12-12 | PASS   |
+| Workspace quality                 | `pnpm quality` passed 1,356 tests with no failures, typecheck and production build.                                                                                                                                                    | 2026-12-12 | PASS   |
+| V4 dismissal RED                  | The focused Chromium close assertion failed on the reviewed HEAD because edited configuration stayed open with an inline discard prompt.                                                                                               | 2026-12-13 | FAIL   |
+| V4 dismissal GREEN                | The Chromium fixture passed direct close on both entries, Assignment confirmation and both discard paths, focus containment, retained scroll, mobile and native 200% and 400% zoom.                                                    | 2026-12-13 | PASS   |
+| V4 focused contracts              | The existing Sharing and Web form-control test files passed 26/26.                                                                                                                                                                     | 2026-12-13 | PASS   |
+| V4 authenticated browser          | The built Web and API passed both Sharing entries against disposable PostgreSQL. Retail blocked in-flight dismissal and preserved a partial commit and unknown-outcome recovery after discard. Customer generated no Assignment POST.  | 2026-12-13 | PASS   |
+| V5 row RED                        | The reviewed build's disclosure remained closed after a Chromium pointer click on the Customer name.                                                                                                                                   | 2026-12-13 | FAIL   |
+| V5 executable comparison          | The supplied ZIP matched its SHA-256, installed from its bundled frozen lockfile, built and ran in Chromium. Equivalent Sharing fixtures were captured at 1366 × 768 with the same inputs, Inter and clock.                            | 2026-12-13 | PASS   |
+| V5 local Chromium                 | Both entry modes passed the pointer and keyboard row matrix, contextual scopes, counts, conditional search, v4 dismissal and 200%/400% zoom.                                                                                           | 2026-12-13 | PASS   |
+| V5 local authenticated acceptance | Retail and Customer passed against disposable PostgreSQL. Retail kept partial commits and zero unknown-write replays. Customer retained selection across pages and displayed authoritative zero and positive results.                  | 2026-12-13 | PASS   |
+| V6 initial preparation RED        | On the reviewed HEAD, holding the initial response left an open modal without configuration. Reproduced through Retail toolbar, Customer toolbar and Customer row using authenticated Chromium.                                        | 2026-12-13 | FAIL   |
+| V6 authenticated preparation      | The deferred response passed through Retail toolbar, Customer toolbar and row Share on the built application. Geometry remained stable from first configured frame to settled frame. The nine-customer selection used 18 scoped reads. | 2026-12-13 | PASS   |
+| V6 reservation and focus          | The isolated Chromium fixture rejected a late failure without clearing the next operation, restored focus to the heading when the trigger became hidden, and ignored late success after a session change.                              | 2026-12-13 | PASS   |
 
 The first database run rejected an incomplete hidden-row fixture. The second
 hit the existing performance limit during concurrent local checks. The final
@@ -204,5 +226,5 @@ screenshot archives and hosted gate results are recorded in PR #92.
 ## Review
 
 **INDEPENDENT REVIEW UNAVAILABLE — OWNER REVIEW REQUIRED.** The
-reference interaction and source self-review are distinct from an independent
+preparation, reference interaction and source self-review are distinct from an independent
 approval. Exact final-head hosted checks and review disposition belong in the PR.

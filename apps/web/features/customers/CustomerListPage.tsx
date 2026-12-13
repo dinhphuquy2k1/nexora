@@ -4,7 +4,7 @@ import {
   notifyLocationSearchChanged,
 } from "../../lib/navigation/useLocationSearch.ts";
 import { ListCommandDeck } from "../../components/list/ListCommandDeck.tsx";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, useToast } from "@nexora/ui";
 import {
@@ -25,7 +25,7 @@ import {
   isFreshCustomerRecoveryRead,
   verifyCustomerRecoveryById,
 } from "./mutation-policy.ts";
-import { Users, Plus, FileSpreadsheet, Share2 } from "lucide-react";
+import { Users, Plus, FileSpreadsheet } from "lucide-react";
 import { CustomerPagination } from "./CustomerPagination.tsx";
 import { CustomerStatsBar } from "./CustomerStatsBar.tsx";
 import { CustomerFilters } from "./CustomerFilters.tsx";
@@ -36,6 +36,8 @@ import { isUuid } from "@nexora/shared/validation";
 import type { OnChangeFn, RowSelectionState } from "@tanstack/react-table";
 import { BulkShipmentShareDialog } from "../shipment-sharing/BulkShipmentShareDialog.tsx";
 import { customerShareReads } from "../shipment-sharing/read-customer-share-source.ts";
+import { ShareActionIcon } from "../shipment-sharing/ShareActionIcon.tsx";
+import { useSharePreparation } from "../shipment-sharing/useSharePreparation.ts";
 import { emptyCustomerSelection } from "./customer-table-model.ts";
 import styles from "./customers.module.css";
 export function CustomerListPage({
@@ -128,17 +130,8 @@ export function CustomerListPage({
     scope: string | null;
     ids: RowSelectionState;
   }>({ scope: selectionScope, ids: emptyCustomerSelection });
-  const [share, setShare] = useState<{
-    scope: string | null;
-    ids: readonly string[];
-  } | null>(null);
-  const shareReserved = useRef(false);
   if (selection.scope !== selectionScope) {
     setSelection({ scope: selectionScope, ids: emptyCustomerSelection });
-  }
-  if (share && share.scope !== selectionScope) {
-    shareReserved.current = false;
-    setShare(null);
   }
   const selectionIds =
     selection.scope === selectionScope ? selection.ids : emptyCustomerSelection;
@@ -151,11 +144,10 @@ export function CustomerListPage({
   ];
   const selectedHere =
     rows?.filter(({ id }) => selectionIds[id.toLowerCase()]).length ?? 0;
-  const selectionEnabled =
+  const acceptedRead =
     selectionScope !== null &&
     compatible &&
     !overlay &&
-    !share &&
     read.outcome === "success" &&
     read.key === key &&
     read.requestId === read.settledId &&
@@ -163,12 +155,11 @@ export function CustomerListPage({
     !read.error &&
     manualReloadId === null;
 
-  function acceptedSelection() {
+  function canCompleteShare() {
     if (
-      !selectionEnabled ||
+      !acceptedRead ||
       read.isDenied() ||
       manualReloadLock.current ||
-      shareReserved.current ||
       epoch !== getCurrentSessionEpoch()
     )
       return false;
@@ -183,8 +174,32 @@ export function CustomerListPage({
     }
   }
 
+  const shareAdmission = useMemo(
+    () => (acceptedRead ? { key, settledId: read.settledId, selection } : null),
+    [acceptedRead, key, read.settledId, selection],
+  );
+  const sharing = useSharePreparation({
+    admission: shareAdmission,
+    scope: selectionScope,
+    readSource: customerShareReads.readSource,
+    canComplete: canCompleteShare,
+  });
+  const {
+    pending: sharePending,
+    session: share,
+    isReserved: shareReserved,
+  } = sharing;
+  const selectionEnabled = acceptedRead && !sharePending && !share;
+  const toolbarPreparing = Boolean(
+    sharePending?.trigger.hasAttribute("data-customer-share"),
+  );
+  const preparingRowId =
+    !toolbarPreparing && sharePending?.entry.mode === "customers"
+      ? sharePending.entry.customerIds[0]
+      : undefined;
+
   const changeSelection: OnChangeFn<RowSelectionState> = (update) => {
-    if (!acceptedSelection()) return;
+    if (!selectionEnabled || shareReserved() || !canCompleteShare()) return;
     setSelection((previous) =>
       previous.scope === selectionScope
         ? {
@@ -196,24 +211,8 @@ export function CustomerListPage({
   };
 
   function openSharing(ids: readonly string[], trigger: HTMLButtonElement) {
-    if (
-      !ids.length ||
-      !ids.every(isUuid) ||
-      !acceptedSelection() ||
-      !trigger.isConnected ||
-      trigger.disabled ||
-      !trigger.getClientRects().length ||
-      trigger.closest("[inert], [aria-hidden=true]") ||
-      document.querySelector("dialog[open]")
-    )
-      return;
-    shareReserved.current = true;
-    setShare({ scope: selectionScope, ids: [...ids] });
-  }
-
-  function closeSharing() {
-    shareReserved.current = false;
-    setShare(null);
+    if (!ids.every(isUuid) || !selectionEnabled || !canCompleteShare()) return;
+    sharing.start({ mode: "customers", customerIds: ids }, trigger);
   }
   const [writeUnresolvedScope, setWriteUnresolvedScope] = useState<{
     key: string;
@@ -447,7 +446,7 @@ export function CustomerListPage({
       read.isDenied() ||
       editUnavailable ||
       manualReloadLock.current ||
-      shareReserved.current
+      shareReserved()
     )
       return;
     setOverlay(customer);
@@ -465,6 +464,9 @@ export function CustomerListPage({
         ariaLabel="Command deck khách hàng"
         actions={
           <>
+            <span className={styles.srOnly} role="status">
+              {sharePending && "Đang chuẩn bị dữ liệu chia sẻ."}
+            </span>
             <span id="customer-share-description" className={styles.srOnly}>
               Chọn khách hàng để cấu hình chia sẻ.
             </span>
@@ -474,13 +476,14 @@ export function CustomerListPage({
             <Button
               variant="secondary"
               data-customer-share
+              aria-busy={toolbarPreparing}
               disabled={!selectionEnabled || !selectedIds.length}
               aria-describedby={
                 selectedIds.length ? undefined : "customer-share-description"
               }
               onClick={(event) => openSharing(selectedIds, event.currentTarget)}
             >
-              <Share2 size={16} aria-hidden="true" />
+              <ShareActionIcon preparing={toolbarPreparing} size={16} />
               {selectedIds.length
                 ? `Chia sẻ (${selectedIds.length})`
                 : "Chia sẻ theo dõi"}
@@ -498,9 +501,9 @@ export function CustomerListPage({
             <Button
               variant="emphasis"
               onClick={() => {
-                if (!shareReserved.current && !overlay) setOverlay("create");
+                if (!shareReserved() && !overlay) setOverlay("create");
               }}
-              disabled={editUnavailable || Boolean(share)}
+              disabled={editUnavailable || Boolean(sharePending || share)}
               aria-label="Thêm khách hàng"
             >
               <Plus size={16} aria-hidden="true" />
@@ -620,6 +623,7 @@ export function CustomerListPage({
             onSelectionChange={changeSelection}
             selectionEnabled={selectionEnabled}
             onShare={(customer, trigger) => openSharing([customer.id], trigger)}
+            preparingShareId={preparingRowId}
             loading={read.loading}
             manualRefreshing={manualReloadId !== null}
             pendingFilter={!compatible && !read.loading}
@@ -635,7 +639,7 @@ export function CustomerListPage({
             filtered={!!(query.q || query.status || query.phone)}
             onEdit={handleEdit}
             onView={(id) => router.push(`/customers/${encodeURIComponent(id)}`)}
-            editUnavailable={editUnavailable}
+            editUnavailable={editUnavailable || Boolean(sharePending || share)}
             onToggleStatus={handleToggleStatus}
             togglingId={
               powerState && powerState.phase !== "blocked"
@@ -670,14 +674,16 @@ export function CustomerListPage({
           />
         </section>
       )}
-      {share && share.scope === selectionScope && !read.denied && (
+      {share && !read.denied && (
         <BulkShipmentShareDialog
-          entry={{ mode: "customers", customerIds: share.ids }}
+          entry={share.opening.entry}
+          initialSource={share.source}
+          originatingTrigger={share.opening.trigger}
           refreshSource={customerShareReads.readSource}
           loadPreview={customerShareReads.loadPreview}
           searchGroups={customerShareReads.searchGroups}
           returnFocus={() => document.getElementById("customer-heading")}
-          onClose={closeSharing}
+          onClose={sharing.close}
         />
       )}
       {overlay && !read.denied && (

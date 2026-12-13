@@ -2394,6 +2394,17 @@ context invalidation, zero, unknown and empty-fixed counts, link states
 and separate effective and filtered totals. Capture ZIP comparisons from
 the executable source with equivalent data, viewport and fixture clock.
 
+Round 6 gates initial source reads at all three authenticated entry points.
+The browser observes a busy originating button with unchanged bounds and
+no native Sharing dialog while the request is paused. A MutationObserver
+records the first visible configured modal, including its header and
+footer metrics. Compare those with the settled frame, and count scoped
+requests to detect a duplicate initial fetch or unintended preview.
+The isolated fixture settles a cancelled reader late to verify reservation
+ownership, trigger fallback, and Workspace epoch fencing. The authenticated
+runner also exercises failures outside the modal, an explicit retry,
+known zero, partial source, focus restoration and Assignment recovery.
+
 The authenticated application check runs in the existing disposable release
 smoke with pinned tooling:
 

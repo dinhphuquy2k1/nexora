@@ -17,7 +17,6 @@ import {
   Package,
   Search,
   Link2,
-  Share2,
   FileSpreadsheet,
   X,
   Layers,
@@ -51,6 +50,12 @@ import { isUuid } from "@nexora/shared/validation";
 import { BulkShipmentShareDialog } from "../shipment-sharing/BulkShipmentShareDialog.tsx";
 import { createCustomerShareReads } from "../shipment-sharing/read-customer-share-source.ts";
 import { readRetailShareSource } from "../shipment-sharing/read-retail-share-source.ts";
+import { useSharePreparation } from "../shipment-sharing/useSharePreparation.ts";
+import { ShareActionIcon } from "../shipment-sharing/ShareActionIcon.tsx";
+import type {
+  ShareEntry,
+  ShareSource,
+} from "../shipment-sharing/share-draft.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
 import { retailListState } from "./list-state.ts";
@@ -75,8 +80,14 @@ export interface RetailPackageListPageProps {
   api?: ShipmentApi;
   initialSearch?: string;
   /** The isolated reference fixture can supply additional sharing capabilities. */
+  prepareShareSource?: (
+    ids: readonly string[],
+    signal: AbortSignal,
+  ) => Promise<ShareSource>;
   renderShareSession?: (selection: {
-    ids: readonly string[];
+    entry: ShareEntry;
+    source: ShareSource;
+    trigger: HTMLButtonElement;
     onClose: () => void;
     onAssignmentsSettled: () => void;
   }) => React.ReactNode;
@@ -117,6 +128,7 @@ export function RetailPackageListPage({
   api = shipmentApi,
   initialSearch = "",
   renderShareSession,
+  prepareShareSource,
 }: RetailPackageListPageProps) {
   const { query, invalid, change, navigationError } =
     useRetailQuery(initialSearch);
@@ -134,9 +146,7 @@ export function RetailPackageListPage({
   const assignment = useShipmentCustomerAssignment({ api });
   const requiredReadRevision = useRef(0);
   const selectionAdmissionRef = useRef<object | null>(null);
-  const overlayReservationRef = useRef<
-    "assignment" | "detail" | "share" | null
-  >(null);
+  const overlayReservationRef = useRef<"assignment" | "detail" | null>(null);
   const committedAdmissionRef = useRef<{
     workspaceEpoch: number;
     queryCanonical: string | null;
@@ -192,11 +202,6 @@ export function RetailPackageListPage({
     api: ShipmentApi;
     ids: RowSelectionState;
   }>({ scope: null, api, ids: emptyRetailRowSelection });
-  const [shareSession, setShareSession] = useState<{
-    ids: readonly string[];
-    epoch: number;
-    api: ShipmentApi;
-  } | null>(null);
   const clearSelection = useCallback(() => {
     setSelection((current) => ({ ...current, ids: emptyRetailRowSelection }));
   }, []);
@@ -431,6 +436,7 @@ export function RetailPackageListPage({
   const changeSelection: OnChangeFn<RowSelectionState> = (updater) => {
     if (
       !selectionAdmission ||
+      shareReserved() ||
       latestSearchDraft.current !== query.search ||
       selectionAdmissionRef.current !== selectionAdmission ||
       selectionAdmission.revision < requiredReadRevision.current ||
@@ -457,16 +463,6 @@ export function RetailPackageListPage({
     );
   }, [currentEpoch, api]);
 
-  if (
-    shareSession &&
-    (shareSession.epoch !== currentEpoch ||
-      shareSession.api !== api ||
-      listAccessDenied)
-  ) {
-    if (overlayReservationRef.current === "share")
-      overlayReservationRef.current = null;
-    setShareSession(null);
-  }
   const selectedShareIds = [
     ...new Set(
       Object.entries(rowSelection)
@@ -480,54 +476,78 @@ export function RetailPackageListPage({
       readRetailShareSource(ids, api, signal, sharingReads.readSource),
     [api, sharingReads],
   );
-  const canAcceptShare =
-    selectedShareIds.length > 0 &&
-    !navigationError &&
-    selectionEnabled &&
-    !listAccessDenied &&
-    searchDraft === query.search &&
-    !assignment.isOpen &&
-    assignment.completion === null &&
-    detail === null &&
-    shareSession === null;
-
-  function openShareSession(trigger: HTMLButtonElement) {
+  const readShare = prepareShareSource ?? loadRetailShare;
+  const shareScope = useMemo(
+    () => (listAccessDenied ? null : { api, epoch: currentEpoch }),
+    [api, currentEpoch, listAccessDenied],
+  );
+  const shareAdmission = useMemo(
+    () =>
+      selectionAdmission &&
+      !assignment.isOpen &&
+      !assignment.completion &&
+      !detail
+        ? { selectionAdmission, selection, readShare, shareScope }
+        : null,
+    [
+      assignment.isOpen,
+      assignment.completion,
+      detail,
+      readShare,
+      selection,
+      selectionAdmission,
+      shareScope,
+    ],
+  );
+  function canCompleteShare() {
     if (
-      !canAcceptShare ||
       !selectionAdmission ||
       selectionAdmissionRef.current !== selectionAdmission ||
       latestSearchDraft.current !== query.search ||
       selectionAdmission.revision < requiredReadRevision.current ||
       !canRequestAssignment() ||
-      overlayReservationRef.current !== null ||
-      !trigger.isConnected ||
-      trigger.disabled ||
-      !trigger.getClientRects().length ||
-      trigger.closest("[inert], [aria-hidden='true']") ||
-      document.querySelector("dialog[open]")
+      manualLock.current ||
+      overlayReservationRef.current !== null
     )
-      return;
+      return false;
     try {
-      if (
+      return (
         tryRetailQueryString(
           parseRetailQuery(new URLSearchParams(window.location.search)),
-        ) !== canonicalQuery
-      )
-        return;
+        ) === canonicalQuery
+      );
     } catch {
-      return;
+      return false;
     }
-
-    overlayReservationRef.current = "share";
-    committedAdmissionRef.current = null;
-    closeCustomerMenu();
-    setShareSession({ ids: selectedShareIds, epoch: currentEpoch, api });
   }
 
-  function closeShareSession() {
-    if (overlayReservationRef.current === "share")
-      overlayReservationRef.current = null;
-    setShareSession(null);
+  const sharing = useSharePreparation({
+    admission: shareAdmission,
+    scope: shareScope,
+    readSource: readShare,
+    canComplete: canCompleteShare,
+    onPrepared: (source, epoch) =>
+      assignment.observeSharingLinkage(epoch, source.selected),
+  });
+  const {
+    pending: sharePending,
+    session: shareSession,
+    isReserved: shareReserved,
+  } = sharing;
+  const canAcceptShare =
+    selectedShareIds.length > 0 &&
+    shareAdmission !== null &&
+    sharePending === null &&
+    shareSession === null;
+
+  function openShareSession(trigger: HTMLButtonElement) {
+    if (!canAcceptShare || shareReserved() || !canCompleteShare()) return;
+    committedAdmissionRef.current = null;
+    closeCustomerMenu();
+    sharing.start(
+      { mode: "shipments", shipmentIds: selectedShareIds },
+      trigger,
+    );
   }
 
   const canAcceptNewAssignment =
@@ -538,6 +558,7 @@ export function RetailPackageListPage({
     visibility.customer !== false &&
     !assignment.isOpen &&
     detail === null &&
+    sharePending === null &&
     shareSession === null &&
     !assignment.blocked &&
     assignment.completion === null;
@@ -627,7 +648,12 @@ export function RetailPackageListPage({
         }
       }
       if (renderAdmission.revision < requiredReadRevision.current) return;
-      if (overlayReservationRef.current !== null || assignment.isOpen || detail)
+      if (
+        overlayReservationRef.current !== null ||
+        shareReserved() ||
+        assignment.isOpen ||
+        detail
+      )
         return;
       if (
         !trigger.isConnected ||
@@ -668,19 +694,24 @@ export function RetailPackageListPage({
       detail,
       openSession,
       closeCustomerMenu,
+      shareReserved,
     ],
   );
 
   const handleOpenDetail = useCallback(
     (row: RetailRow) => {
-      if (assignment.isOpen || overlayReservationRef.current !== null) {
+      if (
+        assignment.isOpen ||
+        shareReserved() ||
+        overlayReservationRef.current !== null
+      ) {
         return;
       }
       committedAdmissionRef.current = null;
       overlayReservationRef.current = "detail";
       setDetail(row.id);
     },
-    [assignment.isOpen],
+    [assignment.isOpen, shareReserved],
   );
 
   const closeAssignment = assignment.closeSession;
@@ -870,8 +901,11 @@ export function RetailPackageListPage({
               className={styles.sharePlaceholder}
               disabled={!canAcceptShare}
               data-retail-bulk-action="share"
+              aria-busy={Boolean(sharePending)}
               aria-describedby={
-                canAcceptShare ? undefined : `${bulkUnavailableId}-share`
+                canAcceptShare || sharePending
+                  ? undefined
+                  : `${bulkUnavailableId}-share`
               }
               title={
                 selectedShareIds.length === 0
@@ -880,7 +914,7 @@ export function RetailPackageListPage({
               }
               onClick={(event) => openShareSession(event.currentTarget)}
             >
-              <Share2 aria-hidden="true" />
+              <ShareActionIcon preparing={Boolean(sharePending)} />
               {shareLabel}
             </Button>
             <Button
@@ -894,6 +928,9 @@ export function RetailPackageListPage({
               <Link2 aria-hidden="true" />
               <span>{bulkCustomerLabel}</span>
             </Button>
+            <span className={styles.srOnly} role="status">
+              {sharePending && "Đang chuẩn bị dữ liệu chia sẻ."}
+            </span>
             <span className={styles.srOnly} id={`${bulkUnavailableId}-share`}>
               {selectedShareIds.length === 0
                 ? "Chọn kiện hàng để cấu hình chia sẻ."
@@ -1072,7 +1109,7 @@ export function RetailPackageListPage({
           paginated={rows}
           rowSelection={rowSelection}
           onRowSelectionChange={changeSelection}
-          selectionEnabled={selectionEnabled}
+          selectionEnabled={selectionEnabled && !sharePending && !shareSession}
           visibleColumns={visibleColumns(visibility)}
           onDetail={handleOpenDetail}
           customerMenuId={customerMenuId}
@@ -1158,13 +1195,17 @@ export function RetailPackageListPage({
       {shareSession &&
         (renderShareSession ? (
           renderShareSession({
-            ids: shareSession.ids,
-            onClose: closeShareSession,
+            entry: shareSession.opening.entry,
+            source: shareSession.source,
+            trigger: shareSession.opening.trigger,
+            onClose: sharing.close,
             onAssignmentsSettled: handleRefresh,
           })
         ) : (
           <BulkShipmentShareDialog
-            entry={{ mode: "shipments", shipmentIds: shareSession.ids }}
+            entry={shareSession.opening.entry}
+            initialSource={shareSession.source}
+            originatingTrigger={shareSession.opening.trigger}
             loadPreview={sharingReads.loadPreview}
             searchGroups={sharingReads.searchGroups}
             returnFocus={() =>
@@ -1173,7 +1214,7 @@ export function RetailPackageListPage({
             refreshSource={loadRetailShare}
             assignmentApi={api}
             assignmentGuard={assignment}
-            onClose={closeShareSession}
+            onClose={sharing.close}
             onAssignmentsSettled={handleRefresh}
           />
         ))}

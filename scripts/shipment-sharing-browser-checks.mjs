@@ -1205,6 +1205,60 @@ try {
   await until(has("Bản xem cấu hình cho một khách hàng"));
   await until(`!document.querySelector(${JSON.stringify(groupSearch)})`);
   await screenshot("retail-one-group-preview");
+  const preparationNavigation = await evaluate("performance.timeOrigin");
+  await send("Page.navigate", {
+    url: origin + "/?pageSize=10&page=1#defer-preparation",
+  });
+  await until(
+    `performance.timeOrigin!==${preparationNavigation} && document.querySelector('[data-read-state=ready]')`,
+  );
+  const shareAction = "[data-retail-bulk-action=share]";
+  const sharingPending = `document.querySelector(${JSON.stringify(shareAction)})?.getAttribute('aria-busy') === 'true'`;
+  const preparing = "window.__sharingFixture.preparationCalls";
+  await clickRow(0);
+  await pointer(shareAction);
+  await until(
+    `${sharingPending} && ${preparing}.length===1 && !document.querySelector('dialog[open]')`,
+  );
+  await pointer('[aria-label="Làm mới dữ liệu"]');
+  await until(
+    `!(${sharingPending}) && ${preparing}[0].signal.aborted && document.querySelector('[data-read-state=ready]')`,
+  );
+  await clickRow(1);
+  await pointer(shareAction);
+  await until(`${sharingPending} && ${preparing}.length===2`);
+  await evaluate(`${preparing}[0].complete(true); true`);
+  await until(
+    `!${preparing}[1].signal.aborted && ${sharingPending} && !document.querySelector('dialog[open]')`,
+  );
+  assert.equal(
+    await evaluate("Boolean(document.querySelector('[data-toast-message]'))"),
+    false,
+  );
+  await evaluate(`${preparing}[1].complete(); true`);
+  await until(has("Ban đầu 1 kiện", "[data-sharing-summary]"));
+  await until(has("KH000125"));
+  await evaluate(
+    `document.querySelector(${JSON.stringify(shareAction)}).style.visibility="hidden";true`,
+  );
+  await clickText("Hủy");
+  await until("document.activeElement.id === 'retail-packages-heading'");
+  await evaluate(
+    `document.querySelector(${JSON.stringify(shareAction)}).style.visibility="";true`,
+  );
+  await pointer(shareAction);
+  await until(`${sharingPending} && ${preparing}.length===3`);
+  await evaluate(
+    `window.__sharingFixture.startNewWorkspaceSession(); ${preparing}[2].complete(); true`,
+  );
+  await until(
+    `!(${sharingPending}) && !document.querySelector('dialog[open]')`,
+  );
+  assert.equal(await evaluate(`${preparing}[2].signal.aborted`), true);
+  assert.equal(await evaluate("window.__sharingFixture.postCalls.length"), 0);
+  console.log(
+    "Sharing preparation race PASS: stale rejection, new reservation, lost trigger, late success after epoch change",
+  );
   assert.deepEqual(exceptions, []);
   console.log(
     "Shipment sharing Chromium PASS: both entries, strict configuration dismissal, Assignment confirmation and discard, computed controls, preview, clipboard, focus and native zoom",
