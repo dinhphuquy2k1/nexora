@@ -1077,6 +1077,7 @@ try {
     await confirmationFits();
     await screenshot(`assignment-confirmation-zoom-${zoom * 100}`);
   }
+  await setNativeZoom(1);
   await send("Target.closeTarget", { targetId });
   await viewport(1366, 768);
   async function customerThresholdFixture(params, count) {
