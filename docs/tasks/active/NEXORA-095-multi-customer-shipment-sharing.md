@@ -219,6 +219,7 @@ domain, token or dependency contracts.
 | V6 authenticated preparation      | The deferred response passed through Retail toolbar, Customer toolbar and row Share on the built application. Geometry remained stable from first configured frame to settled frame. The nine-customer selection used 18 scoped reads. | 2026-12-13 | PASS   |
 | V6 reservation and focus          | The isolated Chromium fixture rejected a late failure without clearing the next operation, restored focus to the heading when the trigger became hidden, and ignored late success after a session change.                              | 2026-12-13 | PASS   |
 | V6 broad quality first pass       | Two VM-based list test harnesses opened production React or CSS dependencies without their established stub or loader. The test harness follow-up retains their existing measurements and admission assertions.                        | 2026-12-13 | FAIL   |
+| V6 Workspace browser first pass   | The application test identified the idle Customer-row Share as the existing busy-capable status control. Share now exposes its busy attribute only while preparing. The status button probe remains unchanged.                         | 2026-12-13 | FAIL   |
 
 The first database run rejected an incomplete hidden-row fixture. The second
 hit the existing performance limit during concurrent local checks. The final

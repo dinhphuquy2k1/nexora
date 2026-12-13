@@ -374,7 +374,10 @@ export function CustomerTable({
                         !onShare
                       }
                       aria-label={`Chia sẻ theo dõi ${customer.code}`}
-                      aria-busy={preparingShareId === customer.id.toLowerCase()}
+                      aria-busy={
+                        preparingShareId === customer.id.toLowerCase() ||
+                        undefined
+                      }
                       onClick={(event) =>
                         onShare?.(customer, event.currentTarget)
                       }

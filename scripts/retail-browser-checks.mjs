@@ -4941,7 +4941,7 @@ export async function verifyRetailShareE2E({
     assert.deepEqual(loading, original);
     if (competingTrigger) {
       await until(
-        `${query(competingTrigger)}?.disabled && ${query(competingTrigger)}?.getAttribute('aria-busy') === 'false'`,
+        `${query(competingTrigger)}?.disabled && ${query(competingTrigger)}?.getAttribute('aria-busy') !== 'true'`,
       );
       await evaluate(`${query(competingTrigger)}.click(); true`);
     }
