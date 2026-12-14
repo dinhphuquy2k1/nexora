@@ -256,6 +256,68 @@
   outline-offset: 2px;
 }
 
+/* The accent option retains the native input and uses the system indicator in forced colors. */
+.checkbox[data-checkbox-appearance="accent"] input[type="checkbox"] {
+  appearance: none;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  flex: none;
+  background: var(--color-surface);
+  border: 1px solid var(--control-border);
+  accent-color: var(--color-accent);
+}
+.checkbox[data-checkbox-appearance="accent"]
+  input:is(:checked, :indeterminate) {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+}
+.checkbox[data-checkbox-appearance="accent"]:hover
+  input:is(:checked, :indeterminate):not(:disabled) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+.checkbox[data-checkbox-appearance="accent"]
+  input:is(:checked, :indeterminate)::before {
+  content: "";
+  color: var(--color-text-on-accent);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  width: 4px;
+  height: 8px;
+  transform: translateY(-1px) rotate(45deg);
+}
+.checkbox[data-checkbox-appearance="accent"] input:indeterminate::before {
+  width: var(--space-2);
+  height: 0;
+  border-width: 0 0 2px;
+  transform: none;
+}
+.checkbox[data-checkbox-appearance="accent"]:has(input:disabled),
+.checkbox[data-checkbox-appearance="accent"] input:disabled {
+  cursor: not-allowed;
+}
+.checkbox[data-checkbox-appearance="accent"]
+  input:is(:checked, :indeterminate):disabled {
+  background: var(--gray-300);
+  border-color: var(--control-border);
+}
+.checkbox[data-checkbox-appearance="accent"][data-checkbox-tone="strong"]
+  input:is(:checked, :indeterminate) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+@media (forced-colors: active) {
+  .checkbox[data-checkbox-appearance="accent"] input[type="checkbox"] {
+    appearance: auto;
+    accent-color: auto;
+  }
+  .checkbox[data-checkbox-appearance="accent"]
+    input:is(:checked, :indeterminate)::before {
+    content: none;
+  }
+}
+
 /* Neutral variants share sizing, focus and disabled behavior; primary remains default. */
 .secondary {
   background-color: var(--color-surface);

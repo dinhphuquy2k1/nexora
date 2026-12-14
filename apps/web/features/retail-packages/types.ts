@@ -9,7 +9,7 @@ type ApiQuery = NonNullable<
   paths["/api/shipments"]["get"]["parameters"]["query"]
 >;
 export type ShipmentListQuery = Required<Pick<ApiQuery, "page" | "pageSize">> &
-  Pick<ApiQuery, "q" | "stage">;
+  Pick<ApiQuery, "q" | "stage" | "customerId" | "shipmentQ">;
 export type RetailTabKey =
   | "all"
   | "to_origin"

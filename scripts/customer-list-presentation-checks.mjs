@@ -599,7 +599,8 @@ export async function verifyCustomerListPresentation({
         count: document.querySelectorAll('tbody tr[data-customer-id]').length,
         identityLines: identity.children.length,
         contactLines: row.querySelector('[data-column=contact] > div').children.length,
-        disabled: [header, select, actions[0], ...details].map(control => ({
+        selectionEnabled: [header, select, actions[0]].every(control => !control.disabled),
+        disabled: details.map(control => ({
           disabled: control.disabled,
           description: document.getElementById(control.getAttribute('aria-describedby'))?.textContent.trim(),
         })),
@@ -615,10 +616,10 @@ export async function verifyCustomerListPresentation({
     assert.equal(loadedContract.identityLines, 2);
     assert.equal(loadedContract.contactLines, 2);
     assert.equal(loadedContract.actionCount, 3);
-    assert.equal(
-      loadedContract.disabled.length,
-      6,
-      "two selection controls and four unavailable actions",
+    assert.equal(loadedContract.selectionEnabled, true);
+    assert.ok(
+      loadedContract.disabled.length >= 2,
+      "Share and Export remain disabled without a selection",
     );
     assert.ok(
       loadedContract.disabled.every((c) => c.disabled && c.description),
@@ -627,31 +628,40 @@ export async function verifyCustomerListPresentation({
       "—Số kiện hàng chưa khả dụng",
       "—Số địa chỉ chưa khả dụng",
     ]);
-    const beforeDisabledClick = events.length;
-    for (const selector of [
-      "thead [data-column=selection] input",
-      "tbody tr[data-customer-id] [data-column=selection] input",
-      "tbody tr[data-customer-id] [data-column=actions] button:disabled",
-    ]) {
-      await pickerPointer(send, evaluate, selector);
-      assert.equal(await evaluate("location.pathname"), "/customers");
-    }
-    // Target the label itself so the row-click guard is exercised outside the input.
+    // The desktop sidebar transition can move the sticky checkbox under the pointer after a resize.
+    await evaluate(
+      "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {}))).then(() => true)",
+    );
+    const beforeSelection = events.length;
+    await pickerPointer(send, evaluate, "thead [data-column=selection] input");
+    await listFrames(evaluate);
     assert.equal(
-      await evaluate(`(() => {
-        const label = document.querySelector('tbody tr[data-customer-id] [data-column=selection] label');
-        if (!label?.control?.disabled) return false;
-        label.click();
-        return true;
-      })()`),
+      await evaluate(
+        "document.querySelector('[data-customer-selected-count]')?.dataset.customerSelectedCount",
+      ),
+      "20",
+    );
+    const rowSelectionLabel =
+      "tbody tr[data-customer-id] [data-column=selection] label";
+    // A pointer on the native label toggles selection without row navigation.
+    await pickerPointer(send, evaluate, rowSelectionLabel);
+    await listFrames(evaluate);
+    assert.equal(
+      await evaluate(
+        "document.querySelector('thead input[type=checkbox]').indeterminate",
+      ),
       true,
     );
-    await listFrames(evaluate);
     assert.equal(await evaluate("location.pathname"), "/customers");
     assert.equal(
       events.length,
-      beforeDisabledClick,
-      "disabled controls must not open detail or request data",
+      beforeSelection,
+      "Selection is a page-local interaction without requests",
+    );
+    await pickerPointer(
+      send,
+      evaluate,
+      "[data-customer-selected-count] ~ button",
     );
     // Existing genuine Customer checks exercise Edit/Power writes and native detail navigation.
     // Here only geometry/focus is changed on synthetic rows.

@@ -5,6 +5,7 @@ import { ToastProvider } from "@nexora/ui";
 import { CustomerStatus } from "@nexora/shared";
 import {
   registerWorkspaceAuthBoundary,
+  getCurrentSessionEpoch,
   startNewWorkspaceSession,
 } from "../../lib/api/workspace-auth.ts";
 import { CustomerAssignmentModal } from "../../features/retail-packages/CustomerAssignmentModal.tsx";
@@ -141,6 +142,22 @@ const fixture = {
     const invoke = async () => {
       const [a, b, c] = args as [number, number | null, string | undefined];
       switch (name) {
+        case "reserve-sharing": {
+          result = Boolean(
+            latest.reserveSharingBatch(
+              getCurrentSessionEpoch(),
+              [toRetailRow(detail(a, null), "integer")],
+              customers[b ?? 0]!,
+            ),
+          );
+          break;
+        }
+        case "deny-sharing":
+          latest.recordSharingAccess(
+            getCurrentSessionEpoch(),
+            b === 401 ? "unauthenticated" : "forbidden",
+          );
+          break;
         case "open":
           result = latest.openSession(toRetailRow(detail(a, b), "integer"));
           break;

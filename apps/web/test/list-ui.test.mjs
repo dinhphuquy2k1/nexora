@@ -130,7 +130,7 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
           return {
             ...React,
             useRef: () => ({ current: table }),
-            useId: () => "fixture-description",
+            useCallback: (callback) => callback,
             useLayoutEffect: (effect) => effects.push(effect),
           };
         if (name.endsWith(".css"))
@@ -149,9 +149,17 @@ test("Customer actual layout effect measures, ignores hidden zero and disconnect
             useCustomerTable: () => ({
               columns: columns.customerColumns,
               rows: [],
+              table: {
+                getIsAllPageRowsSelected: () => false,
+                getIsSomePageRowsSelected: () => false,
+              },
             }),
           };
-        if (name === "./CustomerBadge.tsx" || name === "./Feedback.tsx")
+        if (
+          name === "./CustomerBadge.tsx" ||
+          name === "./Feedback.tsx" ||
+          name === "../shipment-sharing/ShareActionIcon.tsx"
+        )
           return loadComponent(new URL(name, file));
         if (name === "@nexora/ui")
           return loadComponent(

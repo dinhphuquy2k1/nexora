@@ -190,3 +190,21 @@ test("assignment SQL binds updater to trusted actor independently from owner sco
     target,
   ]);
 });
+
+test("Shipment read accepts exact Customer identity and literal preview query", () => {
+  const customerId = "ABCDEF00-0000-4000-8000-000000000001";
+  assert.deepEqual(shipmentQuery({ customerId, shipmentQ: "BOX_%" }), {
+    page: 1,
+    pageSize: 20,
+    customerId: customerId.toLowerCase(),
+    shipmentQ: "BOX_%",
+  });
+  for (const query of [
+    { customerId: "foreign-name" },
+    { customerId: [customerId] },
+    { shipmentQ: "box" },
+    { customerId, q: "box", shipmentQ: "two" },
+    { customerId, shipmentQ: "x\0" },
+  ])
+    assert.throws(() => shipmentQuery(query), { code: "VALIDATION_ERROR" });
+});

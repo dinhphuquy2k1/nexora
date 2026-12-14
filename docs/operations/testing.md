@@ -2359,3 +2359,97 @@ contrast, keeping decorative probes separate from native state and
 keyboard checks. Carrier truncation keeps the full DOM label and title.
 Chromium's accessibility tree documents native states and semantics.
 Manual assistive-technology verification is separate.
+
+### NEXORA-095 Unified Shipment Sharing
+
+Build the isolated fixture and run the Chromium acceptance:
+
+```sh
+node scripts/build-retail-fixture.mjs artifacts/shipment-sharing-fixture apps/web/test/fixtures/shipment-sharing-entry.tsx
+node scripts/shipment-sharing-browser-checks.mjs
+```
+
+The fixture bundles the canonical Sharing workflow with deterministic data.
+Retail uses cross-page selection and 6/63/29 counts. The Customer fixture
+uses ten customers with 47 shipments, including customers with zero. The
+runner checks the shared orange checkbox, outlined expiry, three-column
+setting and aligned search, both entry modes, draft, preview, expiry,
+isolated result/clipboard and native zoom. Its screenshots are under
+`artifacts/shipment-sharing-browser`.
+
+The dismissal regression exercises immediate configuration close from both
+entries and confirms that no mutation is sent. Retail Assignment checks both
+Back controls, Close, Escape and backdrop, with and without unsaved choices.
+The focus and scroll checks open the confirmation at the end of the Assignment
+scroller, verify the safe action and Tab order, and exercise continue and the
+two discard destinations. The fixture captures the short desktop viewport,
+mobile and native 200% and 400% zoom.
+
+Round 5 uses real pointer events across the compact row and both independent
+control areas. It verifies native Enter and Space disclosure, UUID-bound
+expansion for duplicate names, matched header and row geometry, and search
+thresholds against the unfiltered group or shipment set. The focused
+fixture exercises collapsed and expanded scope confirmations, stale
+context invalidation, zero, unknown and empty-fixed counts, link states
+and separate effective and filtered totals. Capture ZIP comparisons from
+the executable source with equivalent data, viewport and fixture clock.
+
+Round 6 gates initial source reads at all three authenticated entry points.
+The browser observes a busy originating button with unchanged bounds and
+no native Sharing dialog while the request is paused. A MutationObserver
+records the first visible configured modal, including its header and
+footer metrics. Compare those with the settled frame, and count scoped
+requests to detect a duplicate initial fetch or unintended preview.
+The isolated fixture settles a cancelled reader late to verify reservation
+ownership, trigger fallback, and Workspace epoch fencing. The authenticated
+runner also exercises failures outside the modal, an explicit retry,
+known zero, partial source, focus restoration and Assignment recovery.
+
+Round 7 tests preparation deadline and cancellation with a deterministic clock
+and a reader that can settle after cancellation. The Sharing unit suite checks
+the four-GET coordinator, queued cancellation, slot release, authoritative
+count reconciliation and literal Shipment search. For performance observations,
+use a disposable authenticated account and the same build, browser, viewport and
+network profile for the full selection matrix. Record total and distinct Sharing
+GETs, peak outstanding GETs, click-to-first-configured-frame time, and any
+deadline outcomes. Customer requires two GETs per customer. Retail requires one
+per selected Shipment and two per distinct linked customer. Compare local and
+delayed samples with the reviewed source and record the candidate SHA. These
+observations are not an SLA.
+
+The review-gate regression relinks a selected Retail Shipment during an
+explicit refresh. Chromium verifies that the old configuration is cleared,
+the dialog announces the changed relationship, and the original list
+selection and trigger focus survive dismissal. The Sharing unit suite
+checks that a temporarily missing Shipment row keeps its last accepted
+linkage and that only the confirmed Assignment target advances an unlinked
+row in the same draft.
+
+The final V8 fixture revisits A after a pending B for group search and lazy
+preview. It verifies that the previous A rows and group-selection action
+stay unavailable until the new A settles, and that late B is ignored. A
+conflicting unfiltered count removes a pending global scope confirmation.
+The focused Sharing suite covers an incomplete scoped read, authoritative
+zero, POST and reconciliation GET 429, unsent draft batches, and existing
+unknown-outcome reservations.
+
+The authenticated application check runs in the existing disposable release
+smoke with pinned tooling:
+
+```sh
+M3_EVIDENCE_DIR="$PWD/artifacts/retail-m3" WEB_PORT=127.0.0.1:3001 sh scripts/runtime-smoke.sh
+```
+
+The authenticated run exercises Retail fixed, all and mixed scope, both
+Customer entry points, cross-page selection, zero and authoritative counts,
+shared preview/settings, focus restoration, missing/denied data and
+session expiry. Existing Assignment checks cover expected-null writes,
+partial commits and retained uncertain results. The authenticated browser
+holds one disposable Assignment POST to check in-flight dismissal refusal,
+then verifies that discarding a remaining draft preserves a confirmed write
+and the existing unknown-outcome guard. Foundation publishes the
+application screenshots in `retail-sharing-application/` within the Retail
+M3 artifact. The restricted-role PostgreSQL integration uses real HTTP and
+checks exact Customer filters, hidden/foreign exclusion, pagination, count
+semantics and literal search. Inventory, reuse and result actions use
+synthetic fixture evidence.

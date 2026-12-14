@@ -243,6 +243,73 @@ module.exports = async function verifyAssignmentRemediation(
           [literal.id],
         );
       }
+
+      const sameCustomer = data(12, { customerId: literalCustomer.id });
+      const hidden = data(13, {
+        customerId: literalCustomer.id,
+        syncHiddenAt: new Date(),
+        missingStreak: 1,
+      });
+      const foreignCustomer = await customer(other, "Other owner");
+      const foreign = data(14, {
+        ownerUserId: other.id,
+        customerId: foreignCustomer.id,
+      });
+      const zeroCustomer = await customer(owner, "Zero shipments");
+      await db.shipment.createMany({ data: [sameCustomer, hidden, foreign] });
+      const first = await list({
+        customerId: literalCustomer.id.toUpperCase(),
+        pageSize: 1,
+      });
+      const second = await list({
+        customerId: literalCustomer.id,
+        pageSize: 1,
+        page: 2,
+      });
+      assert.deepEqual(
+        first.shipments.map(({ id }) => id),
+        [sameCustomer.id],
+      );
+      assert.deepEqual(
+        second.shipments.map(({ id }) => id),
+        [literal.id],
+      );
+      assert.equal(first.pagination.total, 2);
+      assert.equal(second.pagination.total, 2);
+      assert.equal(first.stats.total, 2);
+      const filtered = await list({
+        customerId: literalCustomer.id,
+        shipmentQ: "ReviewProduct_Needle",
+      });
+      assert.equal(filtered.pagination.total, 1);
+      assert.deepEqual(
+        filtered.shipments.map(({ id }) => id),
+        [literal.id],
+      );
+      const customerName = await list({
+        customerId: literalCustomer.id,
+        shipmentQ: "ReviewCustomer",
+      });
+      assert.equal(customerName.pagination.total, 0);
+      for (const customerId of [
+        zeroCustomer.id,
+        foreignCustomer.id,
+        randomUUID(),
+      ]) {
+        const absent = await list({ customerId });
+        assert.equal(absent.pagination.total, 0);
+        assert.equal(absent.stats.total, 0);
+        assert.deepEqual(absent.shipments, []);
+      }
+      for (const search of [
+        "?customerId=invalid",
+        "?shipmentQ=box",
+        `?customerId=${literalCustomer.id}&customerId=${zeroCustomer.id}`,
+      ]) {
+        const invalid = await req(search);
+        assert.equal(invalid.response.status, 400);
+        assert.equal(invalid.body.code, "VALIDATION_ERROR");
+      }
     },
   );
 };

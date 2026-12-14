@@ -56,6 +56,7 @@ export type SelectProps = Omit<ComponentPropsWithRef<"select">, "size"> &
   SizeProps;
 export type TextareaProps = ComponentPropsWithRef<"textarea"> & SizeProps;
 export type CheckboxProps = Omit<TextInputProps, "type"> & {
+  appearance?: "default" | "accent" | "accent-strong";
   children?: ReactNode;
 };
 const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
@@ -145,11 +146,14 @@ export function Checkbox({
   children,
   className = "",
   size = "default",
+  appearance = "default",
   ...props
 }: CheckboxProps) {
   return (
     <label
       data-size={size}
+      data-checkbox-appearance={appearance === "default" ? undefined : "accent"}
+      data-checkbox-tone={appearance === "accent-strong" ? "strong" : undefined}
       className={`${styles.size} ${styles.checkbox} ${className}`}
     >
       <input {...props} type="checkbox" />

@@ -1249,6 +1249,10 @@ export interface operations {
                 pageSize?: number;
                 /** @description Search tracking code, product name, or linked Customer name, code or phone */
                 q?: string;
+                /** @description Exact linked Customer UUID within the authenticated owner */
+                customerId?: string;
+                /** @description Search tracking code or product name with customerId, exclusive with q */
+                shipmentQ?: string;
                 /** @description Filter by whether a Customer is assigned */
                 hasCustomer?: boolean;
                 stage?: "TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN";

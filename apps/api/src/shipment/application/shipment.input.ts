@@ -23,7 +23,16 @@ export function shipmentQuery(input: unknown, history = false): ShipmentQuery {
     input,
     history
       ? ["page", "pageSize"]
-      : ["page", "pageSize", "q", "stage", "claim", "hasCustomer"],
+      : [
+          "page",
+          "pageSize",
+          "q",
+          "stage",
+          "claim",
+          "hasCustomer",
+          "customerId",
+          "shipmentQ",
+        ],
   );
   const page = parsePagination(raw.page, raw.pageSize);
   if (!page) invalid();
@@ -39,6 +48,19 @@ export function shipmentQuery(input: unknown, history = false): ShipmentQuery {
         if (!(error instanceof InvalidPhoneNumberError)) throw error;
       }
     }
+  }
+  if (Object.hasOwn(raw, "customerId"))
+    query.customerId = shipmentId(raw.customerId);
+  if (Object.hasOwn(raw, "shipmentQ")) {
+    if (
+      !query.customerId ||
+      Object.hasOwn(raw, "q") ||
+      typeof raw.shipmentQ !== "string" ||
+      raw.shipmentQ.length > 256 ||
+      raw.shipmentQ.includes("\0")
+    )
+      invalid();
+    query.shipmentQ = raw.shipmentQ;
   }
   if (Object.hasOwn(raw, "hasCustomer")) {
     if (raw.hasCustomer !== "true" && raw.hasCustomer !== "false") invalid();

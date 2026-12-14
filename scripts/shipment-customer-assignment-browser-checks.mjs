@@ -340,6 +340,47 @@ try {
   assert.equal(secondRecovered.posts.length, 2);
   assert.equal(secondRecovered.reads.length, 4);
 
+  await start("single and sharing share unresolved Shipment protection");
+  await openSelect();
+  await run("submit");
+  await run("post-fail", 0, null);
+  await run("read-ok", 0, null);
+  const parkedSingle = (await run("close")).state;
+  assert.equal((await run("reserve-sharing", 0, 1)).result, false);
+  const parkedSharing = await run("reserve-sharing", 1, 1);
+  assert.equal(parkedSharing.result, true);
+  assert.equal(parkedSharing.state.pendingShipmentIds.length, 2);
+  assert.ok(
+    parkedSharing.state.pendingShipmentIds.includes(
+      parkedSingle.pendingShipmentIds[0],
+    ),
+  );
+  assert.equal((await run("open", 2, null)).result, true);
+  assert.equal((await run("close")).result, true);
+  assert.equal((await run("open", 1, null)).state.phase, "blocked");
+  assert.equal((await run("submit")).result, false);
+  assert.deepEqual((await run("retry")).result, [true, false]);
+  const sharedOriginal = (await run("read-ok", 1, null, "1")).state;
+  assert.equal(sharedOriginal.phase, "blocked");
+  assert.equal(sharedOriginal.posts.length, 1);
+  await run("close");
+  assert.equal((await run("reserve-sharing", 1, 1)).result, false);
+  await run("open", 1, null);
+  await run("retry");
+  const sharedObserved = (await run("read-ok", 2, 1, "1")).state;
+  assert.equal(sharedObserved.completion.writeOutcome, "unknown");
+  assert.equal(sharedObserved.completion.observation, "target-observed");
+  assert.equal(sharedObserved.posts.length, 1);
+  await run("consume");
+  await run("close");
+  await run("deny-sharing", 0, 403);
+  assert.equal(
+    (await run("open", 2, null)).state.accessBlock,
+    "write-forbidden",
+  );
+  assert.equal((await run("reserve-sharing", 2, 1)).result, false);
+  assert.equal((await run("switch-epoch")).state.accessBlock, null);
+
   await start("same customer completes through one no-op POST");
   await openSelect(1, 1);
   const noOp = (await run("submit")).state;

@@ -129,6 +129,26 @@
             }
           },
           {
+            "name": "customerId",
+            "required": false,
+            "in": "query",
+            "description": "Exact linked Customer UUID within the authenticated owner",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "shipmentQ",
+            "required": false,
+            "in": "query",
+            "description": "Search tracking code or product name with customerId, exclusive with q",
+            "schema": {
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          {
             "name": "hasCustomer",
             "required": false,
             "in": "query",

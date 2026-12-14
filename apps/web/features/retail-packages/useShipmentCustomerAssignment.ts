@@ -243,6 +243,109 @@ export function useShipmentCustomerAssignment({
     return ownsPresentation(state) && current.current === state;
   }
 
+  function reserveSharingBatch(
+    epoch: number,
+    shipments: readonly CustomerAssignmentShipment[],
+    target: Summary,
+  ) {
+    const live = current.current;
+    if (
+      !ownsEpoch(epoch) ||
+      live.isOpen ||
+      live.operation ||
+      live.completion ||
+      live.denied ||
+      live.expired ||
+      target.status !== CustomerStatus.ACTIVE ||
+      shipments.some(
+        (shipment) =>
+          shipment.customerId !== null ||
+          !hasValidAssignmentProjection(shipment) ||
+          live.recoveries.has(shipment.id.toLowerCase()),
+      )
+    )
+      return null;
+    const operations = new Map<string, Operation>();
+    const recoveries = new Map(live.recoveries);
+    for (const row of shipments) {
+      const shipment = captureShipment(row);
+      const shipmentId = shipment.id;
+      const operation: Operation = {
+        identity: {
+          workspaceEpoch: epoch,
+          modalSessionId: live.modalSessionId,
+          operationId: ++sequence.current.operation,
+          shipmentId,
+        },
+        command: {
+          customerId: target.id,
+          confirmReassignment: false,
+          shipments: [{ id: shipmentId, expectedCustomerId: null }],
+        },
+      };
+      operations.set(shipmentId, operation);
+      recoveries.set(shipmentId, {
+        shipment,
+        selectedCustomer: target,
+        operation,
+        writeOutcome: "unknown",
+        returnedServerError: false,
+        reconciliation: "unresolved",
+        observation: null,
+        errorMessage: pendingAssignmentMessage,
+        rejectionMessage: null,
+        action: null,
+        inactiveTargets: [],
+      });
+    }
+    publish({ ...live, recoveries });
+    return (id: string, settle: "release" | "returned-error") => {
+      if (!ownsEpoch(epoch)) return;
+      const state = current.current;
+      const entry = state.recoveries.get(id);
+      if (!entry || entry.operation !== operations.get(id)) return;
+      const next = new Map(state.recoveries);
+      if (settle === "release") next.delete(id);
+      else next.set(id, { ...entry, returnedServerError: true });
+      publish({ ...state, recoveries: next });
+    };
+  }
+
+  function observeSharingLinkage(
+    epoch: number,
+    rows: readonly Pick<CustomerAssignmentShipment, "id" | "customerId">[],
+  ) {
+    if (!ownsEpoch(epoch)) return;
+    const live = current.current;
+    const recoveries = new Map(live.recoveries);
+    for (const row of rows) {
+      const id = row.id.toLowerCase();
+      const entry = recoveries.get(id);
+      if (entry?.writeOutcome !== "unknown") continue;
+      const observation = classifyAssignmentObservation(
+        entry.operation.command,
+        row,
+      );
+      if (observation !== "original-observed" || entry.returnedServerError)
+        recoveries.delete(id);
+    }
+    if (recoveries.size !== live.recoveries.size)
+      publish({ ...live, recoveries });
+  }
+
+  function recordSharingAccess(
+    epoch: number,
+    reason: "forbidden" | "unauthenticated",
+  ) {
+    if (!ownsEpoch(epoch)) return;
+    const live = current.current;
+    publish({
+      ...live,
+      denied: live.denied || reason === "forbidden",
+      expired: live.expired || reason === "unauthenticated",
+    });
+  }
+
   function openSession(shipment: CustomerAssignmentShipment): boolean {
     const live = current.current;
     if (
@@ -640,6 +743,9 @@ export function useShipmentCustomerAssignment({
     submit,
     retryReconciliation,
     acknowledgeCompletion,
+    reserveSharingBatch,
+    observeSharingLinkage,
+    recordSharingAccess,
     accessBlock: view.expired
       ? ("authentication-required" as const)
       : view.denied

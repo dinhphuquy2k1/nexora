@@ -61,7 +61,7 @@ export type SingleSegmentedSelectButtonProps<T extends string> =
     mode: "single";
     layout: "segmented";
     value: T | null;
-    appearance?: "default" | "text-actions";
+    appearance?: "default" | "text-actions" | "navy" | "outlined";
     allowEmpty?: boolean;
     onValueChange: (value: T | null) => void;
   };
@@ -95,12 +95,18 @@ export function SelectButton<T extends string>(props: SelectButtonProps<T>) {
     } = props;
 
     const isTextActions = appearance === "text-actions";
+    const appearanceClass = {
+      default: "",
+      "text-actions": styles.textActions,
+      navy: styles.navy,
+      outlined: styles.outlined,
+    }[appearance];
 
     return (
       <div
         role="group"
         aria-label={ariaLabel}
-        className={`${styles.segmented} ${isTextActions ? styles.textActions : ""} ${fluid ? styles.fluid : ""} ${className}`.trim()}
+        className={`${styles.segmented} ${appearanceClass} ${fluid ? styles.fluid : ""} ${className}`.trim()}
       >
         {options.flatMap((option, idx) => {
           const selected = value === option.value;
