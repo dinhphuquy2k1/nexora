@@ -1168,6 +1168,14 @@ try {
   await pointer(observationGroup + " strong[title]");
   await clickText("Xem danh sách 12 kiện hàng", observationGroup);
   await until(`${observationCalls}.length===1`);
+  await until(has("Đang tải danh sách kiện hàng…", observationGroup));
+  await evaluate(
+    "window.__sharingPendingPreviewDialog = document.querySelector('dialog[open]'); true",
+  );
+  const pendingPreviewWidth = await evaluate(
+    "window.__sharingPendingPreviewDialog.getBoundingClientRect().width",
+  );
+  await screenshot("customer-preview-loading");
   await pointer('[aria-label="Tải lại dữ liệu chia sẻ"]');
   await until(
     `${observationCalls}.length===2 && ${observationCalls}[0].signal.aborted`,
@@ -1177,6 +1185,19 @@ try {
   await evaluate(`${observationCalls}[0].complete(); true`);
   await until(has("Sẽ chia sẻ: 13 kiện", "[data-sharing-summary]"));
   await until(has("Hiển thị 1–10/13 kiện", observationGroup));
+  assert.equal(
+    await evaluate(
+      "window.__sharingPendingPreviewDialog === document.querySelector('dialog[open]')",
+    ),
+    true,
+  );
+  assert.equal(
+    await evaluate(
+      "document.querySelector('dialog[open]').getBoundingClientRect().width",
+    ),
+    pendingPreviewWidth,
+  );
+  await screenshot("customer-preview-settled-after-refresh");
   console.log(
     "Sharing count observation PASS: late unfiltered result after refresh cannot replace the new count",
   );
@@ -1303,6 +1324,7 @@ try {
   await until(
     `!(${sharingPending}) && ${preparing}[0].signal.aborted && document.activeElement.matches('${shareAction}')`,
   );
+  await screenshot("retail-preparation-cancelled");
   await evaluate(`${preparing}[0].complete(); true`);
   assert.equal(
     await evaluate(
@@ -1319,7 +1341,10 @@ try {
   await evaluate("window.__sharingFixture.fireDeadline(); true");
   await until(`!(${sharingPending}) && ${preparing}[1].signal.aborted`);
   await until(
-    has("Chuẩn bị dữ liệu chia sẻ mất nhiều thời gian hơn dự kiến.", "body"),
+    has(
+      "Vui lòng thử lại hoặc chia lựa chọn thành các nhóm tối đa 50 mục.",
+      "body",
+    ),
   );
   await until(`document.activeElement.matches('${shareAction}')`);
   await screenshot("retail-preparation-timeout");
@@ -1344,6 +1369,29 @@ try {
   await until(`document.activeElement.matches('${shareAction}')`);
   console.log(
     "Sharing deadline PASS: keyboard cancel, selection retained, non-cooperative timeout, late success/rejection, retry and focus",
+  );
+  await pointer(shareAction);
+  await until(`${sharingPending} && ${preparing}.length===5`);
+  await evaluate(`${preparing}[4].complete(); true`);
+  await until(has("Ban đầu 1 kiện", "[data-sharing-summary]"));
+  await evaluate("window.__sharingFixture.changeRefreshLinkage(); true");
+  await pointer('button[aria-label="Tải lại dữ liệu chia sẻ"]');
+  await until(has("Liên kết khách hàng của kiện đã chọn đã thay đổi."));
+  assert.equal(
+    await evaluate("Boolean(document.querySelector('[data-sharing-summary]'))"),
+    false,
+  );
+  await screenshot("retail-refresh-linkage-changed");
+  await escape();
+  await until(`document.activeElement.matches('${shareAction}')`);
+  assert.equal(
+    await evaluate(
+      "document.querySelector('[data-retail-selected-count]').dataset.retailSelectedCount",
+    ),
+    "1",
+  );
+  console.log(
+    "Sharing refresh PASS: changed linkage invalidates the fixed draft and retains the list selection",
   );
   assert.deepEqual(exceptions, []);
   console.log(

@@ -833,7 +833,12 @@ partial source keeps its missing/read-failure notices and unknown counts.
 Unusable sources leave selection available for an explicit retry outside
 the modal. Preparation has a 20-second overall deadline and a keyboard-accessible
 cancel action outside the modal. Both release the originating control and
-abort reads while retaining selection. SDK GETs keep their Workspace timeout.
+abort reads while retaining selection. After the deadline, staff can retry
+with Share or reduce the selection. For bulk preparation, work in batches
+of up to 50 selected Customers or Retail Shipments. This recommendation
+covers up to 100 or 150 GETs respectively at four concurrent reads. Larger
+selections are still accepted and the application keeps every selected ID.
+SDK GETs keep their Workspace timeout.
 The Workspace boundary handles confirmed unauthorized responses. Unconfirmed
 401 and transient failures use safe Sharing feedback. A 429 stops the current
 batch. There is no second initial read after prepared source injection.
@@ -867,7 +872,12 @@ can update the dialog's effective Customer count. A contradiction with selected
 Shipment identities makes the eligible total unknown and requests an explicit
 refresh. Fixed memberships are stable. A known-zero Customer does not fetch an
 empty preview. The Configure header lets staff explicitly refresh the source
-and retain the draft.
+and retain the draft when the previously observed Retail linkages still
+match. A refresh that finds a different linkage or a previously unreadable
+selected Shipment stops the current configuration and asks staff to reopen
+from their retained list selection. Missing rows do not erase the last
+accepted relationship. The expected unlinked-to-Customer change from a
+confirmed or observed Assignment in the same dialog can continue.
 Global scope confirmation appears beneath the scope selector. A
 per-customer confirmation appears beneath its row whether expanded or
 collapsed. Changing the search, page, inclusion or source invalidates a

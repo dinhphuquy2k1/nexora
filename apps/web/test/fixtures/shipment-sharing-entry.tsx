@@ -334,9 +334,18 @@ function CustomerSharingFixture() {
   );
 }
 
+let refreshLinkage = false;
 const refresh = async (ids: readonly string[], signal: AbortSignal) => {
   signal.throwIfAborted();
-  return source(ids);
+  const current = source(ids);
+  if (!refreshLinkage) return current;
+  return {
+    ...current,
+    selected: current.selected.map((row) => ({
+      ...row,
+      customerId: current.groups[1].id,
+    })),
+  };
 };
 
 const issue: IssueShare = async (command) => {
@@ -474,6 +483,9 @@ Object.assign(window, {
     previewCalls,
     countObservationCalls,
     preparationCalls,
+    changeRefreshLinkage: () => {
+      refreshLinkage = true;
+    },
     fireDeadline: () => fireDeadline?.(),
     startNewWorkspaceSession,
   },

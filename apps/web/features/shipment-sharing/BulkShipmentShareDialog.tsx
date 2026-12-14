@@ -37,6 +37,7 @@ import {
   createShareDraft,
   resolveShareLayout,
   reconcileShareCount,
+  refreshRetailLinkages,
   shareEntryIds,
   type ShareEntry,
   type ShareSource,
@@ -107,6 +108,17 @@ export function BulkShipmentShareDialog({
     source: ShareSource | null;
     revision: number;
   }>({ source: initialSource, revision: 0 });
+  const [openingLinkages] = useState(
+    () =>
+      new Map(
+        initialSource.selected.map(({ id, customerId }) => [
+          id.toLowerCase(),
+          customerId?.toLowerCase() ?? null,
+        ]),
+      ),
+  );
+  const acceptedLinkages =
+    useRef<ReadonlyMap<string, string | null>>(openingLinkages);
   const [navigation, setNavigation] = useState(createConfigureNavigation);
   const [view, setView] = useState<View>("configure");
   const [assignments, setAssignments] = useState<ReadonlyMap<string, Summary>>(
@@ -117,7 +129,9 @@ export function BulkShipmentShareDialog({
   >(new Map());
   const [notice, setNotice] = useState("");
   const [writeDenied, setWriteDenied] = useState(false);
-  const [readError, setReadError] = useState<"retry" | "denied" | null>(null);
+  const [readError, setReadError] = useState<
+    "retry" | "denied" | "linkage-changed" | null
+  >(null);
   const [stale, setStale] = useState(false);
   const [confirm, setConfirm] = useState<"back" | "close" | null>(null);
   const [busy, setBusy] = useState(false);
@@ -148,6 +162,10 @@ export function BulkShipmentShareDialog({
         view === "configure" ? configureScroll.current : 0;
     heading.current?.focus({ preventScroll: true });
   }, [view]);
+
+  useLayoutEffect(() => {
+    if (readError === "linkage-changed") heading.current?.focus();
+  }, [readError]);
 
   const now = clock();
   const summary = computeShareDraft(
@@ -259,13 +277,37 @@ export function BulkShipmentShareDialog({
     else setView("configure");
   }
 
-  async function refresh(operation: AbortController) {
+  async function refresh(operation: AbortController, settlements = reviewed) {
     const next = await refreshSource(shareEntryIds(initial), operation.signal);
     if (!owns(operation)) return false;
     if (source && next.ownerId !== source.ownerId)
       throw new Error("Shipment sharing owner changed.");
-    setReadError(null);
     assignmentGuard?.observeSharingLinkage(epoch, next.selected);
+    if (initial.mode === "shipments") {
+      const confirmedTargets = new Map(
+        [...settlements.values()].flatMap((entry) =>
+          entry.outcome === "confirmed" || entry.outcome === "observed"
+            ? [[entry.id, entry.customerId] as const]
+            : [],
+        ),
+      );
+      const accepted = refreshRetailLinkages(
+        acceptedLinkages.current,
+        next.selected,
+        confirmedTargets,
+      );
+      if (!accepted) {
+        setStale(true);
+        setReadState(({ revision }) => ({
+          source: null,
+          revision: revision + 1,
+        }));
+        setReadError("linkage-changed");
+        return false;
+      }
+      acceptedLinkages.current = accepted;
+    }
+    setReadError(null);
     setReadState(({ revision }) => ({ source: next, revision: revision + 1 }));
     setAssignments((before) => {
       const nextDrafts = new Map(before);
@@ -408,7 +450,7 @@ export function BulkShipmentShareDialog({
       if (access) return;
       if (confirmed || observed || changed || unknown) {
         try {
-          if (!(await refresh(operation))) return;
+          if (!(await refresh(operation, observations))) return;
         } catch (error) {
           markReadFailure(operation, error);
           return;
@@ -550,6 +592,12 @@ export function BulkShipmentShareDialog({
           {view !== "result" && notice && (
             <p className={styles.notice} role="status">
               {notice}
+            </p>
+          )}
+          {readError === "linkage-changed" && (
+            <p role="alert" className={styles.notice}>
+              Liên kết khách hàng của kiện đã chọn đã thay đổi. Hãy đóng và mở
+              lại chia sẻ để xem lại lựa chọn.
             </p>
           )}
           {readError === "denied" && (

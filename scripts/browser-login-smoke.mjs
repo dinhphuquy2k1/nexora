@@ -404,7 +404,7 @@ try {
       loginUrl = message.params.response.url;
     }
   });
-  const send = (method, params = {}) =>
+  const send = (method, params = {}, sessionId) =>
     new Promise((resolve, reject) => {
       const current = ++id;
       const timer = setTimeout(() => {
@@ -421,7 +421,7 @@ try {
           reject(error);
         },
       });
-      socket.send(JSON.stringify({ id: current, method, params }));
+      socket.send(JSON.stringify({ id: current, method, params, sessionId }));
     });
   const evaluate = async (expression) => {
     const res = await send("Runtime.evaluate", {
@@ -1195,7 +1195,7 @@ try {
             ),
           );
         },
-        competeAssignment(id, customerId) {
+        async competeAssignment(id, customerId) {
           assert.ok(
             sharingShipments.some(
               (shipment) =>
@@ -1206,10 +1206,55 @@ try {
                   customer.id === customerId && customer.owner === actor.id,
               ),
           );
-          const updatedId = db(
-            `UPDATE shipments SET customer_id='${customerId}' WHERE id='${id}' AND owner_user_id='${actor.id}' AND customer_id IS NULL RETURNING id`,
-          );
-          assert.equal(updatedId, id);
+          const { targetId } = await send("Target.createTarget", {
+            url: baseUrl + "/api/health/live",
+            background: true,
+          });
+          try {
+            const { sessionId } = await send("Target.attachToTarget", {
+              targetId,
+              flatten: true,
+            });
+            const otherEvaluate = async (expression) => {
+              const result = await send(
+                "Runtime.evaluate",
+                {
+                  expression,
+                  awaitPromise: true,
+                  returnByValue: true,
+                },
+                sessionId,
+              );
+              assert.equal(result.exceptionDetails, undefined);
+              return result.result.value;
+            };
+            let ready = false;
+            for (let i = 0; i < 50 && !ready; ++i) {
+              ready = await otherEvaluate(
+                `location.origin === ${JSON.stringify(baseUrl)} && document.readyState === "complete"`,
+              );
+              if (!ready) await delay(100);
+            }
+            assert.ok(
+              ready,
+              "Second tab reached the disposable application origin",
+            );
+            const body = {
+              customerId,
+              confirmReassignment: false,
+              shipments: [{ id, expectedCustomerId: null }],
+            };
+            const status = await otherEvaluate(
+              `fetch("/api/shipments/customer-assignment", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify(${JSON.stringify(body)}),
+              }).then((response) => response.status)`,
+            );
+            checks.status(status, 200);
+          } finally {
+            await send("Target.closeTarget", { targetId });
+          }
         },
         revokeSession() {
           db(

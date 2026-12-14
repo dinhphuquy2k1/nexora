@@ -7,6 +7,7 @@ import {
   matchingGroups,
   matchesShareShipment,
   reconcileShareCount,
+  refreshRetailLinkages,
   resolveShareLayout,
   shareExpiry,
 } from "../features/shipment-sharing/share-draft.ts";
@@ -744,5 +745,56 @@ test("rate limiting stops further preparation reads and confirmed expiry uses th
   assert.equal(
     isConfirmedShareExpiry(new ShipmentApiError(503, { code: "UNAUTHORIZED" })),
     false,
+  );
+});
+
+test("Retail refresh preserves fixed membership across missing rows and permits only accepted assignments", () => {
+  const [linked] = selected;
+  const unlinked = selected[6];
+  const baseline = new Map([
+    [linked.id, linked.customerId],
+    [unlinked.id, null],
+  ]);
+  const target = groups[1].id;
+  const confirmed = new Map([[unlinked.id, target]]);
+  const gap = refreshRetailLinkages(baseline, [], new Map());
+  assert.deepEqual(gap, baseline);
+  assert.deepEqual(refreshRetailLinkages(gap, [linked], new Map()), baseline);
+  assert.equal(
+    refreshRetailLinkages(gap, [{ ...linked, customerId: target }], confirmed),
+    null,
+  );
+  assert.equal(
+    refreshRetailLinkages(gap, [{ ...linked, customerId: null }], confirmed),
+    null,
+  );
+  assert.equal(refreshRetailLinkages(gap, [selected[1]], new Map()), null);
+  assert.equal(
+    refreshRetailLinkages(
+      gap,
+      [{ ...unlinked, customerId: target }],
+      new Map(),
+    ),
+    null,
+  );
+  const assigned = refreshRetailLinkages(
+    gap,
+    [linked, { ...unlinked, customerId: target }],
+    confirmed,
+  );
+  assert.deepEqual(
+    assigned,
+    new Map([
+      [linked.id, linked.customerId],
+      [unlinked.id, target],
+    ]),
+  );
+  assert.equal(
+    refreshRetailLinkages(
+      assigned,
+      [{ ...unlinked, customerId: groups[2].id }],
+      confirmed,
+    ),
+    null,
   );
 });

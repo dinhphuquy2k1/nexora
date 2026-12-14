@@ -71,6 +71,7 @@ export function useSharePreparation({
 }) {
   const [state, setState] = useState<PreparationState>(null);
   const operation = useRef<Opening | null>(null);
+  const restoreAfterClear = useRef<Opening | null>(null);
   const latest = useRef({
     admission,
     scope,
@@ -86,20 +87,23 @@ export function useSharePreparation({
     operation.current = null;
     clearTimeout(opening.deadline);
     opening.controller.abort();
+    if (restoreFocus) restoreAfterClear.current = opening;
     setState(null);
-    if (restoreFocus) {
-      requestAnimationFrame(() => {
-        if (
-          !operation.current &&
-          inWorkspace(opening) &&
-          document.activeElement === document.body &&
-          isVisibleTrigger(opening.trigger) &&
-          !opening.trigger.disabled
-        )
-          opening.trigger.focus({ preventScroll: true });
-      });
-    }
   }
+
+  useLayoutEffect(() => {
+    if (state || !restoreAfterClear.current) return;
+    const opening = restoreAfterClear.current;
+    restoreAfterClear.current = null;
+    if (
+      !operation.current &&
+      inWorkspace(opening) &&
+      document.activeElement === document.body &&
+      isVisibleTrigger(opening.trigger) &&
+      !opening.trigger.disabled
+    )
+      opening.trigger.focus({ preventScroll: true });
+  }, [state]);
 
   useLayoutEffect(() => {
     latest.current = { admission, scope, canComplete, onPrepared };
@@ -117,6 +121,7 @@ export function useSharePreparation({
     () => () => {
       const opening = operation.current;
       operation.current = null;
+      restoreAfterClear.current = null;
       clearTimeout(opening?.deadline);
       opening?.controller.abort();
     },
@@ -215,7 +220,7 @@ export function useSharePreparation({
           id: feedbackId,
           tone: "error",
           message:
-            "Chuẩn bị dữ liệu chia sẻ mất nhiều thời gian hơn dự kiến. Vui lòng thử lại hoặc chọn ít dữ liệu hơn.",
+            "Chuẩn bị dữ liệu chia sẻ mất nhiều thời gian hơn dự kiến. Vui lòng thử lại hoặc chia lựa chọn thành các nhóm tối đa 50 mục.",
         });
       clear(opening, owns(opening));
     }, preparationDeadlineMs);

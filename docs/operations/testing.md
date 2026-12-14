@@ -2417,6 +2417,14 @@ per selected Shipment and two per distinct linked customer. Compare local and
 delayed samples with the reviewed source and record the candidate SHA. These
 observations are not an SLA.
 
+The review-gate regression relinks a selected Retail Shipment during an
+explicit refresh. Chromium verifies that the old configuration is cleared,
+the dialog announces the changed relationship, and the original list
+selection and trigger focus survive dismissal. The Sharing unit suite
+checks that a temporarily missing Shipment row keeps its last accepted
+linkage and that only the confirmed Assignment target advances an unlinked
+row in the same draft.
+
 The authenticated application check runs in the existing disposable release
 smoke with pinned tooling:
 

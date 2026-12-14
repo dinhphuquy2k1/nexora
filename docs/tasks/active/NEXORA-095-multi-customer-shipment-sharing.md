@@ -9,10 +9,18 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-095
 Task Reference: docs/tasks/active/NEXORA-095-multi-customer-shipment-sharing.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-13-sharing-v7
-Reviewed baseline: a16e671b792145f4cb2cf0fb1c6e75a8e6e8ba4c
-Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-13-sharing-v7.md
-Design SHA-256: 381f9d10600526efd5bbf417cf96893a81f3ba84745b0a81625c160132553647
+Plan revision: rev-2026-12-14-sharing-v8
+Reviewed baseline: 26d99008b0851196283a53f0ad81d9300ef55c06
+Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-14-sharing-v8.md
+Design SHA-256: fe54349db8a9762e83f4e6c1051b54e3292061490dfc5015eeb3567566b2664a
+
+The [v8 design](../design-reviews/NEXORA-095-rev-2026-12-14-sharing-v8.md)
+records the linkage check on Retail refresh, the advisory 50-item
+selection policy, and focus recovery after deadline or cancellation.
+[NEXORA-096](NEXORA-096-sharing-batched-reads.md) tracks the separate batch
+read proposal. The task remains verification pending for the production
+exposure decision, Assignment across session boundaries, and owner
+governance verification.
 
 The [v7 design](../design-reviews/NEXORA-095-rev-2026-12-13-sharing-v7.md) records
 the measured read path, preparation and modal read ownership, literal search,
@@ -188,6 +196,66 @@ labels track its stated leader review constraints.
 | L09 | Keep public shared controls, server contracts, global tokens and dependency versions.          |
 | L10 | Inspect matched visuals and exact-head evidence from both authenticated routes.                |
 
+## Engineering leader review gates
+
+The reviewed PR source is `26d99008b0851196283a53f0ad81d9300ef55c06`.
+[Foundation development-quality](https://github.com/dinhphuquy2k1/nexora/actions/runs/49105616425/job/151053706920)
+logged `f5049280e25d16292445592c5a62aff73f716a51` from
+`git log -1 --format=%H`. Its two parents are the reviewed base
+`1daea7d00d3a5b9d144b638cefaad0c0adb369fe` and the PR source above.
+[Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/49105616461)
+and [Sync PostgreSQL](https://github.com/dinhphuquy2k1/nexora/actions/runs/49105616450)
+completed successfully for that source.
+
+- **Product and governance remain open.** The Product Owner must choose
+  exposure, a configuration-only name, or gating until issuance. GitHub
+  reports `main` as unprotected with no required contexts and returned HTTP
+  403 for the detailed protection read. The owner must verify effective
+  checks, approval policy, stale approvals and bypass. Keep PR #92 draft.
+- **Preparation.** Advise batches of up to 50 selected Customers or Retail
+  Shipments. The reviewed authenticated delayed Retail 50-distinct run
+  used 150 GETs and took 10.916 s. Retail 100-distinct hit 20 s. The
+  timeout returns focus and retains every selected UUID for retry or editing.
+  The 50-item guidance is advisory and the reported observations are not a
+  service-level guarantee.
+- **Assignment.** Reservations are registered before POST. An unresolved
+  write stays blocked across dialog dismissal and reopening while the
+  Retail controller and Workspace epoch survive. Readback that observes
+  the target or a changed relationship reconciles the reservation. An
+  unknown transport outcome with the original linkage still present
+  remains blocked. Epoch reset clears the in-memory map and a Retail
+  controller remount creates a new map. The API locks the Shipment row
+  and compares the expected Customer. The real HTTP optimistic-write
+  regression verified one success and one 409 for competing expected-null
+  requests. Cross-session prevention of duplicate POST dispatch is open.
+- **Scoped read performance.** With the restricted `nexora_app` role on
+  PostgreSQL 17.11, a synthetic population contained 100,000 Shipments,
+  200,000 item rows, 1,080 Customers, and 3 owners. In 25 warm samples per
+  workload while local builds were active, a 167-Shipment Customer count
+  read measured 66/131 ms median/p95, and an 8,609-Shipment count measured
+  85/206 ms. The heavy Customer's filter matched 1,407 Shipments, with
+  page-one reads at 1,183/2,057 ms. Filtered pages preserved totals and
+  disjoint IDs. The filtered count plan scanned all 200,000 item rows
+  and took 412 ms in one EXPLAIN ANALYZE. A four-request same-owner
+  search cohort encountered Prisma's 5 s transaction timeout. In a quieter
+  repeat, the count p95 values were 67 ms and 33 ms. The heavy filter's
+  single-request p95 was 303 ms. Four-request same-owner and mixed-owner
+  cohorts both completed 28/28, with p95 values of 1,082 ms and 668 ms.
+  This is synthetic, contention-sensitive evidence. Recheck the plan and
+  lock wait as part of NEXORA-096 before approving a backend contract.
+- **Visual evidence.** The reviewed source's
+  [Retail and Customer Sharing screenshots](https://github.com/dinhphuquy2k1/nexora/actions/runs/49105616425/artifacts/16672888395)
+  cover the authenticated first Configure frame and prep and partial states.
+  The candidate's Chromium fixture separately captured native 200% and
+  400% zoom. On the candidate's production Web build, real API and
+  disposable PostgreSQL, authenticated Chromium captured normal and held
+  preparation, a real 20-second timeout, cancel and retry, a hidden row
+  in a partial selection, a Customer with zero Shipments, 390 px mobile,
+  and lazy preview loading and settlement. The Share button held its
+  bounds while preparing. Preview kept the same open dialog while the
+  scoped read settled. Two authenticated tabs exercised the competing
+  200/409 writes and the notice after a selected Shipment was relinked.
+
 ## Round 6 prepare Sharing before opening
 
 The accepted Retail or Customer selection now starts a feature-owned
@@ -274,6 +342,8 @@ owner visual acceptance are tracked in PR #92.
 
 | Claim                             | Evidence                                                                                                                                                                                                                               | Date       | Result |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| V8 browser and Web                | Production build, 506 Web tests, isolated Chromium and authenticated Chromium scenarios passed. The reviewed source also reproduced deadline focus loss and premature draft reuse after a linkage change.                              | 2026-12-14 | PASS   |
+| Review-gate PostgreSQL            | Shipment integration passed 27/27 after running separately from image builds. Includes owner isolation, hidden Shipment behavior, filtered pagination and literal Customer-scoped search.                                              | 2026-12-14 | PASS   |
 | Reference fixture                 | Chromium verified 6/63/29 Retail totals and 10 Customer groups with 47 shipments, including zero. Both modes passed native 200% and 400% zoom.                                                                                         | 2026-12-12 | PASS   |
 | Authenticated application         | The disposable browser journey passed on both routes, including cross-page selection, known-zero Customer, all/mixed Retail scope and row Share.                                                                                       | 2026-12-12 | PASS   |
 | Shipment database                 | Restricted-role HTTP/PostgreSQL verifies exact customer filtering, hidden and foreign cases, literal search and deterministic pages. The focused suite passed 27/27 on a serial run.                                                   | 2026-12-12 | PASS   |

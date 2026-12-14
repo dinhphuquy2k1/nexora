@@ -401,6 +401,27 @@ export function matchingGroups(groups: readonly ShareGroup[], query: string) {
   );
 }
 
+export function refreshRetailLinkages(
+  accepted: ReadonlyMap<string, string | null>,
+  rows: readonly ShareShipment[],
+  confirmedTargets: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string | null> | null {
+  // Retain last-known linkages across partial reads so a recovered row is checked.
+  const next = new Map(accepted);
+  for (const row of rows) {
+    const id = row.id.toLowerCase();
+    const customerId = row.customerId?.toLowerCase() ?? null;
+    const previous = next.get(id);
+    if (
+      previous !== customerId &&
+      !(previous === null && customerId === confirmedTargets.get(id))
+    )
+      return null;
+    next.set(id, customerId);
+  }
+  return next;
+}
+
 export function reconcileShareCount(
   source: ShareSource,
   customerId: string,
