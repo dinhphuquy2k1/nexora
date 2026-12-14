@@ -76,6 +76,7 @@ export function SharePreview({
   const dynamic = group.scope === "all_customer";
   const scopeTotal = dynamic ? group.count : group.fixed.length;
   const knownEmpty = scopeTotal === 0;
+  const countConflict = Boolean(group.countConflict);
   const searching = query.trim().length > 0;
   const key = JSON.stringify([group.id, query, page, sourceRevision]);
   const [remote, setRemote] = useState<{
@@ -89,7 +90,8 @@ export function SharePreview({
     () => dynamic && scopeTotal === null,
   );
   useLayoutEffect(() => {
-    if (!dynamic || !load || knownEmpty || group.countConflict) return;
+    setRemote(undefined);
+    if (!dynamic || !load || knownEmpty || countConflict) return;
     const controller = new AbortController();
     const timer = setTimeout(
       () => {
@@ -136,7 +138,7 @@ export function SharePreview({
     onReadDenied,
     onCountObserved,
     knownEmpty,
-    group.countConflict,
+    countConflict,
     searching,
     sourceRevision,
   ]);
@@ -148,7 +150,7 @@ export function SharePreview({
   );
   const start = ((dynamic ? page : fixedPage) - 1) * sharingPageSize;
   let shown: PreviewPage | null | undefined;
-  if (dynamic && group.countConflict) return null;
+  if (dynamic && countConflict) return null;
   if (knownEmpty) shown = emptyPage;
   else if (!dynamic)
     shown = {
@@ -205,13 +207,7 @@ export function SharePreview({
       {shown === null && (
         <div className={styles.message} role="alert">
           Không thể tải danh sách kiện hàng.{" "}
-          <Button
-            presentation="inline"
-            onClick={() => {
-              setRemote(undefined);
-              setAttempt(attempt + 1);
-            }}
-          >
+          <Button presentation="inline" onClick={() => setAttempt(attempt + 1)}>
             Thử lại
           </Button>
         </div>

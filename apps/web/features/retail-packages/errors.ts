@@ -57,6 +57,9 @@ export const assignmentUpdateErrorMessage =
 export const pendingAssignmentMessage =
   "Hãy tải lại dữ liệu trước khi thử lại.";
 
+export const assignmentRateLimitMessage =
+  "Có quá nhiều yêu cầu cập nhật. Vui lòng thử lại sau.";
+
 const assignmentMessages = {
   validation: "Dữ liệu gắn khách hàng không hợp lệ. Vui lòng kiểm tra lại.",
   unauthenticated: "Phiên đăng nhập đã hết hạn.",
@@ -68,6 +71,7 @@ const assignmentMessages = {
     "Vui lòng xác nhận lại việc thay đổi khách hàng liên kết.",
   conflict:
     "Liên kết khách hàng của kiện hàng đã thay đổi. Vui lòng kiểm tra dữ liệu mới nhất trước khi tiếp tục.",
+  "rate-limited": assignmentRateLimitMessage,
   rejected:
     "Không thể cập nhật liên kết khách hàng. Vui lòng kiểm tra lại dữ liệu.",
   unknown: assignmentUpdateErrorMessage,
@@ -101,6 +105,9 @@ export function assignmentFailure(error: unknown): AssignmentFailure {
         break;
       case 404:
         reason = "not-found";
+        break;
+      case 429:
+        reason = "rate-limited";
         break;
       case 409:
         if (error.code === "CUSTOMER_INACTIVE") reason = "customer-inactive";

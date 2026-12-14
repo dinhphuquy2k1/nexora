@@ -283,7 +283,7 @@ const countObservationCalls: {
 const revisedCustomerSource: ShareSource = {
   ...customerSource,
   groups: customerSource.groups.map((group, index) =>
-    index === 0 ? { ...group, eligibleCount: 13 } : group,
+    index === 0 ? { ...group, eligibleCount: 12 } : group,
   ),
 };
 const customerRevisionPreview: LoadSharePreview = async (request, signal) => {
@@ -297,6 +297,52 @@ const customerRevisionPreview: LoadSharePreview = async (request, signal) => {
     });
   });
 };
+
+const deferSearch = fixtureParams.get("fixtureSearch") === "race";
+const groupSearchCalls: {
+  signal: AbortSignal;
+  complete: (customerIndex: number) => void;
+}[] = [];
+const deferredCustomerSearch: typeof customerSearchGroups = (
+  _ids,
+  _query,
+  signal,
+) =>
+  new Promise((resolve) => {
+    groupSearchCalls.push({
+      signal,
+      complete: (customerIndex) =>
+        resolve(new Set([customerFixtures[customerIndex].id])),
+    });
+  });
+const previewSearchCalls: {
+  signal: AbortSignal;
+  complete: (trackingCode: string) => void;
+}[] = [];
+const deferredCustomerPreview: LoadSharePreview = (request, signal) => {
+  if (!request.query) return customerPreview(request, signal);
+  const shipment = customerRows.find(
+    (row) => row.customerId === request.customerId,
+  )!;
+  return new Promise((resolve) => {
+    previewSearchCalls.push({
+      signal,
+      complete: (trackingCode) =>
+        resolve({
+          rows: [{ ...project(shipment), trackingCode }],
+          total: 1,
+        }),
+    });
+  });
+};
+const deferRetailConflict = location.hash === "#retail-count-conflict";
+const retailConflictPreview: LoadSharePreview = (_request, signal) =>
+  new Promise((resolve) => {
+    countObservationCalls.push({
+      signal,
+      complete: () => resolve({ total: 0, rows: [] }),
+    });
+  });
 
 function CustomerSharingFixture() {
   const [open, setOpen] = useState(false);
@@ -319,9 +365,15 @@ function CustomerSharingFixture() {
             deferCountObservation ? revisedCustomerSource : customerSource
           }
           loadPreview={
-            deferCountObservation ? customerRevisionPreview : customerPreview
+            deferSearch
+              ? deferredCustomerPreview
+              : deferCountObservation
+                ? customerRevisionPreview
+                : customerPreview
           }
-          searchGroups={customerSearchGroups}
+          searchGroups={
+            deferSearch ? deferredCustomerSearch : customerSearchGroups
+          }
           issue={issue}
           clock={() => now}
           onClose={() => setOpen(false)}
@@ -482,6 +534,8 @@ Object.assign(window, {
     issueCalls,
     previewCalls,
     countObservationCalls,
+    groupSearchCalls,
+    previewSearchCalls,
     preparationCalls,
     changeRefreshLinkage: () => {
       refreshLinkage = true;
@@ -517,7 +571,9 @@ createRoot(document.querySelector("#fixture-root")!).render(
                 document.getElementById("retail-packages-heading")
               }
               refreshSource={refresh}
-              loadPreview={preview}
+              loadPreview={
+                deferRetailConflict ? retailConflictPreview : preview
+              }
               searchGroups={searchGroups}
               issue={issue}
               clock={() => now}

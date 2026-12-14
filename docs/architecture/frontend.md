@@ -867,7 +867,10 @@ carry distinct labels.
 Group search appears above three groups or with an active query. Preview
 search appears above five effective shipments, for unknown totals or while
 a query is active. The filtered result count and effective sharing count
-stay separate. A validated unfiltered preview from the active source revision
+stay separate. A new search or preview intent clears its prior result.
+A repeated query stays pending until its current request settles. Missing
+and failed scoped searches use the incomplete-search retry state.
+Scope confirmation expires when authoritative group counts change. A validated unfiltered preview from the active source revision
 can update the dialog's effective Customer count. A contradiction with selected
 Shipment identities makes the eligible total unknown and requests an explicit
 refresh. Fixed memberships are stable. A known-zero Customer does not fetch an
@@ -890,7 +893,9 @@ inside the existing native Overlay keeps the Assignment scroller mounted
 and makes the background content inert. Continuing restores the previous
 focus without moving the scroll position. Discarding removes only the local
 choices and follows the requested Back or Close action. Committed changes
-and unresolved writes retain their existing Assignment semantics.
+and unresolved writes retain their existing Assignment semantics. HTTP 429 stops later batches and reconciliation
+in the same save. An already-unknown write keeps its reservation. Unsaved
+choices remain available for an explicit retry.
 
 The Retail source validates Shipment detail identity. Both sources resolve
 Customer identity and per-customer totals. A feature-local queue limits actual

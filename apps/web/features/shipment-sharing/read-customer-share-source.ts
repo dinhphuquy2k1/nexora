@@ -214,7 +214,8 @@ export function createCustomerShareReads(
         return page.total > 0;
       },
     );
-    if (result.readFailed) throw Error("SHARE_SEARCH_FAILED");
+    if (result.readFailed || result.missingIds.length)
+      throw Error("SHARE_SEARCH_FAILED");
     return new Set(
       [...result.values].flatMap(([id, matches]) => (matches ? [id] : [])),
     );

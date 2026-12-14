@@ -2425,6 +2425,14 @@ checks that a temporarily missing Shipment row keeps its last accepted
 linkage and that only the confirmed Assignment target advances an unlinked
 row in the same draft.
 
+The final V8 fixture revisits A after a pending B for group search and lazy
+preview. It verifies that the previous A rows and group-selection action
+stay unavailable until the new A settles, and that late B is ignored. A
+conflicting unfiltered count removes a pending global scope confirmation.
+The focused Sharing suite covers an incomplete scoped read, authoritative
+zero, POST and reconciliation GET 429, unsent draft batches, and existing
+unknown-outcome reservations.
+
 The authenticated application check runs in the existing disposable release
 smoke with pinned tooling:
 

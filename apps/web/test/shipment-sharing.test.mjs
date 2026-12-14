@@ -798,3 +798,131 @@ test("Retail refresh preserves fixed membership across missing rows and permits 
     null,
   );
 });
+
+test("Assignment rate limiting stops unsent batches and preserves existing unknown reservations", async () => {
+  const ids = allIds.slice(0, 3);
+  const drafts = new Map(ids.map((id, index) => [id, groups[index].id]));
+  const reservations = new Set();
+  const posted = [];
+  const reconciled = [];
+  const guard = {
+    reserve(_target, [id]) {
+      if (reservations.has(id)) return null;
+      reservations.add(id);
+      return (_id, action) => {
+        if (action === "release") reservations.delete(id);
+      };
+    },
+    onAccess() {
+      assert.fail("rate limit is not an access denial");
+    },
+  };
+  const api = {
+    async assignCustomer(command) {
+      const [{ id }] = command.shipments;
+      posted.push(id);
+      if (posted.length === 1) throw new TypeError("connection interrupted");
+      if (posted.length === 2) throw new ShipmentApiError(429, {});
+    },
+    async get(id) {
+      reconciled.push(id);
+      return assignmentDetail(id, null);
+    },
+  };
+  const { signal } = new globalThis.AbortController();
+  const result = await saveUnlinkedAssignments(
+    drafts,
+    api,
+    signal,
+    () => true,
+    guard,
+  );
+  assert.deepEqual(posted, ids.slice(0, 2));
+  assert.deepEqual(reconciled, [ids[0]]);
+  assert.deepEqual([...reservations], [ids[0]]);
+  assert.deepEqual(result, [
+    { id: ids[0], outcome: "unknown" },
+    { id: ids[1], outcome: "rejected", rateLimited: true },
+  ]);
+
+  const retry = await saveUnlinkedAssignments(
+    drafts,
+    api,
+    signal,
+    () => true,
+    guard,
+  );
+  assert.deepEqual(posted, [...ids.slice(0, 2), ...ids.slice(1)]);
+  assert.deepEqual(
+    retry.map(({ outcome }) => outcome),
+    ["rejected", "confirmed", "confirmed"],
+  );
+  assert.deepEqual([...reservations], [ids[0]]);
+});
+
+test("scoped Customer search rejects a missing read and preserves authoritative zero", async () => {
+  const { createCustomerShareReads } = await import(
+    "../features/shipment-sharing/read-customer-share-source.ts"
+  );
+  let missing = true;
+  const ids = groups.slice(0, 2).map(({ id }) => id);
+  const reads = createCustomerShareReads({
+    async list({ customerId, page, pageSize }) {
+      if (missing && customerId === ids[1]) throw new ShipmentApiError(404, {});
+      return { shipments: [], pagination: { page, pageSize, total: 0 } };
+    },
+  });
+  const { signal } = new globalThis.AbortController();
+  await assert.rejects(
+    reads.searchGroups(ids, "needle", signal),
+    /SHARE_SEARCH_FAILED/,
+  );
+  missing = false;
+  assert.deepEqual(await reads.searchGroups(ids, "needle", signal), new Set());
+});
+
+test("a rate-limited reconciliation stops later writes and retains the unknown batch", async () => {
+  const batch = allIds.slice(0, 2);
+  const later = allIds[2];
+  const drafts = new Map([
+    ...batch.map((id) => [id, groups[0].id]),
+    [later, groups[1].id],
+  ]);
+  const reserved = new Set();
+  const posted = [];
+  const reconciled = [];
+  const { signal } = new globalThis.AbortController();
+  const result = await saveUnlinkedAssignments(
+    drafts,
+    {
+      async assignCustomer(command) {
+        posted.push(command.shipments.map(({ id }) => id));
+        if (posted.length === 1) throw new TypeError("connection interrupted");
+      },
+      async get(id) {
+        reconciled.push(id);
+        throw new ShipmentApiError(429, {});
+      },
+    },
+    signal,
+    () => true,
+    {
+      reserve(_target, ids) {
+        for (const id of ids) reserved.add(id);
+        return (id, action) => {
+          if (action === "release") reserved.delete(id);
+        };
+      },
+      onAccess() {
+        assert.fail("rate limit is not an access denial");
+      },
+    },
+  );
+  assert.deepEqual(posted, [batch]);
+  assert.deepEqual(reconciled, batch.slice(0, 1));
+  assert.deepEqual([...reserved], batch);
+  assert.deepEqual(
+    result,
+    batch.map((id) => ({ id, outcome: "unknown", rateLimited: true })),
+  );
+});

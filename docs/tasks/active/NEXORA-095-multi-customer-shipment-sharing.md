@@ -9,10 +9,16 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-095
 Task Reference: docs/tasks/active/NEXORA-095-multi-customer-shipment-sharing.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-14-sharing-v8
-Reviewed baseline: 26d99008b0851196283a53f0ad81d9300ef55c06
-Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-14-sharing-v8.md
-Design SHA-256: fe54349db8a9762e83f4e6c1051b54e3292061490dfc5015eeb3567566b2664a
+Plan revision: rev-2026-12-14-sharing-v8-final
+Reviewed baseline: 979378be45df1d31df427163a67131c06c04dc41
+Design Snapshot: docs/tasks/design-reviews/NEXORA-095-rev-2026-12-14-sharing-v8-final.md
+Design SHA-256: 729d0dc6c337939920a680fd35cfd25129ac1746eab1ff0f7a18333040366975
+
+The [final V8 amendment](../design-reviews/NEXORA-095-rev-2026-12-14-sharing-v8-final.md)
+records independently reproduced failures in group and Shipment searches,
+scope confirmation after an authoritative count change, and rate-limited
+Assignment. Product exposure, cross-session Assignment reservation,
+exact-candidate CI, and branch governance remain merge-readiness gates.
 
 The [v8 design](../design-reviews/NEXORA-095-rev-2026-12-14-sharing-v8.md)
 records the linkage check on Retail refresh, the advisory 50-item
@@ -195,6 +201,27 @@ labels track its stated leader review constraints.
 | L08 | Preserve v4 dismissal, in-flight protection, partial commits and unknown recovery.             |
 | L09 | Keep public shared controls, server contracts, global tokens and dependency versions.          |
 | L10 | Inspect matched visuals and exact-head evidence from both authenticated routes.                |
+
+## Final V8 engineering verification
+
+The independent review reproduced completed A results returning while a new
+A request was pending after A → B → A, for both group search and Shipment
+preview. It also reproduced a clickable global scope confirmation after an
+authoritative count conflict disabled the normal All control. The same
+review found that a typed 404 was published as a complete scoped search,
+and a 429 from a POST or reconciliation GET could be followed by another
+Assignment POST. The amended candidate cleared all of these checks in
+controlled Chromium and pinned Node. Existing Customer read reconciliation
+invalidated a held Sharing request after a status mutation on both Customer
+entry points.
+
+The final review keeps this task VERIFICATION PENDING. The working product
+offers configuration without publication and needs an owner exposure decision.
+Durable Assignment replay protection across page and Workspace session
+boundaries remains open. NEXORA-096 owns the separate read aggregation
+proposal. GitHub reported `main` as unprotected with no required contexts.
+Full protection details returned HTTP 403, so the owner must verify the
+effective review, checks, stale-approval and bypass policy.
 
 ## Engineering leader review gates
 

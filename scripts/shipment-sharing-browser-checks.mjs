@@ -303,9 +303,9 @@ try {
     await until(`Boolean(document.querySelector(${JSON.stringify(checkbox)}))`);
     await pointer(checkbox);
   }
-  async function openJourney() {
+  async function openJourney(hash = "") {
     const previous = await evaluate("performance.timeOrigin");
-    await send("Page.navigate", { url: `${origin}/?pageSize=10` });
+    await send("Page.navigate", { url: `${origin}/?pageSize=10${hash}` });
     await until(
       `performance.timeOrigin !== ${previous} && window.__sharingFixture && document.querySelector('[data-read-state=ready]')`,
     );
@@ -1198,6 +1198,7 @@ try {
     pendingPreviewWidth,
   );
   await screenshot("customer-preview-settled-after-refresh");
+  assert.equal(await evaluate(`${observationCalls}.length`), 2);
   console.log(
     "Sharing count observation PASS: late unfiltered result after refresh cannot replace the new count",
   );
@@ -1392,6 +1393,88 @@ try {
   );
   console.log(
     "Sharing refresh PASS: changed linkage invalidates the fixed draft and retains the list selection",
+  );
+  await customerThresholdFixture(
+    "fixtureSearch=race&fixtureCustomerCount=4",
+    4,
+  );
+  const groupCalls = "window.__sharingFixture.groupSearchCalls";
+  await enter(groupSearch, "Needle A");
+  await until(`${groupCalls}.length===1`);
+  await evaluate(`${groupCalls}[0].complete(0); true`);
+  await until(`document.querySelector('${firstGroup}')`);
+  await enter(groupSearch, "Needle B");
+  await until(`${groupCalls}.length===2`);
+  await enter(groupSearch, "Needle A");
+  await until(`${groupCalls}.length===3 && ${groupCalls}[1].signal.aborted`);
+  await until(has("Đang tìm trong kiện hàng…"));
+  assert.equal(
+    await evaluate(`Boolean(document.querySelector('${firstGroup}'))`),
+    false,
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector(${JSON.stringify(input("Chọn khách hàng trong kết quả tìm kiếm"))}).disabled`,
+    ),
+    true,
+  );
+  await evaluate(
+    `${groupCalls}[1].complete(2); ${groupCalls}[2].complete(1); true`,
+  );
+  await until("document.querySelector('[data-share-customer=KH000138]')");
+  assert.equal(
+    await evaluate(
+      "Boolean(document.querySelector('[data-share-customer=KH000127]'))",
+    ),
+    false,
+  );
+
+  await enter(groupSearch, "");
+  await pointer(firstGroup + " strong[title]");
+  await clickText("Xem danh sách 12 kiện hàng", firstGroup);
+  await until(has("Hiển thị 1–10/12 kiện", firstGroup));
+  const itemSearch = firstGroup + " " + input("Tìm mã vận đơn, tên sản phẩm");
+  const itemCalls = "window.__sharingFixture.previewSearchCalls";
+  await enter(itemSearch, "Needle A");
+  await until(`${itemCalls}.length===1`);
+  await evaluate(`${itemCalls}[0].complete("OLD-A"); true`);
+  await until(has("OLD-A", firstGroup));
+  await enter(itemSearch, "Needle B");
+  await until(`${itemCalls}.length===2`);
+  await enter(itemSearch, "Needle A");
+  await until(`${itemCalls}.length===3 && ${itemCalls}[1].signal.aborted`);
+  await until(has("Đang tải danh sách kiện hàng…", firstGroup));
+  assert.equal(await evaluate(has("OLD-A", firstGroup)), false);
+  await evaluate(
+    `${itemCalls}[1].complete("LATE-B"); ${itemCalls}[2].complete("FRESH-A"); true`,
+  );
+  await until(has("FRESH-A", firstGroup));
+  assert.equal(await evaluate(has("LATE-B", firstGroup)), false);
+  await screenshot("customer-search-fresh-a");
+
+  await openJourney("#retail-count-conflict");
+  await clickText("Toàn bộ", firstGroup);
+  await pointer(firstGroup + " strong[title]");
+  await clickText("Xem danh sách 25 kiện hàng", firstGroup);
+  await until(`${observationCalls}.length===1`);
+  await clickText("Toàn bộ kiện", '[aria-label="Phạm vi chung"]');
+  const staleGlobal = "[data-sharing-scope-confirmation=global]";
+  await until(`document.querySelector('${staleGlobal}')`);
+  await evaluate(`${observationCalls}[0].complete(); true`);
+  await until(has("Số kiện hiện tại không khớp với lựa chọn ban đầu."));
+  assert.equal(
+    await evaluate(`Boolean(document.querySelector('${staleGlobal}'))`),
+    false,
+  );
+  assert.equal(
+    await evaluate(
+      `document.querySelector('[aria-label="Phạm vi chung"] button:last-child').disabled`,
+    ),
+    true,
+  );
+  await screenshot("retail-scope-conflict-cancels-confirmation");
+  console.log(
+    "Sharing final review PASS: fresh group/preview A after A → B → A and count conflict invalidates pending confirmation",
   );
   assert.deepEqual(exceptions, []);
   console.log(

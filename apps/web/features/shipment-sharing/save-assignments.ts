@@ -16,7 +16,12 @@ export type AssignmentSettlement =
     }
   | {
       readonly id: string;
-      readonly outcome: "rejected" | "unknown" | "access";
+      readonly outcome: "access";
+    }
+  | {
+      readonly id: string;
+      readonly outcome: "rejected" | "unknown";
+      readonly rateLimited?: true;
     };
 
 export interface BatchAssignmentGuard {
@@ -93,6 +98,16 @@ export async function saveUnlinkedAssignments(
         );
         continue;
       }
+      if (failure.reason === "rate-limited") {
+        settlements.push(
+          ...batch.map((id) => ({
+            id,
+            outcome: "rejected" as const,
+            rateLimited: true as const,
+          })),
+        );
+        return settlements;
+      }
       if (
         failure.reason === "forbidden" ||
         failure.reason === "unauthenticated"
@@ -103,7 +118,7 @@ export async function saveUnlinkedAssignments(
         );
         return settlements;
       }
-      for (const id of batch) {
+      for (const [index, id] of batch.entries()) {
         if (!current()) return settlements;
         const requiresRead =
           failure.outcome === "unknown" || failure.reason === "conflict";
@@ -136,6 +151,16 @@ export async function saveUnlinkedAssignments(
           } catch (error) {
             if (!current()) return settlements;
             const readFailure = assignmentFailure(error);
+            if (readFailure.reason === "rate-limited") {
+              settlements.push(
+                ...batch.slice(index).map((remainingId) => ({
+                  id: remainingId,
+                  outcome: failure.outcome,
+                  rateLimited: true as const,
+                })),
+              );
+              return settlements;
+            }
             if (
               readFailure.reason === "unauthenticated" ||
               readFailure.reason === "forbidden"

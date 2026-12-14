@@ -14,6 +14,7 @@ import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import type { Summary } from "../customers/types.ts";
 import { SharingDialogShell } from "./SharingDialogShell.tsx";
 import { shipmentApi, type ShipmentApi } from "../retail-packages/api.ts";
+import { assignmentRateLimitMessage } from "../retail-packages/errors.ts";
 import {
   isShareAccessDenied,
   type SearchShareGroups,
@@ -419,6 +420,7 @@ export function BulkShipmentShareDialog({
       let changed = 0;
       let unknown = 0;
       let access = false;
+      let rateLimited = false;
       for (const entry of saved) {
         observations.set(entry.id, entry);
         if (entry.outcome === "confirmed") ++confirmed;
@@ -426,6 +428,7 @@ export function BulkShipmentShareDialog({
         if (entry.outcome === "changed") ++changed;
         if (entry.outcome === "unknown") ++unknown;
         if (entry.outcome === "access") access = true;
+        if ("rateLimited" in entry && entry.rateLimited) rateLimited = true;
         if ("customerId" in entry) nextDrafts.delete(entry.id);
       }
       setAssignments(nextDrafts);
@@ -444,10 +447,13 @@ export function BulkShipmentShareDialog({
         .filter(([value]) => value > 0)
         .map(([value, label]) => `${value} kiện ${label}`)
         .join(" · ");
-      setNotice(
-        access ? `${count}. Phiên hoặc quyền truy cập đã thay đổi.` : count,
-      );
-      if (access) return;
+      const detail = access
+        ? "Phiên hoặc quyền truy cập đã thay đổi."
+        : rateLimited
+          ? assignmentRateLimitMessage
+          : "";
+      setNotice([count, detail].filter(Boolean).join(". "));
+      if (access || rateLimited) return;
       if (confirmed || observed || changed || unknown) {
         try {
           if (!(await refresh(operation, observations))) return;

@@ -130,6 +130,7 @@ export function ShareConfigure({
   }>();
   const [searchAttempt, setSearchAttempt] = useState(0);
   useLayoutEffect(() => {
+    setRemote(undefined);
     if (!searchGroups || !query || !unresolvedIds) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -185,6 +186,11 @@ export function ShareConfigure({
     sourceRevision,
     navigation.search,
     page,
+    view.groups.map(({ id, eligibleCount, countConflict }) => [
+      id,
+      eligibleCount,
+      countConflict ?? false,
+    ]),
   ]);
   const pending =
     requestedScope?.context === scopeContext &&
@@ -469,10 +475,7 @@ export function ShareConfigure({
             Chưa tìm được trong toàn bộ kiện hàng.
             <Button
               presentation="inline"
-              onClick={() => {
-                setRemote(undefined);
-                setSearchAttempt(searchAttempt + 1);
-              }}
+              onClick={() => setSearchAttempt(searchAttempt + 1)}
             >
               Thử lại
             </Button>
