@@ -1,10 +1,15 @@
 import { Prisma } from "@nexora/database";
-import { ShipmentMilestoneCode } from "@nexora/shared/shipment";
+import {
+  ShipmentMilestoneCode,
+  ShipmentSearchLimits,
+} from "@nexora/shared/shipment";
 import {
   type ShipmentSearchCondition,
   type ShipmentSearchDateField,
   type ShipmentSearchQuery,
 } from "../../application/shipment-search-input";
+
+import { invalid } from "../../domain/shipment";
 
 const escaped = (value: string) => value.replace(/[\\%_]/g, "\\$&");
 
@@ -196,16 +201,61 @@ function compareText(
   column: Prisma.Sql,
   condition: Extract<ShipmentSearchCondition, { kind: "text" }>,
 ) {
-  const normalize = (value: string) =>
-    condition.field === "productName"
-      ? nameExpression(Prisma.sql`${value}::text`)
-      : Prisma.sql`lower(${value}::text)`;
   if (condition.operator === "eq" || condition.operator === "neq")
-    return Prisma.sql`${column} = ${normalize(condition.value)}`;
+    return Prisma.sql`${column} = ${condition.value}`;
   const literal = escaped(condition.value);
   const start = condition.operator === "startsWith" ? "" : "%";
   const end = condition.operator === "endsWith" ? "" : "%";
-  return Prisma.sql`${column} LIKE ${normalize(start + literal + end)}`;
+  return Prisma.sql`${column} LIKE ${start + literal + end}`;
+}
+
+export async function normalizeShipmentSearchText(
+  tx: Pick<Prisma.TransactionClient, "$queryRaw">,
+  filters: ShipmentSearchQuery["filters"],
+): Promise<ShipmentSearchQuery["filters"]> {
+  const inputs: Prisma.Sql[] = [];
+  filters.forEach((condition, position) => {
+    if (condition.kind === "text") {
+      inputs.push(
+        Prisma.sql`(${position}::int, ${condition.field === "productName"}::boolean, ${[condition.value]}::text[])`,
+      );
+    } else if (condition.kind === "set" && condition.field === "trackingCode") {
+      inputs.push(
+        Prisma.sql`(${position}::int, FALSE, ${condition.values}::text[])`,
+      );
+    }
+  });
+  if (!inputs.length) return filters;
+
+  // PostgreSQL applies the same case and accent rules to operands and columns.
+  const rows = await tx.$queryRaw<
+    { position: number; values: string[] }[]
+  >(Prisma.sql`
+    SELECT c.position,
+      array_agg(DISTINCT CASE WHEN c.product THEN ${nameExpression(Prisma.sql`operand.value`)}
+        ELSE lower(operand.value) END) AS values
+    FROM (
+      VALUES ${Prisma.join(inputs)}
+    ) AS c(position, product, operands)
+    CROSS JOIN LATERAL unnest(c.operands) AS operand(value)
+    GROUP BY c.position
+  `);
+  const normalized = [...filters];
+  const identities = new Set<string>();
+  for (const { position, values } of rows) {
+    const condition = filters[position];
+    if (condition.kind === "text") {
+      if (!values[0]) invalid();
+      normalized[position] = { ...condition, value: values[0] };
+    } else if (condition.kind === "set") {
+      if (values.length > ShipmentSearchLimits.setValues) invalid();
+      normalized[position] = { ...condition, values: values.sort() };
+    }
+    const identity = JSON.stringify(normalized[position]);
+    if (identities.has(identity)) invalid();
+    identities.add(identity);
+  }
+  return normalized;
 }
 
 function timestampBoundary(value: Date) {
@@ -231,14 +281,10 @@ function compile(condition: ShipmentSearchCondition): Prisma.Sql {
         condition.field === "trackingCode"
           ? Prisma.sql`lower(s.tracking_code)`
           : Prisma.sql`s.logistics_stage`;
-      const values =
-        condition.field === "trackingCode"
-          ? Prisma.sql`ARRAY(
-              SELECT lower(code)
-              FROM unnest(${condition.values}::text[]) AS code
-            )`
-          : Prisma.sql`${condition.values}::text[]`;
-      return defined(inclusion, Prisma.sql`${column} = ANY(${values})`);
+      return defined(
+        inclusion,
+        Prisma.sql`${column} = ANY(${condition.values}::text[])`,
+      );
     }
     case "text": {
       const positive =

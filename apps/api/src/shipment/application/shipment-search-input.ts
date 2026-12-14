@@ -89,29 +89,15 @@ export interface ShipmentSearchQuery extends ShipmentPageQuery {
   filters: readonly ShipmentSearchCondition[];
 }
 
-function codeIdentity(value: string) {
-  // Match the PostgreSQL simple lowercase mapping without contextual casing.
-  return Array.from(value, (character) =>
-    character === "İ" ? "i" : character.toLowerCase(),
-  ).join("");
-}
-
-function nameIdentity(value: string) {
-  return codeIdentity(value)
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replaceAll("đ", "d");
-}
-
 function text(input: unknown, max: number) {
   if (typeof input !== "string" || input.length > max || input.includes("\0"))
     invalid();
   return input.trim();
 }
 
-function textCondition(input: unknown, product: boolean) {
+function textCondition(input: unknown) {
   const value = text(input, ShipmentSearchLimits.textLength);
-  if (!value || (product && !nameIdentity(value))) invalid();
+  if (!value) invalid();
   return value;
 }
 
@@ -230,33 +216,28 @@ function normalizeCondition(
         field !== "trackingCode")
     )
       invalid();
-    const values = new Map(
+    const values = new Set(
       value.map((item: unknown) => {
-        if (field === "trackingCode") {
-          const code = textCondition(item, false);
-          return [codeIdentity(code), code] as const;
-        }
-        if (field === "customerId") {
-          const id = shipmentId(item);
-          return [id, id] as const;
-        }
+        if (field === "trackingCode") return textCondition(item);
+        if (field === "customerId") return shipmentId(item);
         if (!Object.values(LogisticsStage).includes(item as LogisticsStageCode))
           invalid();
-        return [
-          item as LogisticsStageCode,
-          item as LogisticsStageCode,
-        ] as const;
+        return item as LogisticsStageCode;
       }),
     );
-    if (values.size > ShipmentSearchLimits.setValues) invalid();
-    return { kind: "set", field, operator, values: [...values.values()] };
+    if (
+      field !== "trackingCode" &&
+      values.size > ShipmentSearchLimits.setValues
+    )
+      invalid();
+    return { kind: "set", field, operator, values: [...values].sort() };
   }
   if (field === "trackingCode" || field === "productName")
     return {
       kind: "text",
       field,
       operator: operator as TextOperator,
-      value: textCondition(value, field === "productName"),
+      value: textCondition(value),
     };
   if (field === "weightKg" || field === "freightUnitPrice")
     return numericCondition(field, operator as NumberOperator, value);
@@ -284,22 +265,6 @@ function conditionIdentity(
   // Dynamic and fixed calendar inputs retain distinct meanings as reusable criteria.
   if (raw.operator === "preset")
     return JSON.stringify([raw.field, raw.operator, raw.value]);
-  if (condition.kind === "text") {
-    const normalize =
-      condition.field === "productName" ? nameIdentity : codeIdentity;
-    return JSON.stringify([
-      raw.field,
-      raw.operator,
-      normalize(condition.value),
-    ]);
-  }
-  if (condition.kind === "set") {
-    const values =
-      condition.field === "trackingCode"
-        ? condition.values.map(codeIdentity)
-        : [...condition.values];
-    return JSON.stringify([raw.field, raw.operator, values.sort()]);
-  }
   return JSON.stringify([raw.field, raw.operator, condition]);
 }
 

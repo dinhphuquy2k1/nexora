@@ -9,6 +9,7 @@ const {
 } = require("../../dist/shipment/application/shipment-search-input");
 const {
   shipmentSearch,
+  normalizeShipmentSearchText,
   shipmentAdvancedFilters,
   shipmentCustomerFilter,
   shipmentLinkFilter,
@@ -118,6 +119,7 @@ function summarize(samples) {
 
 async function explain(db, owner, input) {
   const q = shipmentSearchInput(input);
+  const filters = await normalizeShipmentSearchText(db, q.filters);
   const [{ "QUERY PLAN": plan }] = await db.$queryRaw(Prisma.sql`
     EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
     SELECT s.logistics_stage, count(*)
@@ -128,7 +130,7 @@ async function explain(db, owner, input) {
       ${shipmentSearch(q, owner)}
       ${shipmentCustomerFilter(q.customerId)}
       ${shipmentLinkFilter(q.hasCustomer)}
-      ${shipmentAdvancedFilters(q.filters)}
+      ${shipmentAdvancedFilters(filters)}
     GROUP BY s.logistics_stage
   `);
   function node(row) {

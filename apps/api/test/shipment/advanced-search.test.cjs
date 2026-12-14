@@ -102,16 +102,19 @@ test("strict shape, limits, dates, ranges and canonical duplicate identities", (
     {
       filters: [
         { field: "productName", operator: "eq", value: "Đồ Áo" },
-        { field: "productName", operator: "eq", value: "do ao" },
+        { field: "productName", operator: "eq", value: "Đồ Áo" },
       ],
     },
     { filters: [{ field: "trackingCode", operator: "in", value: [] }] },
     {
       filters: [
         {
-          field: "trackingCode",
+          field: "customerId",
           operator: "in",
-          value: Array.from({ length: 101 }, (_, i) => "T" + i),
+          value: Array.from(
+            { length: 101 },
+            (_, i) => customer.slice(0, -4) + String(i).padStart(4, "0"),
+          ),
         },
       ],
     },

@@ -13,6 +13,7 @@ import type {
 import {
   shipmentLinkFilter,
   shipmentSearch,
+  normalizeShipmentSearchText,
   shipmentAdvancedFilters,
   shipmentCustomerFilter,
 } from "./queries/shipment-search.queries";
@@ -331,13 +332,14 @@ export class ShipmentAdapter
     return this.transaction(
       owner,
       async (tx) => {
+        const filters = await normalizeShipmentSearchText(tx, q.filters);
         const base = Prisma.sql`
         s.sync_hidden_at IS NULL
         AND s.owner_user_id = ${owner}::uuid
         ${shipmentCustomerFilter(q.customerId)}
         ${shipmentSearch(q, owner)}
         ${shipmentLinkFilter(q.hasCustomer)}
-        ${shipmentAdvancedFilters(q.filters)}
+        ${shipmentAdvancedFilters(filters)}
       `;
         const where = q.stage
           ? Prisma.sql`

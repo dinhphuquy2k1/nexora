@@ -843,7 +843,7 @@ test(
                 ? { field, operator }
                 : { field, operator, value };
             const prefix = condition("trackingCode", "startsWith", "ΟΣ_");
-            const ids = async (filters, extra = {}) => {
+            const ids = async (filters, extra = {}, status = 200) => {
               const response = await fetch(base + "/api/shipments/search", {
                 method: "POST",
                 headers: {
@@ -859,9 +859,13 @@ test(
               const body = await response.json();
               assert.equal(
                 response.status,
-                200,
+                status,
                 JSON.stringify({ code: body.code }),
               );
+              if (status === 400) {
+                assert.equal(body.code, "VALIDATION_ERROR");
+                return [];
+              }
               const result = body.shipments.map(({ id }) => id);
               assert.equal(body.pagination.total, result.length);
               assert.equal(body.stats.total, result.length);
@@ -885,6 +889,54 @@ test(
               await ids([condition("productName", "eq", "do ΟΣ")]),
               expected(0),
             );
+            await ids(
+              [
+                condition("productName", "eq", "ĐỒ ΟΣ"),
+                condition("productName", "eq", "do ΟΣ"),
+              ],
+              {},
+              400,
+            );
+            const unicodeCodes = ["ΟΣ_\uA7CE", "ΟΣ_\uA7CF"];
+            const unicodeRows = await Promise.all(
+              unicodeCodes.map((trackingCode) =>
+                db.shipment.create({
+                  data: { ownerUserId: owner.id, trackingCode },
+                }),
+              ),
+            );
+            try {
+              const [matching] = await db.$queryRaw`
+                SELECT lower(${unicodeCodes[0]}::text) = lower(${unicodeCodes[1]}::text) AS equivalent
+              `;
+              assert.deepEqual(
+                await ids([condition("trackingCode", "in", unicodeCodes)]),
+                unicodeRows.map(({ id }) => id).sort(),
+              );
+              const exactCodes = unicodeCodes.map((code) =>
+                condition("trackingCode", "eq", code),
+              );
+              assert.deepEqual(
+                await ids(exactCodes, {}, matching.equivalent ? 400 : 200),
+                [],
+              );
+              const set = Array.from({ length: 100 }, (_, i) => "ΟΣ_SET_" + i);
+              assert.deepEqual(
+                await ids([
+                  condition("trackingCode", "in", [...set, "ΟΣ_set_0"]),
+                ]),
+                [],
+              );
+              await ids(
+                [condition("trackingCode", "in", [...set, "ΟΣ_SET_100"])],
+                {},
+                400,
+              );
+            } finally {
+              await db.shipment.deleteMany({
+                where: { id: { in: unicodeRows.map(({ id }) => id) } },
+              });
+            }
             assert.deepEqual(await ids([], { q: "dang ΟΣ" }), expected(0));
             assert.deepEqual(
               await ids([condition("customerId", "in", [customer.id])]),
