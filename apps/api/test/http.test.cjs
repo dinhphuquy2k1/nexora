@@ -272,16 +272,19 @@ test("unexpected 500 logs only allowlisted database codes and request identity",
       ],
     ],
   );
+  let bodyTypeReads = 0;
   const unreadableBodyType = Object.defineProperty(
     new Error("private"),
     "type",
     {
       get() {
-        assert.fail("error handling must not read arbitrary type accessors");
+        bodyTypeReads++;
+        throw new Error("unreadable body parser type");
       },
     },
   );
   assert.doesNotThrow(() => filter.catch(unreadableBodyType, host));
+  assert.equal(bodyTypeReads, 0);
   assert.equal(body.code, "INTERNAL_ERROR");
   diagnostic.mock.resetCalls();
 
