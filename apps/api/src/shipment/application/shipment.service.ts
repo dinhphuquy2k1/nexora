@@ -5,9 +5,10 @@ import { ShipmentWritePort } from "./shipment-write.port";
 import {
   shipmentCustomerAssignment,
   shipmentId,
-  shipmentQuery,
+  shipmentHistoryQuery,
 } from "./shipment.input";
 import { ShipmentError } from "../domain/shipment";
+import { shipmentSearchInput } from "./shipment-search-input";
 import { mapShipmentError } from "./shipment-error";
 @Injectable()
 export class ShipmentService {
@@ -35,9 +36,9 @@ export class ShipmentService {
       ),
     );
   }
-  list(actor: { id: string }, query: unknown) {
+  search(actor: { id: string }, input: unknown) {
     return this.run(actor, (owner) =>
-      this.port.list(owner, shipmentQuery(query)),
+      this.port.search(owner, shipmentSearchInput(input)),
     );
   }
   get(actor: { id: string }, id: string) {
@@ -47,7 +48,7 @@ export class ShipmentService {
   }
   history(actor: { id: string }, id: string, query: unknown) {
     return this.run(actor, (owner) =>
-      this.port.history(owner, shipmentId(id), shipmentQuery(query, true)),
+      this.port.history(owner, shipmentId(id), shipmentHistoryQuery(query)),
     );
   }
 }

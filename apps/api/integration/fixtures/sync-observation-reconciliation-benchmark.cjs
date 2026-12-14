@@ -260,7 +260,8 @@ module.exports.benchmarkReconciliation = async ({
               url.searchParams.set("application_name", apiName);
               const adapter = new ShipmentAdapter(url.toString());
               const waitStart = performance.now();
-              const reading = adapter.list(c.owner.id, {
+              const reading = adapter.search(c.owner.id, {
+                filters: [],
                 page: 1,
                 pageSize: 10,
               });

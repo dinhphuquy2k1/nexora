@@ -92,99 +92,20 @@
         ]
       }
     },
-    "/api/shipments": {
-      "get": {
-        "operationId": "ShipmentController_list",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 2147483647,
-              "default": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "name": "pageSize",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 20,
-              "type": "integer"
-            }
-          },
-          {
-            "name": "q",
-            "required": false,
-            "in": "query",
-            "description": "Search tracking code, product name, or linked Customer name, code or phone",
-            "schema": {
-              "maxLength": 256,
-              "type": "string"
-            }
-          },
-          {
-            "name": "customerId",
-            "required": false,
-            "in": "query",
-            "description": "Exact linked Customer UUID within the authenticated owner",
-            "schema": {
-              "format": "uuid",
-              "type": "string"
-            }
-          },
-          {
-            "name": "shipmentQ",
-            "required": false,
-            "in": "query",
-            "description": "Search tracking code or product name with customerId, exclusive with q",
-            "schema": {
-              "maxLength": 256,
-              "type": "string"
-            }
-          },
-          {
-            "name": "hasCustomer",
-            "required": false,
-            "in": "query",
-            "description": "Filter by whether a Customer is assigned",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "stage",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "TO_ORIGIN_WAREHOUSE",
-                "AT_ORIGIN_WAREHOUSE",
-                "TO_DEST_WAREHOUSE",
-                "AT_DEST_WAREHOUSE",
-                "DELIVERED",
-                "UNKNOWN"
-              ]
-            }
-          },
-          {
-            "name": "claim",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "open"
-              ]
+    "/api/shipments/search": {
+      "post": {
+        "operationId": "ShipmentController_search",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipmentSearchDto"
+              }
             }
           }
-        ],
+        },
         "responses": {
           "200": {
             "description": "",
@@ -216,8 +137,28 @@
               }
             }
           },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "CLAIM_FILTER_UNAVAILABLE: provider claim semantics are not verified",
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -2838,6 +2779,574 @@
           "customer",
           "results"
         ]
+      },
+      "ShipmentSearchDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "default": 1
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 20
+          },
+          "q": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "TO_ORIGIN_WAREHOUSE",
+              "AT_ORIGIN_WAREHOUSE",
+              "TO_DEST_WAREHOUSE",
+              "AT_DEST_WAREHOUSE",
+              "DELIVERED",
+              "UNKNOWN"
+            ]
+          },
+          "quickFilter": {
+            "type": "string",
+            "enum": [
+              "linked",
+              "unlinked"
+            ]
+          },
+          "customerId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Exact same-owner Customer scope"
+          },
+          "shipmentQ": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Literal tracking/item search requiring customerId and exclusive with q"
+          },
+          "claim": {
+            "type": "string",
+            "enum": [
+              "open"
+            ],
+            "description": "Returns CLAIM_FILTER_UNAVAILABLE"
+          },
+          "filters": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "trackingCode",
+                        "productName"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "contains",
+                        "notContains",
+                        "eq",
+                        "neq",
+                        "startsWith",
+                        "endsWith"
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "trackingCode"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "in",
+                        "notIn"
+                      ]
+                    },
+                    "value": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 300,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "productName"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "isPresent"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "logisticsStage"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "in",
+                        "notIn"
+                      ]
+                    },
+                    "value": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 300,
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "TO_ORIGIN_WAREHOUSE",
+                          "AT_ORIGIN_WAREHOUSE",
+                          "TO_DEST_WAREHOUSE",
+                          "AT_DEST_WAREHOUSE",
+                          "DELIVERED",
+                          "UNKNOWN"
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "customerId"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "in",
+                        "notIn"
+                      ]
+                    },
+                    "value": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 300,
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "hasCustomer"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "eq"
+                      ]
+                    },
+                    "value": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "originReceivedAt",
+                        "originDispatchedAt",
+                        "destReceivedAt",
+                        "destDispatchedAt",
+                        "providerCreatedAt",
+                        "lastSyncedAt"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "eq",
+                        "neq",
+                        "before",
+                        "after",
+                        "from",
+                        "until"
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "originReceivedAt",
+                        "originDispatchedAt",
+                        "destReceivedAt",
+                        "destDispatchedAt",
+                        "providerCreatedAt",
+                        "lastSyncedAt"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "between"
+                      ]
+                    },
+                    "value": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "string",
+                        "format": "date"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "originReceivedAt",
+                        "originDispatchedAt",
+                        "destReceivedAt",
+                        "destDispatchedAt",
+                        "providerCreatedAt",
+                        "lastSyncedAt",
+                        "weightKg",
+                        "freightUnitPrice"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "isPresent",
+                        "isMissing"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "originReceivedAt",
+                        "originDispatchedAt",
+                        "destReceivedAt",
+                        "destDispatchedAt",
+                        "providerCreatedAt",
+                        "lastSyncedAt"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "preset"
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "enum": [
+                        "today",
+                        "yesterday",
+                        "last7Days",
+                        "last30Days",
+                        "thisWeek",
+                        "lastWeek",
+                        "thisMonth",
+                        "lastMonth"
+                      ]
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "weightKg"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "eq",
+                        "neq",
+                        "gt",
+                        "gte",
+                        "lt",
+                        "lte"
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "weightKg"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "between"
+                      ]
+                    },
+                    "value": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "string",
+                        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "freightUnitPrice"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "eq",
+                        "neq",
+                        "gt",
+                        "gte",
+                        "lt",
+                        "lte"
+                      ]
+                    },
+                    "value": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "amount",
+                        "currency",
+                        "unit"
+                      ],
+                      "properties": {
+                        "amount": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "kg"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "field",
+                    "operator",
+                    "value"
+                  ],
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "freightUnitPrice"
+                      ]
+                    },
+                    "operator": {
+                      "type": "string",
+                      "enum": [
+                        "between"
+                      ]
+                    },
+                    "value": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "min",
+                        "max",
+                        "currency",
+                        "unit"
+                      ],
+                      "properties": {
+                        "min": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                        },
+                        "max": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                        },
+                        "currency": {
+                          "type": "string",
+                          "pattern": "^[A-Z]{3}$"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "kg"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
       },
       "ShipmentFreightUnitPriceDto": {
         "type": "object",

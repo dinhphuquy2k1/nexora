@@ -32,16 +32,14 @@ export function createShipmentApi(client = createWorkspaceApiClient()) {
     list: async (query: ShipmentListQuery, signal?: AbortSignal) =>
       readShipmentPage(
         result(
-          await client.GET("/api/shipments", {
-            params: {
-              query: {
-                ...(query.stage ? { stage: query.stage } : {}),
-                ...(query.q ? { q: query.q } : {}),
-                ...(query.customerId ? { customerId: query.customerId } : {}),
-                ...(query.shipmentQ ? { shipmentQ: query.shipmentQ } : {}),
-                page: query.page,
-                pageSize: query.pageSize,
-              },
+          await client.POST("/api/shipments/search", {
+            body: {
+              ...(query.stage ? { stage: query.stage } : {}),
+              ...(query.q ? { q: query.q } : {}),
+              ...(query.customerId ? { customerId: query.customerId } : {}),
+              ...(query.shipmentQ ? { shipmentQ: query.shipmentQ } : {}),
+              page: query.page,
+              pageSize: query.pageSize,
             },
             signal,
           }),

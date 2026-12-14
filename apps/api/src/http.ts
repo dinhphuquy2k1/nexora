@@ -124,14 +124,37 @@ function httpFailureDiagnostic(error: unknown): {
   return { errorCode: "UNKNOWN_ERROR" };
 }
 
+function shipmentSearchBodyError(
+  error: unknown,
+  req: Request,
+): number | undefined {
+  if (
+    req.method !== "POST" ||
+    req.path.replace(/\/$/, "") !== "/api/shipments/search" ||
+    typeof error !== "object" ||
+    error === null ||
+    !("type" in error)
+  )
+    return undefined;
+  if (error.type === "entity.too.large") return HttpStatus.PAYLOAD_TOO_LARGE;
+  if (error.type === "entity.parse.failed") return HttpStatus.BAD_REQUEST;
+  return undefined;
+}
+
 @Catch()
 class ErrorFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
-    const res = host.switchToHttp().getResponse<Response>();
+    const context = host.switchToHttp();
+    const res = context.getResponse<Response>();
+    const searchBodyStatus = shipmentSearchBodyError(
+      error,
+      context.getRequest<Request>(),
+    );
     const status =
-      error instanceof HttpException
+      searchBodyStatus ??
+      (error instanceof HttpException
         ? error.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : HttpStatus.INTERNAL_SERVER_ERROR);
     const responseObj =
       error instanceof HttpException &&
       typeof error.getResponse() === "object" &&
@@ -139,7 +162,13 @@ class ErrorFilter implements ExceptionFilter {
         ? (error.getResponse() as Record<string, unknown>)
         : null;
 
-    const defaults = HTTP_ERROR_DEFAULTS[status] ?? INTERNAL_ERROR_DEFAULT;
+    const defaults =
+      searchBodyStatus === HttpStatus.PAYLOAD_TOO_LARGE
+        ? {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "Dữ liệu yêu cầu vượt quá giới hạn",
+          }
+        : (HTTP_ERROR_DEFAULTS[status] ?? INTERNAL_ERROR_DEFAULT);
     const hasCustomCode = typeof responseObj?.code === "string";
     const code = hasCustomCode ? responseObj.code : defaults.code;
     const message =

@@ -10,15 +10,18 @@ const api = JSON.parse(
 );
 test("Shipment OpenAPI describes integer pagination, null-only unavailable claims and decimal strings", () => {
   const schemas = api.components.schemas;
-  for (const name of ["ShipmentQueryDto", "ShipmentHistoryQueryDto"]) {
-    // Query DTOs are emitted as route parameters rather than component schemas.
-    const route =
-      name === "ShipmentQueryDto"
-        ? "/api/shipments"
-        : "/api/shipments/{id}/history";
-    const params = api.paths[route].get.parameters;
-    for (const key of ["page", "pageSize"]) {
-      const p = params.find((p) => p.name === key).schema;
+  assert.equal(api.paths["/api/shipments"], undefined);
+  const search = api.paths["/api/shipments/search"].post;
+  assert.equal(
+    search.requestBody.content["application/json"].schema.$ref,
+    "#/components/schemas/ShipmentSearchDto",
+  );
+  const history = api.paths["/api/shipments/{id}/history"].get.parameters;
+  for (const key of ["page", "pageSize"]) {
+    for (const p of [
+      schemas.ShipmentSearchDto.properties[key],
+      history.find((p) => p.name === key).schema,
+    ]) {
       assert.equal(p.type, "integer");
       assert.equal(p.minimum, 1);
       assert.equal(p.default, key === "page" ? 1 : 20);
@@ -59,8 +62,11 @@ test("Shipment child contracts expose exact nullable item values and closed summ
     "DEST_RECEIVED",
     "DEST_DISPATCHED",
   ]);
-  assert.ok(api.paths["/api/shipments"].get.responses["422"]);
-  assert.equal(api.paths["/api/shipments"].get.responses["503"], undefined);
+  assert.ok(api.paths["/api/shipments/search"].post.responses["422"]);
+  assert.equal(
+    api.paths["/api/shipments/search"].post.responses["503"],
+    undefined,
+  );
 });
 
 test("Shipment service contract is additive, nullable and separate from legacy fees", () => {
@@ -129,10 +135,6 @@ test("ShipmentChargeSummary contract exposes required amount summaries for all f
 });
 
 test("Shipment Customer assignment is additive, bounded and nullable where required", () => {
-  const list = api.paths["/api/shipments"].get;
-  const linked = list.parameters.find(({ name }) => name === "hasCustomer");
-  assert.equal(linked.required, false);
-  assert.equal(linked.schema.type, "boolean");
   const post = api.paths["/api/shipments/customer-assignment"].post;
   assert.ok(post.responses["200"]);
   assert.ok(post.responses["409"]);

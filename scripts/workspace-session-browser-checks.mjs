@@ -170,7 +170,7 @@ async function createUpstream() {
       }
     } else if (pathname === "/api/carrier-connections") {
       body = { connections: [] };
-    } else if (pathname === "/api/shipments") {
+    } else if (pathname === "/api/shipments/search") {
       body = {
         items: [],
         pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
@@ -1082,7 +1082,7 @@ async function measure(
     assert.ok(
       !upstreamRequests
         .slice(revokedRetryStart)
-        .some(({ pathname }) => pathname === "/api/shipments"),
+        .some(({ pathname }) => pathname === "/api/shipments/search"),
     );
     assert.ok(
       upstreamRequests

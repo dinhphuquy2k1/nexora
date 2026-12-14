@@ -7,7 +7,7 @@ const {
 test("Shipment read service rejects invalid queries/UUID before port; claims are explicitly unavailable", async () => {
   const calls = [];
   const service = new ShipmentService({
-    list: async (owner, q) => {
+    search: async (owner, q) => {
       calls.push([owner, q]);
       return {};
     },
@@ -21,7 +21,7 @@ test("Shipment read service rejects invalid queries/UUID before port; claims are
     { extra: "field" },
   ])
     await assert.rejects(
-      service.list({ id: "owner" }, query),
+      service.search({ id: "owner" }, query),
       (e) => e.getStatus() === 400,
     );
   await assert.rejects(
@@ -29,13 +29,13 @@ test("Shipment read service rejects invalid queries/UUID before port; claims are
     (e) => e.getStatus() === 400,
   );
   await assert.rejects(
-    service.list({ id: "owner" }, { claim: "open" }),
+    service.search({ id: "owner" }, { claim: "open" }),
     (e) =>
       e.getStatus() === 422 &&
       e.getResponse().code === "CLAIM_FILTER_UNAVAILABLE",
   );
   assert.equal(calls.length, 0);
-  await service.list({ id: "owner" }, {});
+  await service.search({ id: "owner" }, {});
   assert.equal(calls[0][0], "owner");
   assert.equal(calls[0][1].pageSize, 20);
 });
@@ -109,6 +109,7 @@ test("Shipment list batches all child summaries within its locked transaction", 
               : first;
           const text = sql.sql;
           calls.push(text);
+          if (text.includes("set_config(")) return [];
           if (text.includes("FROM users")) return [{ status: "ACTIVE" }];
           if (text.includes("GROUP BY s.logistics_stage"))
             return [{ stage: "UNKNOWN", count: 1 }];
@@ -141,11 +142,12 @@ test("Shipment list batches all child summaries within its locked transaction", 
         },
       }),
   };
-  const result = await adapter.list("00000000-0000-4000-8000-000000000002", {
+  const result = await adapter.search("00000000-0000-4000-8000-000000000002", {
+    filters: [],
     page: 1,
     pageSize: 20,
   });
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.equal(calls.filter((sql) => sql.includes("ANY(")).length, 4);
   assert.equal(
     result.shipments[0].chargeSummary.unitPrice.amount,
@@ -196,6 +198,7 @@ test("Shipment chargeSummary projects all four service fees identically in list 
               : first;
           const text = sql.sql;
           calls.push(text);
+          if (text.includes("set_config(")) return [];
           if (text.includes("FROM users")) {
             return [
               { status: mode === "unauthorized" ? "DISABLED" : "ACTIVE" },
@@ -297,9 +300,13 @@ test("Shipment chargeSummary projects all four service fees identically in list 
       }),
   };
 
-  const list = await adapter.list(owner, { page: 1, pageSize: 20 });
+  const list = await adapter.search(owner, {
+    filters: [],
+    page: 1,
+    pageSize: 20,
+  });
   assert.equal(list.shipments.length, 2);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 8);
   assert.equal(calls.filter((s) => s.includes("ANY(")).length, 4);
 
   const expectedA = {
@@ -336,7 +343,7 @@ test("Shipment chargeSummary projects all four service fees identically in list 
 
   calls = [];
   mode = "empty";
-  await adapter.list(owner, { page: 1, pageSize: 20 });
+  await adapter.search(owner, { filters: [], page: 1, pageSize: 20 });
   assert.equal(
     calls.some((s) => /shipment_(charges|milestones|items|services)/.test(s)),
     false,
@@ -353,8 +360,8 @@ test("Shipment chargeSummary projects all four service fees identically in list 
   calls = [];
   mode = "unauthorized";
   await assert.rejects(
-    adapter.list(owner, { page: 1, pageSize: 20 }),
+    adapter.search(owner, { filters: [], page: 1, pageSize: 20 }),
     (e) => e.code === "UNAUTHORIZED",
   );
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
 });

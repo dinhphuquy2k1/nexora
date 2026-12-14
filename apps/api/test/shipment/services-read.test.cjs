@@ -30,6 +30,7 @@ test("service facts remain tri-state and independent of fees in list and detail;
                 : first;
             const text = sql.sql;
             calls.push(text);
+            if (text.includes("set_config(")) return [];
             if (text.includes("FROM users")) {
               assert.match(text, /FOR UPDATE/);
               return [{ status: "ACTIVE" }];
@@ -88,7 +89,11 @@ test("service facts remain tri-state and independent of fees in list and detail;
     fragileGoods: null,
     foam: true,
   };
-  const list = await adapter.list(owner, { page: 1, pageSize: 20 });
+  const list = await adapter.search(owner, {
+    filters: [],
+    page: 1,
+    pageSize: 20,
+  });
   assert.deepEqual(list.shipments[0].serviceSummary, expected);
   assert.equal(list.shipments[0].chargeSummary.hasCounting, true);
   assert.equal(list.shipments[0].chargeSummary.hasInsurance, false);
@@ -124,7 +129,7 @@ test("service facts remain tri-state and independent of fees in list and detail;
   ]);
   calls = [];
   empty = true;
-  await adapter.list(owner, { page: 1, pageSize: 20 });
+  await adapter.search(owner, { filters: [], page: 1, pageSize: 20 });
   assert.equal(
     calls.some((s) => /shipment_(charges|milestones|items|services)/.test(s)),
     false,
@@ -156,6 +161,7 @@ test("service=false and service=null preserve nonzero service fee amounts indepe
               ? Prisma.sql(first, ...values)
               : first;
           const text = sql.sql;
+          if (text.includes("set_config(")) return [];
           if (text.includes("FROM users")) return [{ status: "ACTIVE" }];
           if (text.includes("GROUP BY s.logistics_stage")) return [];
           if (text.includes("FROM shipments s"))
@@ -210,7 +216,11 @@ test("service=false and service=null preserve nonzero service fee amounts indepe
       }),
   };
 
-  const list = await adapter.list(owner, { page: 1, pageSize: 20 });
+  const list = await adapter.search(owner, {
+    filters: [],
+    page: 1,
+    pageSize: 20,
+  });
   const detail = await adapter.get(owner, id);
   const expectedServices = {
     insurance: false,

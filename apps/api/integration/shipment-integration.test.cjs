@@ -1,6 +1,7 @@
 require("reflect-metadata");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { URLSearchParams } = require("node:url");
 const { randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { resolve, join } = require("node:path");
@@ -689,11 +690,450 @@ test(
       await app.listen(0, "127.0.0.1");
       const base = await app.getUrl();
       const req = async (path, token = tokens[0]) => {
-        const response = await fetch(base + "/api/shipments" + path, {
-          headers: token ? { cookie: "nexora_session=" + token } : {},
-        });
+        const headers = token ? { cookie: "nexora_session=" + token } : {};
+        let response;
+        if (!path || path.startsWith("?")) {
+          const values = {};
+          for (const [key, text] of new URLSearchParams(path)) {
+            const value =
+              key === "page" || key === "pageSize" ? Number(text) : text;
+            values[key] = Object.hasOwn(values, key)
+              ? [values[key], value]
+              : value;
+          }
+          response = await fetch(base + "/api/shipments/search", {
+            method: "POST",
+            headers: {
+              ...headers,
+              origin: "http://localhost:3001",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify(values),
+          });
+        } else {
+          response = await fetch(base + "/api/shipments" + path, { headers });
+        }
         return { response, body: await response.json() };
       };
+      await t.test(
+        "advanced POST Search uses exact owner population and includes stage counts",
+        async () => {
+          const search = async (
+            body,
+            token = tokens[0],
+            origin = "http://localhost:3001",
+          ) => {
+            const response = await fetch(base + "/api/shipments/search", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                origin,
+                ...(token ? { cookie: "nexora_session=" + token } : {}),
+              },
+              body: JSON.stringify(body),
+            });
+            return { response, body: await response.json() };
+          };
+          const detail = (await req("/" + root.id)).body.shipment;
+          const exact = [
+            {
+              field: "trackingCode",
+              operator: "eq",
+              value: detail.trackingCode.toLowerCase(),
+            },
+            {
+              field: "logisticsStage",
+              operator: "in",
+              value: [detail.logisticsStage],
+            },
+          ];
+          const result = await search({ filters: exact });
+          assert.equal(result.response.status, 200);
+          assert.deepEqual(
+            result.body.shipments.map((row) => row.id),
+            [root.id],
+          );
+          assert.equal(result.body.pagination.total, 1);
+          assert.equal(result.body.stats.total, 1);
+          assert.equal(result.body.stats.byStage[detail.logisticsStage], 1);
+          assert.match(
+            result.response.headers.get("cache-control"),
+            /no-store/,
+          );
+
+          const missing = await search({
+            filters: exact,
+            stage: "AT_DEST_WAREHOUSE",
+          });
+          assert.equal(missing.body.stats.total, 1);
+          assert.equal(
+            missing.body.pagination.total,
+            detail.logisticsStage === "AT_DEST_WAREHOUSE" ? 1 : 0,
+          );
+          const noPage = await search({ filters: exact, page: 2, pageSize: 1 });
+          assert.deepEqual(noPage.body.shipments, []);
+          assert.equal(noPage.body.pagination.total, 1);
+          for (const token of [tokens[1], tokens[2]]) {
+            const foreign = await search({ filters: exact }, token);
+            assert.equal(foreign.response.status, 200);
+            assert.deepEqual(foreign.body.shipments, []);
+          }
+          assert.equal((await search({}, null)).response.status, 401);
+          assert.equal(
+            (await search({}, tokens[0], "http://localhost:3002")).response
+              .status,
+            403,
+          );
+          assert.equal(
+            (await search({ ownerId: owner.id })).response.status,
+            400,
+          );
+          assert.equal((await search({ claim: "open" })).response.status, 422);
+          const large = await search({ q: " ".repeat(105_000) });
+          assert.equal(large.response.status, 413);
+          assert.equal(typeof large.body.requestId, "string");
+        },
+      );
+      await t.test(
+        "Search normalizes text in PostgreSQL and compares exact local date boundaries",
+        async () => {
+          const customer = await db.customer.create({
+            data: {
+              ownerUserId: owner.id,
+              createdByUserId: owner.id,
+              phone: "+84949989878",
+              name: "ĐẶNG ΟΣ",
+              status: "INACTIVE",
+            },
+          });
+          const timestamp = "2024-02-28T17:00:00.000Z";
+          const roots = await Promise.all(
+            [
+              {
+                trackingCode: "ΟΣ_0%",
+                customerId: customer.id,
+                weightKg: "0",
+                lastSyncedAt: timestamp,
+              },
+              {
+                trackingCode: "ΟΣ_1%",
+                lastSyncedAt: "2024-02-29T16:59:59.999Z",
+              },
+              {
+                trackingCode: "ΟΣ_2%",
+                lastSyncedAt: "2024-02-29T17:00:00.000Z",
+              },
+              { trackingCode: "ΟΣ_3%" },
+              {
+                trackingCode: "ΟΣ_4%",
+                lastSyncedAt: timestamp,
+                syncHiddenAt: new Date(),
+                missingStreak: 1,
+              },
+            ].map((data) =>
+              db.shipment.create({ data: { ...data, ownerUserId: owner.id } }),
+            ),
+          );
+          try {
+            await db.shipmentItem.create({
+              data: { shipmentId: roots[0].id, lineNo: 1, name: "ĐỒ ΟΣ" },
+            });
+            const condition = (field, operator, value) =>
+              value === undefined
+                ? { field, operator }
+                : { field, operator, value };
+            const prefix = condition("trackingCode", "startsWith", "ΟΣ_");
+            const ids = async (filters, extra = {}) => {
+              const response = await fetch(base + "/api/shipments/search", {
+                method: "POST",
+                headers: {
+                  origin: "http://localhost:3001",
+                  "content-type": "application/json",
+                  cookie: "nexora_session=" + tokens[0],
+                },
+                body: JSON.stringify({
+                  ...extra,
+                  filters: [prefix, ...filters],
+                }),
+              });
+              const body = await response.json();
+              assert.equal(
+                response.status,
+                200,
+                JSON.stringify({ code: body.code }),
+              );
+              const result = body.shipments.map(({ id }) => id);
+              assert.equal(body.pagination.total, result.length);
+              assert.equal(body.stats.total, result.length);
+              return result.sort();
+            };
+            const expected = (...positions) =>
+              positions.map((i) => roots[i].id).sort();
+            assert.deepEqual(
+              await ids([condition("trackingCode", "eq", "ΟΣ_0%")]),
+              expected(0),
+            );
+            assert.deepEqual(
+              await ids([condition("trackingCode", "in", ["ΟΣ_0%", "ΟΣ_1%"])]),
+              expected(0, 1),
+            );
+            assert.deepEqual(
+              await ids([condition("trackingCode", "notIn", ["ΟΣ_0%"])]),
+              expected(1, 2, 3),
+            );
+            assert.deepEqual(
+              await ids([condition("productName", "eq", "do ΟΣ")]),
+              expected(0),
+            );
+            assert.deepEqual(await ids([], { q: "dang ΟΣ" }), expected(0));
+            assert.deepEqual(
+              await ids([condition("customerId", "in", [customer.id])]),
+              expected(0),
+            );
+            assert.deepEqual(
+              await ids([condition("customerId", "notIn", [randomUUID()])]),
+              expected(0),
+            );
+            assert.deepEqual(
+              await ids([], { quickFilter: "unlinked" }),
+              expected(1, 2, 3),
+            );
+            assert.deepEqual(
+              await ids([condition("weightKg", "eq", "0")]),
+              expected(0),
+            );
+            assert.deepEqual(
+              await ids([condition("weightKg", "neq", "0")]),
+              [],
+            );
+            assert.deepEqual(
+              await ids([condition("lastSyncedAt", "eq", "2024-02-29")]),
+              expected(0, 1),
+            );
+            assert.deepEqual(
+              await ids([condition("lastSyncedAt", "neq", "2024-02-29")]),
+              expected(2),
+            );
+            assert.deepEqual(
+              await ids([condition("lastSyncedAt", "before", "0001-01-01")]),
+              [],
+            );
+            assert.deepEqual(
+              await ids([condition("lastSyncedAt", "until", "9999-12-31")]),
+              expected(0, 1, 2),
+            );
+            const retired = await fetch(base + "/api/shipments", {
+              headers: { cookie: "nexora_session=" + tokens[0] },
+            });
+            assert.equal(retired.status, 404);
+          } finally {
+            await db.shipment.deleteMany({
+              where: { id: { in: roots.map(({ id }) => id) } },
+            });
+            await db.customer.delete({ where: { id: customer.id } });
+          }
+        },
+      );
+      await t.test(
+        "advanced Search checks item ANY/NONE and typed provider parity",
+        async () => {
+          const { Prisma } = require("@nexora/database");
+          const {
+            parseShipmentProviderAttributes,
+          } = require("../dist/shipment/domain/shipment");
+          const original = await db.shipment.findUniqueOrThrow({
+            where: { id: root.id },
+          });
+          const names = await Promise.all([
+            db.shipmentItem.create({
+              data: {
+                shipmentId: root.id,
+                lineNo: 299,
+                name: "Điện thoại 100%_A",
+              },
+            }),
+            db.shipmentItem.create({
+              data: { shipmentId: root.id, lineNo: 300, name: "Đồ gia dụng" },
+            }),
+          ]);
+          const tracking = {
+            field: "trackingCode",
+            operator: "eq",
+            value: original.trackingCode,
+          };
+          const condition = (field, operator, value) =>
+            value === undefined
+              ? { field, operator }
+              : { field, operator, value };
+          const searchIds = async (filters, extra = {}) => {
+            const response = await fetch(base + "/api/shipments/search", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                origin: "http://localhost:3001",
+                cookie: "nexora_session=" + tokens[0],
+              },
+              body: JSON.stringify({
+                filters: [
+                  tracking,
+                  condition("logisticsStage", "in", [original.logisticsStage]),
+                  ...filters,
+                ],
+                ...extra,
+              }),
+            });
+            const payload = await response.json();
+            assert.equal(
+              response.status,
+              200,
+              JSON.stringify({ code: payload.code, status: response.status }),
+            );
+            assert.equal(payload.stats.total, payload.shipments.length);
+            return payload.shipments.map(({ id }) => id);
+          };
+          try {
+            assert.deepEqual(
+              await searchIds([
+                condition("productName", "contains", "dien thoai"),
+                condition("productName", "eq", "do gia dung"),
+              ]),
+              [root.id],
+            );
+            assert.deepEqual(
+              await searchIds([condition("productName", "notContains", "%_")]),
+              [],
+            );
+            assert.deepEqual(
+              await searchIds([condition("productName", "contains", "%_")]),
+              [root.id],
+            );
+            assert.deepEqual(
+              await searchIds([], { q: "DIE\u0302N THOA\u0323I" }),
+              [root.id],
+            );
+            assert.deepEqual(
+              await searchIds([condition("weightKg", "isMissing")]),
+              original.weightKg === null ? [root.id] : [],
+            );
+            assert.deepEqual(
+              await searchIds([condition("customerId", "in", [randomUUID()])]),
+              [],
+            );
+            if (original.customerId) {
+              assert.deepEqual(
+                await searchIds([
+                  condition("customerId", "notIn", [randomUUID()]),
+                ]),
+                [root.id],
+              );
+              assert.deepEqual(
+                await searchIds([], {
+                  customerId: original.customerId,
+                  shipmentQ: "dien thoai",
+                }),
+                [],
+              );
+              assert.deepEqual(
+                await searchIds([], {
+                  customerId: original.customerId,
+                  shipmentQ: "điện thoại",
+                }),
+                [root.id],
+              );
+            }
+            assert.deepEqual(
+              await searchIds([
+                condition("freightUnitPrice", "gte", {
+                  amount: "0",
+                  currency: "VND",
+                  unit: "kg",
+                }),
+              ]),
+              [],
+            );
+            const dateValue = "2024-02-28T17:00:00.000Z";
+            const baseValues = {
+              providerCreatedAt: dateValue,
+              freightUnitPrice: { amount: "0", currency: "VND", unit: "kg" },
+            };
+            const variants = [
+              baseValues,
+              { ...baseValues, originWarehouseId: "Kho gửi" },
+              { ...baseValues, lastMileMethod: "😀".repeat(64) },
+              { ...baseValues, lastMileMethod: "😀".repeat(65) },
+              { ...baseValues, providerCreatedAt: "2025-02-29T12:00:00Z" },
+              { ...baseValues, providerCreatedAt: "2024-02-29T24:00:00Z" },
+              { ...baseValues, unsupported: "field" },
+              {
+                ...baseValues,
+                freightUnitPrice: {
+                  amount: "1e3",
+                  currency: "VND",
+                  unit: "kg",
+                },
+              },
+              {
+                ...baseValues,
+                freightUnitPrice: { amount: "1", currency: "VND", unit: "lb" },
+              },
+              {
+                ...baseValues,
+                freightUnitPrice: { amount: 0, currency: "VND", unit: "kg" },
+              },
+            ];
+            for (const values of variants) {
+              const providerAttributes = {
+                schemaVersion: 1,
+                provider: original.provider,
+                values,
+              };
+              let valid = true;
+              try {
+                parseShipmentProviderAttributes(
+                  providerAttributes,
+                  original.provider,
+                );
+              } catch {
+                valid = false;
+              }
+              await db.shipment.update({
+                where: { id: root.id },
+                data: { providerAttributes },
+              });
+              const expected = valid ? [root.id] : [];
+              assert.deepEqual(
+                await searchIds([
+                  condition("providerCreatedAt", "eq", "2024-02-29"),
+                ]),
+                expected,
+                JSON.stringify(values),
+              );
+              assert.deepEqual(
+                await searchIds([
+                  condition("freightUnitPrice", "eq", {
+                    amount: "0",
+                    currency: "VND",
+                    unit: "kg",
+                  }),
+                ]),
+                expected,
+                JSON.stringify(values),
+              );
+            }
+          } finally {
+            await db.shipment.update({
+              where: { id: root.id },
+              data: {
+                providerAttributes:
+                  original.providerAttributes ?? Prisma.DbNull,
+              },
+            });
+            await db.shipmentItem.deleteMany({
+              where: { id: { in: names.map(({ id }) => id) } },
+            });
+          }
+        },
+      );
       await t.test(
         "real HTTP authentication, errors and cross-owner isolation",
         async () => {
@@ -1293,7 +1733,11 @@ test(
           try {
             const held = holdWorker(worker1);
             const workerPid = await held.ready.promise;
-            const reading = reader.list(actor.id, { page: 1, pageSize: 1 });
+            const reading = reader.search(actor.id, {
+              filters: [],
+              page: 1,
+              pageSize: 1,
+            });
             pending.push(reading);
             const readPid = await readStarted.promise;
             assert.notEqual(readPid, workerPid);
@@ -1305,7 +1749,11 @@ test(
             readStarted = gate();
             readHold = { ready: gate(), release: gate() };
             releases.push(readHold.release);
-            const reading2 = reader.list(actor.id, { page: 1, pageSize: 2 });
+            const reading2 = reader.search(actor.id, {
+              filters: [],
+              page: 1,
+              pageSize: 2,
+            });
             pending.push(reading2);
             await readHold.ready.promise;
             const readPid2 = await readStarted.promise;
@@ -1325,14 +1773,22 @@ test(
             await reading2;
             await waiting;
             readHold = null;
-            assert.equal(calls.length, 7);
+            assert.equal(calls.length, 8);
             assert.equal(calls.filter((sql) => sql.includes("ANY(")).length, 4);
             calls = [];
-            await reader.list(actor.id, { page: 1, pageSize: 1 });
-            assert.equal(calls.length, 7);
+            await reader.search(actor.id, {
+              filters: [],
+              page: 1,
+              pageSize: 1,
+            });
+            assert.equal(calls.length, 8);
             calls = [];
-            await reader.list(actor.id, { page: 99, pageSize: 20 });
-            assert.equal(calls.length, 3);
+            await reader.search(actor.id, {
+              filters: [],
+              page: 99,
+              pageSize: 20,
+            });
+            assert.equal(calls.length, 4);
             const shared = holdWorker(worker1);
             await shared.ready.promise;
             const parallel = worker2.$transaction(async (tx) => {
@@ -1348,7 +1804,7 @@ test(
               data: { status: "DISABLED" },
             });
             await assert.rejects(
-              reader.list(actor.id, { page: 1, pageSize: 20 }),
+              reader.search(actor.id, { filters: [], page: 1, pageSize: 20 }),
               (e) => e.code === "UNAUTHORIZED",
             );
           } finally {
@@ -1388,6 +1844,14 @@ test(
       const [{ role: assignmentRole }] = await writeAdapter.client
         .$queryRaw`SELECT current_user AS role`;
       assert.equal(assignmentRole, "nexora_app");
+      if (process.env.NEXORA_097_SEARCH_BENCHMARK === "1")
+        await t.test(
+          "advanced Shipment Search 10k reproducible benchmark",
+          () =>
+            require("./fixtures/shipment-advanced-search-benchmark.cjs").benchmarkShipmentSearch(
+              { db, owner, other, base, tokens },
+            ),
+        );
       await require("./fixtures/shipment-customer-assignment.cjs")(t, {
         db,
         owner,

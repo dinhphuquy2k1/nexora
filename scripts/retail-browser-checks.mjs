@@ -62,6 +62,37 @@ async function clickVisibleAssignmentTrigger(send, evaluate, selector) {
   await pickerPointer(send, evaluate, selector);
 }
 
+const shipmentSearchPath = "/api/shipments/search";
+
+function isShipmentSearch(request) {
+  return (
+    request.method === "POST" &&
+    new URL(request.url).pathname === shipmentSearchPath
+  );
+}
+
+function shipmentReadUrl(request) {
+  const url = new URL(request.url);
+  // Give request assertions a common key without changing the wire URL.
+  if (isShipmentSearch(request)) {
+    const body = JSON.parse(request.postData);
+    for (const key of [
+      "q",
+      "stage",
+      "customerId",
+      "shipmentQ",
+      "page",
+      "pageSize",
+      "claim",
+      "filters",
+    ]) {
+      if (Object.hasOwn(body, key))
+        url.searchParams.set(key, String(body[key]));
+    }
+  }
+  return url;
+}
+
 export async function verifyRetailBrowser({
   send,
   evaluate,
@@ -83,13 +114,17 @@ export async function verifyRetailBrowser({
   const listener = (event) => {
     const m = JSON.parse(event.data);
     if (m.method === "Network.requestWillBeSent") {
-      const r = m.params.request,
-        u = new URL(r.url);
+      const r = m.params.request;
+      const u = shipmentReadUrl(r);
+      const validShipmentRead =
+        isShipmentSearch(r) ||
+        (r.method === "GET" &&
+          u.pathname !== shipmentSearchPath &&
+          /^\/api\/shipments\/[^/]+(?:\/history)?$/.test(u.pathname));
       if (
         (u.origin === baseUrl &&
           u.pathname.startsWith("/api/shipments") &&
-          (r.method !== "GET" ||
-            !/^\/api\/shipments(?:\/[^/]+(?:\/history)?)?$/.test(u.pathname) ||
+          (!validShipmentRead ||
             u.searchParams.has("claim") ||
             u.searchParams.has("filters"))) ||
         (verifyingOverlayRoute &&
@@ -378,7 +413,7 @@ export async function verifyRetailBrowser({
         selector: 'input[aria-label="Tìm kiếm kiện lẻ"]',
       });
       checks.step("RETAIL_PRODUCTION_SYNTHETIC_PRESENTATION");
-      // Keep genuine auth/empty-read proof above. Intercept only shipment GETs for
+      // Keep genuine auth/empty-read proof above. Intercept only shipment reads for
       // actual compiled production geometry; no product route or stored row is changed.
       const linkedCustomer = {
         id: "00000000-0000-4000-8000-000000000125",
@@ -404,11 +439,11 @@ export async function verifyRetailBrowser({
         if (message.method !== "Fetch.requestPaused") return;
         const task = (async () => {
           const { requestId, request } = message.params;
-          const u = new URL(request.url);
-          assert.equal(request.method, "GET");
+          const u = shipmentReadUrl(request);
+          assert.ok(isShipmentSearch(request) || request.method === "GET");
           const segments = u.pathname.split("/");
           let data;
-          if (u.pathname === "/api/shipments")
+          if (u.pathname === shipmentSearchPath)
             data = await fixtureApi.list({
               page: Number(u.searchParams.get("page") ?? 1),
               pageSize: Number(u.searchParams.get("pageSize") ?? 20),
@@ -436,7 +471,7 @@ export async function verifyRetailBrowser({
         })();
         pending.add(task);
         task
-          .catch(() => interceptionErrors.push("SHIPMENT_GET_FIXTURE_FAILED"))
+          .catch(() => interceptionErrors.push("SHIPMENT_READ_FIXTURE_FAILED"))
           .finally(() => pending.delete(task));
       };
       socket.addEventListener("message", intercept);
@@ -3947,6 +3982,7 @@ export async function verifyRetailAssignmentE2E({
         ? Buffer.from(raw.body, "base64").toString("utf8")
         : raw.body,
     );
+  const searchUrls = new Map();
   const listener = ({ data }) => {
     const message = JSON.parse(data);
     if (
@@ -3956,13 +3992,24 @@ export async function verifyRetailAssignmentE2E({
     )
       runtimeErrors.push(message.method);
     if (message.method === "Network.loadingFailed") {
+      searchUrls.delete(message.params.requestId);
       transportFailures.add(message.params.requestId);
       if (message.params.canceled)
         cancelledRequests.add(message.params.requestId);
     }
+    if (
+      message.method === "Network.requestWillBeSent" &&
+      isShipmentSearch(message.params.request)
+    )
+      searchUrls.set(
+        message.params.requestId,
+        shipmentReadUrl(message.params.request),
+      );
     if (message.method === "Network.responseReceived") {
       const { response, type } = message.params;
-      const url = new URL(response.url);
+      const url =
+        searchUrls.get(message.params.requestId) ?? new URL(response.url);
+      searchUrls.delete(message.params.requestId);
       if (
         url.origin === baseUrl &&
         type === "Fetch" &&
@@ -4027,7 +4074,10 @@ export async function verifyRetailAssignmentE2E({
           responseInterrupted: !!admitted.drop,
         });
         admitted = undefined;
-      } else if (["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+      } else if (
+        isShipmentSearch(request) ||
+        ["GET", "HEAD", "OPTIONS"].includes(request.method)
+      ) {
         try {
           await send("Fetch.continueRequest", { requestId });
         } catch (error) {
@@ -4257,7 +4307,7 @@ export async function verifyRetailAssignmentE2E({
     await open(s1);
     await searchPicker(a);
     const detailBefore = countRead(detailPath(s1));
-    const listBefore = countRead("/api/shipments");
+    const listBefore = countRead(shipmentSearchPath);
     await mutate(
       {
         scenario: "E2E01",
@@ -4274,7 +4324,7 @@ export async function verifyRetailAssignmentE2E({
       "retail-packages-heading",
     );
     assert.ok(countRead(detailPath(s1)) > detailBefore);
-    assert.ok(countRead("/api/shipments") > listBefore);
+    assert.ok(countRead(shipmentSearchPath) > listBefore);
     const assigned = assertWrite(s1, a, initial);
     await reload(s1, a);
     record("E2E01", assigned, {
@@ -4407,11 +4457,11 @@ export async function verifyRetailAssignmentE2E({
     const beforeForeignSearch = reads.length;
     await load(s4.tracking);
     await until(
-      () => searchRead(beforeForeignSearch, "/api/shipments", s4.tracking),
+      () => searchRead(beforeForeignSearch, shipmentSearchPath, s4.tracking),
       "actual foreign shipment search",
     );
     const foreignShipments = await readResponse(
-      searchRead(beforeForeignSearch, "/api/shipments", s4.tracking),
+      searchRead(beforeForeignSearch, shipmentSearchPath, s4.tracking),
     );
     assert.deepEqual(foreignShipments.shipments, []);
     assert.equal(await evaluate(exists(row(s4))), false);
@@ -4454,7 +4504,7 @@ export async function verifyRetailAssignmentE2E({
     })()`);
     assert.equal(footer, true);
     const beforeLossReads = countRead(detailPath(s3));
-    const beforeLossList = countRead("/api/shipments");
+    const beforeLossList = countRead(shipmentSearchPath);
     await watchToasts();
     let committed;
     await mutate(
@@ -4480,7 +4530,7 @@ export async function verifyRetailAssignmentE2E({
     );
     await until("!document.querySelector('dialog[open]')");
     await until(
-      () => countRead("/api/shipments") === beforeLossList + 1,
+      () => countRead(shipmentSearchPath) === beforeLossList + 1,
       "the automatic receipt refreshes the list once",
     );
     assert.equal(countRead(detailPath(s3)), beforeLossReads + 1);
@@ -4494,7 +4544,7 @@ export async function verifyRetailAssignmentE2E({
       transportFailureObserved: true,
       targetObserved: true,
       freshGetCount: countRead(detailPath(s3)) - beforeLossReads,
-      listRefreshCount: countRead("/api/shipments") - beforeLossList,
+      listRefreshCount: countRead(shipmentSearchPath) - beforeLossList,
       noticeCount,
     });
     await evaluate("window.__stopAssignmentToastObserver(); true");
@@ -4737,7 +4787,7 @@ export async function verifyRetailShareE2E({
     const message = JSON.parse(event.data);
     if (message.method === "Network.requestWillBeSent") {
       const request = message.params.request;
-      const url = new URL(request.url);
+      const url = shipmentReadUrl(request);
       if (url.origin !== baseUrl) return;
       if (
         request.method === "GET" &&
@@ -4745,10 +4795,9 @@ export async function verifyRetailShareE2E({
       )
         reads.add(url.pathname.split("/").at(-1));
       if (
-        request.method === "GET" &&
-        (/^\/api\/(shipments|customers)\/[^/]+$/.test(url.pathname) ||
-          (url.pathname === "/api/shipments" &&
-            url.searchParams.has("customerId")))
+        (request.method === "GET" &&
+          /^\/api\/(shipments|customers)\/[^/]+$/.test(url.pathname)) ||
+        (isShipmentSearch(request) && url.searchParams.has("customerId"))
       )
         initialRequests.push(url.pathname + url.search);
       if (
@@ -4992,7 +5041,7 @@ export async function verifyRetailShareE2E({
     assert.ok(
       initialRequests.every(
         (path) =>
-          !path.startsWith("/api/shipments?") ||
+          !path.startsWith(shipmentSearchPath + "?") ||
           new URL(path, baseUrl).searchParams.get("pageSize") === "1",
       ),
     );

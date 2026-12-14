@@ -9,50 +9,6 @@ import {
   ShipmentMilestoneCode,
   ShipmentServiceCode,
 } from "@nexora/shared/shipment";
-export class ShipmentQueryDto {
-  @ApiPropertyOptional({
-    type: "integer",
-    minimum: 1,
-    maximum: PaginationLimits.MAX_PAGE,
-    default: PaginationLimits.DEFAULT_PAGE,
-  })
-  page?: string;
-  @ApiPropertyOptional({
-    type: "integer",
-    minimum: 1,
-    maximum: PaginationLimits.MAX_PAGE_SIZE,
-    default: PaginationLimits.DEFAULT_PAGE_SIZE,
-  })
-  pageSize?: string;
-  @ApiPropertyOptional({
-    type: String,
-    maxLength: 256,
-    description:
-      "Search tracking code, product name, or linked Customer name, code or phone",
-  })
-  q?: string;
-  @ApiPropertyOptional({
-    type: String,
-    format: "uuid",
-    description: "Exact linked Customer UUID within the authenticated owner",
-  })
-  customerId?: string;
-  @ApiPropertyOptional({
-    type: String,
-    maxLength: 256,
-    description:
-      "Search tracking code or product name with customerId, exclusive with q",
-  })
-  shipmentQ?: string;
-  @ApiPropertyOptional({
-    type: Boolean,
-    description: "Filter by whether a Customer is assigned",
-  })
-  hasCustomer?: string;
-  @ApiPropertyOptional({ type: String, enum: Object.values(LogisticsStage) })
-  stage?: string;
-  @ApiPropertyOptional({ type: String, enum: ["open"] }) claim?: string;
-}
 export class ShipmentHistoryQueryDto {
   @ApiPropertyOptional({
     type: "integer",

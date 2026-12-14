@@ -216,12 +216,13 @@ or enabled production command is advertised. Generated SDK remains canonical.
 
 ## Shipment read contract — NEXORA-050
 
-GET /api/shipments, /api/shipments/:id and /api/shipments/:id/history require the
+`POST /api/shipments/search`, `GET /api/shipments/:id` and
+`GET /api/shipments/:id/history` require the
 existing authenticated SessionGuard and are owner-scoped for every projection/count,
 including ADMIN. All use no-store and {code,message,requestId} failures. Invalid UUID
 or query is 400; missing/foreign records are indistinguishable 404. NEXORA-050
 introduced read-only routes. See [Shipment Customer assignment](#shipment-customer-assignment)
-for the current mutation, Customer projection, expanded search and filtering.
+for the mutation and Customer projection. The [Search contract](#advanced-shipment-search--nexora-097) defines the current query behavior.
 
 The original list accepted q (literal case-insensitive tracking text, max256), stage (canonical
 LogisticsStage), page/pageSize (shared policy: defaults1/20, maximum100). Results
@@ -240,6 +241,37 @@ response types come from generated SDK, not handwritten transport unions. API/sh
 SDK use same-revision deployment. Generated Swagger includes documented error/status,
 nullable fields and exact decimal-string schemas. Real provider registration remains
 empty; these contracts provide no external API authorization.
+
+## Advanced Shipment Search — NEXORA-097
+
+`POST /api/shipments/search` is a read-only operation. It requires an
+authenticated owner and trusted Origin, uses no-store, and returns the
+Shipment page and statistics envelope. Deploy Web and API from the same
+revision. Retail and Sharing use the generated SDK. The collection GET
+route is retired.
+
+The JSON body accepts integer `page` and `pageSize`, `stage`, broad `q`,
+`quickFilter` (`linked` or `unlinked`), exact `customerId`, scoped
+`shipmentQ`, and `filters`. `shipmentQ` requires `customerId` and is
+exclusive with `q`. Broad search folds accents in product and Customer names,
+preserves literal tracking and Customer codes, and matches normalized phone
+numbers. Scoped preview keeps its literal tracking and product matching.
+`claim: "open"` returns 422 with `CLAIM_FILTER_UNAVAILABLE`.
+
+The generated condition union enumerates 13 fields and their allowed
+operators. Conditions combine with AND. Item positives match any name; item
+negatives require at least one actual name and exclude a match on any name.
+Missing numeric/date values do not satisfy negative comparisons. Price uses
+exact decimal strings, explicit currency and kg. Dates use inclusive local
+days with half-open instant ranges in `Asia/Ho_Chi_Minh`. Provider-created
+and freight criteria read the typed stored attributes and treat unusable
+attributes as missing for filtering.
+
+The request permits 24 conditions, 100 distinct values in each set, 300 raw
+operands, and a 100 KiB JSON body. Invalid criteria return 400. A body that
+exceeds the parser limit returns 413. Search runs under the existing actor
+lock with a 3-second lock wait, 4-second query timeout and 8-second
+transaction deadline.
 
 ## Shipment list extensions — NEXORA-051
 
@@ -305,14 +337,9 @@ returning unvalidated JSON. No raw provider URL, response, ShippingInfo or PII.
 `GET /api/customers` retains the existing Customer search contract. Shipment
 list and detail retain `customerId` and add required nullable `customer`
 with ID, code, name and status. Reads only join Customer data in the owner's
-scope. List `q` matches literal case-insensitive tracking code, item name and
-linked Customer name, code or phone. A valid VN/international phone also
-matches its normalized E.164 value. Optional `hasCustomer` accepts exactly
-`true` or `false`; it filters rows and pagination without changing stage
-statistics. Shipment history retains pagination-only query inputs.
+scope. Shipment history retains pagination-only query inputs.
 
-NEXORA-095 adds optional exact `customerId` to the same authenticated
-Shipment list. It selects visible shipments linked to that owner-scoped
+The Search contract accepts optional exact `customerId` for Sharing. It selects visible shipments linked to that owner-scoped
 Customer UUID, including inactive customers. A malformed or repeated UUID
 parameter returns 400. A foreign or absent Customer UUID returns the same
 empty list as an owned Customer with zero eligible shipments. The existing
@@ -321,8 +348,7 @@ Customer detail endpoint distinguishes those states for accepted selections.
 literal tracking code or product name. Normal owner-scoped pagination,
 stable created-at/UUID ordering, no-store and the safe error envelope apply.
 Sharing obtains eligible totals with an unsearched request and uses the
-searched pagination total only for the preview. Unscoped callers keep their
-existing query and statistics behavior.
+searched pagination total only for the preview. The broad quick search and the scoped preview use the same Search operation.
 
 `POST /api/shipments/customer-assignment` receives a required Customer UUID,
 1–100 unique Shipment UUIDs with required nullable `expectedCustomerId`,

@@ -1,3 +1,4 @@
+import type { ShipmentSearchQuery } from "./shipment-search-input";
 import type { CustomerStatusCode } from "@nexora/shared";
 import type {
   ShipmentWeightUnitCode,
@@ -5,15 +6,9 @@ import type {
   ShipmentMilestoneCodeValue,
   ShipmentServiceCodeValue,
 } from "@nexora/shared/shipment";
-export interface ShipmentQuery {
+export interface ShipmentPageQuery {
   page: number;
   pageSize: number;
-  q?: string;
-  hasCustomer?: boolean;
-  customerId?: string;
-  shipmentQ?: string;
-  searchPhone?: string;
-  stage?: LogisticsStageCode;
 }
 export interface Pagination {
   page: number;
@@ -157,12 +152,15 @@ export interface ShipmentHistoryPage {
   pagination: Pagination;
 }
 export abstract class ShipmentReadPort {
-  abstract list(owner: string, query: ShipmentQuery): Promise<ShipmentPage>;
+  abstract search(
+    owner: string,
+    query: ShipmentSearchQuery,
+  ): Promise<ShipmentPage>;
   abstract get(owner: string, id: string): Promise<ShipmentDetail>;
   abstract history(
     owner: string,
     id: string,
-    query: ShipmentQuery,
+    query: ShipmentPageQuery,
   ): Promise<ShipmentHistoryPage>;
 }
 

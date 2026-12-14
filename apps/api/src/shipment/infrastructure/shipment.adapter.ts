@@ -1,3 +1,5 @@
+import type { ShipmentSearchQuery } from "../application/shipment-search-input";
+import { shipmentSearchAttributes } from "./queries/shipment-search-attributes.queries";
 import { isCustomerStatus } from "@nexora/shared";
 import {
   planCustomerAssignment,
@@ -11,6 +13,7 @@ import type {
 import {
   shipmentLinkFilter,
   shipmentSearch,
+  shipmentAdvancedFilters,
   shipmentCustomerFilter,
 } from "./queries/shipment-search.queries";
 import { createDatabase, Prisma, type PrismaClient } from "@nexora/database";
@@ -28,7 +31,7 @@ import {
 } from "../domain/shipment";
 import {
   ShipmentReadPort,
-  type ShipmentQuery,
+  type ShipmentPageQuery,
   type ShipmentSummary,
   type ShipmentCustomerSummary,
   type ShipmentDetail,
@@ -204,7 +207,7 @@ function groupByShipment<T extends { shipmentId: string }>(
   }
   return groups;
 }
-function pagination(q: ShipmentQuery, total: number): Pagination {
+function pagination(q: ShipmentPageQuery, total: number): Pagination {
   return {
     page: q.page,
     pageSize: q.pageSize,
@@ -232,19 +235,29 @@ export class ShipmentAdapter
   private transaction<T>(
     owner: string,
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
+    search = false,
   ): Promise<T> {
-    return this.client.$transaction(async (tx) => {
-      // Same exclusive actor-read lock as Customer; serializes page/counts with worker actor locks.
-      const actor = await tx.$queryRaw<{ status: string }[]>`
+    return this.client.$transaction(
+      async (tx) => {
+        if (search)
+          await tx.$queryRaw`
+          SELECT
+            set_config('lock_timeout', '3s', true),
+            set_config('statement_timeout', '4s', true)
+        `;
+        // Same exclusive actor-read lock as Customer; serializes page/counts with worker actor locks.
+        const actor = await tx.$queryRaw<{ status: string }[]>`
         SELECT status
         FROM users
         WHERE id = ${owner}::uuid
         FOR UPDATE
       `;
-      if (actor[0]?.status !== UserStatus.ACTIVE)
-        throw new ShipmentError("UNAUTHORIZED");
-      return fn(tx);
-    });
+        if (actor[0]?.status !== UserStatus.ACTIVE)
+          throw new ShipmentError("UNAUTHORIZED");
+        return fn(tx);
+      },
+      search ? { timeout: 8000 } : undefined,
+    );
   }
   async assignCustomer(
     owner: string,
@@ -313,26 +326,31 @@ export class ShipmentAdapter
       };
     });
   }
-  async list(owner: string, q: ShipmentQuery) {
-    return this.transaction(owner, async (tx) => {
-      const base = Prisma.sql`
+  search(owner: string, q: ShipmentSearchQuery) {
+    const attributes = shipmentSearchAttributes(q.filters);
+    return this.transaction(
+      owner,
+      async (tx) => {
+        const base = Prisma.sql`
         s.sync_hidden_at IS NULL
         AND s.owner_user_id = ${owner}::uuid
         ${shipmentCustomerFilter(q.customerId)}
-        ${shipmentSearch(q)}
+        ${shipmentSearch(q, owner)}
+        ${shipmentLinkFilter(q.hasCustomer)}
+        ${shipmentAdvancedFilters(q.filters)}
       `;
-      const stageScope = q.stage
-        ? Prisma.sql`
+        const where = q.stage
+          ? Prisma.sql`
             ${base}
             AND s.logistics_stage = ${q.stage}
           `
-        : base;
-      const where = Prisma.sql`${stageScope} ${shipmentLinkFilter(q.hasCustomer)}`;
-      const shipments = await tx.$queryRaw<RootSummary[]>(
-        Prisma.sql`
+          : base;
+        const shipments = await tx.$queryRaw<RootSummary[]>(
+          Prisma.sql`
           SELECT ${summary}
           FROM shipments s
           ${customerJoin}
+          ${attributes}
           WHERE ${where}
           ORDER BY
             s.created_at DESC,
@@ -340,30 +358,31 @@ export class ShipmentAdapter
           LIMIT ${q.pageSize}
           OFFSET ${(q.page - 1) * q.pageSize}
         `,
-      );
-      const counts = await tx.$queryRaw<
-        { stage: LogisticsStageCode; count: number }[]
-      >(
-        Prisma.sql`
+        );
+        const counts = await tx.$queryRaw<
+          { stage: LogisticsStageCode; count: number }[]
+        >(
+          Prisma.sql`
           SELECT
             s.logistics_stage AS stage,
             count(*)::int AS count
           FROM shipments s
+          ${attributes}
           WHERE ${base}
           GROUP BY s.logistics_stage
         `,
-      );
-      let serviceRows: (ShipmentServiceView & { shipmentId: string })[] = [];
-      let chargeRows: ChargeGroup[] = [],
-        milestoneRows: MilestoneGroup[] = [];
-      let itemRows: {
-        shipmentId: string;
-        firstName: string;
-        lineCount: number;
-      }[] = [];
-      if (shipments.length) {
-        const ids = shipments.map((row) => row.id);
-        serviceRows = await tx.$queryRaw<typeof serviceRows>`
+        );
+        let serviceRows: (ShipmentServiceView & { shipmentId: string })[] = [];
+        let chargeRows: ChargeGroup[] = [],
+          milestoneRows: MilestoneGroup[] = [];
+        let itemRows: {
+          shipmentId: string;
+          firstName: string;
+          lineCount: number;
+        }[] = [];
+        if (shipments.length) {
+          const ids = shipments.map((row) => row.id);
+          serviceRows = await tx.$queryRaw<typeof serviceRows>`
           SELECT
             shipment_id AS "shipmentId",
             service_code AS "serviceCode",
@@ -371,7 +390,7 @@ export class ShipmentAdapter
           FROM shipment_services
           WHERE shipment_id = ANY(${ids}::uuid[])
         `;
-        chargeRows = await tx.$queryRaw<ChargeGroup[]>`
+          chargeRows = await tx.$queryRaw<ChargeGroup[]>`
           SELECT
             shipment_id AS "shipmentId",
             charge_code AS "chargeCode",
@@ -384,7 +403,7 @@ export class ShipmentAdapter
             shipment_id,
             charge_code
         `;
-        milestoneRows = await tx.$queryRaw<MilestoneGroup[]>`
+          milestoneRows = await tx.$queryRaw<MilestoneGroup[]>`
           SELECT
             shipment_id AS "shipmentId",
             milestone_code AS "milestoneCode",
@@ -393,7 +412,7 @@ export class ShipmentAdapter
           FROM shipment_milestones
           WHERE shipment_id = ANY(${ids}::uuid[])
         `;
-        itemRows = await tx.$queryRaw<typeof itemRows>`
+          itemRows = await tx.$queryRaw<typeof itemRows>`
           WITH grouped AS (
             SELECT
               shipment_id,
@@ -412,47 +431,44 @@ export class ShipmentAdapter
             ON i.shipment_id = g.shipment_id
             AND i.line_no = g.first_line
         `;
-      }
-      const servicesById = groupByShipment(serviceRows);
-      const chargesById = groupByShipment(chargeRows),
-        milestonesById = groupByShipment(milestoneRows);
-      const itemsById = new Map(
-        itemRows.map((row) => [
-          row.shipmentId,
-          { firstName: row.firstName, lineCount: row.lineCount },
-        ]),
-      );
-      const projected = shipments.map((row) => ({
-        ...rootProjection(row),
-        serviceSummary: serviceSummary(servicesById.get(row.id) ?? []),
-        chargeSummary: chargeSummary(chargesById.get(row.id) ?? []),
-        milestoneSummary: milestoneSummary(milestonesById.get(row.id) ?? []),
-        itemSummary: itemsById.get(row.id) ?? { firstName: null, lineCount: 0 },
-      }));
-      const byStage = Object.fromEntries(
-        Object.values(LogisticsStage).map((s) => [s, 0]),
-      ) as Record<LogisticsStageCode, number>;
-      let total = 0;
-      for (const row of counts) {
-        byStage[row.stage] = row.count;
-        total += row.count;
-      }
-      let filteredTotal = q.stage ? byStage[q.stage] : total;
-      if (q.hasCustomer !== undefined) {
-        const [count] = await tx.$queryRaw<{ total: number }[]>`
-          SELECT count(*)::int AS total
-          FROM shipments s
-          WHERE ${where}
-        `;
-        filteredTotal = count.total;
-      }
-      return {
-        shipments: projected,
-        pagination: pagination(q, filteredTotal),
-        stats: { total, byStage, claims: null },
-        claimFilterAvailable: false as const,
-      };
-    });
+        }
+        const servicesById = groupByShipment(serviceRows);
+        const chargesById = groupByShipment(chargeRows),
+          milestonesById = groupByShipment(milestoneRows);
+        const itemsById = new Map(
+          itemRows.map((row) => [
+            row.shipmentId,
+            { firstName: row.firstName, lineCount: row.lineCount },
+          ]),
+        );
+        const projected = shipments.map((row) => ({
+          ...rootProjection(row),
+          serviceSummary: serviceSummary(servicesById.get(row.id) ?? []),
+          chargeSummary: chargeSummary(chargesById.get(row.id) ?? []),
+          milestoneSummary: milestoneSummary(milestonesById.get(row.id) ?? []),
+          itemSummary: itemsById.get(row.id) ?? {
+            firstName: null,
+            lineCount: 0,
+          },
+        }));
+        const byStage = Object.fromEntries(
+          Object.values(LogisticsStage).map((s) => [s, 0]),
+        ) as Record<LogisticsStageCode, number>;
+        let total = 0;
+        for (const row of counts) {
+          byStage[row.stage] = row.count;
+          total += row.count;
+        }
+        const filteredTotal = q.stage ? byStage[q.stage] : total;
+        return {
+          shipments: projected,
+          pagination: pagination(q, filteredTotal),
+          stats: { total, byStage, claims: null },
+          claimFilterAvailable: false as const,
+        };
+      },
+      true,
+    );
   }
   async get(owner: string, id: string) {
     return this.transaction(owner, async (tx) => {
@@ -570,7 +586,7 @@ export class ShipmentAdapter
       };
     });
   }
-  async history(owner: string, id: string, q: ShipmentQuery) {
+  async history(owner: string, id: string, q: ShipmentPageQuery) {
     return this.transaction(owner, async (tx) => {
       const root = await tx.$queryRaw<{ id: string }[]>`
         SELECT id

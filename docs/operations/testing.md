@@ -2453,3 +2453,19 @@ M3 artifact. The restricted-role PostgreSQL integration uses real HTTP and
 checks exact Customer filters, hidden/foreign exclusion, pagination, count
 semantics and literal search. Inventory, reuse and result actions use
 synthetic fixture evidence.
+
+## Advanced Shipment Search verification
+
+Build the API, then run the Shipment integration suite with the existing
+disposable PostgreSQL setup and separately provisioned runtime role. The suite
+checks actual HTTP status, exact Shipment IDs, hidden and foreign isolation,
+stats, provider parser parity, date boundaries, and the retired GET route.
+The authenticated Chromium checks in `scripts/retail-browser-checks.mjs`
+exercise the POST request body, the Retail list, and the Sharing configuration
+entry points on Retail and Customers with genuine scoped data.
+
+Set `NEXORA_097_SEARCH_BENCHMARK=1` when running the Shipment integration suite
+to seed 10,000 visible and hidden Shipment roots for one synthetic owner and a
+further 1,000 roots for another. The fixture records warm p50/p95 over 20 samples
+per workload, EXPLAIN with buffer counts, test-visible actor-lock waits, and
+recovery after a lock timeout. The benchmark requires a disposable database.

@@ -169,6 +169,62 @@ test("Workspace read policy runs through the production SDK and native HTTP", as
     );
 
     await t.test(
+      "Shipment POST Search keeps the Workspace read deadline",
+      async () => {
+        const caller = new globalThis.AbortController();
+        const fallback = setTimeout(() => caller.abort(), 1400);
+        try {
+          await assert.rejects(
+            client.POST(
+              "/api/shipments/search",
+              options("headers", {
+                body: { page: 1, pageSize: 20 },
+                signal: caller.signal,
+              }),
+            ),
+            timeout,
+          );
+          assert.equal(caller.signal.aborted, false);
+          assert.equal(budgets.at(-1), 30_000);
+          assert.equal(network.at(-1).url, "/api/shipments/search");
+        } finally {
+          globalThis.clearTimeout(fallback);
+          caller.abort();
+        }
+      },
+    );
+
+    await t.test(
+      "the Shipment POST read policy is limited to the browser origin",
+      async () => {
+        const descriptor = Object.getOwnPropertyDescriptor(
+          globalThis,
+          "location",
+        );
+        Object.defineProperty(globalThis, "location", {
+          configurable: true,
+          value: new URL("https://workspace.invalid"),
+        });
+        try {
+          const count = budgets.length;
+          const result = await client.POST(
+            "/api/shipments/search",
+            options("cross-origin", {
+              body: { page: 1 },
+            }),
+          );
+          assert.equal(result.response.status, 200);
+          assert.equal(budgets.length, count);
+          assert.equal(calls.at(-1).init, undefined);
+        } finally {
+          if (descriptor)
+            Object.defineProperty(globalThis, "location", descriptor);
+          else delete globalThis.location;
+        }
+      },
+    );
+
+    await t.test(
       "mutations and default Base SDK never request a deadline",
       async () => {
         const count = budgets.length;
@@ -212,7 +268,9 @@ test("Workspace read policy runs through the production SDK and native HTTP", as
           1,
         );
         assert.equal(
-          network.filter((entry) => entry.mode === "headers").length,
+          network.filter(
+            (entry) => entry.mode === "headers" && entry.method === "GET",
+          ).length,
           1,
         );
       },
