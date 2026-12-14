@@ -126,19 +126,24 @@ function httpFailureDiagnostic(error: unknown): {
 
 function shipmentSearchBodyError(
   error: unknown,
-  req: Request,
+  request: () => Request,
 ): number | undefined {
   if (
-    req.method !== "POST" ||
-    req.path.replace(/\/$/, "") !== "/api/shipments/search" ||
     typeof error !== "object" ||
     error === null ||
-    !("type" in error)
+    !("type" in error) ||
+    (error.type !== "entity.too.large" && error.type !== "entity.parse.failed")
   )
     return undefined;
-  if (error.type === "entity.too.large") return HttpStatus.PAYLOAD_TOO_LARGE;
-  if (error.type === "entity.parse.failed") return HttpStatus.BAD_REQUEST;
-  return undefined;
+  const req = request();
+  if (
+    req.method !== "POST" ||
+    req.path.replace(/\/$/, "") !== "/api/shipments/search"
+  )
+    return undefined;
+  return error.type === "entity.too.large"
+    ? HttpStatus.PAYLOAD_TOO_LARGE
+    : HttpStatus.BAD_REQUEST;
 }
 
 @Catch()
@@ -146,8 +151,7 @@ class ErrorFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const context = host.switchToHttp();
     const res = context.getResponse<Response>();
-    const searchBodyStatus = shipmentSearchBodyError(
-      error,
+    const searchBodyStatus = shipmentSearchBodyError(error, () =>
       context.getRequest<Request>(),
     );
     const status =
