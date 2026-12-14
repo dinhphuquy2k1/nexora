@@ -128,12 +128,15 @@ function shipmentSearchBodyError(
   error: unknown,
   request: () => Request,
 ): number | undefined {
-  if (
-    typeof error !== "object" ||
-    error === null ||
-    !("type" in error) ||
-    (error.type !== "entity.too.large" && error.type !== "entity.parse.failed")
-  )
+  if (typeof error !== "object" || error === null) return undefined;
+  let type: unknown;
+  try {
+    type = Object.getOwnPropertyDescriptor(error, "type")?.value;
+  } catch {
+    // The parser sets a plain own property. Other throwables may be proxies.
+    return undefined;
+  }
+  if (type !== "entity.too.large" && type !== "entity.parse.failed")
     return undefined;
   const req = request();
   if (
@@ -141,7 +144,7 @@ function shipmentSearchBodyError(
     req.path.replace(/\/$/, "") !== "/api/shipments/search"
   )
     return undefined;
-  return error.type === "entity.too.large"
+  return type === "entity.too.large"
     ? HttpStatus.PAYLOAD_TOO_LARGE
     : HttpStatus.BAD_REQUEST;
 }

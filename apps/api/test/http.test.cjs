@@ -272,6 +272,17 @@ test("unexpected 500 logs only allowlisted database codes and request identity",
       ],
     ],
   );
+  const unreadableBodyType = Object.defineProperty(
+    new Error("private"),
+    "type",
+    {
+      get() {
+        assert.fail("error handling must not read arbitrary type accessors");
+      },
+    },
+  );
+  assert.doesNotThrow(() => filter.catch(unreadableBodyType, host));
+  assert.equal(body.code, "INTERNAL_ERROR");
   diagnostic.mock.resetCalls();
 
   const invalid = Object.assign(new Error("private message"), {
