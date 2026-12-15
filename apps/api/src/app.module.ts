@@ -1,3 +1,7 @@
+import { FilterPreferencePort } from "./filter-preference/application/filter-preference.port";
+import { FilterPreferenceService } from "./filter-preference/application/filter-preference.service";
+import { FilterPreferenceAdapter } from "./filter-preference/infrastructure/filter-preference.adapter";
+import { FilterPreferenceController } from "./filter-preference/presentation/filter-preference.controller";
 import { ShipmentWritePort } from "./shipment/application/shipment-write.port";
 import { ShipmentController } from "./shipment/presentation/shipment.controller";
 import { ShipmentService } from "./shipment/application/shipment.service";
@@ -61,8 +65,16 @@ export const CONFIG = "CONFIG";
     AuthController,
     UserManagementController,
     SetupPasswordController,
+    FilterPreferenceController,
   ],
   providers: [
+    {
+      provide: FilterPreferencePort,
+      inject: [CONFIG],
+      useFactory: (c: ReturnType<typeof loadConfig>) =>
+        new FilterPreferenceAdapter(c.DATABASE_URL),
+    },
+    FilterPreferenceService,
     {
       provide: ShipmentReadPort,
       inject: [CONFIG],

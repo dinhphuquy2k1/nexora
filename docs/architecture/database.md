@@ -596,3 +596,20 @@ ACL reset revokes stale grants before reapplying the permitted columns.
 The Worker retains provider and visibility authority. It cannot insert or
 update Customer linkage or updater attribution. Assignment uses the existing
 foreign key and an owner-scoped lock on both the Customer and Shipment roots.
+
+## Saved Filter Preferences
+
+Migration `20261215000000_saved_filter_preferences` adds
+`user_filter_preferences`. It has DB-generated UUIDs, an owner FK with
+`ON DELETE CASCADE`, a closed `retail` feature check, bounded nonblank name,
+positive version/revision, and an object JSONB configuration. The owner,
+feature, updated timestamp descending and ID descending form the list index.
+Updates leave the ID, owner, feature, version and creation time unchanged.
+
+The canonical provisioner grants `nexora_app` SELECT and DELETE, INSERT on
+owner/feature/name/configuration, and UPDATE on name/configuration/revision/
+updated timestamp. Worker and PUBLIC have no table permissions. Repeat
+provisioning revokes stale table and column grants. Deploy by running the
+forward migration before runtime-role provisioning. The deployment does not
+backfill preference rows or change existing data, and the rollback boundary
+uses the matching application/runtime revision.

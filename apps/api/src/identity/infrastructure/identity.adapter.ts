@@ -136,7 +136,25 @@ export class IdentityDatabaseAdapter implements IdentityPort {
   }
 
   async deleteSessionByTokenHash(tokenHash: string): Promise<void> {
-    await this.client.session.deleteMany({ where: { tokenHash } });
+    await this.client.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT set_config('lock_timeout', '3s', true)`;
+        // Order exact-session logout with owner-scoped writes that recheck the session.
+        await tx.$queryRaw`
+        SELECT u.id
+        FROM users u
+        WHERE EXISTS (
+          SELECT 1
+          FROM sessions s
+          WHERE s.user_id = u.id
+            AND s.token_hash = ${tokenHash}
+        )
+        FOR UPDATE OF u
+      `;
+        await tx.session.deleteMany({ where: { tokenHash } });
+      },
+      { timeout: 8000 },
+    );
   }
 
   async deleteExpiredSessions(): Promise<number> {

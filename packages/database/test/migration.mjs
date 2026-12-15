@@ -1060,6 +1060,81 @@ try {
     assert.deepEqual(f.proconfig, ["search_path=pg_catalog"]);
     assert.equal(f.exposed, false);
   }
+  step = "SAVED_FILTER_PREFERENCE_UPGRADE";
+  const preferenceMigration = "20261215000000_saved_filter_preferences";
+  const snapshotTables = await db.$queryRaw`
+    SELECT tablename FROM pg_tables
+    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
+    ORDER BY tablename
+  `;
+  const snapshotBeforePreferences = async () =>
+    Promise.all(
+      snapshotTables.map(async ({ tablename }) => {
+        assert.match(tablename, /^[a-z_]+$/);
+        return db.$queryRawUnsafe(
+          `SELECT to_jsonb(t) AS row FROM public."${tablename}" t ORDER BY to_jsonb(t)::text`,
+        );
+      }),
+    );
+  const beforePreferences = await snapshotBeforePreferences();
+  await cp(
+    resolve("prisma/migrations", preferenceMigration),
+    join(work, "prisma/migrations", preferenceMigration),
+    { recursive: true },
+  );
+  command(url.toString(), config, ["migrate", "deploy"]);
+  assert.deepEqual(await snapshotBeforePreferences(), beforePreferences);
+  assert.equal(await db.userFilterPreference.count(), 0);
+  const [filterIndex] = await db.$queryRaw`
+    SELECT indexdef FROM pg_indexes
+    WHERE indexname = 'idx_filter_preferences_owner_feature_updated'
+  `;
+  assert.match(
+    filterIndex.indexdef,
+    /\(user_id, feature_key, updated_at DESC, id DESC\)/,
+  );
+  const filterOwner = await db.user.create({
+    data: { username: "preference-migration-fixture", role: "OPERATOR" },
+  });
+  const input = {
+    userId: filterOwner.id,
+    featureKey: "retail",
+    name: "Today",
+    configuration: {
+      filters: [
+        { field: "originReceivedAt", operator: "preset", value: "today" },
+      ],
+    },
+  };
+  const filter = await db.userFilterPreference.create({ data: input });
+  assert.equal(filter.revision, 1);
+  assert.equal(filter.schemaVersion, 1);
+  assert.notEqual(
+    (await db.userFilterPreference.create({ data: input })).id,
+    filter.id,
+  );
+  for (const changed of [
+    { userId: randomUUID() },
+    { featureKey: "wholesale" },
+    { name: " " },
+    { name: "\t" },
+    { name: "\n" },
+    { name: "\u00a0" },
+    { name: "leading space\u3000" },
+    { name: "a".repeat(101) },
+    { schemaVersion: 0 },
+    { revision: 0 },
+    { configuration: [] },
+  ])
+    await assert.rejects(
+      db.userFilterPreference.create({ data: { ...input, ...changed } }),
+    );
+  await assert.rejects(
+    db.$executeRaw`UPDATE user_filter_preferences SET updated_at = 'infinity' WHERE id = ${filter.id}::uuid`,
+  );
+  await db.user.delete({ where: { id: filterOwner.id } });
+  assert.equal(await db.userFilterPreference.count(), 0);
+
   step = "REPEAT_AND_DRIFT";
   const sessionsBeforeRepeat = await db.session.findMany({
     orderBy: { id: "asc" },

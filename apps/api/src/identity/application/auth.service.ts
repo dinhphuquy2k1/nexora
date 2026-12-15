@@ -187,6 +187,12 @@ export class AuthService {
   }
 
   async validateSession(token: string): Promise<UserSummary | null> {
+    return (await this.authenticateSession(token))?.user ?? null;
+  }
+
+  async authenticateSession(
+    token: string,
+  ): Promise<{ user: UserSummary; sessionId: string } | null> {
     if (!token || typeof token !== "string" || token.length !== 64) {
       return null;
     }
@@ -204,7 +210,7 @@ export class AuthService {
       return null;
     }
 
-    return result.user;
+    return { user: result.user, sessionId: result.session.id };
   }
 
   async logout(token: string): Promise<void> {

@@ -116,7 +116,7 @@ try {
     await legacy.connect();
     try {
       await legacy.query(
-        "GRANT DELETE ON provider_source_records TO nexora_app",
+        "GRANT DELETE ON provider_source_records TO nexora_app; GRANT UPDATE(user_id) ON user_filter_preferences TO nexora_app",
       );
     } finally {
       await legacy.end();
@@ -150,6 +150,16 @@ try {
         "rolbypassrls",
       ])
         assert.equal(flags[key], false);
+      for (const sql of [
+        "SELECT id FROM user_filter_preferences",
+        "INSERT INTO user_filter_preferences (name) VALUES ('forbidden')",
+        "UPDATE user_filter_preferences SET name='forbidden'",
+        "DELETE FROM user_filter_preferences",
+      ])
+        await assert.rejects(
+          worker.query(sql),
+          (error) => error.code === "42501",
+        );
       await worker.query("SELECT id FROM sync_jobs LIMIT 1");
       // Direct PostgreSQL row-locking SELECT itself requires UPDATE; worker has none.
       await assert.rejects(

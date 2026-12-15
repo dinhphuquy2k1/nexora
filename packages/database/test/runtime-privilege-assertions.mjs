@@ -62,7 +62,54 @@ export async function assertRuntimePrivileges(adminUrl, password) {
       assert.equal(grants.allowed, true);
       assert.equal(grants.broad, false);
     }
+    const owner = randomUUID();
+    await admin.query(
+      "INSERT INTO users(id, username, role, updated_at) VALUES($1::uuid, $1::uuid::text, 'OPERATOR', now())",
+      [owner],
+    );
+    const {
+      rows: [preference],
+    } = await db.query(
+      `
+      INSERT INTO user_filter_preferences (user_id, feature_key, name, configuration)
+      VALUES ($1, 'retail', 'Synthetic preference', '{}') RETURNING id, revision
+    `,
+      [owner],
+    );
+    assert.equal(preference.revision, 1);
+    const changed = await db.query(
+      `
+      UPDATE user_filter_preferences
+      SET name = 'Renamed', configuration = '{"q":"example"}', revision = revision + 1, updated_at = now()
+      WHERE id = $1
+      RETURNING revision
+    `,
+      [preference.id],
+    );
+    assert.equal(changed.rows[0].revision, 2);
+    const publicAcl = await admin.query(`
+      SELECT count(*)::int AS entries
+      FROM pg_class c
+      CROSS JOIN LATERAL aclexplode(c.relacl) AS a
+      WHERE c.oid = 'user_filter_preferences'::regclass AND a.grantee = 0
+    `);
+    assert.equal(publicAcl.rows[0].entries, 0);
+    assert.equal(
+      (
+        await db.query("DELETE FROM user_filter_preferences WHERE id = $1", [
+          preference.id,
+        ])
+      ).rowCount,
+      1,
+    );
     const denied = [
+      "UPDATE user_filter_preferences SET id=gen_random_uuid()",
+      "UPDATE user_filter_preferences SET user_id=gen_random_uuid()",
+      "UPDATE user_filter_preferences SET feature_key='retail'",
+      "UPDATE user_filter_preferences SET created_at=now()",
+      "UPDATE user_filter_preferences SET schema_version=2",
+      "INSERT INTO user_filter_preferences (id) VALUES (gen_random_uuid())",
+      "TRUNCATE user_filter_preferences",
       "UPDATE user_mfa SET nonce='forbidden'",
       "UPDATE mfa_challenges SET token_hash='forbidden'",
       "UPDATE mfa_recovery_codes SET code_hash='forbidden'",

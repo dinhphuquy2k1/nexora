@@ -36,6 +36,7 @@ model User {
   mfa UserMfa?
   mfaChallenges MfaChallenge[]
   sessions   Session[]
+  filterPreferences UserFilterPreference[]
   setupTokens OperatorSetupToken[] @relation("setup_target")
   issuedSetupTokens OperatorSetupToken[] @relation("setup_issuer")
 
@@ -76,6 +77,22 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+model UserFilterPreference {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  featureKey String @map("feature_key") @db.VarChar(16)
+  name String @db.VarChar(100)
+  schemaVersion Int @default(1) @map("schema_version")
+  configuration Json @db.JsonB
+  revision Int @default(1)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId, featureKey, updatedAt(sort: Desc), id(sort: Desc)], map: "idx_filter_preferences_owner_feature_updated")
+  @@map("user_filter_preferences")
 }
 
 model CarrierConnection {

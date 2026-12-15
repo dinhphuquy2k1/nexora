@@ -124,7 +124,7 @@ function httpFailureDiagnostic(error: unknown): {
   return { errorCode: "UNKNOWN_ERROR" };
 }
 
-function shipmentSearchBodyError(
+function boundedJsonBodyError(
   error: unknown,
   request: () => Request,
 ): number | undefined {
@@ -139,11 +139,12 @@ function shipmentSearchBodyError(
   if (type !== "entity.too.large" && type !== "entity.parse.failed")
     return undefined;
   const req = request();
-  if (
-    req.method !== "POST" ||
-    req.path.replace(/\/$/, "") !== "/api/shipments/search"
-  )
-    return undefined;
+  const path = req.path.replace(/\/$/, "");
+  const limitedRoute =
+    (req.method === "POST" &&
+      ["/api/shipments/search", "/api/filter-preferences"].includes(path)) ||
+    (req.method === "PUT" && /^\/api\/filter-preferences\/[^/]+$/.test(path));
+  if (!limitedRoute) return undefined;
   return type === "entity.too.large"
     ? HttpStatus.PAYLOAD_TOO_LARGE
     : HttpStatus.BAD_REQUEST;
@@ -154,11 +155,11 @@ class ErrorFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const context = host.switchToHttp();
     const res = context.getResponse<Response>();
-    const searchBodyStatus = shipmentSearchBodyError(error, () =>
+    const boundedBodyStatus = boundedJsonBodyError(error, () =>
       context.getRequest<Request>(),
     );
     const status =
-      searchBodyStatus ??
+      boundedBodyStatus ??
       (error instanceof HttpException
         ? error.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR);
@@ -170,7 +171,7 @@ class ErrorFilter implements ExceptionFilter {
         : null;
 
     const defaults =
-      searchBodyStatus === HttpStatus.PAYLOAD_TOO_LARGE
+      boundedBodyStatus === HttpStatus.PAYLOAD_TOO_LARGE
         ? {
             code: "PAYLOAD_TOO_LARGE",
             message: "Dữ liệu yêu cầu vượt quá giới hạn",

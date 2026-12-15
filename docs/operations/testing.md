@@ -2479,3 +2479,15 @@ build the base revision in an isolated checkout and set
 runs both revisions on the same synthetic database and asserts equal IDs,
 pagination and stats for equivalent workloads. Candidate p95 budgets are
 engineering thresholds, with no owner-approved SLA.
+
+## Saved Filter Preferences verification
+
+The authenticated `shipment-integration.test.cjs` suite includes the saved
+preference fixture on the signed disposable PostgreSQL runtime. It checks
+exact owner selection, revisions, held owner locks, session invalidation,
+strict wire round trip to Search and stored data failures. DB-dependent text
+validation runs against the same PostgreSQL expressions as Search. The suite
+uses the existing restricted-role launcher. The migration suite verifies a
+forward upgrade with authentic prior migrations. Provisioning tests repeat
+grants, check denied writes and exercise worker denial. The disposable data
+smoke includes a preference with a dynamic preset across restart/down-up.

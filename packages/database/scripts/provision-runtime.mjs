@@ -50,6 +50,7 @@ export const RUNTIME_GRANTS = {
   mfa_challenges: ["SELECT", "INSERT", "DELETE"],
   mfa_recovery_codes: ["SELECT", "INSERT"],
   sessions: ["SELECT", "INSERT", "DELETE"],
+  user_filter_preferences: ["SELECT", "DELETE"],
   operator_setup_tokens: ["SELECT", "INSERT", "UPDATE"],
   carrier_connections: ["SELECT", "INSERT", "UPDATE", "DELETE"],
   carrier_connection_secrets: ["SELECT", "INSERT", "UPDATE", "DELETE"],
@@ -240,6 +241,9 @@ export async function provisionRuntime(adminUrl, password, options = {}) {
       if (role === RUNTIME_ROLE) {
         await db.query(
           `GRANT UPDATE(customer_id,updated_by_user_id,updated_at) ON public.shipments TO ${role}`,
+        );
+        await db.query(
+          `GRANT INSERT(user_id,feature_key,name,configuration), UPDATE(name,configuration,revision,updated_at) ON public.user_filter_preferences TO ${role}`,
         );
         await db.query(
           `GRANT USAGE ON SEQUENCE public.customer_code_seq TO ${role}; REVOKE ALL ON FUNCTION public.next_customer_code() FROM PUBLIC,${role}; GRANT EXECUTE ON FUNCTION public.next_customer_code() TO ${role}`,

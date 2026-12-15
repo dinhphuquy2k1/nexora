@@ -2614,6 +2614,442 @@
           "Authentication"
         ]
       }
+    },
+    "/api/filter-preferences": {
+      "post": {
+        "operationId": "FilterPreferenceController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFilterPreferenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterPreferenceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Filter Preferences"
+        ]
+      },
+      "get": {
+        "operationId": "FilterPreferenceController_list",
+        "parameters": [
+          {
+            "name": "feature",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "retail"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 2147483647,
+              "default": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterPreferencePageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Filter Preferences"
+        ]
+      }
+    },
+    "/api/filter-preferences/{id}": {
+      "get": {
+        "operationId": "FilterPreferenceController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterPreferenceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Filter Preferences"
+        ]
+      },
+      "put": {
+        "operationId": "FilterPreferenceController_replace",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceFilterPreferenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilterPreferenceResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Filter Preferences"
+        ]
+      },
+      "delete": {
+        "operationId": "FilterPreferenceController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "expectedRevision",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 2147483647,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Filter Preferences"
+        ]
+      }
     }
   },
   "info": {
@@ -5741,6 +6177,1756 @@
         },
         "required": [
           "success"
+        ]
+      },
+      "CreateFilterPreferenceDto": {
+        "type": "object",
+        "properties": {
+          "feature": {
+            "type": "string",
+            "enum": [
+              "retail"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "description": "Trimmed nonblank name. Duplicate names are allowed."
+          },
+          "configuration": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "q": {
+                "type": "string",
+                "maxLength": 256,
+                "description": "Up to 256 UTF-16 code units."
+              },
+              "quickFilter": {
+                "type": "string",
+                "enum": [
+                  "linked",
+                  "unlinked"
+                ]
+              },
+              "filters": {
+                "type": "array",
+                "maxItems": 24,
+                "description": "At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "trackingCode",
+                            "productName"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "contains",
+                            "notContains",
+                            "eq",
+                            "neq",
+                            "startsWith",
+                            "endsWith"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Filter text uses at most 200 UTF-16 code units."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "trackingCode"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Filter text uses at most 200 UTF-16 code units."
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "productName"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "isPresent"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "logisticsStage"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "TO_ORIGIN_WAREHOUSE",
+                              "AT_ORIGIN_WAREHOUSE",
+                              "TO_DEST_WAREHOUSE",
+                              "AT_DEST_WAREHOUSE",
+                              "DELIVERED",
+                              "UNKNOWN"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "customerId"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "hasCustomer"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq"
+                          ]
+                        },
+                        "value": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "before",
+                            "after",
+                            "from",
+                            "until"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "format": "date"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "string",
+                            "format": "date"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt",
+                            "weightKg",
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "isPresent",
+                            "isMissing"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "preset"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "enum": [
+                            "today",
+                            "yesterday",
+                            "last7Days",
+                            "last30Days",
+                            "thisWeek",
+                            "lastWeek",
+                            "thisMonth",
+                            "lastMonth"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "weightKg"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                          "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "weightKg"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                            "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte"
+                          ]
+                        },
+                        "value": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "amount",
+                            "currency",
+                            "unit"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "kg"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "min",
+                            "max",
+                            "currency",
+                            "unit"
+                          ],
+                          "properties": {
+                            "min": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "max": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "kg"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Shipment Search wire criteria. All fields are optional and date presets are stored as codes."
+          }
+        },
+        "description": "Strict request. Unknown properties are rejected.",
+        "required": [
+          "feature",
+          "name",
+          "configuration"
+        ]
+      },
+      "FilterPreferenceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "feature": {
+            "type": "string",
+            "enum": [
+              "retail"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "description": "Trimmed nonblank name. Duplicate names are allowed."
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "configuration": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "q": {
+                "type": "string",
+                "maxLength": 256,
+                "description": "Up to 256 UTF-16 code units."
+              },
+              "quickFilter": {
+                "type": "string",
+                "enum": [
+                  "linked",
+                  "unlinked"
+                ]
+              },
+              "filters": {
+                "type": "array",
+                "maxItems": 24,
+                "description": "At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "trackingCode",
+                            "productName"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "contains",
+                            "notContains",
+                            "eq",
+                            "neq",
+                            "startsWith",
+                            "endsWith"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Filter text uses at most 200 UTF-16 code units."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "trackingCode"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Filter text uses at most 200 UTF-16 code units."
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "productName"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "isPresent"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "logisticsStage"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "TO_ORIGIN_WAREHOUSE",
+                              "AT_ORIGIN_WAREHOUSE",
+                              "TO_DEST_WAREHOUSE",
+                              "AT_DEST_WAREHOUSE",
+                              "DELIVERED",
+                              "UNKNOWN"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "customerId"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "hasCustomer"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq"
+                          ]
+                        },
+                        "value": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "before",
+                            "after",
+                            "from",
+                            "until"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "format": "date"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "string",
+                            "format": "date"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt",
+                            "weightKg",
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "isPresent",
+                            "isMissing"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "preset"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "enum": [
+                            "today",
+                            "yesterday",
+                            "last7Days",
+                            "last30Days",
+                            "thisWeek",
+                            "lastWeek",
+                            "thisMonth",
+                            "lastMonth"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "weightKg"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                          "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "weightKg"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                            "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte"
+                          ]
+                        },
+                        "value": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "amount",
+                            "currency",
+                            "unit"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "kg"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "min",
+                            "max",
+                            "currency",
+                            "unit"
+                          ],
+                          "properties": {
+                            "min": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "max": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "kg"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Shipment Search wire criteria. All fields are optional and date presets are stored as codes."
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "feature",
+          "name",
+          "schemaVersion",
+          "configuration",
+          "revision",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "FilterPreferenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "preference": {
+            "$ref": "#/components/schemas/FilterPreferenceDto"
+          }
+        },
+        "required": [
+          "preference"
+        ]
+      },
+      "FilterPreferencePageDto": {
+        "type": "object",
+        "properties": {
+          "preferences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterPreferenceDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/ShipmentPaginationDto"
+          }
+        },
+        "required": [
+          "preferences",
+          "pagination"
+        ]
+      },
+      "ReplaceFilterPreferenceDto": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "description": "Trimmed nonblank name. Duplicate names are allowed."
+          },
+          "configuration": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "q": {
+                "type": "string",
+                "maxLength": 256,
+                "description": "Up to 256 UTF-16 code units."
+              },
+              "quickFilter": {
+                "type": "string",
+                "enum": [
+                  "linked",
+                  "unlinked"
+                ]
+              },
+              "filters": {
+                "type": "array",
+                "maxItems": 24,
+                "description": "At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "trackingCode",
+                            "productName"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "contains",
+                            "notContains",
+                            "eq",
+                            "neq",
+                            "startsWith",
+                            "endsWith"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "description": "Filter text uses at most 200 UTF-16 code units."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "trackingCode"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Filter text uses at most 200 UTF-16 code units."
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "productName"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "isPresent"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "logisticsStage"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "TO_ORIGIN_WAREHOUSE",
+                              "AT_ORIGIN_WAREHOUSE",
+                              "TO_DEST_WAREHOUSE",
+                              "AT_DEST_WAREHOUSE",
+                              "DELIVERED",
+                              "UNKNOWN"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "customerId"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "in",
+                            "notIn"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 300,
+                          "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "hasCustomer"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq"
+                          ]
+                        },
+                        "value": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "before",
+                            "after",
+                            "from",
+                            "until"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "format": "date"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "string",
+                            "format": "date"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt",
+                            "weightKg",
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "isPresent",
+                            "isMissing"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "originReceivedAt",
+                            "originDispatchedAt",
+                            "destReceivedAt",
+                            "destDispatchedAt",
+                            "providerCreatedAt",
+                            "lastSyncedAt"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "preset"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "enum": [
+                            "today",
+                            "yesterday",
+                            "last7Days",
+                            "last30Days",
+                            "thisWeek",
+                            "lastWeek",
+                            "thisMonth",
+                            "lastMonth"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "weightKg"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                          "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "weightKg"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                            "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte"
+                          ]
+                        },
+                        "value": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "amount",
+                            "currency",
+                            "unit"
+                          ],
+                          "properties": {
+                            "amount": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "kg"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "properties": {
+                        "field": {
+                          "type": "string",
+                          "enum": [
+                            "freightUnitPrice"
+                          ]
+                        },
+                        "operator": {
+                          "type": "string",
+                          "enum": [
+                            "between"
+                          ]
+                        },
+                        "value": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "min",
+                            "max",
+                            "currency",
+                            "unit"
+                          ],
+                          "properties": {
+                            "min": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "max": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                              "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "enum": [
+                                "kg"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Shipment Search wire criteria. All fields are optional and date presets are stored as codes."
+          }
+        },
+        "description": "Full replacement. Unknown properties are rejected.",
+        "required": [
+          "expectedRevision",
+          "name",
+          "configuration"
         ]
       }
     }
