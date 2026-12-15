@@ -1,9 +1,13 @@
 const assert = require("node:assert/strict");
+const { createRequire } = require("node:module");
+const { join } = require("node:path");
 const { randomBytes } = require("node:crypto");
 const { cpus, totalmem } = require("node:os");
 const { performance } = require("node:perf_hooks");
+const { URLSearchParams } = require("node:url");
 const { setTimeout: delay } = require("node:timers/promises");
 const { Prisma } = require("@nexora/database");
+const { loginWithMfa } = require("../../test/helpers/mfa-fixture.cjs");
 const {
   shipmentSearchInput,
 } = require("../../dist/shipment/application/shipment-search-input");
@@ -50,7 +54,7 @@ async function seed(db, actor, tag, size) {
       SELECT
         ${actor.id}::uuid, 'uniship', ${tag}, 'SHIPMENT', 'fixture:v1',
         n::text, encode(sha256(convert_to(n::text, 'UTF8')), 'hex')
-      FROM generate_series(150, ${size}::int, 150) n
+      FROM generate_series(6, ${size}::int, 6) n
       RETURNING id, source_key
     )
     INSERT INTO shipments (
@@ -78,7 +82,7 @@ async function seed(db, actor, tag, size) {
           'providerCreatedAt', '2024-02-28T17:00:00.000Z',
           'freightUnitPrice', jsonb_build_object(
             'amount', (n % 28)::text, 'unit', 'kg',
-            'currency', CASE WHEN n % 300 = 0 THEN 'CNY' ELSE 'VND' END
+            'currency', CASE WHEN n % 12 = 0 THEN 'CNY' ELSE 'VND' END
           )
         )
       ) END
@@ -101,6 +105,15 @@ async function seed(db, actor, tag, size) {
     WHERE owner_user_id = ${actor.id}::uuid
       AND tracking_code LIKE ${tag + "-%"}
       AND weight_kg > 5
+  `;
+  await db.$executeRaw`
+    INSERT INTO shipment_charges (shipment_id, line_no, charge_code, amount, currency)
+    SELECT id, 1, 'UNIT_PRICE', 10, 'VND'
+    FROM shipments
+    WHERE owner_user_id = ${actor.id}::uuid
+      AND tracking_code LIKE ${tag + "-%"}
+      AND split_part(tracking_code, '-', 3)::int % 25 = 0
+      AND provider_attributes IS NULL
   `;
   const customers = await db.customer.findMany({
     where: { ownerUserId: actor.id, note: tag },
@@ -146,10 +159,179 @@ async function explain(db, owner, input) {
   return { executionMs: plan[0]["Execution Time"], plan: node(plan[0].Plan) };
 }
 
-async function benchmarkShipmentSearch({ db, owner, other, base, tokens }) {
+async function request(url, token, input) {
+  const started = performance.now();
+  const headers = { cookie: "nexora_session=" + token };
+  const options =
+    input === undefined
+      ? { headers }
+      : {
+          method: "POST",
+          headers: {
+            ...headers,
+            origin: "http://localhost:3001",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(input),
+        };
+  const response = await fetch(url, options);
+  const body = await response.json();
+  return { response, body, elapsedMs: performance.now() - started };
+}
+
+async function compareBaseline(base, common, token, apiDir) {
+  const deps = createRequire(join(apiDir, "package.json"));
+  const { NestFactory } = deps("@nestjs/core");
+  const { AppModule } = deps("./dist/app.module");
+  const { configure } = deps("./dist/http");
+  const old = await NestFactory.create(AppModule, {
+    logger: false,
+    abortOnError: false,
+  });
+  try {
+    configure(old);
+    await old.listen(0, "127.0.0.1");
+    const oldBase = await old.getUrl();
+    for (const [name, next, previous] of common) {
+      const sample = async () => {
+        const legacy = await request(
+          oldBase + "/api/shipments?" + new URLSearchParams(previous),
+          token,
+        );
+        const candidate = await request(
+          base + "/api/shipments/search",
+          token,
+          next,
+        );
+        assert.equal(legacy.response.status, 200);
+        assert.equal(candidate.response.status, 200);
+        assert.deepEqual(candidate.body.pagination, legacy.body.pagination);
+        assert.deepEqual(candidate.body.stats, legacy.body.stats);
+        assert.deepEqual(
+          candidate.body.shipments.map(({ id }) => id),
+          legacy.body.shipments.map(({ id }) => id),
+        );
+        return [legacy.elapsedMs, candidate.elapsedMs];
+      };
+      await sample();
+      const pairs = [];
+      for (let i = 0; i < sampleCount; i++) pairs.push(await sample());
+      console.log(
+        "NEXORA_097_COMPARISON " +
+          JSON.stringify({
+            name,
+            get: summarize(pairs.map(([value]) => value)),
+            post: summarize(pairs.map(([, value]) => value)),
+          }),
+      );
+    }
+  } finally {
+    await old.close();
+  }
+}
+
+async function measureReadStatements(reader, ownerId, cases) {
+  const original = reader.client;
+  let measured;
+  const classify = (sql) => {
+    if (sql.includes("set_config('lock_timeout'")) return "timeoutSetup";
+    if (sql.includes("FOR UPDATE")) return "actorLock";
+    if (sql.includes("GROUP BY c.position")) return "operandNormalization";
+    if (sql.includes("GROUP BY s.logistics_stage")) return "groupedCounts";
+    if (sql.includes("OFFSET")) return "page";
+    return "childBatch";
+  };
+  reader.instance = {
+    $transaction: (callback, options) =>
+      original.$transaction(
+        (tx) =>
+          callback(
+            new Proxy(tx, {
+              get(target, key) {
+                if (key !== "$queryRaw") return Reflect.get(target, key);
+                return async (first, ...values) => {
+                  const statement =
+                    Array.isArray(first) && Object.hasOwn(first, "raw")
+                      ? Prisma.sql(first, ...values)
+                      : first;
+                  const started = performance.now();
+                  try {
+                    return await target.$queryRaw(statement);
+                  } finally {
+                    const phase = classify(statement.sql);
+                    measured[phase] =
+                      (measured[phase] ?? 0) + performance.now() - started;
+                    measured.statements++;
+                  }
+                };
+              },
+            }),
+          ),
+        options,
+      ),
+  };
+  try {
+    for (const [name, input] of cases) {
+      const profile = [];
+      for (let i = 0; i <= sampleCount; i++) {
+        measured = { statements: 0 };
+        await reader.search(ownerId, shipmentSearchInput(input));
+        if (i > 0) profile.push(measured);
+      }
+      console.log(
+        "NEXORA_097_SQL " +
+          JSON.stringify({
+            name,
+            adapterStatements: [
+              ...new Set(profile.map((sample) => sample.statements)),
+            ],
+            timings: Object.fromEntries(
+              Object.keys(profile[0])
+                .filter((key) => key !== "statements")
+                .map((key) => [
+                  key,
+                  summarize(profile.map((sample) => sample[key])),
+                ]),
+            ),
+          }),
+      );
+    }
+  } finally {
+    reader.instance = original;
+  }
+}
+
+async function benchmarkShipmentSearch({
+  db,
+  owner,
+  other,
+  base,
+  tokens,
+  reader,
+  identity,
+  hash,
+}) {
   const tag = "AS97-" + randomBytes(4).toString("hex");
   const customers = await seed(db, owner, tag, rowsPerOwner);
-  await seed(db, other, tag + "B", 1000);
+  await seed(db, other, tag + "B", rowsPerOwner);
+  const peers = [[tag + "B", tokens[1]]];
+  for (const suffix of ["C", "D"]) {
+    const peerTag = tag + suffix;
+    const actor = await db.user.create({
+      data: {
+        username: peerTag.toLowerCase(),
+        role: "OPERATOR",
+        credential: { create: { passwordHash: hash } },
+      },
+    });
+    const { token } = await loginWithMfa(
+      identity,
+      actor.username,
+      "ShipmentFixturePass123!",
+    );
+    await seed(db, actor, peerTag, rowsPerOwner);
+    peers.push([peerTag, token]);
+  }
   await db.$executeRaw`ANALYZE shipments`;
   await db.$executeRaw`ANALYZE shipment_items`;
   await db.$executeRaw`ANALYZE shipment_milestones`;
@@ -242,36 +424,103 @@ async function benchmarkShipmentSearch({ db, owner, other, base, tokens }) {
       { q: "đồ", filters: [cond("productName", "contains", "zunused")] },
     ],
   ];
-  async function query(input, token = tokens[0], expected = 200) {
-    const headers = { cookie: "nexora_session=" + token };
-    const start = performance.now();
-    const response = await fetch(base + "/api/shipments/search", {
-      method: "POST",
-      headers: {
-        ...headers,
-        origin: "http://localhost:3001",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify(input),
-    });
-    const body = await response.json();
+  const mixed = (prefix) => ({
+    ...advanced.find(([name]) => name === "mixed")[1],
+    filters: [
+      ...advanced.find(([name]) => name === "mixed")[1].filters,
+      cond("trackingCode", "startsWith", prefix + "-"),
+    ],
+  });
+  const heavy = {
+    ...mixed(tag),
+    filters: [
+      ...mixed(tag).filters,
+      cond("productName", "contains", "dien thoai mau"),
+      cond("productName", "eq", "do dung 100%_a"),
+      ...Array.from({ length: 19 }, (_, i) =>
+        cond("productName", "notContains", "khong ton tai " + i),
+      ),
+    ],
+  };
+  const typed = {
+    filters: [
+      cond("trackingCode", "startsWith", tag + "-"),
+      cond("providerCreatedAt", "eq", "2024-02-29"),
+      cond("freightUnitPrice", "gte", {
+        amount: "5",
+        currency: "VND",
+        unit: "kg",
+      }),
+    ],
+  };
+  const zero = {
+    ...heavy,
+    filters: [
+      ...heavy.filters.slice(0, -1),
+      cond("productName", "startsWith", "no fixture contains this"),
+    ],
+  };
+  const seededRows = Array.from({ length: rowsPerOwner }, (_, i) => i + 1);
+  const mixedTotal = seededRows.filter(
+    (n) =>
+      n % 100 !== 0 &&
+      n % 5 !== 0 &&
+      n % 11 !== 0 &&
+      n % 100 >= 50 &&
+      n % 100 < 60,
+  ).length;
+  const typedTotal = seededRows.filter(
+    (n) => n % 100 !== 0 && n % 6 === 0 && n % 12 !== 0 && n % 28 >= 5,
+  ).length;
+  const expensive = [
+    ["product-near-limit", heavy, mixedTotal],
+    ["provider-date-and-price", typed, typedTotal],
+    ["complex-zero", zero, 0],
+  ];
+  const errors = [];
+  async function query(input, token = tokens[0], expected = 200, total) {
+    const result = await request(base + "/api/shipments/search", token, input);
+    const { response, body, elapsedMs } = result;
+    if (response.status !== expected) errors.push(response.status);
     assert.equal(
       response.status,
       expected,
       JSON.stringify({ status: response.status, code: body.code }),
     );
-    if (expected === 200) assert.ok(body.shipments.length <= 100);
-    else assert.equal(body.code, "INTERNAL_ERROR");
-    return performance.now() - start;
-  }
-  const run = async (name, input, group = [tokens[0]]) => {
-    const first = await Promise.all(group.map((token) => query(input, token)));
-    const samples = [];
-    for (let i = 0; i < sampleCount; i++) {
-      samples.push(
-        ...(await Promise.all(group.map((token) => query(input, token)))),
+    if (expected === 200) {
+      assert.equal(
+        body.shipments.length,
+        Math.min(
+          body.pagination.pageSize,
+          Math.max(
+            0,
+            body.pagination.total -
+              (body.pagination.page - 1) * body.pagination.pageSize,
+          ),
+        ),
       );
+      if (total !== undefined) assert.equal(body.pagination.total, total);
+      assert.equal(
+        Object.values(body.stats.byStage).reduce(
+          (sum, count) => sum + count,
+          0,
+        ),
+        body.stats.total,
+      );
+    } else {
+      assert.equal(body.code, "INTERNAL_ERROR");
+      assert.equal(body.requestId, response.headers.get("x-request-id"));
     }
+    return elapsedMs;
+  }
+  const run = async (name, group) => {
+    const wave = () =>
+      Promise.all(
+        group.map(([input, token, total]) => query(input, token, 200, total)),
+      );
+    const first = await wave();
+    const samples = [];
+    for (let i = 0; i < sampleCount; i++) samples.push(...(await wave()));
     console.log(
       "NEXORA_097_METRIC " +
         JSON.stringify({
@@ -292,23 +541,50 @@ async function benchmarkShipmentSearch({ db, owner, other, base, tokens }) {
         cpu: cpus()[0]?.model,
         cores: cpus().length,
         memoryMiB: Math.round(totalmem() / 1048576),
-        seed: [rowsPerOwner, 1000],
+        seed: Array(4).fill(rowsPerOwner),
+        runtime: process.version,
+        firstWaveExcludedFromWarmSamples: true,
       }),
   );
-  for (const [name, input] of [...common, ...advanced]) await run(name, input);
-  await run(
-    "same-owner",
-    advanced.find(([name]) => name === "mixed")[1],
-    Array(4).fill(tokens[0]),
-  );
-  await run("mixed-owner", {}, [tokens[0], tokens[1], tokens[0], tokens[1]]);
-  for (const name of ["default", "folded-name", "price", "mixed"]) {
-    const [, input] = [...common, ...advanced].find(([key]) => key === name);
+  if (process.env.NEXORA_097_SEARCH_BASELINE_API) {
+    await compareBaseline(
+      base,
+      common,
+      tokens[0],
+      process.env.NEXORA_097_SEARCH_BASELINE_API,
+    );
+  }
+  for (const [name, input] of [...common, ...advanced])
+    await run(name, [[input, tokens[0]]]);
+  for (const [name, input, total] of expensive)
+    await run(name, [[input, tokens[0], total]]);
+  const primary = [mixed(tag), tokens[0], mixedTotal];
+  await run("matched-single", [primary]);
+  await run("matched-same-owner", [primary, primary, primary, primary]);
+  await run("matched-mixed-owner", [
+    primary,
+    ...peers.map(([prefix, token]) => [mixed(prefix), token, mixedTotal]),
+  ]);
+  for (const [name, input] of [
+    ["default", {}],
+    ["customer-scope", { customerId: customers[0] }],
+    ["matched-mixed", primary[0]],
+    ["product-near-limit", heavy],
+    ["provider-date-and-price", typed],
+    ["complex-zero", zero],
+  ]) {
     console.log(
       "NEXORA_097_PLAN " +
         JSON.stringify({ name, ...(await explain(db, owner.id, input)) }),
     );
   }
+  await measureReadStatements(reader, owner.id, [
+    ["default", {}],
+    ["customer-scope", { customerId: customers[0] }],
+    ["matched-mixed", primary[0]],
+    ["provider-date-and-price", typed],
+    ["complex-zero", zero],
+  ]);
 
   const locked = Promise.withResolvers();
   const release = Promise.withResolvers();
@@ -363,6 +639,7 @@ async function benchmarkShipmentSearch({ db, owner, other, base, tokens }) {
       JSON.stringify({
         elapsedMs: Math.round(elapsed),
         recoveredMs: Math.round(await query({})),
+        unexpectedErrors: errors.length,
       }),
   );
 }

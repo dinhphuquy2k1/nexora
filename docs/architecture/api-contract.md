@@ -250,7 +250,8 @@ Shipment page and statistics envelope. Deploy Web and API from the same
 revision. Retail and Sharing use the generated SDK. The collection GET
 route is retired.
 
-The JSON body accepts integer `page` and `pageSize`, `stage`, broad `q`,
+The JSON body rejects unknown properties. Optional integer `page` and
+`pageSize` default to 1 and 20. It also accepts `stage`, broad `q`,
 `quickFilter` (`linked` or `unlinked`), exact `customerId`, scoped
 `shipmentQ`, and `filters`. `shipmentQ` requires `customerId` and is
 exclusive with `q`. Broad search folds accents in product and Customer names,
@@ -264,11 +265,23 @@ negatives require at least one actual name and exclude a match on any name.
 Missing numeric/date values do not satisfy negative comparisons. Price uses
 exact decimal strings, explicit currency and kg. Dates use inclusive local
 days with half-open instant ranges in `Asia/Ho_Chi_Minh`. Provider-created
-and freight criteria read the typed stored attributes and treat unusable
-attributes as missing for filtering.
+and freight criteria use comparable values from a valid typed envelope.
+An absent envelope or a valid envelope missing the field matches `isMissing`.
+Legacy freight without a comparable currency and unit also matches freight
+`isMissing`. A comparable typed zero matches `isPresent`. Search with any
+provider criterion excludes rows with an invalid stored envelope from both
+results and counts. Detail and Search without provider criteria still fail
+closed if they project such a row.
 
-The request permits 24 conditions, 100 distinct values in each set, 300 raw
-operands, and a 100 KiB JSON body. Invalid criteria return 400. A body that
+Weight allows up to seven integer and three fractional digits. Freight
+allows up to sixteen integer and two fractional digits. Both use exact
+non-negative decimal strings and normalize negative zero to zero. Filter
+text permits 200 UTF-16 code units. `q` and `shipmentQ` permit 256.
+
+The request permits 24 raw conditions, 100 distinct values in each set after
+canonical normalization, 300 raw operands across conditions, and a 100 KiB
+JSON body. Duplicates count toward the raw limit. Each range endpoint, freight
+currency and freight unit counts as one operand. Invalid criteria return 400. A body that
 exceeds the parser limit returns 413. Search runs under the existing actor
 lock with a 3-second lock wait, 4-second query timeout and 8-second
 transaction deadline.

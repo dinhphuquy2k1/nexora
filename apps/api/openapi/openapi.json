@@ -2797,7 +2797,8 @@
           },
           "q": {
             "type": "string",
-            "maxLength": 256
+            "maxLength": 256,
+            "description": "At most 256 UTF-16 code units."
           },
           "stage": {
             "type": "string",
@@ -2825,7 +2826,7 @@
           "shipmentQ": {
             "type": "string",
             "maxLength": 256,
-            "description": "Literal tracking/item search requiring customerId and exclusive with q"
+            "description": "Literal tracking/item search requiring customerId and exclusive with q. At most 256 UTF-16 code units."
           },
           "claim": {
             "type": "string",
@@ -2837,6 +2838,7 @@
           "filters": {
             "type": "array",
             "maxItems": 24,
+            "description": "At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands.",
             "items": {
               "oneOf": [
                 {
@@ -2869,7 +2871,8 @@
                     "value": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 200
+                      "maxLength": 200,
+                      "description": "Filter text uses at most 200 UTF-16 code units."
                     }
                   }
                 },
@@ -2899,10 +2902,12 @@
                       "type": "array",
                       "minItems": 1,
                       "maxItems": 300,
+                      "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
                       "items": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 200
+                        "maxLength": 200,
+                        "description": "Filter text uses at most 200 UTF-16 code units."
                       }
                     }
                   }
@@ -2955,6 +2960,7 @@
                       "type": "array",
                       "minItems": 1,
                       "maxItems": 300,
+                      "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
                       "items": {
                         "type": "string",
                         "enum": [
@@ -2995,6 +3001,7 @@
                       "type": "array",
                       "minItems": 1,
                       "maxItems": 300,
+                      "description": "At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.",
                       "items": {
                         "type": "string",
                         "format": "uuid"
@@ -3201,7 +3208,8 @@
                     },
                     "value": {
                       "type": "string",
-                      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                      "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
                     }
                   }
                 },
@@ -3232,7 +3240,8 @@
                       "maxItems": 2,
                       "items": {
                         "type": "string",
-                        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                        "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                        "description": "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero."
                       }
                     }
                   }
@@ -3274,7 +3283,8 @@
                       "properties": {
                         "amount": {
                           "type": "string",
-                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                          "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
                         },
                         "currency": {
                           "type": "string",
@@ -3323,11 +3333,13 @@
                       "properties": {
                         "min": {
                           "type": "string",
-                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                          "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
                         },
                         "max": {
                           "type": "string",
-                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                          "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+                          "description": "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero."
                         },
                         "currency": {
                           "type": "string",
@@ -3346,7 +3358,8 @@
               ]
             }
           }
-        }
+        },
+        "description": "Strict JSON object. The server rejects unknown properties. Page and pageSize are optional on the wire and default to 1 and 20."
       },
       "ShipmentFreightUnitPriceDto": {
         "type": "object",

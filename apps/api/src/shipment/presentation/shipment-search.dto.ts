@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiPropertyOptional, ApiSchema } from "@nestjs/swagger";
 import {
   LogisticsStage,
   ShipmentSearchLimits,
@@ -13,18 +13,29 @@ import type { SchemaObject } from "@nestjs/swagger/dist/interfaces/open-api-spec
 
 type Field = keyof typeof ShipmentSearchOperators;
 const decimal = { type: "string", pattern: "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$" };
+const weightDecimal: SchemaObject = {
+  ...decimal,
+  description:
+    "Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero.",
+};
+const freightDecimal: SchemaObject = {
+  ...decimal,
+  description:
+    "Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero.",
+};
 const calendarDay = { type: "string", format: "date" };
 const text = {
   type: "string",
   minLength: 1,
   maxLength: ShipmentSearchLimits.textLength,
+  description: `Filter text uses at most ${ShipmentSearchLimits.textLength} UTF-16 code units.`,
 };
 const uuid = { type: "string", format: "uuid" } as const;
 
 function priceSchema(range: boolean): SchemaObject {
   const bounds: Record<string, SchemaObject> = range
-    ? { min: decimal, max: decimal }
-    : { amount: decimal };
+    ? { min: freightDecimal, max: freightDecimal }
+    : { amount: freightDecimal };
   return {
     type: "object",
     additionalProperties: false,
@@ -52,11 +63,12 @@ function valueSchema(field: Field, operator: string): SchemaObject | null {
       type: "array",
       minItems: 1,
       maxItems: ShipmentSearchLimits.totalValues,
+      description: `At most ${ShipmentSearchLimits.setValues} distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit.`,
       items,
     };
   }
   if (field === "trackingCode" || field === "productName") return text;
-  const scalar = field === "weightKg" ? decimal : calendarDay;
+  const scalar = field === "weightKg" ? weightDecimal : calendarDay;
   if (operator === "between")
     return { type: "array", minItems: 2, maxItems: 2, items: scalar };
   return scalar;
@@ -117,6 +129,10 @@ type WireFilter = {
   };
 }[Field];
 
+@ApiSchema({
+  description:
+    "Strict JSON object. The server rejects unknown properties. Page and pageSize are optional on the wire and default to 1 and 20.",
+})
 export class ShipmentSearchDto {
   @ApiPropertyOptional({
     type: "integer",
@@ -134,7 +150,10 @@ export class ShipmentSearchDto {
   })
   pageSize?: number;
 
-  @ApiPropertyOptional({ maxLength: 256 })
+  @ApiPropertyOptional({
+    maxLength: 256,
+    description: "At most 256 UTF-16 code units.",
+  })
   q?: string;
 
   @ApiPropertyOptional({ enum: Object.values(LogisticsStage) })
@@ -152,7 +171,7 @@ export class ShipmentSearchDto {
   @ApiPropertyOptional({
     maxLength: 256,
     description:
-      "Literal tracking/item search requiring customerId and exclusive with q",
+      "Literal tracking/item search requiring customerId and exclusive with q. At most 256 UTF-16 code units.",
   })
   shipmentQ?: string;
 
@@ -165,6 +184,7 @@ export class ShipmentSearchDto {
   @ApiPropertyOptional({
     type: "array",
     maxItems: ShipmentSearchLimits.conditions,
+    description: `At most ${ShipmentSearchLimits.conditions} raw conditions and ${ShipmentSearchLimits.totalValues} raw operands across filters. Range endpoints, freight currency and freight unit each count as operands.`,
     items: { oneOf: filterSchemas() },
   })
   filters?: WireFilter[];

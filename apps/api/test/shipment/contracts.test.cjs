@@ -162,3 +162,43 @@ test("Shipment Customer assignment is additive, bounded and nullable where requi
     ["ASSIGNED", "REASSIGNED", "UNCHANGED"],
   );
 });
+
+test("Search contract describes exact decimals, raw limits and wire defaults", () => {
+  const { ShipmentSearchDto: schema } = api.components.schemas;
+  const { filters, q, shipmentQ, page, pageSize } = schema.properties;
+  assert.match(schema.description, /server rejects unknown properties/i);
+  assert.ok(!schema.required?.includes("page"));
+  assert.ok(!schema.required?.includes("pageSize"));
+  assert.equal(page.default, 1);
+  assert.equal(pageSize.default, 20);
+  assert.equal(q.maxLength, 256);
+  assert.equal(shipmentQ.maxLength, 256);
+  assert.equal(filters.maxItems, 24);
+  assert.match(filters.description, /300 raw operands/);
+  assert.match(filters.description, /freight currency and freight unit/);
+  const valueFor = (field, operator) =>
+    filters.items.oneOf.find(
+      ({ properties }) =>
+        properties.field.enum.includes(field) &&
+        properties.operator.enum.includes(operator),
+    ).properties.value;
+  const trackingSet = valueFor("trackingCode", "in");
+  assert.equal(trackingSet.maxItems, 300);
+  assert.match(trackingSet.description, /100 distinct values.*duplicates/);
+  assert.equal(trackingSet.items.maxLength, 200);
+  const weight = valueFor("weightKg", "eq");
+  const freight = valueFor("freightUnitPrice", "eq").properties.amount;
+  const range = valueFor("freightUnitPrice", "between");
+  assert.deepEqual(range.required, ["min", "max", "currency", "unit"]);
+  assert.deepEqual(range.properties.min, freight);
+  assert.deepEqual(range.properties.max, freight);
+  for (const [schema, digits] of [
+    [weight, /7 integer and 3 fractional digits/],
+    [freight, /16 integer and 2 fractional digits/],
+  ]) {
+    assert.equal(schema.type, "string");
+    assert.match(schema.description, digits);
+    assert.match(schema.description, /negative zero normalizes to zero/i);
+    assert.match("-0.00", new RegExp(schema.pattern));
+  }
+});

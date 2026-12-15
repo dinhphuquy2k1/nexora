@@ -95,6 +95,8 @@ export function shipmentSearchAttributes(
         + char_length(split_part(ltrim(${amount}, '-'), '.', 1)) + 3 ELSE 0 END
     - 1
   `;
+  // Provider-filtered pages and counts share this join. A rejected envelope
+  // is ineligible, while genuinely absent attributes can match isMissing.
   return Prisma.sql`
     CROSS JOIN LATERAL (
       SELECT CASE
@@ -123,6 +125,8 @@ export function shipmentSearchAttributes(
         (valid_attributes.checked->>'providerCreatedAt')::timestamptz AS provider_created,
         (valid_attributes.checked #>> '{freightUnitPrice,amount}')::numeric AS freight_amount,
         valid_attributes.checked #>> '{freightUnitPrice,currency}' AS freight_currency
+      WHERE ${attributes} IS NULL
+        OR valid_attributes.checked IS NOT NULL
     ) search_attributes
   `;
 }

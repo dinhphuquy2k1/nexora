@@ -511,11 +511,13 @@ export interface components {
             customer: components["schemas"]["ShipmentCustomerSummaryDto"];
             results: components["schemas"]["ShipmentAssignmentOutcomeDto"][];
         };
+        /** @description Strict JSON object. The server rejects unknown properties. Page and pageSize are optional on the wire and default to 1 and 20. */
         ShipmentSearchDto: {
             /** @default 1 */
             page: number;
             /** @default 20 */
             pageSize: number;
+            /** @description At most 256 UTF-16 code units. */
             q?: string;
             /** @enum {string} */
             stage?: "TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN";
@@ -526,24 +528,27 @@ export interface components {
              * @description Exact same-owner Customer scope
              */
             customerId?: string;
-            /** @description Literal tracking/item search requiring customerId and exclusive with q */
+            /** @description Literal tracking/item search requiring customerId and exclusive with q. At most 256 UTF-16 code units. */
             shipmentQ?: string;
             /**
              * @description Returns CLAIM_FILTER_UNAVAILABLE
              * @enum {string}
              */
             claim?: "open";
+            /** @description At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands. */
             filters?: ({
                 /** @enum {string} */
                 field: "trackingCode" | "productName";
                 /** @enum {string} */
                 operator: "contains" | "notContains" | "eq" | "neq" | "startsWith" | "endsWith";
+                /** @description Filter text uses at most 200 UTF-16 code units. */
                 value: string;
             } | {
                 /** @enum {string} */
                 field: "trackingCode";
                 /** @enum {string} */
                 operator: "in" | "notIn";
+                /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
                 value: string[];
             } | {
                 /** @enum {string} */
@@ -555,12 +560,14 @@ export interface components {
                 field: "logisticsStage";
                 /** @enum {string} */
                 operator: "in" | "notIn";
+                /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
                 value: ("TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN")[];
             } | {
                 /** @enum {string} */
                 field: "customerId";
                 /** @enum {string} */
                 operator: "in" | "notIn";
+                /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
                 value: string[];
             } | {
                 /** @enum {string} */
@@ -598,6 +605,7 @@ export interface components {
                 field: "weightKg";
                 /** @enum {string} */
                 operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                /** @description Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero. */
                 value: string;
             } | {
                 /** @enum {string} */
@@ -611,6 +619,7 @@ export interface components {
                 /** @enum {string} */
                 operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
                 value: {
+                    /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
                     amount: string;
                     currency: string;
                     /** @enum {string} */
@@ -622,7 +631,9 @@ export interface components {
                 /** @enum {string} */
                 operator: "between";
                 value: {
+                    /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
                     min: string;
+                    /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
                     max: string;
                     currency: string;
                     /** @enum {string} */

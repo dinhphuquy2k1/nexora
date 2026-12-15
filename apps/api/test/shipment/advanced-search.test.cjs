@@ -3,7 +3,10 @@ const { test } = require("node:test");
 const {
   shipmentSearchInput,
 } = require("../../dist/shipment/application/shipment-search-input");
-const { ShipmentSearchOperators } = require("@nexora/shared/shipment");
+const {
+  ShipmentSearchOperators,
+  ShipmentSearchPresets,
+} = require("@nexora/shared/shipment");
 
 const customer = "123e4567-e89b-12d3-a456-426614174000";
 const other = "123e4567-e89b-12d3-a456-426614174001";
@@ -33,9 +36,94 @@ const valid = (field, operator) => {
   return { field, operator, value };
 };
 
+// SPEC §3.2. These expectations intentionally do not depend on the registry.
+const dateOperators = [
+  "eq",
+  "neq",
+  "before",
+  "after",
+  "from",
+  "until",
+  "between",
+  "isPresent",
+  "isMissing",
+  "preset",
+];
+const numberOperators = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "between",
+  "isPresent",
+  "isMissing",
+];
+const expectedOperators = {
+  trackingCode: [
+    "contains",
+    "notContains",
+    "eq",
+    "neq",
+    "startsWith",
+    "endsWith",
+    "in",
+    "notIn",
+  ],
+  productName: [
+    "contains",
+    "notContains",
+    "eq",
+    "neq",
+    "startsWith",
+    "endsWith",
+    "isPresent",
+  ],
+  logisticsStage: ["in", "notIn"],
+  customerId: ["in", "notIn"],
+  hasCustomer: ["eq"],
+  originReceivedAt: dateOperators,
+  originDispatchedAt: dateOperators,
+  destReceivedAt: dateOperators,
+  destDispatchedAt: dateOperators,
+  providerCreatedAt: dateOperators,
+  lastSyncedAt: dateOperators,
+  weightKg: numberOperators,
+  freightUnitPrice: numberOperators,
+};
+
+test("SPEC defines exactly 13 fields, 98 operators and eight presets", () => {
+  assert.equal(Object.keys(expectedOperators).length, 13);
+  assert.equal(Object.values(expectedOperators).flat().length, 98);
+  const canonical = (matrix) =>
+    Object.fromEntries(
+      Object.entries(matrix).map(([field, operators]) => [
+        field,
+        [...operators].sort(),
+      ]),
+    );
+  assert.deepEqual(
+    canonical(ShipmentSearchOperators),
+    canonical(expectedOperators),
+  );
+  assert.deepEqual(
+    [...ShipmentSearchPresets].sort(),
+    [
+      "today",
+      "yesterday",
+      "last7Days",
+      "last30Days",
+      "thisWeek",
+      "lastWeek",
+      "thisMonth",
+      "lastMonth",
+    ].sort(),
+  );
+});
+
 test("every supported field/operator normalizes, with exact stage, phone and scope", () => {
-  assert.equal(Object.keys(ShipmentSearchOperators).length, 13);
-  for (const [field, operators] of Object.entries(ShipmentSearchOperators)) {
+  for (const [field, operators] of Object.entries(expectedOperators)) {
     for (const operator of operators) {
       assert.equal(
         shipmentSearchInput({ filters: [valid(field, operator)] }, now).filters
@@ -172,4 +260,49 @@ test("explicit historical days use the IANA Ho Chi Minh calendar", () => {
   ).filters;
   assert.equal(condition.lower.toISOString(), "1970-01-01T16:00:00.000Z");
   assert.equal(condition.upper.toISOString(), "1970-01-02T16:00:00.000Z");
+});
+
+test("Search keeps raw operand limits separate from distinct normalized values", () => {
+  const price = { amount: "-0.00", currency: "VND", unit: "kg" };
+  const filters = (count) => [
+    { field: "trackingCode", operator: "in", value: Array(count).fill("T") },
+    { field: "freightUnitPrice", operator: "eq", value: price },
+  ];
+  assert.equal(
+    shipmentSearchInput({ filters: filters(297) }, now).filters.length,
+    2,
+  );
+  assert.throws(() => shipmentSearchInput({ filters: filters(298) }, now), {
+    code: "VALIDATION_ERROR",
+  });
+  const set = (count) => ({
+    filters: Array.from({ length: count }, (_, i) => ({
+      field: "weightKg",
+      operator: "gt",
+      value: String(i),
+    })),
+  });
+  assert.equal(shipmentSearchInput(set(24), now).filters.length, 24);
+  assert.throws(() => shipmentSearchInput(set(25), now), {
+    code: "VALIDATION_ERROR",
+  });
+  const text = (count) => ({
+    filters: [
+      { field: "productName", operator: "eq", value: "😀".repeat(count) },
+    ],
+  });
+  assert.equal(shipmentSearchInput(text(100), now).filters.length, 1);
+  assert.throws(() => shipmentSearchInput(text(101), now), {
+    code: "VALIDATION_ERROR",
+  });
+  for (const key of ["q", "shipmentQ"]) {
+    const base = key === "shipmentQ" ? { customerId: customer } : {};
+    assert.ok(
+      shipmentSearchInput({ ...base, [key]: "😀".repeat(128) }, now)[key],
+    );
+    assert.throws(
+      () => shipmentSearchInput({ ...base, [key]: "😀".repeat(129) }, now),
+      { code: "VALIDATION_ERROR" },
+    );
+  }
 });

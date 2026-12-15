@@ -135,7 +135,7 @@ extraction until a saved-filter consumer calls for it.
 | Exact regression and matched benchmark | `NEXORA_097_SEARCH_BENCHMARK=1 NEXORA_097_SEARCH_BASELINE_API=<isolated base apps/api> node --test integration/shipment-integration.test.cjs` from `apps/api` using PostgreSQL 17.11 and `nexora_app`. 35/35 passed. Includes exact operator/count/pagination, HTTP 400/413/403/401, safe lock timeout and recovery, Search with Sync/Assignment overlap, paired GET/POST, and four 10k-owner workloads. This suite characterizes the unresolved corrupt-provider defect. | 2026-12-15 | PASS |
 | Request budget boundaries | `node --test apps/api/test/shipment/advanced-search.test.cjs apps/api/test/shipment/contracts.test.cjs apps/api/test/http.test.cjs` passed 36/36 after adding raw operands, UTF-16 and condition count boundary assertions. | 2026-12-15 | PASS |
 
-### Matched benchmark results
+### Matched benchmark characterization before the R01 change
 
 Cloud host, Node 24.19.0, PostgreSQL 17.11, Intel Xeon Platinum 8573C with a
 4-CPU quota and about 18,008 MiB reported memory. Four owners with 10,000
@@ -177,20 +177,48 @@ successful retry in 25 ms. Zero unexpected benchmark errors were recorded.
 The test database evidence leaves production SLA and further read/lock
 architecture outside this PR.
 
+### Option A correctness
+
+| Claim                                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Date       | Result |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Owner decision and immutable binding | Owner selected option A on 2026-12-15. The amendment was committed and published at `2c915148dfcba28c05cbd7fd42acc6957365ce4a`, and local PR-to-task binding passed before SQL edits.                                                                                                                                                                                                                                                                                              | 2026-12-15 | PASS   |
+| R01 GREEN and retained strict reads  | Signed disposable `node --test integration/shipment-integration.test.cjs` from `apps/api`, PostgreSQL 17.11 with `nexora_app` and `nexora_sync`, passed 34/34. For `freightUnitPrice.isMissing`, pages contain C,D then E. For `providerCreatedAt.isMissing`, they contain B,C then E. Page 99 is empty with the same total of three and the same canonical stage counts. Moving a corrupt row first leaves provider results stable. Detail and unfiltered Search return safe 500. | 2026-12-15 | PASS   |
+| Option A parser parity               | The same signed run checked 29 independently specified provider-envelope vectors and retained the original HTTP parity cases. Independent review separately checked 155 synthetic CTE vectors against the same PostgreSQL version. The real stored-data CHECK excludes a numeric version that only rounds to 1 in JavaScript.                                                                                                                                                      | 2026-12-15 | PASS   |
+
 ### Remediation scope inventory
 
-| File                                                                   | Finding           | Reason and design reference                                                             | Verification                                      |
-| ---------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `apps/api/src/shipment/presentation/shipment-search.dto.ts`            | R05               | Describe existing SPEC §4/v2 scalar and limit rules.                                    | Contract generation and tests                     |
-| `apps/api/openapi/openapi.json`                                        | R05               | Generated OpenAPI from Search DTO.                                                      | `pnpm contracts:check`                            |
-| `packages/sdk/src/generated/api.ts`                                    | R05               | Regenerated SDK metadata.                                                               | `pnpm contracts:check`                            |
-| `apps/api/test/shipment/advanced-search.test.cjs`                      | R02, R05          | Independent SPEC §3.2 operator and v2 request budget tests.                             | Native targeted tests                             |
-| `apps/api/test/shipment/contracts.test.cjs`                            | R05               | Assert emitted Search limits and defaults.                                              | Native targeted tests                             |
-| `apps/api/integration/shipment-integration.test.cjs`                   | R01–R04, R06, R09 | SPEC §§3–5/8 exact results, parity, failure/recovery and existing benchmark invocation. | Restricted PostgreSQL                             |
-| `apps/api/integration/fixtures/shipment-advanced-search-benchmark.cjs` | R08–R09           | SPEC §8.2 same-database baseline and equivalent 10k-owner measurements.                 | Opt-in PostgreSQL benchmark                       |
-| `docs/architecture/api-contract.md`                                    | R05               | Canonical existing wire rules.                                                          | `pnpm docs:check`                                 |
-| `docs/operations/testing.md`                                           | R08–R09           | Canonical benchmark invocation and provenance.                                          | `pnpm docs:check` and actual benchmark            |
-| `docs/operations/deployment.md`                                        | R10               | SPEC §8.3 coordinated rollout and old-tab recovery.                                     | Authenticated rollout smoke and `pnpm docs:check` |
-| `docs/tasks/active/NEXORA-097-advanced-shipment-search.md`             | R01–R13           | Governance, evidence, scope and PR2 handoff.                                            | `pnpm preflight:check` and PR binding             |
+| File                                                                                 | Finding           | Reason and design reference                                                                | Verification                                      |
+| ------------------------------------------------------------------------------------ | ----------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `apps/api/src/shipment/infrastructure/queries/shipment-search-attributes.queries.ts` | R01               | Apply owner-approved invalid envelope exclusion via the shared provider-only lateral join. | RED/GREEN with restricted PostgreSQL              |
+| `docs/tasks/design-reviews/NEXORA-097-rev-2026-12-15-provider-corruption.md`         | R01, R11          | Immutable amendment records the selected scope and alternatives.                           | Raw SHA-256 and task/PR binding                   |
+| `apps/api/src/shipment/presentation/shipment-search.dto.ts`                          | R05               | Describe existing SPEC §4/v2 scalar and limit rules.                                       | Contract generation and tests                     |
+| `apps/api/openapi/openapi.json`                                                      | R05               | Generated OpenAPI from Search DTO.                                                         | `pnpm contracts:check`                            |
+| `packages/sdk/src/generated/api.ts`                                                  | R05               | Regenerated SDK metadata.                                                                  | `pnpm contracts:check`                            |
+| `apps/api/test/shipment/advanced-search.test.cjs`                                    | R02, R05          | Independent SPEC §3.2 operator and v2 request budget tests.                                | Native targeted tests                             |
+| `apps/api/test/shipment/contracts.test.cjs`                                          | R05               | Assert emitted Search limits and defaults.                                                 | Native targeted tests                             |
+| `apps/api/integration/shipment-integration.test.cjs`                                 | R01–R04, R06, R09 | SPEC §§3–5/8 exact results, parity, failure/recovery and existing benchmark invocation.    | Restricted PostgreSQL                             |
+| `apps/api/integration/fixtures/shipment-advanced-search-benchmark.cjs`               | R08–R09           | SPEC §8.2 same-database baseline and equivalent 10k-owner measurements.                    | Opt-in PostgreSQL benchmark                       |
+| `docs/architecture/api-contract.md`                                                  | R05               | Canonical existing wire rules.                                                             | `pnpm docs:check`                                 |
+| `docs/operations/testing.md`                                                         | R08–R09           | Canonical benchmark invocation and provenance.                                             | `pnpm docs:check` and actual benchmark            |
+| `docs/operations/deployment.md`                                                      | R10               | SPEC §8.3 coordinated rollout and old-tab recovery.                                        | Authenticated rollout smoke and `pnpm docs:check` |
+| `docs/tasks/active/NEXORA-097-advanced-shipment-search.md`                           | R01–R13           | Governance, evidence, scope and PR2 handoff.                                               | `pnpm preflight:check` and PR binding             |
 
 The owner resolved the R01 PLAN ISSUE by selecting option A on 2026-12-15. The amendment records the precise provider-filter eligibility change. The RED receipt remains historical evidence. Final HEAD and checkout receipts belong to PR #93. Main enforcement remains an external owner gate.
+
+### Option A performance recheck
+
+The same signed PostgreSQL command with `NEXORA_097_SEARCH_BENCHMARK=1`
+and the isolated baseline API repeated the 20-sample paired comparisons.
+GET → POST warm p95 in ms was 30.42 → 28.18 (default), 235.17 → 157.39
+(tracking), 30.69 → 28.45 (active stage), 26.33 → 39.79 (Customer scope),
+and 60.74 → 51.32 (deep page). Matched single/same-owner/mixed-owner p95
+was 118.41/440.58/197.14 ms. Near-limit product, provider date+price, and
+complex zero p95 was 587.30/123.86/530.23 ms. All measured budgets passed.
+The typed provider workload's p95 moved from 111.88 to 123.86 ms across runs.
+These two runs characterize the final guarded projection without isolating
+that difference as a causal cost. Grouped-count warm plans recorded zero
+shared reads. Adapter statement counts stayed at 8 for default/Customer,
+9 for structured text with a nonempty page and 5 for the complex zero case.
+The suite passed 35/35 with no unexpected benchmark errors. PostgreSQL
+recorded a blocked request at 100 ms, 135 ms elapsed after release, a
+3,024 ms expected lock timeout and recovery in 27 ms.

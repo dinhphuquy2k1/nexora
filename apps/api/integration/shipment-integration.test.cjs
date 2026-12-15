@@ -2,12 +2,14 @@ require("reflect-metadata");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { URLSearchParams } = require("node:url");
-const { randomUUID } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { resolve, join } = require("node:path");
 const { readFile, mkdtemp, rm } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { setImmediate } = require("node:timers");
+const { performance } = require("node:perf_hooks");
+const { TextEncoder } = require("node:util");
 const { createDatabase, hashPassword } = require("@nexora/database");
 const {
   SyncRepository,
@@ -715,25 +717,42 @@ test(
         }
         return { response, body: await response.json() };
       };
+      const search = async (
+        body,
+        token = tokens[0],
+        origin = "http://localhost:3001",
+      ) => {
+        const response = await fetch(base + "/api/shipments/search", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin,
+            ...(token ? { cookie: "nexora_session=" + token } : {}),
+          },
+          body: typeof body === "string" ? body : JSON.stringify(body),
+        });
+        return { response, body: await response.json() };
+      };
+      const assertSafeError = ({ response, body }, status, code) => {
+        assert.equal(response.status, status, JSON.stringify(body));
+        assert.equal(body.code, code);
+        assert.deepEqual(Object.keys(body).sort(), [
+          "code",
+          "message",
+          "requestId",
+        ]);
+        assert.equal(typeof body.message, "string");
+        assert.match(body.requestId, /^[0-9a-f-]{36}$/);
+        assert.equal(body.requestId, response.headers.get("x-request-id"));
+        assert.match(response.headers.get("cache-control"), /no-store/);
+        assert.doesNotMatch(
+          JSON.stringify(body),
+          /synthetic-corrupt-marker|private-synthetic-marker|provider_attributes|Prisma|SELECT|lock timeout/i,
+        );
+      };
       await t.test(
         "advanced POST Search uses exact owner population and includes stage counts",
         async () => {
-          const search = async (
-            body,
-            token = tokens[0],
-            origin = "http://localhost:3001",
-          ) => {
-            const response = await fetch(base + "/api/shipments/search", {
-              method: "POST",
-              headers: {
-                "content-type": "application/json",
-                origin,
-                ...(token ? { cookie: "nexora_session=" + token } : {}),
-              },
-              body: JSON.stringify(body),
-            });
-            return { response, body: await response.json() };
-          };
           const detail = (await req("/" + root.id)).body.shipment;
           const exact = [
             {
@@ -1108,6 +1127,293 @@ test(
               providerCreatedAt: dateValue,
               freightUnitPrice: { amount: "0", currency: "VND", unit: "kg" },
             };
+            const {
+              ShipmentReadPort,
+            } = require("../dist/shipment/application/shipment-read.port");
+            const {
+              shipmentSearchAttributes,
+            } = require("../dist/shipment/infrastructure/queries/shipment-search-attributes.queries");
+            const reader = app.get(ShipmentReadPort).client;
+            const [runtime] =
+              await reader.$queryRaw`SELECT current_user AS role`;
+            assert.equal(runtime.role, "nexora_app");
+            const envelope = (values) => ({
+              schemaVersion: 1,
+              provider: original.provider,
+              values,
+            });
+            const valid = envelope(baseValues);
+            const fixed = envelope({
+              ...baseValues,
+              lastMileMethod: "\u0001".repeat(128),
+              originWarehouseId: "",
+            });
+            const compactBytes = (value) =>
+              new TextEncoder().encode(JSON.stringify(value)).byteLength;
+            const bytesToFill =
+              1024 -
+              compactBytes({
+                ...fixed,
+                values: {
+                  ...fixed.values,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    amount: "0.00",
+                  },
+                },
+              });
+            const atLimit =
+              "\u0001".repeat(Math.floor(bytesToFill / 6)) +
+              "x".repeat(bytesToFill % 6);
+            assert.ok(atLimit.length > 0 && atLimit.length < 128);
+            const boundary = (suffix) =>
+              envelope({
+                ...fixed.values,
+                originWarehouseId: atLimit + suffix,
+              });
+            const cases = [
+              ["valid zero", valid, "0.00", dateValue],
+              ["schema version", { ...valid, schemaVersion: 2 }],
+              ["provider mismatch", { ...valid, provider: "different" }],
+              ["empty values", envelope({})],
+              ["unknown envelope field", { ...valid, extra: true }],
+              [
+                "unknown values field",
+                envelope({ ...baseValues, extra: true }),
+              ],
+              [
+                "unknown price field",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    extra: true,
+                  },
+                }),
+              ],
+              [
+                "missing values",
+                { schemaVersion: 1, provider: original.provider },
+              ],
+              [
+                "missing amount",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: { currency: "VND", unit: "kg" },
+                }),
+              ],
+              [
+                "JSON null nested",
+                envelope({ ...baseValues, originWarehouseId: null }),
+              ],
+              [
+                "JSON null price",
+                envelope({ ...baseValues, freightUnitPrice: null }),
+              ],
+              ["array values", envelope([])],
+              [
+                "number amount",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    amount: 0,
+                  },
+                }),
+              ],
+              [
+                "noncanonical currency",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    currency: "vnd",
+                  },
+                }),
+              ],
+              [
+                "wrong unit",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    unit: "lb",
+                  },
+                }),
+              ],
+              [
+                "max precision",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    amount: "9999999999999999.99",
+                  },
+                }),
+                "9999999999999999.99",
+                dateValue,
+              ],
+              [
+                "excess precision",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    amount: "10000000000000000.00",
+                  },
+                }),
+              ],
+              [
+                "excess scale",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    amount: "0.001",
+                  },
+                }),
+              ],
+              [
+                "negative",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    amount: "-0.01",
+                  },
+                }),
+              ],
+              [
+                "negative zero",
+                envelope({
+                  ...baseValues,
+                  freightUnitPrice: {
+                    ...baseValues.freightUnitPrice,
+                    amount: "-0.0",
+                  },
+                }),
+                "0.00",
+                dateValue,
+              ],
+              [
+                "calendar rollover",
+                envelope({
+                  ...baseValues,
+                  providerCreatedAt: "2025-02-29T00:00:00Z",
+                }),
+              ],
+              [
+                "hour 24",
+                envelope({
+                  ...baseValues,
+                  providerCreatedAt: "2024-02-29T24:00:00Z",
+                }),
+              ],
+              [
+                "fraction padded",
+                envelope({
+                  ...baseValues,
+                  providerCreatedAt: "2024-02-28T17:00:00.1Z",
+                }),
+                "0.00",
+                "2024-02-28T17:00:00.100Z",
+              ],
+              [
+                "fraction too long",
+                envelope({
+                  ...baseValues,
+                  providerCreatedAt: "2024-02-28T17:00:00.1001Z",
+                }),
+              ],
+              [
+                "128 UTF-16 units",
+                envelope({ ...baseValues, lastMileMethod: "😀".repeat(64) }),
+                "0.00",
+                dateValue,
+              ],
+              [
+                "130 UTF-16 units",
+                envelope({ ...baseValues, lastMileMethod: "😀".repeat(65) }),
+              ],
+              [
+                "JSON escaping",
+                envelope({
+                  ...baseValues,
+                  originWarehouseId: '"\\\b\f\r\n\t\u0001😀',
+                }),
+                "0.00",
+                dateValue,
+              ],
+              ["1024 normalized bytes", boundary(""), "0.00", dateValue],
+              ["1025 normalized bytes", boundary("x")],
+            ];
+            const atLimitParsed = parseShipmentProviderAttributes(
+              boundary(""),
+              original.provider,
+            );
+            assert.equal(compactBytes(atLimitParsed), 1024);
+            assert.equal(
+              compactBytes({
+                ...atLimitParsed,
+                values: {
+                  ...atLimitParsed.values,
+                  originWarehouseId: atLimit + "x",
+                },
+              }),
+              1025,
+            );
+            const lateral = shipmentSearchAttributes([
+              condition("providerCreatedAt", "isPresent"),
+            ]);
+            for (const [label, input, amount, expectedDate] of cases) {
+              if (amount === undefined) {
+                assert.throws(
+                  () =>
+                    parseShipmentProviderAttributes(input, original.provider),
+                  { code: "VALIDATION_ERROR" },
+                  label,
+                );
+              } else {
+                const parsed = parseShipmentProviderAttributes(
+                  input,
+                  original.provider,
+                );
+                assert.equal(
+                  parsed.values.freightUnitPrice.amount,
+                  amount,
+                  label,
+                );
+                assert.equal(
+                  parsed.values.providerCreatedAt,
+                  expectedDate,
+                  label,
+                );
+              }
+              const rows = await reader.$queryRaw(Prisma.sql`
+                SELECT provider_created, freight_amount, freight_currency
+                FROM (SELECT ${JSON.stringify(input)}::jsonb AS provider_attributes, ${original.provider}::text AS provider) s
+                ${lateral}
+              `);
+              if (amount === undefined) {
+                assert.deepEqual(rows, [], label);
+                continue;
+              }
+              assert.equal(rows.length, 1, label);
+              const [row] = rows;
+              assert.equal(
+                row.freight_amount === null
+                  ? null
+                  : row.freight_amount.toFixed(2),
+                amount,
+                label,
+              );
+              assert.equal(row.freight_currency, "VND", label);
+              assert.equal(
+                row.provider_created?.toISOString() ?? null,
+                expectedDate,
+                label,
+              );
+            }
             const variants = [
               baseValues,
               { ...baseValues, originWarehouseId: "Kho gửi" },
@@ -1187,6 +1493,618 @@ test(
         },
       );
       await t.test(
+        "Provider-filtered Search excludes corrupt envelopes consistently across pages",
+        async () => {
+          const price = (amount) => ({ amount, currency: "VND", unit: "kg" });
+          const day = "2024-02-29";
+          const date = "2024-02-28T17:00:00.000Z";
+          const values = {
+            A: { freightUnitPrice: price("25000"), providerCreatedAt: date },
+            B: { freightUnitPrice: price("0") },
+            C: null,
+            D: { providerCreatedAt: date },
+            E: null,
+            F: { unsupported: "synthetic-corrupt-marker" },
+            G: { freightUnitPrice: price("25000"), providerCreatedAt: "bad" },
+            H: { freightUnitPrice: price("-1"), providerCreatedAt: date },
+            I: null,
+            J: null,
+          };
+          const shipments = {};
+          const sources = [];
+          try {
+            for (const [index, [label, attributes]] of Object.entries(
+              values,
+            ).entries()) {
+              const trackingCode = "R01-PROVIDER-" + label;
+              const data = {
+                trackingCode,
+                ownerUserId: label === "J" ? other.id : owner.id,
+                createdAt: new Date(Date.parse(date) - index),
+                ...(label === "D" && { logisticsStage: S.DELIVERED }),
+                ...(label === "E" && { logisticsStage: S.TO_ORIGIN_WAREHOUSE }),
+                ...(label === "I" && {
+                  syncHiddenAt: new Date(),
+                  missingStreak: 1,
+                }),
+              };
+              if (attributes) {
+                const source = await db.syncSourceIdentity.create({
+                  data: {
+                    owner_user_id: owner.id,
+                    provider: "uniship",
+                    external_account_id: "r01-synthetic",
+                    sync_type: "SHIPMENT",
+                    source_key_scheme: "fixture:v1",
+                    source_key: trackingCode,
+                    source_key_hash: createHash("sha256")
+                      .update(trackingCode)
+                      .digest("hex"),
+                  },
+                });
+                sources.push(source.id);
+                data.sourceIdentityId = source.id;
+                data.provider = "uniship";
+                data.providerAttributes = {
+                  schemaVersion: 1,
+                  provider: "uniship",
+                  values: attributes,
+                };
+              }
+              shipments[label] = await db.shipment.create({ data });
+            }
+            await db.shipmentCharge.create({
+              data: {
+                shipmentId: shipments.E.id,
+                lineNo: 1,
+                chargeCode: "UNIT_PRICE",
+                currency: "VND",
+                amount: "25000",
+              },
+            });
+            const filter = (field, operator, value) => ({
+              field,
+              operator,
+              value,
+            });
+            const scoped = filter(
+              "trackingCode",
+              "startsWith",
+              "R01-PROVIDER-",
+            );
+            const exact = (
+              { response, body },
+              baseLabels,
+              pageLabels = baseLabels,
+              activeStage,
+            ) => {
+              assert.equal(response.status, 200, JSON.stringify(body));
+              const expectedRows = [...baseLabels].map(
+                (label) => shipments[label],
+              );
+              const expectedCounts = Object.fromEntries(
+                Object.values(S).map((stage) => [
+                  stage,
+                  expectedRows.filter((row) => row.logisticsStage === stage)
+                    .length,
+                ]),
+              );
+              assert.equal(body.stats.total, expectedRows.length);
+              assert.deepEqual(body.stats.byStage, expectedCounts);
+              assert.equal(
+                body.pagination.total,
+                activeStage ? expectedCounts[activeStage] : expectedRows.length,
+              );
+              assert.deepEqual(
+                body.shipments.map(({ id }) => id),
+                [...pageLabels].map((label) => shipments[label].id),
+              );
+              assert.ok(
+                body.shipments.every(
+                  (row) => !Object.hasOwn(row, "providerAttributes"),
+                ),
+              );
+            };
+            for (const [condition, expected] of [
+              [filter("freightUnitPrice", "isPresent"), "AB"],
+              [filter("freightUnitPrice", "eq", price("25000")), "A"],
+              [filter("freightUnitPrice", "neq", price("25000")), "B"],
+              [
+                filter("freightUnitPrice", "between", {
+                  min: "0",
+                  max: "25000",
+                  currency: "VND",
+                  unit: "kg",
+                }),
+                "AB",
+              ],
+              [filter("providerCreatedAt", "isPresent"), "AD"],
+              [filter("providerCreatedAt", "eq", day), "AD"],
+              [filter("providerCreatedAt", "neq", "2024-02-28"), "AD"],
+              [filter("providerCreatedAt", "before", day), ""],
+            ])
+              exact(await search({ filters: [scoped, condition] }), expected);
+
+            const verifyMissingPages = async () => {
+              for (const [field, labels] of [
+                ["freightUnitPrice", "CDE"],
+                ["providerCreatedAt", "BCE"],
+              ]) {
+                const filters = [scoped, filter(field, "isMissing")];
+                for (const [page, expected] of [
+                  [1, labels.slice(0, 2)],
+                  [2, labels.slice(2)],
+                  [99, ""],
+                ]) {
+                  exact(
+                    await search({ filters, page, pageSize: 2 }),
+                    labels,
+                    expected,
+                  );
+                }
+              }
+            };
+            await verifyMissingPages();
+            const combined = [
+              scoped,
+              filter("freightUnitPrice", "isMissing"),
+              filter("providerCreatedAt", "isPresent"),
+              filter("logisticsStage", "in", [S.DELIVERED]),
+            ];
+            exact(
+              await search({ filters: combined, stage: S.DELIVERED }),
+              "D",
+              "D",
+              S.DELIVERED,
+            );
+            exact(
+              await search({ filters: combined, stage: S.UNKNOWN }),
+              "D",
+              "",
+              S.UNKNOWN,
+            );
+            assertSafeError(
+              await req("/" + shipments.F.id),
+              500,
+              "INTERNAL_ERROR",
+            );
+            assertSafeError(
+              await search({
+                filters: [
+                  filter("trackingCode", "eq", shipments.F.trackingCode),
+                ],
+              }),
+              500,
+              "INTERNAL_ERROR",
+            );
+            await db.shipment.update({
+              where: { id: shipments.F.id },
+              data: { createdAt: new Date("2090-01-01T00:00:00Z") },
+            });
+            await verifyMissingPages();
+            assertSafeError(
+              await search({ pageSize: 1 }),
+              500,
+              "INTERNAL_ERROR",
+            );
+          } finally {
+            await db.shipment.deleteMany({
+              where: {
+                id: { in: Object.values(shipments).map(({ id }) => id) },
+              },
+            });
+            await db.syncSourceIdentity.deleteMany({
+              where: { id: { in: sources } },
+            });
+          }
+        },
+      );
+      await t.test(
+        "Search exact operator sets and shared stats population",
+        async () => {
+          const {
+            ShipmentReadPort,
+          } = require("../dist/shipment/application/shipment-read.port");
+          const {
+            shipmentSearchInput,
+          } = require("../dist/shipment/application/shipment-search-input");
+          const dates = [
+            ["originReceivedAt", "2024-02-01", "ORIGIN_RECEIVED"],
+            ["originDispatchedAt", "2024-02-05", "ORIGIN_DISPATCHED"],
+            ["destReceivedAt", "2024-02-10", "DEST_RECEIVED"],
+            ["destDispatchedAt", "2024-02-15", "DEST_DISPATCHED"],
+            ["providerCreatedAt", "2024-02-29"],
+            ["lastSyncedAt", "2024-03-01"],
+          ];
+          const dayAt = (day, offset) =>
+            new Date(Date.parse(day + "T00:00:00+07:00") + offset * 86400000);
+          const price = (amount, currency = "VND") => ({
+            amount,
+            currency,
+            unit: "kg",
+          });
+          const condition = (field, operator, value) => ({
+            field,
+            operator,
+            value,
+          });
+          const shipments = {};
+          const customers = [];
+          const sources = [];
+          const tracking = {
+            A: "R02-mũ%_\\*end",
+            B: "R02-MU-extra",
+            C: "R02-other-end",
+            D: "R02-mũ-middle",
+            E: "R02-just-plain",
+            F: "R02-unknown",
+            G: "R02-hidden",
+            H: "R02-foreign",
+            I: "R02-missing",
+            J: "R02-zero",
+          };
+          const ids = (labels) =>
+            [...labels].map((label) => shipments[label].id);
+          const allFixtures = condition(
+            "trackingCode",
+            "in",
+            Object.values(tracking),
+          );
+          const searchExact = async (filters, labels, extra = {}) => {
+            const { response, body } = await search({
+              ...extra,
+              filters: [allFixtures, ...filters],
+            });
+            assert.equal(
+              response.status,
+              200,
+              JSON.stringify({ filters, code: body.code }),
+            );
+            assert.deepEqual(
+              body.shipments.map(({ id }) => id).sort(),
+              ids(labels).sort(),
+              JSON.stringify(filters),
+            );
+            assert.equal(body.pagination.total, labels.length);
+            assert.equal(body.stats.total, labels.length);
+          };
+          try {
+            for (const [user, name, status, phone] of [
+              [owner, "Search active", "ACTIVE", "+84958800201"],
+              [owner, "Search inactive", "INACTIVE", "+84958800202"],
+              [other, "Search foreign", "ACTIVE", "+84958800203"],
+            ]) {
+              customers.push(
+                await db.customer.create({
+                  data: {
+                    ownerUserId: user.id,
+                    createdByUserId: user.id,
+                    name,
+                    status,
+                    phone,
+                  },
+                }),
+              );
+            }
+            const [active, inactive, foreign] = customers;
+            for (const [label, stage, customer, weight, amount, shift] of [
+              ["A", "TO_ORIGIN_WAREHOUSE", active, "5", "5", 0],
+              ["B", "TO_ORIGIN_WAREHOUSE", null, "10", "10", -1],
+              ["C", "AT_ORIGIN_WAREHOUSE", inactive, "15", "15", 1],
+              ["D", "DELIVERED", inactive, "20", null],
+              ["E", "DELIVERED", null, "25", null],
+              ["F", "UNKNOWN", active, "30", null],
+              ["G", "DELIVERED", active, "35", null],
+              ["H", "DELIVERED", foreign, "40", null],
+              ["I", "UNKNOWN", null, null, null],
+              ["J", "UNKNOWN", null, "0", "0"],
+            ]) {
+              const data = {
+                trackingCode: tracking[label],
+                ownerUserId: label === "H" ? other.id : owner.id,
+                createdAt: dayAt("2024-02-29", 0),
+                logisticsStage: stage,
+                customerId: customer?.id,
+                weightKg: weight,
+                ...(label === "G" && {
+                  syncHiddenAt: new Date(),
+                  missingStreak: 1,
+                }),
+                ...(shift !== undefined && {
+                  lastSyncedAt: dayAt(dates[5][1], shift),
+                }),
+              };
+              if (amount !== null || label === "E") {
+                const source = await db.syncSourceIdentity.create({
+                  data: {
+                    owner_user_id: owner.id,
+                    provider: "uniship",
+                    external_account_id: "r02-synthetic",
+                    sync_type: "SHIPMENT",
+                    source_key_scheme: "fixture:v1",
+                    source_key: label,
+                    source_key_hash: createHash("sha256")
+                      .update(label)
+                      .digest("hex"),
+                  },
+                });
+                sources.push(source.id);
+                data.provider = "uniship";
+                data.sourceIdentityId = source.id;
+                data.providerAttributes = {
+                  schemaVersion: 1,
+                  provider: "uniship",
+                  values: {
+                    freightUnitPrice:
+                      label === "E" ? price("10", "CNY") : price(amount),
+                    ...(shift !== undefined && {
+                      providerCreatedAt: dayAt(
+                        dates[4][1],
+                        shift,
+                      ).toISOString(),
+                    }),
+                  },
+                };
+              }
+              const row = await db.shipment.create({ data });
+              shipments[label] = row;
+              if (shift !== undefined) {
+                await db.shipmentMilestone.createMany({
+                  data: dates.slice(0, 4).map(([, day, milestoneCode]) => ({
+                    shipmentId: row.id,
+                    milestoneCode,
+                    occurredAt: dayAt(day, shift),
+                  })),
+                });
+              }
+            }
+            await db.shipmentItem.createMany({
+              data: [
+                ["A", 1, "Điện thoại 100%_\\*A"],
+                ["A", 2, "Đồ gia dụng"],
+                ["A", 3, "Điện thoại thứ hai"],
+                ["B", 1, "Áo khoác"],
+                ["C", 1, "Điện thoại"],
+                ["D", 1, "Máy tính"],
+                ["G", 1, "Máy tính"],
+                ["H", 1, "Máy tính"],
+              ].map(([label, lineNo, name]) => ({
+                shipmentId: shipments[label].id,
+                lineNo,
+                name,
+              })),
+            });
+            await db.shipmentCharge.create({
+              data: {
+                shipmentId: shipments.D.id,
+                chargeCode: "UNIT_PRICE",
+                currency: "VND",
+                amount: "10",
+                lineNo: 1,
+              },
+            });
+            const absentCustomer = randomUUID();
+            for (const [field, operator, value, expected] of [
+              ["trackingCode", "contains", "%_\\*", "A"],
+              ["trackingCode", "notContains", "%_\\*", "BCDEFIJ"],
+              ["trackingCode", "eq", "R02-MŨ%_\\*END", "A"],
+              ["trackingCode", "neq", tracking.A, "BCDEFIJ"],
+              ["trackingCode", "startsWith", "r02-mũ", "AD"],
+              ["trackingCode", "endsWith", "end", "AC"],
+              [
+                "trackingCode",
+                "in",
+                [tracking.A, tracking.A.toUpperCase(), tracking.C],
+                "AC",
+              ],
+              ["trackingCode", "notIn", [tracking.A, tracking.C], "BDEFIJ"],
+              ["productName", "contains", "DIE\u0302N THOA\u0323I", "AC"],
+              ["productName", "notContains", "dien thoai", "BD"],
+              ["productName", "eq", "dien thoai", "C"],
+              ["productName", "neq", "dien thoai", "ABD"],
+              ["productName", "startsWith", "dien thoai", "AC"],
+              ["productName", "endsWith", "%_\\*a", "A"],
+              ["productName", "isPresent", undefined, "ABCD"],
+              [
+                "logisticsStage",
+                "in",
+                ["DELIVERED", "TO_ORIGIN_WAREHOUSE"],
+                "ABDE",
+              ],
+              [
+                "logisticsStage",
+                "notIn",
+                ["DELIVERED", "TO_ORIGIN_WAREHOUSE"],
+                "CFIJ",
+              ],
+              [
+                "customerId",
+                "in",
+                [active.id, inactive.id, foreign.id, absentCustomer],
+                "ACDF",
+              ],
+              ["customerId", "in", [foreign.id, absentCustomer], ""],
+              [
+                "customerId",
+                "notIn",
+                [inactive.id, foreign.id, absentCustomer],
+                "AF",
+              ],
+              ["customerId", "notIn", [foreign.id, absentCustomer], "ACDF"],
+              ["hasCustomer", "eq", true, "ACDF"],
+              ["hasCustomer", "eq", false, "BEIJ"],
+              ["weightKg", "eq", "10.000", "B"],
+              ["weightKg", "neq", "10", "ACDEFJ"],
+              ["weightKg", "gt", "10", "CDEF"],
+              ["weightKg", "gte", "10", "BCDEF"],
+              ["weightKg", "lt", "10", "AJ"],
+              ["weightKg", "lte", "10", "ABJ"],
+              ["weightKg", "between", ["5", "10"], "AB"],
+              ["weightKg", "isPresent", undefined, "ABCDEFJ"],
+              ["weightKg", "isMissing", undefined, "I"],
+              ["freightUnitPrice", "eq", price("10"), "B"],
+              ["freightUnitPrice", "neq", price("10"), "ACJ"],
+              ["freightUnitPrice", "gt", price("10"), "C"],
+              ["freightUnitPrice", "gte", price("10"), "BC"],
+              ["freightUnitPrice", "lt", price("10"), "AJ"],
+              ["freightUnitPrice", "lte", price("10"), "ABJ"],
+              [
+                "freightUnitPrice",
+                "between",
+                { min: "5", max: "10", currency: "VND", unit: "kg" },
+                "AB",
+              ],
+              ["freightUnitPrice", "isPresent", undefined, "ABCEJ"],
+              ["freightUnitPrice", "isMissing", undefined, "DFI"],
+            ])
+              await searchExact([condition(field, operator, value)], expected);
+            await searchExact(
+              [
+                condition("productName", "contains", "dien thoai"),
+                condition("productName", "eq", "do gia dung"),
+              ],
+              "A",
+            );
+            await searchExact([condition("hasCustomer", "eq", false)], "", {
+              quickFilter: "linked",
+            });
+            assertSafeError(
+              await search({
+                filters: [condition("customerId", "in", ["bad"])],
+              }),
+              400,
+              "VALIDATION_ERROR",
+            );
+            for (const [index, [field, day]] of dates.entries()) {
+              for (const [operator, value, expected] of [
+                ["eq", day, "A"],
+                ["neq", day, "BC"],
+                ["before", day, "B"],
+                ["after", day, "C"],
+                ["from", day, "AC"],
+                ["until", day, "AB"],
+                ["between", [day, day], "A"],
+                ["isPresent", undefined, "ABC"],
+                ["isMissing", undefined, "DEFIJ"],
+              ])
+                await searchExact(
+                  [condition(field, operator, value)],
+                  expected,
+                );
+              const presets = {
+                today: ["", "", "", "", "C", "A"],
+                yesterday: ["", "", "", "", "A", "B"],
+                last7Days: ["", "", "", "", "ABC", "AB"],
+                last30Days: ["AC", "ABC", "ABC", "ABC", "ABC", "AB"],
+                thisWeek: ["", "", "", "", "ABC", "ABC"],
+                lastWeek: ["", "", "", "", "", ""],
+                thisMonth: ["", "", "", "", "C", "AC"],
+                lastMonth: ["AC", "ABC", "ABC", "ABC", "AB", "B"],
+              };
+              const adapter = app.get(ShipmentReadPort);
+              for (const [preset, expected] of Object.entries(presets)) {
+                const query = shipmentSearchInput(
+                  {
+                    filters: [allFixtures, condition(field, "preset", preset)],
+                  },
+                  new Date("2024-02-29T17:00:00.000Z"),
+                );
+                const result = await adapter.search(owner.id, query);
+                assert.deepEqual(
+                  result.shipments.map(({ id }) => id).sort(),
+                  ids(expected[index]).sort(),
+                  `${field}.${preset}`,
+                );
+                assert.equal(result.stats.total, expected[index].length);
+              }
+            }
+            const filters = [
+              allFixtures,
+              condition("logisticsStage", "in", [
+                "TO_ORIGIN_WAREHOUSE",
+                "DELIVERED",
+              ]),
+              condition("weightKg", "gte", "5"),
+            ];
+            for (const [options, expected, total] of [
+              [{ stage: "DELIVERED" }, "D", 1],
+              [{ stage: "TO_ORIGIN_WAREHOUSE" }, "A", 1],
+              [{ stage: "AT_ORIGIN_WAREHOUSE" }, "", 0],
+              [{}, "AD", 2],
+              [{ page: 99, pageSize: 1 }, "", 2],
+            ]) {
+              const { response, body } = await search({
+                quickFilter: "linked",
+                filters,
+                ...options,
+              });
+              assert.equal(response.status, 200);
+              assert.equal(body.stats.total, 2);
+              const counts = Object.fromEntries(
+                Object.values(S).map((stage) => [
+                  stage,
+                  Number([S.TO_ORIGIN_WAREHOUSE, S.DELIVERED].includes(stage)),
+                ]),
+              );
+              assert.deepEqual(body.stats.byStage, counts);
+              assert.equal(
+                Object.values(body.stats.byStage).reduce(
+                  (sum, n) => sum + n,
+                  0,
+                ),
+                body.stats.total,
+              );
+              assert.equal(body.pagination.total, total);
+              assert.deepEqual(
+                body.shipments.map(({ id }) => id),
+                ids(expected).sort().reverse(),
+              );
+            }
+            for (const page of [1, 2]) {
+              const { response, body } = await search({
+                quickFilter: "linked",
+                filters,
+                page,
+                pageSize: 1,
+              });
+              assert.equal(response.status, 200);
+              assert.equal(body.stats.total, 2);
+              assert.equal(body.pagination.total, 2);
+              assert.deepEqual(
+                body.shipments.map(({ id }) => id),
+                ids("AD")
+                  .sort()
+                  .reverse()
+                  .slice(page - 1, page),
+              );
+            }
+            await searchExact(filters.slice(1), "D", {
+              q: "may tinh",
+              quickFilter: "linked",
+            });
+            await searchExact(
+              [
+                condition("weightKg", "gt", "10"),
+                condition("weightKg", "lt", "5"),
+              ],
+              "",
+            );
+          } finally {
+            await db.shipment.deleteMany({
+              where: {
+                id: { in: Object.values(shipments).map(({ id }) => id) },
+              },
+            });
+            await db.syncSourceIdentity.deleteMany({
+              where: { id: { in: sources } },
+            });
+            await db.customer.deleteMany({
+              where: { id: { in: customers.map(({ id }) => id) } },
+            });
+          }
+        },
+      );
+      await t.test(
         "real HTTP authentication, errors and cross-owner isolation",
         async () => {
           for (const [path, token, status] of [
@@ -1209,6 +2127,90 @@ test(
             assert.equal(body.requestId, response.headers.get("x-request-id"));
             assert.match(response.headers.get("cache-control"), /no-store/);
           }
+        },
+      );
+      await t.test(
+        "Search HTTP parser errors, database timeout and recovery are safe",
+        async () => {
+          const malformed = '{"private-synthetic-marker":';
+          assertSafeError(await search(malformed), 400, "VALIDATION_ERROR");
+          assertSafeError(
+            await search({ q: "private-synthetic-marker".repeat(5000) }),
+            413,
+            "PAYLOAD_TOO_LARGE",
+          );
+          assertSafeError(
+            await search({
+              filters: [{ field: "weightKg", operator: "eq", value: 5 }],
+            }),
+            400,
+            "VALIDATION_ERROR",
+          );
+          assertSafeError(
+            await search({}, tokens[0], "https://invalid.example"),
+            403,
+            "FORBIDDEN",
+          );
+          assertSafeError(await search({}, null), 401, "UNAUTHORIZED");
+          const neighbor = await fetch(base + "/api/auth/login", {
+            method: "POST",
+            headers: {
+              origin: "http://localhost:3001",
+              "content-type": "application/json",
+            },
+            body: malformed,
+          });
+          assertSafeError(
+            { response: neighbor, body: await neighbor.json() },
+            400,
+            "VALIDATION_ERROR",
+          );
+
+          const { shipment } = (await req("/" + root.id)).body;
+          const recoveryQuery = {
+            stage: shipment.logisticsStage,
+            filters: [
+              {
+                field: "trackingCode",
+                operator: "eq",
+                value: shipment.trackingCode,
+              },
+            ],
+          };
+          const before = await search(recoveryQuery);
+          assert.equal(before.response.status, 200);
+          const expectedIds = before.body.shipments.map(({ id }) => id);
+          assert.ok(expectedIds.includes(root.id));
+
+          const held = Promise.withResolvers();
+          const release = Promise.withResolvers();
+          const holder = db.$transaction(
+            async (tx) => {
+              await tx.$queryRaw`SELECT id FROM users WHERE id = ${owner.id}::uuid FOR UPDATE`;
+              held.resolve();
+              await release.promise;
+            },
+            { timeout: 10000 },
+          );
+          try {
+            await Promise.race([held.promise, holder]);
+            const started = performance.now();
+            assertSafeError(await search({}), 500, "INTERNAL_ERROR");
+            const elapsed = performance.now() - started;
+            assert.ok(
+              elapsed >= 2800 && elapsed < 7000,
+              `observed lock timeout ${elapsed}ms`,
+            );
+          } finally {
+            release.resolve();
+            await holder;
+          }
+          const recovered = await search(recoveryQuery);
+          assert.equal(recovered.response.status, 200);
+          assert.deepEqual(
+            recovered.body.shipments.map(({ id }) => id),
+            expectedIds,
+          );
         },
       );
       await t.test(
@@ -1901,7 +2903,16 @@ test(
           "advanced Shipment Search 10k reproducible benchmark",
           () =>
             require("./fixtures/shipment-advanced-search-benchmark.cjs").benchmarkShipmentSearch(
-              { db, owner, other, base, tokens },
+              {
+                db,
+                owner,
+                other,
+                base,
+                tokens,
+                reader: readAdapter,
+                identity,
+                hash,
+              },
             ),
         );
       await require("./fixtures/shipment-customer-assignment.cjs")(t, {
