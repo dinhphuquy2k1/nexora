@@ -125,12 +125,13 @@ module.exports.verifyReconciliation = async ({
       assert.ok(hidden.syncHiddenAt);
       const adapter = new ShipmentAdapter(apiUrl || workerUrl);
       try {
-        const q = { page: 1, pageSize: 1 };
-        let list = await adapter.list(c.owner.id, q);
+        const q = { page: 1, pageSize: 1, filters: [] };
+        let list = await adapter.search(c.owner.id, q);
         assert.equal(list.stats.total, 2);
         assert.equal(list.pagination.totalPages, 2);
         assert.equal(
-          (await adapter.list(c.owner.id, { ...q, q: "rB" })).pagination.total,
+          (await adapter.search(c.owner.id, { ...q, q: "rB" })).pagination
+            .total,
           0,
         );
         await assert.rejects(

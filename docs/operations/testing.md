@@ -2453,3 +2453,29 @@ M3 artifact. The restricted-role PostgreSQL integration uses real HTTP and
 checks exact Customer filters, hidden/foreign exclusion, pagination, count
 semantics and literal search. Inventory, reuse and result actions use
 synthetic fixture evidence.
+
+## Advanced Shipment Search verification
+
+Build the API, then run the Shipment integration suite with the existing
+disposable PostgreSQL setup and separately provisioned runtime role. The suite
+checks actual HTTP status, exact Shipment IDs, hidden and foreign isolation,
+stats, provider parser parity, date boundaries, and the retired GET route.
+The authenticated Chromium checks in `scripts/retail-browser-checks.mjs`
+exercise the POST request body, the Retail list, and the Sharing configuration
+entry points on Retail and Customers with genuine scoped data.
+
+Set `NEXORA_097_SEARCH_BENCHMARK=1` when running the Shipment integration suite
+against a disposable database. The fixture seeds 10,000 Shipment roots per
+synthetic owner, with four owners for identical single-request, same-owner
+and mixed-owner workloads. Every 100th root is hidden. The data includes
+skewed stages, inactive Customers, NULL weight, legacy charges, typed
+provider attributes and two item names per root. The benchmark records the
+first wave separately and warm p50/p95 over 20 waves per workload. It reports
+adapter query counts and phase durations separately from HTTP latency,
+`EXPLAIN (ANALYZE, BUFFERS)` for grouped counts, observed actor-lock wait,
+and the expected timeout and recovery. For a paired GET comparison, pin and
+build the base revision in an isolated checkout and set
+`NEXORA_097_SEARCH_BASELINE_API` to its absolute `apps/api` path. The fixture
+runs both revisions on the same synthetic database and asserts equal IDs,
+pagination and stats for equivalent workloads. Candidate p95 budgets are
+engineering thresholds, with no owner-approved SLA.

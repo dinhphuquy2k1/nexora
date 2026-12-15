@@ -11,15 +11,14 @@ test("Shipment API only sends bounded read parameters, signal and safe errors", 
   const { createShipmentApi } = await import(new URL("api.ts", root));
   const calls = [],
     signal = new AbortController().signal;
-  const api = createShipmentApi({
-    GET: async (path, options) => {
-      calls.push({ path, options });
-      return {
-        response: new Response("{}", { status: 403 }),
-        error: { code: "DENIED", message: "private", requestId: "safe-id" },
-      };
-    },
-  });
+  const reject = (method) => async (path, options) => {
+    calls.push({ method, path, options });
+    return {
+      response: new Response("{}", { status: 403 }),
+      error: { code: "DENIED", message: "private", requestId: "safe-id" },
+    };
+  };
+  const api = createShipmentApi({ GET: reject("GET"), POST: reject("POST") });
   await assert.rejects(
     api.list(
       {
@@ -34,30 +33,50 @@ test("Shipment API only sends bounded read parameters, signal and safe errors", 
     ),
     (e) => e.status === 403 && !e.message.includes("private"),
   );
-  assert.deepEqual(calls[0].options.params.query, {
+  assert.deepEqual(calls[0].options.body, {
     stage: "DELIVERED",
     q: "tracking",
     page: 2,
     pageSize: 10,
   });
   assert.equal(calls[0].options.signal, signal);
+  assert.equal(calls[0].method, "POST");
   await assert.rejects(api.get("id", signal));
   await assert.rejects(api.history("id", { page: 1, pageSize: 100 }, signal));
   assert.deepEqual(
     calls.map((c) => c.path),
-    ["/api/shipments", "/api/shipments/{id}", "/api/shipments/{id}/history"],
+    [
+      "/api/shipments/search",
+      "/api/shipments/{id}",
+      "/api/shipments/{id}/history",
+    ],
   );
   assert.deepEqual(calls[2].options.params, {
     path: { id: "id" },
     query: { page: 1, pageSize: 100 },
   });
   const broken = createShipmentApi({
-    GET: async () => ({ response: new Response("{}"), data: { bad: true } }),
+    POST: async () => ({ response: new Response("{}"), data: { bad: true } }),
   });
   await assert.rejects(
     broken.list({ page: 1, pageSize: 10 }),
     /MALFORMED_RESPONSE/,
   );
+  const customerId = "123e4567-e89b-12d3-a456-426614174000";
+  await assert.rejects(
+    api.list(
+      { page: 1, pageSize: 1, customerId, shipmentQ: "%_ literal" },
+      signal,
+    ),
+  );
+  assert.deepEqual(calls.at(-1), {
+    method: "POST",
+    path: "/api/shipments/search",
+    options: {
+      body: { page: 1, pageSize: 1, customerId, shipmentQ: "%_ literal" },
+      signal,
+    },
+  });
 });
 /** Minimal hook scheduling double; assertions exercise the real feature hook source. */
 async function hookHarness(api) {

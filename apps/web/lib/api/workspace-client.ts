@@ -11,7 +11,17 @@ import {
 const WORKSPACE_READ_TIMEOUT_MS = 30_000;
 
 function workspaceFetch(request: Request): Promise<Response> {
-  if (request.method !== "GET" && request.method !== "HEAD") {
+  const url = new URL(request.url);
+  const shipmentSearch =
+    request.method === "POST" &&
+    url.pathname === "/api/shipments/search" &&
+    (globalThis.location === undefined ||
+      url.origin === globalThis.location.origin);
+  if (
+    !shipmentSearch &&
+    request.method !== "GET" &&
+    request.method !== "HEAD"
+  ) {
     return globalThis.fetch(request);
   }
 

@@ -124,14 +124,44 @@ function httpFailureDiagnostic(error: unknown): {
   return { errorCode: "UNKNOWN_ERROR" };
 }
 
+function shipmentSearchBodyError(
+  error: unknown,
+  request: () => Request,
+): number | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  let type: unknown;
+  try {
+    type = Object.getOwnPropertyDescriptor(error, "type")?.value;
+  } catch {
+    // The parser sets a plain own property. Other throwables may be proxies.
+    return undefined;
+  }
+  if (type !== "entity.too.large" && type !== "entity.parse.failed")
+    return undefined;
+  const req = request();
+  if (
+    req.method !== "POST" ||
+    req.path.replace(/\/$/, "") !== "/api/shipments/search"
+  )
+    return undefined;
+  return type === "entity.too.large"
+    ? HttpStatus.PAYLOAD_TOO_LARGE
+    : HttpStatus.BAD_REQUEST;
+}
+
 @Catch()
 class ErrorFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
-    const res = host.switchToHttp().getResponse<Response>();
+    const context = host.switchToHttp();
+    const res = context.getResponse<Response>();
+    const searchBodyStatus = shipmentSearchBodyError(error, () =>
+      context.getRequest<Request>(),
+    );
     const status =
-      error instanceof HttpException
+      searchBodyStatus ??
+      (error instanceof HttpException
         ? error.getStatus()
-        : HttpStatus.INTERNAL_SERVER_ERROR;
+        : HttpStatus.INTERNAL_SERVER_ERROR);
     const responseObj =
       error instanceof HttpException &&
       typeof error.getResponse() === "object" &&
@@ -139,7 +169,13 @@ class ErrorFilter implements ExceptionFilter {
         ? (error.getResponse() as Record<string, unknown>)
         : null;
 
-    const defaults = HTTP_ERROR_DEFAULTS[status] ?? INTERNAL_ERROR_DEFAULT;
+    const defaults =
+      searchBodyStatus === HttpStatus.PAYLOAD_TOO_LARGE
+        ? {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "Dữ liệu yêu cầu vượt quá giới hạn",
+          }
+        : (HTTP_ERROR_DEFAULTS[status] ?? INTERNAL_ERROR_DEFAULT);
     const hasCustomCode = typeof responseObj?.code === "string";
     const code = hasCustomCode ? responseObj.code : defaults.code;
     const message =

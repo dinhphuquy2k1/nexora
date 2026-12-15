@@ -178,6 +178,56 @@ for (const [name, error, status, code, message] of cases) {
   });
 }
 
+test("Search body parser failures return a safe status and request identity", (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const [method, path, type, status, code] of [
+    [
+      "POST",
+      "/api/shipments/search",
+      "entity.too.large",
+      413,
+      "PAYLOAD_TOO_LARGE",
+    ],
+    [
+      "POST",
+      "/api/shipments/search/",
+      "entity.parse.failed",
+      400,
+      "VALIDATION_ERROR",
+    ],
+    ["GET", "/api/shipments/search", "entity.too.large", 500, "INTERNAL_ERROR"],
+    [
+      "POST",
+      "/api/shipments/customer-assignment",
+      "entity.too.large",
+      500,
+      "INTERNAL_ERROR",
+    ],
+  ]) {
+    const response = {
+      locals: { requestId: "search-body" },
+      status(value) {
+        assert.equal(value, status);
+        return this;
+      },
+      json(value) {
+        assert.equal(value.code, code);
+        assert.equal(value.requestId, "search-body");
+        assert.equal(
+          JSON.stringify(value).includes("private body data"),
+          false,
+        );
+      },
+    };
+    filter.catch(Object.assign(new Error("private body data"), { type }), {
+      switchToHttp: () => ({
+        getResponse: () => response,
+        getRequest: () => ({ method, path }),
+      }),
+    });
+  }
+});
+
 test("unexpected 500 logs only allowlisted database codes and request identity", (t) => {
   const diagnostic = t.mock.method(console, "error", () => {});
   let body;
@@ -222,6 +272,20 @@ test("unexpected 500 logs only allowlisted database codes and request identity",
       ],
     ],
   );
+  let bodyTypeReads = 0;
+  const unreadableBodyType = Object.defineProperty(
+    new Error("private"),
+    "type",
+    {
+      get() {
+        bodyTypeReads++;
+        throw new Error("unreadable body parser type");
+      },
+    },
+  );
+  assert.doesNotThrow(() => filter.catch(unreadableBodyType, host));
+  assert.equal(bodyTypeReads, 0);
+  assert.equal(body.code, "INTERNAL_ERROR");
   diagnostic.mock.resetCalls();
 
   const invalid = Object.assign(new Error("private message"), {

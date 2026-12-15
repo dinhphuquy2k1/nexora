@@ -189,11 +189,11 @@ module.exports = async function verifyShipmentCustomerAssignment(
         })),
       });
       const filtered = await req(
-        "?q=assignment-fixture&hasCustomer=false&pageSize=1",
+        "?q=assignment-fixture&quickFilter=unlinked&pageSize=1",
       );
       assert.equal(filtered.response.status, 200);
       assert.equal(filtered.body.pagination.total, 1);
-      assert.equal(filtered.body.stats.total, 5);
+      assert.equal(filtered.body.stats.total, 1);
       assert.deepEqual(Object.keys(filtered.body.stats).sort(), [
         "byStage",
         "claims",
@@ -206,7 +206,7 @@ module.exports = async function verifyShipmentCustomerAssignment(
       assert.equal(product.body.shipments[0].id, unlinked.id);
       for (const q of ["Assignment Target", target.code, "0901234567"]) {
         const search = await req(
-          "?hasCustomer=true&q=" + encodeURIComponent(q),
+          "?quickFilter=linked&q=" + encodeURIComponent(q),
         );
         assert.equal(search.response.status, 200);
         assert.ok(search.body.shipments.some((entry) => entry.id === fresh.id));
@@ -355,6 +355,56 @@ module.exports = async function verifyShipmentCustomerAssignment(
         command,
         req,
       });
+      await suite.test(
+        "Search waits behind Assignment and reads the committed link",
+        async () => {
+          const blockedBy = async (blocker) => {
+            const deadline = Date.now() + 1500;
+            while (Date.now() < deadline) {
+              const [waiting] = await db.$queryRaw`
+              SELECT pid FROM pg_stat_activity
+              WHERE usename = 'nexora_app'
+                AND ${blocker}::int = ANY(pg_blocking_pids(pid))
+            `;
+              if (waiting) return waiting.pid;
+              await delay(20);
+            }
+            assert.fail(
+              "expected PostgreSQL to observe the blocked transaction",
+            );
+          };
+          let assignment;
+          let search;
+          try {
+            await db.$transaction(async (tx) => {
+              const [{ pid }] = await tx.$queryRaw`
+              SELECT pg_backend_pid() AS pid FROM shipments
+              WHERE id = ${unlinked.id}::uuid FOR UPDATE
+            `;
+              assignment = post(command([item(unlinked)], second.id));
+              const assignmentPid = await blockedBy(pid);
+              search = req(
+                "?quickFilter=linked&q=" +
+                  encodeURIComponent(unlinked.trackingCode),
+              );
+              await blockedBy(assignmentPid);
+            });
+          } finally {
+            await Promise.allSettled([assignment, search]);
+          }
+          assert.equal((await assignment).status, 200);
+          const result = await search;
+          assert.equal(result.response.status, 200);
+          assert.equal(result.body.stats.total, 1);
+          assert.deepEqual(
+            result.body.shipments.map(({ id, customerId }) => ({
+              id,
+              customerId,
+            })),
+            [{ id: unlinked.id, customerId: second.id }],
+          );
+        },
+      );
       const disabled = await changeWhileAssignmentWaits(
         () =>
           post(

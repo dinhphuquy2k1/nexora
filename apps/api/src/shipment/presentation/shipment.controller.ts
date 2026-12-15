@@ -17,9 +17,9 @@ import {
 import { ApiResponse, ApiTags } from "@nestjs/swagger";
 import type { Request } from "express";
 import { ApiErrorDto } from "../../http";
+import { ShipmentSearchDto } from "./shipment-search.dto";
 import { ShipmentService } from "../application/shipment.service";
 import {
-  ShipmentQueryDto,
   ShipmentHistoryQueryDto,
   ShipmentPageDto,
   ShipmentResponseDto,
@@ -51,16 +51,15 @@ export class ShipmentController {
   ) {
     return this.service.assignCustomer(req.user, command);
   }
-  @Get()
+  @Post("search")
+  @UseGuards(OriginGuard)
+  @HttpCode(200)
   @ApiResponse({ status: 200, type: ShipmentPageDto })
-  @ApiResponse({
-    status: 422,
-    type: ApiErrorDto,
-    description:
-      "CLAIM_FILTER_UNAVAILABLE: provider claim semantics are not verified",
-  })
-  list(@Req() req: ActorRequest, @Query() query: ShipmentQueryDto) {
-    return this.service.list(req.user, query);
+  @ApiResponse({ status: 403, type: ApiErrorDto })
+  @ApiResponse({ status: 413, type: ApiErrorDto })
+  @ApiResponse({ status: 422, type: ApiErrorDto })
+  search(@Req() req: ActorRequest, @Body() query: ShipmentSearchDto) {
+    return this.service.search(req.user, query);
   }
   @Get(":id/history")
   @ApiResponse({ status: 200, type: ShipmentHistoryPageDto })

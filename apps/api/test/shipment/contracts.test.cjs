@@ -10,15 +10,18 @@ const api = JSON.parse(
 );
 test("Shipment OpenAPI describes integer pagination, null-only unavailable claims and decimal strings", () => {
   const schemas = api.components.schemas;
-  for (const name of ["ShipmentQueryDto", "ShipmentHistoryQueryDto"]) {
-    // Query DTOs are emitted as route parameters rather than component schemas.
-    const route =
-      name === "ShipmentQueryDto"
-        ? "/api/shipments"
-        : "/api/shipments/{id}/history";
-    const params = api.paths[route].get.parameters;
-    for (const key of ["page", "pageSize"]) {
-      const p = params.find((p) => p.name === key).schema;
+  assert.equal(api.paths["/api/shipments"], undefined);
+  const search = api.paths["/api/shipments/search"].post;
+  assert.equal(
+    search.requestBody.content["application/json"].schema.$ref,
+    "#/components/schemas/ShipmentSearchDto",
+  );
+  const history = api.paths["/api/shipments/{id}/history"].get.parameters;
+  for (const key of ["page", "pageSize"]) {
+    for (const p of [
+      schemas.ShipmentSearchDto.properties[key],
+      history.find((p) => p.name === key).schema,
+    ]) {
       assert.equal(p.type, "integer");
       assert.equal(p.minimum, 1);
       assert.equal(p.default, key === "page" ? 1 : 20);
@@ -59,8 +62,11 @@ test("Shipment child contracts expose exact nullable item values and closed summ
     "DEST_RECEIVED",
     "DEST_DISPATCHED",
   ]);
-  assert.ok(api.paths["/api/shipments"].get.responses["422"]);
-  assert.equal(api.paths["/api/shipments"].get.responses["503"], undefined);
+  assert.ok(api.paths["/api/shipments/search"].post.responses["422"]);
+  assert.equal(
+    api.paths["/api/shipments/search"].post.responses["503"],
+    undefined,
+  );
 });
 
 test("Shipment service contract is additive, nullable and separate from legacy fees", () => {
@@ -129,10 +135,6 @@ test("ShipmentChargeSummary contract exposes required amount summaries for all f
 });
 
 test("Shipment Customer assignment is additive, bounded and nullable where required", () => {
-  const list = api.paths["/api/shipments"].get;
-  const linked = list.parameters.find(({ name }) => name === "hasCustomer");
-  assert.equal(linked.required, false);
-  assert.equal(linked.schema.type, "boolean");
   const post = api.paths["/api/shipments/customer-assignment"].post;
   assert.ok(post.responses["200"]);
   assert.ok(post.responses["409"]);
@@ -159,4 +161,44 @@ test("Shipment Customer assignment is additive, bounded and nullable where requi
     schemas.ShipmentAssignmentOutcomeDto.properties.action.enum,
     ["ASSIGNED", "REASSIGNED", "UNCHANGED"],
   );
+});
+
+test("Search contract describes exact decimals, raw limits and wire defaults", () => {
+  const { ShipmentSearchDto: schema } = api.components.schemas;
+  const { filters, q, shipmentQ, page, pageSize } = schema.properties;
+  assert.match(schema.description, /server rejects unknown properties/i);
+  assert.ok(!schema.required?.includes("page"));
+  assert.ok(!schema.required?.includes("pageSize"));
+  assert.equal(page.default, 1);
+  assert.equal(pageSize.default, 20);
+  assert.equal(q.maxLength, 256);
+  assert.equal(shipmentQ.maxLength, 256);
+  assert.equal(filters.maxItems, 24);
+  assert.match(filters.description, /300 raw operands/);
+  assert.match(filters.description, /freight currency and freight unit/);
+  const valueFor = (field, operator) =>
+    filters.items.oneOf.find(
+      ({ properties }) =>
+        properties.field.enum.includes(field) &&
+        properties.operator.enum.includes(operator),
+    ).properties.value;
+  const trackingSet = valueFor("trackingCode", "in");
+  assert.equal(trackingSet.maxItems, 300);
+  assert.match(trackingSet.description, /100 distinct values.*duplicates/);
+  assert.equal(trackingSet.items.maxLength, 200);
+  const weight = valueFor("weightKg", "eq");
+  const freight = valueFor("freightUnitPrice", "eq").properties.amount;
+  const range = valueFor("freightUnitPrice", "between");
+  assert.deepEqual(range.required, ["min", "max", "currency", "unit"]);
+  assert.deepEqual(range.properties.min, freight);
+  assert.deepEqual(range.properties.max, freight);
+  for (const [schema, digits] of [
+    [weight, /7 integer and 3 fractional digits/],
+    [freight, /16 integer and 2 fractional digits/],
+  ]) {
+    assert.equal(schema.type, "string");
+    assert.match(schema.description, digits);
+    assert.match(schema.description, /negative zero normalizes to zero/i);
+    assert.match("-0.00", new RegExp(schema.pattern));
+  }
 });

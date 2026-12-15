@@ -177,14 +177,14 @@ module.exports = async function verifyAssignmentRemediation(
       };
       for (const [params, total, indexes] of [
         [{}, 8, [7, 6, 5, 4, 3, 2, 1, 0]],
-        [{ hasCustomer: true }, 4, [7, 4, 3, 0]],
-        [{ hasCustomer: false }, 4, [6, 5, 2, 1]],
+        [{ quickFilter: "linked" }, 4, [7, 4, 3, 0]],
+        [{ quickFilter: "unlinked" }, 4, [6, 5, 2, 1]],
         [{ stage: origin }, 4, [3, 2, 1, 0]],
-        [{ stage: origin, hasCustomer: true }, 2, [3, 0]],
-        [{ stage: origin, hasCustomer: false }, 2, [2, 1]],
-        [{ hasCustomer: false, pageSize: 2 }, 4, [6, 5]],
-        [{ hasCustomer: false, pageSize: 2, page: 2 }, 4, [2, 1]],
-        [{ hasCustomer: false, pageSize: 2, page: 3 }, 4, []],
+        [{ stage: origin, quickFilter: "linked" }, 2, [3, 0]],
+        [{ stage: origin, quickFilter: "unlinked" }, 2, [2, 1]],
+        [{ quickFilter: "unlinked", pageSize: 2 }, 4, [6, 5]],
+        [{ quickFilter: "unlinked", pageSize: 2, page: 2 }, 4, [2, 1]],
+        [{ quickFilter: "unlinked", pageSize: 2, page: 3 }, 4, []],
       ]) {
         const page = await list({ q: prefix, ...params });
         assert.equal(page.pagination.total, total);
@@ -201,9 +201,10 @@ module.exports = async function verifyAssignmentRemediation(
           "claims",
           "total",
         ]);
-        assert.equal(page.stats.total, 8);
-        assert.equal(page.stats.byStage[origin], 4);
-        assert.equal(page.stats.byStage[delivered], 4);
+        const perStage = params.quickFilter ? 2 : 4;
+        assert.equal(page.stats.total, 2 * perStage);
+        assert.equal(page.stats.byStage[origin], perStage);
+        assert.equal(page.stats.byStage[delivered], perStage);
         assert.equal(page.stats.claims, null);
         assert.equal(page.claimFilterAvailable, false);
       }

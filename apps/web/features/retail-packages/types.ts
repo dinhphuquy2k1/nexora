@@ -6,7 +6,7 @@ export type ShipmentHistoryPage =
   components["schemas"]["ShipmentHistoryPageDto"];
 export type ShipmentHistory = components["schemas"]["ShipmentHistoryDto"];
 type ApiQuery = NonNullable<
-  paths["/api/shipments"]["get"]["parameters"]["query"]
+  paths["/api/shipments/search"]["post"]["requestBody"]["content"]["application/json"]
 >;
 export type ShipmentListQuery = Required<Pick<ApiQuery, "page" | "pageSize">> &
   Pick<ApiQuery, "q" | "stage" | "customerId" | "shipmentQ">;

@@ -308,8 +308,9 @@ Customer Edit admission requires a successful current-scope GET and settled manu
 
 Protected `/shipments/retail` keeps the authenticated wide AppShell and existing
 20-column registry, presets, widths, cards and dialogs. The route reads current
-Shipment list, detail and stage-history GET APIs through the generated SDK and
-workspace client. Backend pagination, counts and summaries are authoritative;
+Shipment list through POST Search and uses GET for detail and stage history
+through the generated SDK and Workspace client. Search applies the existing
+Workspace read timeout and caller cancellation policy. Backend pagination, counts and summaries are authoritative;
 Web does not filter, slice, count or aggregate monetary values locally.
 
 URL status/search/page/pageSize/filters restore on direct entry, refresh and

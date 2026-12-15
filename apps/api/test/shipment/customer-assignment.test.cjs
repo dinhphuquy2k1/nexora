@@ -1,9 +1,12 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  shipmentQuery,
+  shipmentHistoryQuery,
   shipmentCustomerAssignment,
 } = require("../../dist/shipment/application/shipment.input");
+const {
+  shipmentSearchInput,
+} = require("../../dist/shipment/application/shipment-search-input");
 const {
   planCustomerAssignment,
 } = require("../../dist/shipment/domain/shipment-customer-assignment");
@@ -21,13 +24,19 @@ const facts = shipments.map(({ id, expectedCustomerId }) => ({
 }));
 
 test("strict linked filter and phone normalization", () => {
-  assert.equal(shipmentQuery({ hasCustomer: "false" }).hasCustomer, false);
-  assert.equal(shipmentQuery({ q: "0901234567" }).searchPhone, "+84901234567");
+  assert.equal(
+    shipmentSearchInput({ quickFilter: "unlinked" }).hasCustomer,
+    false,
+  );
+  assert.equal(
+    shipmentSearchInput({ q: "0901234567" }).searchPhone,
+    "+84901234567",
+  );
   for (const value of ["", "1", "TRUE", true, ["true", "false"], null])
-    assert.throws(() => shipmentQuery({ hasCustomer: value }), {
+    assert.throws(() => shipmentSearchInput({ quickFilter: value }), {
       code: "VALIDATION_ERROR",
     });
-  assert.throws(() => shipmentQuery({ hasCustomer: "true" }, true), {
+  assert.throws(() => shipmentHistoryQuery({ quickFilter: "linked" }), {
     code: "VALIDATION_ERROR",
   });
 });
@@ -193,11 +202,12 @@ test("assignment SQL binds updater to trusted actor independently from owner sco
 
 test("Shipment read accepts exact Customer identity and literal preview query", () => {
   const customerId = "ABCDEF00-0000-4000-8000-000000000001";
-  assert.deepEqual(shipmentQuery({ customerId, shipmentQ: "BOX_%" }), {
+  assert.deepEqual(shipmentSearchInput({ customerId, shipmentQ: "BOX_%" }), {
     page: 1,
     pageSize: 20,
     customerId: customerId.toLowerCase(),
     shipmentQ: "BOX_%",
+    filters: [],
   });
   for (const query of [
     { customerId: "foreign-name" },
@@ -206,5 +216,7 @@ test("Shipment read accepts exact Customer identity and literal preview query", 
     { customerId, q: "box", shipmentQ: "two" },
     { customerId, shipmentQ: "x\0" },
   ])
-    assert.throws(() => shipmentQuery(query), { code: "VALIDATION_ERROR" });
+    assert.throws(() => shipmentSearchInput(query), {
+      code: "VALIDATION_ERROR",
+    });
 });

@@ -47,3 +47,71 @@ export type ShipmentServiceCodeValue =
 export const ShipmentWeightUnit = { KILOGRAM: "kg" } as const;
 export type ShipmentWeightUnitCode =
   (typeof ShipmentWeightUnit)[keyof typeof ShipmentWeightUnit];
+
+/** Closed Search contract shared by API validation and browser callers. */
+const text = [
+  "contains",
+  "notContains",
+  "eq",
+  "neq",
+  "startsWith",
+  "endsWith",
+] as const;
+const dates = [
+  "eq",
+  "neq",
+  "before",
+  "after",
+  "from",
+  "until",
+  "between",
+  "isPresent",
+  "isMissing",
+  "preset",
+] as const;
+const numbers = [
+  "eq",
+  "neq",
+  "gt",
+  "gte",
+  "lt",
+  "lte",
+  "between",
+  "isPresent",
+  "isMissing",
+] as const;
+const sets = ["in", "notIn"] as const;
+
+export const ShipmentSearchOperators = {
+  trackingCode: [...text, ...sets],
+  productName: [...text, "isPresent"],
+  logisticsStage: sets,
+  customerId: sets,
+  hasCustomer: ["eq"],
+  originReceivedAt: dates,
+  originDispatchedAt: dates,
+  destReceivedAt: dates,
+  destDispatchedAt: dates,
+  providerCreatedAt: dates,
+  lastSyncedAt: dates,
+  weightKg: numbers,
+  freightUnitPrice: numbers,
+} as const;
+
+export const ShipmentSearchQuickFilters = ["linked", "unlinked"] as const;
+export const ShipmentSearchPresets = [
+  "today",
+  "yesterday",
+  "last7Days",
+  "last30Days",
+  "thisWeek",
+  "lastWeek",
+  "thisMonth",
+  "lastMonth",
+] as const;
+export const ShipmentSearchLimits = {
+  conditions: 24,
+  setValues: 100,
+  totalValues: 300,
+  textLength: 200,
+} as const;

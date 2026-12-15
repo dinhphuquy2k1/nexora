@@ -16,16 +16,16 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/shipments": {
+    "/api/shipments/search": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["ShipmentController_list"];
+        get?: never;
         put?: never;
-        post?: never;
+        post: operations["ShipmentController_search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -510,6 +510,136 @@ export interface components {
             updatedCount: number;
             customer: components["schemas"]["ShipmentCustomerSummaryDto"];
             results: components["schemas"]["ShipmentAssignmentOutcomeDto"][];
+        };
+        /** @description Strict JSON object. The server rejects unknown properties. Page and pageSize are optional on the wire and default to 1 and 20. */
+        ShipmentSearchDto: {
+            /** @default 1 */
+            page: number;
+            /** @default 20 */
+            pageSize: number;
+            /** @description At most 256 UTF-16 code units. */
+            q?: string;
+            /** @enum {string} */
+            stage?: "TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN";
+            /** @enum {string} */
+            quickFilter?: "linked" | "unlinked";
+            /**
+             * Format: uuid
+             * @description Exact same-owner Customer scope
+             */
+            customerId?: string;
+            /** @description Literal tracking/item search requiring customerId and exclusive with q. At most 256 UTF-16 code units. */
+            shipmentQ?: string;
+            /**
+             * @description Returns CLAIM_FILTER_UNAVAILABLE
+             * @enum {string}
+             */
+            claim?: "open";
+            /** @description At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands. */
+            filters?: ({
+                /** @enum {string} */
+                field: "trackingCode" | "productName";
+                /** @enum {string} */
+                operator: "contains" | "notContains" | "eq" | "neq" | "startsWith" | "endsWith";
+                /** @description Filter text uses at most 200 UTF-16 code units. */
+                value: string;
+            } | {
+                /** @enum {string} */
+                field: "trackingCode";
+                /** @enum {string} */
+                operator: "in" | "notIn";
+                /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                value: string[];
+            } | {
+                /** @enum {string} */
+                field: "productName";
+                /** @enum {string} */
+                operator: "isPresent";
+            } | {
+                /** @enum {string} */
+                field: "logisticsStage";
+                /** @enum {string} */
+                operator: "in" | "notIn";
+                /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                value: ("TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN")[];
+            } | {
+                /** @enum {string} */
+                field: "customerId";
+                /** @enum {string} */
+                operator: "in" | "notIn";
+                /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                value: string[];
+            } | {
+                /** @enum {string} */
+                field: "hasCustomer";
+                /** @enum {string} */
+                operator: "eq";
+                value: boolean;
+            } | {
+                /** @enum {string} */
+                field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                /** @enum {string} */
+                operator: "eq" | "neq" | "before" | "after" | "from" | "until";
+                /** Format: date */
+                value: string;
+            } | {
+                /** @enum {string} */
+                field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                /** @enum {string} */
+                operator: "between";
+                value: string[];
+            } | {
+                /** @enum {string} */
+                field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt" | "weightKg" | "freightUnitPrice";
+                /** @enum {string} */
+                operator: "isPresent" | "isMissing";
+            } | {
+                /** @enum {string} */
+                field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                /** @enum {string} */
+                operator: "preset";
+                /** @enum {string} */
+                value: "today" | "yesterday" | "last7Days" | "last30Days" | "thisWeek" | "lastWeek" | "thisMonth" | "lastMonth";
+            } | {
+                /** @enum {string} */
+                field: "weightKg";
+                /** @enum {string} */
+                operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                /** @description Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero. */
+                value: string;
+            } | {
+                /** @enum {string} */
+                field: "weightKg";
+                /** @enum {string} */
+                operator: "between";
+                value: string[];
+            } | {
+                /** @enum {string} */
+                field: "freightUnitPrice";
+                /** @enum {string} */
+                operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                value: {
+                    /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                    amount: string;
+                    currency: string;
+                    /** @enum {string} */
+                    unit: "kg";
+                };
+            } | {
+                /** @enum {string} */
+                field: "freightUnitPrice";
+                /** @enum {string} */
+                operator: "between";
+                value: {
+                    /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                    min: string;
+                    /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                    max: string;
+                    currency: string;
+                    /** @enum {string} */
+                    unit: "kg";
+                };
+            })[];
         };
         ShipmentFreightUnitPriceDto: {
             /** @description Exact reported freight price; not payable charge or computed total */
@@ -1242,27 +1372,18 @@ export interface operations {
             };
         };
     };
-    ShipmentController_list: {
+    ShipmentController_search: {
         parameters: {
-            query?: {
-                page?: number;
-                pageSize?: number;
-                /** @description Search tracking code, product name, or linked Customer name, code or phone */
-                q?: string;
-                /** @description Exact linked Customer UUID within the authenticated owner */
-                customerId?: string;
-                /** @description Search tracking code or product name with customerId, exclusive with q */
-                shipmentQ?: string;
-                /** @description Filter by whether a Customer is assigned */
-                hasCustomer?: boolean;
-                stage?: "TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN";
-                claim?: "open";
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShipmentSearchDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -1288,7 +1409,22 @@ export interface operations {
                     "application/json": components["schemas"]["ApiErrorDto"];
                 };
             };
-            /** @description CLAIM_FILTER_UNAVAILABLE: provider claim semantics are not verified */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
             422: {
                 headers: {
                     [name: string]: unknown;

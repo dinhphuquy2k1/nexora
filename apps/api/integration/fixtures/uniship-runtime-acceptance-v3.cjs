@@ -92,6 +92,15 @@ module.exports = {
       assert.equal(response.status, status);
       return result;
     }
+    async function search(body) {
+      const { response, result } = await request(
+        "/shipments/search",
+        "POST",
+        body,
+      );
+      assert.equal(response.status, 200);
+      return result.shipments;
+    }
     const first = await scan(captured);
     assert.equal(first.applied_count, 15);
     assert.equal(first.reconciliationStatus, "SKIPPED");
@@ -136,7 +145,7 @@ module.exports = {
       charges.map((c) => [c.chargeCode, c.amount.toFixed(2), c.currency]),
       expectedCharges,
     );
-    const list = (await read("/shipments?page=1&pageSize=20")).shipments;
+    const list = await search({ page: 1, pageSize: 20 });
     assert.equal(list.length, 15);
     for (const row of list)
       assert.equal(
@@ -310,16 +319,15 @@ module.exports = {
       [omitted.id],
     );
     assert.equal(invisible[0].missingStreak, 1);
-    const omittedQuery =
-      "/shipments?q=" + encodeURIComponent(omitted.trackingCode);
-    assert.equal((await read(omittedQuery)).shipments.length, 0);
+    const omittedQuery = { q: omitted.trackingCode };
+    assert.equal((await search(omittedQuery)).length, 0);
     await read("/shipments/" + omitted.id, 404);
     const restored = await scan(full);
     assert.equal(restored.reconciliationStatus, "APPLIED");
     assert.equal(restored.reconciliationRestoredCount, 1);
     await read("/shipments/" + omitted.id);
     assert.ok(
-      (await read(omittedQuery)).shipments.some((row) => row.id === omitted.id),
+      (await search(omittedQuery)).some((row) => row.id === omitted.id),
     );
     assert.deepEqual(identity(await snapshot()), identity(all));
     const massDrop = await scan(full.slice(0, 250));

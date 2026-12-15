@@ -172,3 +172,16 @@ versions and recreate affected API/Web containers; restart alone retains old ENV
 Host-native Turbo requires secure parent ENV and process restart after task config
 changes. No migration/grant/MFA reset, public profile gate or external production
 acceptance change belongs to this environment fix.
+
+## Advanced Shipment Search cutover — NEXORA-097
+
+Deploy matching Web and API images from the same revision. After cutover,
+Retail and Sharing read via `POST /api/shipments/search`. The retired
+collection GET returns 404 to tabs that still have an older Web bundle.
+Plan for users with an already open Retail tab to reload or revisit the
+Workspace route after both images are available. The existing session policy
+continues to apply. After reload, verify Retail results and pagination, open
+Sharing for an eligible Customer or fixed Shipment selection, and verify that
+Shipment Detail and History still load. For a rollback, restore the matching
+Web and API revisions together. The two revisions require their own collection
+transport, so staggered cutover requires a separately reviewed compatibility plan.

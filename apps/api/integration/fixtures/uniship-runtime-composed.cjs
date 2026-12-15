@@ -368,7 +368,7 @@ module.exports = async function verifyComposedRuntime(
         assert.equal(first.status, "SUCCEEDED");
         assert.equal(first.reconciliationReason, "POLICY_NOT_CONFIGURED");
         assert.equal(authCount, initialAuth);
-        let page = await request("/shipments");
+        let page = await request("/shipments/search", "POST", {});
         assert.equal(page.response.status, 200);
         assert.equal(page.result.shipments.length, 2);
         const originals = await db.shipment.findMany({
@@ -388,7 +388,11 @@ module.exports = async function verifyComposedRuntime(
         const hidden = await manual();
         assert.equal(hidden.status, "SUCCEEDED");
         assert.equal(hidden.reconciliationNewlyHiddenCount, 1);
-        assert.equal((await request("/shipments")).result.shipments.length, 1);
+        assert.equal(
+          (await request("/shipments/search", "POST", {})).result.shipments
+            .length,
+          1,
+        );
         assert.equal(
           (await request("/shipments/" + originals[1].id)).response.status,
           404,
