@@ -67,6 +67,7 @@ Run `pnpm docs:check` and `pnpm preflight:check`.
 | Representative performance | Signed `NEXORA_097_SEARCH_BENCHMARK=1 NEXORA_098_PREFERENCE_BENCHMARK=1 node --test integration/shipment-integration.test.cjs`, 39/39. List 100: 40.24/45.62 ms and 6 adapter statements. Create 300 raw operands: 16.02/20.93 ms and 5 statements. Replace 300: 16.46/23.60 ms and 6 statements. 20 warm requests each, using PostgreSQL 17.11 and four 10k Search owners. | 2026-12-15 | PASS |
 | Independent assurance finding | Active legacy ADMIN password-level session passed Identity authentication and was rejected by WP3 v1 recheck. Ordinary Workspace access is preserved by the v2 amendment. | 2026-12-15 | FAIL |
 | Workspace assurance and final races GREEN | Signed restricted PostgreSQL suite passed 38/38 after v2. Legacy ADMIN workspace access, foreign 404, both actual logout lock orderings, expiry after admission, disablement under lock, rollback and bounded Preference validation passed. | 2026-12-15 | PASS |
+| Identity unit fixture RED | First host quality run found the legacy adapter mock did not implement the transaction boundary required by the logout ordering change. The original idempotence and failure assertions remain, with explicit lock-before-delete and lock failure cases. | 2026-12-15 | FAIL |
 
 ### Shipment Search benchmark comparison
 
