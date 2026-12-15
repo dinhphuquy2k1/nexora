@@ -1,8 +1,8 @@
 # NEXORA-097 · Advanced Shipment Search
 
-Status: VERIFICATION PENDING
+Status: COMPLETED
 Capability: IMPLEMENTED
-Verification: PARTIALLY VERIFIED
+Verification: VERIFIED
 
 ## Design Review & Reuse Decision
 
@@ -54,9 +54,14 @@ Retail and Sharing deploy the POST transport with the API on the same revision.
 
 ## Evidence
 
-| Claim                           | Evidence                                                                                                                                                    | Date       | Result |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Baseline and contract inventory | Read-only inspection at main 2b1183f43bdc26e1cb6e2cbf2029e07978f9431a, SPEC, PR1 brief, merged PR #92, NEXORA-096, and consumer matrix in the bound design. | 2026-12-14 | PASS   |
+| Claim                           | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Date       | Result |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Baseline and contract inventory | Read-only inspection at main 2b1183f43bdc26e1cb6e2cbf2029e07978f9431a, SPEC, PR1 brief, merged PR #92, NEXORA-096, and consumer matrix in the bound design.                                                                                                                                                                                                                                                                                                                                                         | 2026-12-14 | PASS   |
+| Merge and technical closure     | Owner merged [PR #93](https://github.com/dinhphuquy2k1/nexora/pull/93) on 2026-12-15 at `e39f149fea4d6774aa18166040b38086f0485187`. [Main Preflight](https://github.com/dinhphuquy2k1/nexora/actions/runs/49446485384), job 152208868557, and [Main Foundation](https://github.com/dinhphuquy2k1/nexora/actions/runs/49446485367), jobs 152208868501, 152208868893, 152208869033 and 152216888965 passed on that checkout. Foundation covered Docker quality, migrated integration, browser, HTTPS and persistence. | 2026-12-15 | PASS   |
+
+## Closure follow-up
+
+Repository enforcement remains tracked by [NEXORA-099](../active/NEXORA-099-main-branch-enforcement.md). Production rollout and operator communications remain owner-controlled under [Deployment](../../operations/deployment.md#advanced-shipment-search-cutover--nexora-097).
 
 ## PR #93 focused remediation plan — 2026-12-15
 
