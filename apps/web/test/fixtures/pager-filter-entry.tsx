@@ -20,11 +20,16 @@ import { CustomerPagination } from "../../features/customers/CustomerPagination.
 import { RetailPagination } from "../../features/retail-packages/RetailPagination.tsx";
 import { CarrierConnectionPagination } from "../../features/carrier-connections/CarrierConnectionList.tsx";
 import { SyncHistoryPanel } from "../../features/carrier-connections/CarrierSyncPanels.tsx";
-import { RetailFilterPopover } from "../../features/retail-packages/RetailFilterPopover.tsx";
+import {
+  RetailFilterPopover,
+  type FilterEditorIntent,
+} from "../../features/retail-packages/RetailFilterPopover.tsx";
 import { CarrierFilterPopover } from "../../features/carrier-connections/CarrierFilterPopover.tsx";
 import { SYNC_FIXTURE, PARITY_PROVIDERS } from "./carrier-connections.ts";
-import { makeFilter } from "../../features/retail-packages/filters.ts";
-import type { FilterCondition } from "../../features/retail-packages/types.ts";
+import {
+  filterLimitsError,
+  type FilterCondition,
+} from "../../features/retail-packages/filters.ts";
 import type { CarrierFilterCondition } from "../../features/carrier-connections/types.ts";
 import "../../styles/globals.css";
 const params = new URLSearchParams(location.search);
@@ -105,11 +110,15 @@ function Fixture() {
     range: "",
     appliedRange: "",
   });
+  const [retailIntent, setRetailIntent] = useState<FilterEditorIntent | null>(
+    null,
+  );
   const [filters, setFilters] = useState<FilterCondition[]>(
     params.has("max")
-      ? Array.from({ length: 12 }, (_, i) => ({
-          ...makeFilter("trackingCode", "contains", String(i))!,
-          id: `seed-${i}`,
+      ? Array.from({ length: 24 }, (_, i) => ({
+          field: "trackingCode",
+          operator: "contains",
+          value: String(i),
         }))
       : [],
   );
@@ -222,10 +231,18 @@ function Fixture() {
         style={{ position: "relative", minHeight: 440 }}
       >
         <h2>Retail filter</h2>
-        <button data-outside="retail-filter">Outside retail</button>
+        <button
+          data-outside="retail-filter"
+          style={{ position: "absolute", insetInlineEnd: 0, top: 0 }}
+        >
+          Outside retail
+        </button>
         <RetailFilterPopover
-          filters={filters}
-          onAdd={(f) => {
+          count={filters.length}
+          intent={retailIntent}
+          onIntent={setRetailIntent}
+          validate={(filter) => filterLimitsError([...filters, filter])}
+          onSubmit={(f) => {
             setFilters((v) => [...v, f]);
             return true;
           }}

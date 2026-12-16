@@ -43,6 +43,13 @@ export function shipmentError(error: unknown) {
         denied: false,
         notFound: true,
       };
+    const message = {
+      400: "Không thể áp dụng tiêu chí tìm kiếm. Hãy kiểm tra lại bộ lọc.",
+      413: "Bộ lọc quá lớn. Hãy giảm số lượng giá trị hoặc điều kiện.",
+      429: "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.",
+      503: "Dịch vụ tìm kiếm đang tạm gián đoạn. Vui lòng thử lại sau.",
+    }[error.status];
+    if (message) return { message, denied: false, notFound: false };
   }
   return {
     message: "Không thể tải dữ liệu kiện hàng. Vui lòng thử lại.",

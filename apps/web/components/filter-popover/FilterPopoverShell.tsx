@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Button, type ButtonProps } from "@nexora/ui";
 import { X } from "lucide-react";
 import { useDismissable } from "../../lib/hooks/use-dismissable.ts";
@@ -17,6 +24,12 @@ export interface FilterPopoverShellProps {
   panelClassName?: string;
   headingClassName?: string;
   initialFocusSelector?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  floatingWidth?: number;
+  align?: "start" | "end";
+  activeTrigger?: boolean;
+  returnFocusTo?: HTMLElement | null;
 }
 
 export function FilterPopoverShell({
@@ -31,8 +44,19 @@ export function FilterPopoverShell({
   panelClassName = "",
   headingClassName = "",
   initialFocusSelector = "select",
+  open: controlledOpen,
+  onOpenChange,
+  floatingWidth,
+  align = "start",
+  activeTrigger = false,
+  returnFocusTo,
 }: FilterPopoverShellProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (next: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
   const panelRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -40,7 +64,13 @@ export function FilterPopoverShell({
     setOpen(false);
     onDismiss?.();
   };
-  useDismissable({ panelRef, triggerRef, isOpen: open, onClose: dismiss });
+  useDismissable({
+    panelRef,
+    triggerRef,
+    isOpen: open,
+    onClose: dismiss,
+    onEscape: close,
+  });
   useEffect(() => {
     if (!open) return;
     const raf = requestAnimationFrame(() =>
@@ -50,22 +80,58 @@ export function FilterPopoverShell({
     );
     return () => cancelAnimationFrame(raf);
   }, [open, initialFocusSelector]);
+  useLayoutEffect(() => {
+    if (!open || !floatingWidth || !panelRef.current || !triggerRef.current)
+      return;
+    const panel = panelRef.current;
+    const button = triggerRef.current;
+    const position = () => {
+      const anchor = button.getBoundingClientRect();
+      const margin = 12;
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = window.innerHeight;
+      const width = Math.min(floatingWidth, viewportWidth - 2 * margin);
+      const compact = viewportWidth < 640 || viewportHeight < 600;
+      const below = viewportHeight - anchor.bottom - margin;
+      const above = anchor.top - margin;
+      const flip =
+        below < Math.min(panel.scrollHeight + 6, 480) && above > below;
+      panel.style.width = `${width}px`;
+      const aligned = align === "end" ? anchor.right - width : anchor.left;
+      panel.style.left = `${compact ? (viewportWidth - width) / 2 : Math.max(margin, Math.min(aligned, viewportWidth - width - margin))}px`;
+      panel.style.top =
+        compact || flip ? "auto" : `${Math.max(margin, anchor.bottom + 6)}px`;
+      panel.style.bottom = compact
+        ? `${margin}px`
+        : flip
+          ? `${Math.max(margin, viewportHeight - anchor.top + 6)}px`
+          : "auto";
+      panel.style.maxHeight = `${compact ? viewportHeight - 2 * margin : Math.max(0, (flip ? above : below) - 6)}px`;
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [open, floatingWidth, align]);
   function close() {
     dismiss();
-    triggerRef.current?.focus();
+    (returnFocusTo?.isConnected ? returnFocusTo : triggerRef.current)?.focus();
   }
   return (
     <div className={`${styles.anchor} ${anchorClassName}`.trim()}>
       <Button
         ref={triggerRef}
         id={`${id}-trigger`}
-        variant="secondary"
+        variant={activeTrigger && open ? "primary" : "secondary"}
         pressEffect={triggerPressEffect}
         aria-label={triggerLabel}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? `${id}-panel` : undefined}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => (open ? close() : setOpen(true))}
       >
         {trigger}
       </Button>
@@ -73,7 +139,7 @@ export function FilterPopoverShell({
         <div
           ref={panelRef}
           id={`${id}-panel`}
-          className={`${styles.panel} ${panelClassName}`.trim()}
+          className={`${styles.panel} ${floatingWidth ? styles.floating : ""} ${panelClassName}`.trim()}
           role="dialog"
           aria-label={dialogLabel}
         >

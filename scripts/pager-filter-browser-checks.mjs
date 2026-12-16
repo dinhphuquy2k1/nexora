@@ -569,45 +569,80 @@ try {
           ),
           true,
         );
-      await click(root + " button[type=submit]");
-      assert.equal(
-        await evaluate(
-          `!document.querySelector('${root} [role=dialog]') && document.querySelector('${root} output').textContent==='1' && document.activeElement===document.querySelector('${root} button[aria-haspopup]')`,
-        ),
-        true,
-      );
-      await click(root + " button[aria-haspopup]");
-      if (kind === "retail-filter") await click(root + " button[type=submit]");
-      assert.equal(
-        await evaluate(`!!document.querySelector('${root} [role=alert]')`),
-        true,
-      );
-      await key("Escape", 27);
-      await click(root + " button[aria-haspopup]");
-      // Field changes retain feature defaults/errors and disable unavailable environment.
-      await select(
-        root + " select",
-        kind === "retail-filter" ? "weightKg" : "accountName",
-      );
-      const invalidField = await evaluate(
-        `document.querySelector('${root} input')?.value`,
-      );
-      assert.equal(invalidField, "");
       if (kind === "retail-filter") {
-        await click(root + " button[type=submit]");
-        assert.match(
-          await evaluate(
-            `document.querySelector('${root} [role=alert]').textContent`,
-          ),
-          /hợp lệ/,
-        );
-      } else
+        const field = `${root} input[role=combobox]`;
+        const value = `${root} input[aria-label="Mã vận đơn"]`;
         assert.equal(
           await evaluate(
             `document.querySelector('${root} button[type=submit]').disabled`,
           ),
           true,
         );
+        assert.equal(
+          await evaluate(`!document.querySelector('${root} [role=alert]')`),
+          true,
+        );
+        await click(value);
+        await send("Input.insertText", { text: "Tracking fixture" });
+        await until(
+          `!document.querySelector('${root} button[type=submit]').disabled`,
+        );
+        await click(root + " button[type=submit]");
+        assert.equal(
+          await evaluate(
+            `document.querySelector('${root} output').textContent`,
+          ),
+          "1",
+        );
+        await click(root + " button[aria-haspopup]");
+        await click(field);
+        await send("Input.insertText", { text: "Cân nặng" });
+        await until(
+          `Array.from(document.querySelectorAll('${root} [role=option]')).some(e=>e.textContent.includes('Cân nặng'))`,
+        );
+        await click(`${root} [role=option]`);
+        await click(`${root} input[aria-label="Giá trị"]`);
+        await send("Input.insertText", { text: "1.0001" });
+        await key("Tab", 9);
+        assert.match(
+          await evaluate(
+            `document.querySelector('${root} [role=alert]').textContent`,
+          ),
+          /3 chữ số thập phân/,
+        );
+        assert.equal(
+          await evaluate(
+            `document.querySelector('${root} button[type=submit]').disabled`,
+          ),
+          true,
+        );
+      } else {
+        await click(root + " button[type=submit]");
+        assert.equal(
+          await evaluate(
+            `!document.querySelector('${root} [role=dialog]') && document.querySelector('${root} output').textContent==='1' && document.activeElement===document.querySelector('${root} button[aria-haspopup]')`,
+          ),
+          true,
+        );
+        await click(root + " button[aria-haspopup]");
+        assert.equal(
+          await evaluate(`!!document.querySelector('${root} [role=alert]')`),
+          true,
+        );
+        await key("Escape", 27);
+        await click(root + " button[aria-haspopup]");
+        await select(root + " select", "accountName");
+        assert.equal(
+          await evaluate(`document.querySelector('${root} input')?.value`),
+          "",
+        );
+        assert.equal(
+          await evaluate(
+            `document.querySelector('${root} button[type=submit]').disabled`,
+          ),
+          true,
+        );
+      }
       await click(root + ' button[aria-label="Đóng bộ lọc"]');
       assert.equal(
         await evaluate(
@@ -627,12 +662,21 @@ try {
     await click(
       '[data-pager-filter-case="retail-filter"] button[aria-haspopup]',
     );
-    await click('[data-pager-filter-case="retail-filter"] button[type=submit]');
+    await click(
+      '[data-pager-filter-case="retail-filter"] input[aria-label="Mã vận đơn"]',
+    );
+    await send("Input.insertText", { text: "One more condition" });
     assert.match(
       await evaluate(
         `document.querySelector('[data-pager-filter-case="retail-filter"] [role=alert]').textContent`,
       ),
-      /12/,
+      /24/,
+    );
+    assert.equal(
+      await evaluate(
+        `document.querySelector('[data-pager-filter-case="retail-filter"] button[type=submit]').disabled`,
+      ),
+      true,
     );
     await visit("/components?carrierMax");
     const carrierRoot = '[data-pager-filter-case="carrier-filter"]';

@@ -1,7 +1,7 @@
-import { parsePagination } from "@nexora/shared/validation";
+import { isUuid, parsePagination } from "@nexora/shared/validation";
 import { PAGE_SIZE, PAGE_SIZE_OPTIONS, STATUS_TABS } from "./columns.ts";
-import { makeFilter, addFilter } from "./filters.ts";
-import type { RetailQuery, RetailTabKey, FilterCondition } from "./types.ts";
+import type { FilterCondition, SavedConfiguration } from "./filters.ts";
+import type { RetailQuery } from "./types.ts";
 export const DEFAULT_RETAIL_QUERY: RetailQuery = {
   status: "all",
   search: "",
@@ -9,56 +9,44 @@ export const DEFAULT_RETAIL_QUERY: RetailQuery = {
   pageSize: PAGE_SIZE,
   filters: [],
 };
-const keys = ["status", "search", "page", "pageSize", "filters"];
+const keys = [
+  "status",
+  "search",
+  "page",
+  "pageSize",
+  "customerId",
+  "shipmentQ",
+  "filters",
+];
+export const RETAIL_SEARCH_LENGTH = 256;
 export function parseRetailQuery(params: URLSearchParams): RetailQuery {
   if (params.toString().length > 4096) throw Error("INVALID_RETAIL_QUERY");
-  for (const key of params.keys())
+  for (const key of params.keys()) {
     if (!keys.includes(key) || params.getAll(key).length !== 1)
       throw Error("INVALID_RETAIL_QUERY");
+  }
   const pagination = parsePagination(
     params.get("page") ?? undefined,
     params.get("pageSize") ?? String(PAGE_SIZE),
   );
-  const status = params.get("status") ?? "all",
-    search = params.get("search") ?? "";
+  const status = STATUS_TABS.find(
+    (tab) => tab.key === (params.get("status") ?? "all"),
+  )?.key;
+  const search = params.get("search") ?? "";
+  const customerId = params.get("customerId") ?? undefined;
+  const shipmentQ = params.get("shipmentQ") ?? undefined;
   if (
     !pagination ||
     !PAGE_SIZE_OPTIONS.some((n) => n === pagination.pageSize) ||
-    !STATUS_TABS.some((t) => t.key === status) ||
-    search.length > 200
+    !status ||
+    search.length > RETAIL_SEARCH_LENGTH ||
+    (customerId !== undefined && !isUuid(customerId)) ||
+    (shipmentQ !== undefined &&
+      (!customerId || shipmentQ.length > RETAIL_SEARCH_LENGTH))
   )
     throw Error("INVALID_RETAIL_QUERY");
-  let filters: readonly FilterCondition[] = [];
-  if (params.has("filters")) {
-    let raw: unknown;
-    try {
-      raw = JSON.parse(params.get("filters")!);
-    } catch {
-      throw Error("INVALID_RETAIL_QUERY");
-    }
-    if (!Array.isArray(raw) || raw.length > 12)
-      throw Error("INVALID_RETAIL_QUERY");
-    for (const item of raw) {
-      if (
-        !item ||
-        typeof item !== "object" ||
-        Array.isArray(item) ||
-        Object.keys(item).some(
-          (k) => !["field", "operator", "value"].includes(k),
-        )
-      )
-        throw Error("INVALID_RETAIL_QUERY");
-      const f = makeFilter(item.field, item.operator, item.value);
-      if (!f) throw Error("INVALID_RETAIL_QUERY");
-      filters = addFilter(filters, f);
-    }
-  }
-  return {
-    status: status as RetailTabKey,
-    search,
-    ...pagination,
-    filters,
-  };
+  // WP3 never applied URL `filters` to Search. Keep navigation and retire that parameter on write.
+  return { status, search, ...pagination, customerId, shipmentQ, filters: [] };
 }
 export function retailQueryString(query: RetailQuery): string {
   const p = new URLSearchParams({
@@ -67,25 +55,99 @@ export function retailQueryString(query: RetailQuery): string {
     pageSize: String(query.pageSize),
   });
   if (query.search) p.set("search", query.search);
-  if (query.filters.length)
-    p.set(
-      "filters",
-      JSON.stringify(
-        query.filters.map(({ field, operator, value }) => ({
-          field,
-          operator,
-          value,
-        })),
-      ),
-    );
+  if (query.customerId) p.set("customerId", query.customerId);
+  if (query.shipmentQ) p.set("shipmentQ", query.shipmentQ);
   parseRetailQuery(p);
   return p.toString();
 }
-/** UI boundary: reject a composite URL budget violation without throwing from an event. */
 export function tryRetailQueryString(query: RetailQuery): string | null {
   try {
     return retailQueryString(query);
   } catch {
     return null;
   }
+}
+
+export function setLinkage(
+  query: RetailQuery,
+  quickFilter: RetailQuery["quickFilter"],
+  removeCustomers = false,
+): RetailQuery {
+  return {
+    ...query,
+    page: 1,
+    quickFilter,
+    filters: removeCustomers
+      ? query.filters.filter(({ field }) => field !== "customerId")
+      : query.filters,
+  };
+}
+export function applyFilter(
+  query: RetailQuery,
+  condition: FilterCondition,
+  editIndex?: number,
+  removeCustomers = false,
+): RetailQuery {
+  const next = {
+    ...query,
+    page: 1,
+    filters: query.filters.filter((_, index) => index !== editIndex),
+  };
+  if (condition.field === "hasCustomer")
+    return setLinkage(
+      next,
+      condition.value ? "linked" : "unlinked",
+      removeCustomers,
+    );
+  const filters = [...next.filters];
+  filters.splice(editIndex ?? filters.length, 0, condition);
+  return {
+    ...next,
+    filters,
+    status: condition.field === "logisticsStage" ? "all" : next.status,
+    quickFilter:
+      condition.field === "customerId" &&
+      condition.operator === "in" &&
+      query.quickFilter === "unlinked"
+        ? undefined
+        : query.quickFilter,
+  };
+}
+export function applySavedFilters(
+  query: RetailQuery,
+  configuration: SavedConfiguration,
+): RetailQuery | null {
+  let quickFilter = configuration.quickFilter;
+  const filters: FilterCondition[] = [];
+  for (const condition of configuration.filters ?? []) {
+    if (condition.field !== "hasCustomer") {
+      filters.push(condition);
+      continue;
+    }
+    const linkage = condition.value ? "linked" : "unlinked";
+    if (quickFilter && quickFilter !== linkage) return null;
+    quickFilter = linkage;
+  }
+  if (
+    quickFilter === "unlinked" &&
+    filters.some(({ field }) => field === "customerId")
+  )
+    return null;
+  return {
+    ...query,
+    search: configuration.q ?? "",
+    quickFilter,
+    filters,
+    page: 1,
+    status: filters.some(({ field }) => field === "logisticsStage")
+      ? "all"
+      : query.status,
+  };
+}
+export function savedConfiguration(query: RetailQuery): SavedConfiguration {
+  return {
+    ...(query.search ? { q: query.search } : {}),
+    ...(query.quickFilter ? { quickFilter: query.quickFilter } : {}),
+    ...(query.filters.length ? { filters: [...query.filters] } : {}),
+  };
 }

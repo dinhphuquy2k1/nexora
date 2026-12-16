@@ -5,6 +5,7 @@ export interface UseDismissableOptions {
   triggerRef?: RefObject<HTMLElement | null>;
   isOpen?: boolean;
   onClose: () => void;
+  onEscape?: () => void;
 }
 
 export function useDismissable({
@@ -12,11 +13,14 @@ export function useDismissable({
   triggerRef,
   isOpen = true,
   onClose,
+  onEscape,
 }: UseDismissableOptions): void {
   const onCloseRef = useRef(onClose);
+  const onEscapeRef = useRef(onEscape);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    onEscapeRef.current = onEscape;
+  }, [onClose, onEscape]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -37,10 +41,14 @@ export function useDismissable({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !event.defaultPrevented) {
         event.stopPropagation();
-        onCloseRef.current();
-        triggerRef?.current?.focus();
+        event.preventDefault();
+        if (onEscapeRef.current) onEscapeRef.current();
+        else {
+          onCloseRef.current();
+          triggerRef?.current?.focus();
+        }
       }
     }
 

@@ -10,6 +10,7 @@
  */
 
 import { describe, it } from "node:test";
+import { URLSearchParams } from "node:url";
 import assert from "node:assert/strict";
 import {
   RETAIL_PACKAGE_COLUMNS,
@@ -486,7 +487,7 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
     );
   });
 
-  it("Filter button renders 'Thêm điều kiện lọc' label with 'Bộ lọc nâng cao' aria-label", () => {
+  it("Filter button exposes the closed and enabled advanced filter disclosure", () => {
     const { RetailFilterPopover } = loadComponent(
       new URL(
         "../features/retail-packages/RetailFilterPopover.tsx",
@@ -495,12 +496,15 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
     );
     const html = render(
       React.createElement(RetailFilterPopover, {
-        filters: [],
-        onAdd: () => {},
+        intent: null,
+        count: 0,
+        onIntent: () => {},
+        onSubmit: () => true,
+        validate: () => undefined,
       }),
     );
-    assert.match(html, /aria-label="Bộ lọc nâng cao"/);
-    assert.match(html, /Thêm điều kiện lọc/);
+    assert.match(html, /aria-label="Bộ lọc"/);
+    assert.match(html, /aria-expanded="false"/);
   });
 
   it("Column Picker reflects three visual states (filtered, full, open)", () => {
@@ -788,42 +792,29 @@ describe("Retail Packages — Visual Parity (M3 v4)", () => {
       );
     });
 
-    it("legacy numeric filter remains validated URL state without entering API queries", async () => {
+    it("applied weight is typed and legacy warehouse URL data is retired", async () => {
       const { shipmentListQuery } = await import(
         "../features/retail-packages/presentation.ts"
       );
-      const { makeFilter } = await import(
-        "../features/retail-packages/filters.ts"
+      const { parseRetailQuery } = await import(
+        "../features/retail-packages/query.ts"
       );
-      const filter = makeFilter("weightKg", "greater_than", "5");
-      assert.ok(filter);
-      const q = shipmentListQuery({
-        status: "all",
-        search: "",
+      const navigation = parseRetailQuery(
+        new URLSearchParams({
+          filters:
+            '[{"field":"originWarehouse","operator":"equals","value":"Quảng Châu"}]',
+        }),
+      );
+      assert.deepEqual(shipmentListQuery(navigation), {
         page: 1,
         pageSize: 10,
-        filters: [filter],
       });
-      assert.deepEqual(q, { page: 1, pageSize: 10 });
-    });
-
-    it("legacy warehouse filter remains validated URL state without entering API queries", async () => {
-      const { shipmentListQuery } = await import(
-        "../features/retail-packages/presentation.ts"
-      );
-      const { makeFilter } = await import(
-        "../features/retail-packages/filters.ts"
-      );
-      const filter = makeFilter("originWarehouse", "equals", "Quảng Châu");
-      assert.ok(filter);
-      const q = shipmentListQuery({
-        status: "all",
-        search: "",
+      const filters = [{ field: "weightKg", operator: "gt", value: "5" }];
+      assert.deepEqual(shipmentListQuery({ ...navigation, filters }), {
         page: 1,
         pageSize: 10,
-        filters: [filter],
+        filters,
       });
-      assert.deepEqual(q, { page: 1, pageSize: 10 });
     });
   });
 });

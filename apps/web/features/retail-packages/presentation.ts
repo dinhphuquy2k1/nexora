@@ -66,6 +66,10 @@ export function shipmentListQuery(
   return {
     ...(stage ? { stage } : {}),
     ...(query.search ? { q: query.search } : {}),
+    ...(query.customerId ? { customerId: query.customerId } : {}),
+    ...(!query.search && query.shipmentQ ? { shipmentQ: query.shipmentQ } : {}),
+    ...(query.quickFilter ? { quickFilter: query.quickFilter } : {}),
+    ...(query.filters.length ? { filters: [...query.filters] } : {}),
     page: query.page,
     pageSize: query.pageSize,
   };

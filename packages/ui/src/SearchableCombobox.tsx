@@ -108,6 +108,8 @@ export interface SearchableComboboxProps<T> {
   invalid?: boolean;
   className?: string;
   inputRef?: Ref<HTMLInputElement>;
+  /** Keep a popup inside an owning non-modal disclosure when requested. */
+  portalContainer?: HTMLElement | null;
   autoFocus?: boolean;
   "aria-describedby"?: string;
 }
@@ -164,6 +166,7 @@ export function SearchableCombobox<T>({
   invalid = false,
   className = "",
   inputRef: externalInputRef,
+  portalContainer,
   autoFocus,
   "aria-describedby": ariaDescribedBy,
 }: SearchableComboboxProps<T>) {
@@ -539,6 +542,14 @@ export function SearchableCombobox<T>({
           );
         }}
         onOpenChange={(nextOpen, eventDetails) => {
+          if (
+            !nextOpen &&
+            portalContainer &&
+            eventDetails.event instanceof KeyboardEvent &&
+            eventDetails.event.key === "Escape"
+          ) {
+            eventDetails.event.stopPropagation();
+          }
           requestOpenChange(nextOpen, eventDetails.event);
         }}
         onValueChange={(nextValue, eventDetails) => {
@@ -701,12 +712,16 @@ export function SearchableCombobox<T>({
         {portalTarget.kind !== "unresolved" && (
           <Combobox.Portal
             container={
-              portalTarget.kind === "dialog" ? portalTarget.element : undefined
+              portalTarget.kind === "dialog"
+                ? portalTarget.element
+                : (portalContainer ?? undefined)
             }
           >
             <Combobox.Positioner
               anchor={anchorRef}
-              positionMethod={isDialogPortal ? "fixed" : "absolute"}
+              positionMethod={
+                isDialogPortal || portalContainer ? "fixed" : "absolute"
+              }
               side="bottom"
               align="start"
               sideOffset={4}

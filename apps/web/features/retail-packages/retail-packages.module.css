@@ -63,48 +63,6 @@
   position: relative;
   flex: 1 1 min(100%, 9rem);
   min-width: 0;
-  max-width: 480px;
-}
-
-/* Active filter chips bar */
-.filterChips {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
-  border-top: 1px solid var(--color-border);
-}
-
-.filterChip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 3px var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--color-filter-chip-bg);
-  border: 1px solid var(--color-filter-chip-border);
-  color: var(--color-filter-chip-text);
-  font-size: var(--font-size-xs);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-snug);
-}
-
-.chipRemove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--color-filter-chip-clear);
-  cursor: pointer;
-  border-radius: var(--radius-xs);
-  transition: color 0.1s;
-}
-
-.chipRemove:hover {
-  color: var(--color-filter-chip-clear-hover);
 }
 
 /* Data card (table container) */
@@ -1061,25 +1019,6 @@ button.colPickerDoneBtn:hover:not(:disabled) {
 .popoverAnchor {
   position: relative;
 }
-.presetRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.popoverFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  padding-top: var(--space-2);
-  border-top: 1px solid var(--color-border);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-muted);
-}
 .columnChoices {
   display: flex;
   flex-direction: column;
@@ -1203,7 +1142,6 @@ button.colPickerDoneBtn:hover:not(:disabled) {
   .popoverAnchor {
     position: static;
   }
-  .filterPanel,
   .colPickerPanel {
     left: var(--space-3);
     right: auto;
