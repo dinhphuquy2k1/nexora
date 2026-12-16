@@ -318,3 +318,30 @@ substitute exists, and `400/401` on `POST /client/api-token-verify/` continues m
 sanitized `TOKEN_REJECTED`. Nonproduction loopback stays compatible; production loopback
 composition remains unavailable. No API/DTO/SDK/schema/grant, Worker authority, or
 rate/backoff rules change.
+
+## Retail filter preferences
+
+Filter Preferences owns explicit persistence of saved wire configurations.
+Shipment owns criteria validation and Search execution. The Preference
+application validates the three-key wire boundary and reuses Shipment's
+parser. Its repository reuses the Shipment PostgreSQL operand normalizer in
+one batch per page, with duplicate identities scoped to each configuration.
+It has no dependency on Shipment results, count queries, child projections,
+carrier calls or a frontend consumer. Search does not access preferences.
+
+The global session guard supplies the trusted session ID in process. The
+Preference transaction locks the user row, rechecks the exact session and
+its expiry. The regular Workspace assurance policy applies. Exact-session logout
+locks the same user before deleting the session. Disablement and MFA
+re-enrollment already use user-first ordering. If a matching Preference
+operation wins this lock and rechecks successfully, it commits before a
+waiting logout. A logout or disablement that wins invalidates queued work.
+Owner and revision predicates protect replacement and deletion within that
+transaction. No credentials or criteria enter request/error logs.
+
+Shipment Search and Customer Assignment share the same owner-row lock with
+Preferences and exact-session logout. A Preference transaction waiting on a
+downstream database operation can therefore delay same-owner work until commit
+or rollback. Separate owners hold separate user rows. The authenticated
+PostgreSQL fixture verifies that Search resumes after a timed-out Preference
+write rolls back, even while the Preference table remains locked.

@@ -22,6 +22,11 @@ export function extractSessionToken(cookieHeader?: string): string | null {
   }
 }
 
+export type SessionRequest = Request & {
+  user: { id: string };
+  sessionId: string;
+};
+
 @Injectable()
 export class SessionGuard implements CanActivate {
   constructor(
@@ -52,8 +57,8 @@ export class SessionGuard implements CanActivate {
       );
     }
 
-    const user = await this.authService.validateSession(token);
-    if (!user) {
+    const authenticated = await this.authService.authenticateSession(token);
+    if (!authenticated) {
       throw new HttpException(
         {
           code: "UNAUTHORIZED",
@@ -63,7 +68,8 @@ export class SessionGuard implements CanActivate {
       );
     }
 
-    (req as Request & { user: typeof user }).user = user;
+    (req as SessionRequest).user = authenticated.user;
+    (req as SessionRequest).sessionId = authenticated.sessionId;
     return true;
   }
 }

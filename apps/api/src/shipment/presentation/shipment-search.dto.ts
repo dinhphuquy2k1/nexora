@@ -115,6 +115,15 @@ function filterSchemas(): SchemaObject[] {
   }));
 }
 
+export function shipmentSearchFilterSchema() {
+  return {
+    type: "array" as const,
+    maxItems: ShipmentSearchLimits.conditions,
+    description: `At most ${ShipmentSearchLimits.conditions} raw conditions and ${ShipmentSearchLimits.totalValues} raw operands across filters. Range endpoints, freight currency and freight unit each count as operands.`,
+    items: { oneOf: filterSchemas() },
+  };
+}
+
 type WireValue =
   | string
   | boolean
@@ -181,11 +190,6 @@ export class ShipmentSearchDto {
   })
   claim?: "open";
 
-  @ApiPropertyOptional({
-    type: "array",
-    maxItems: ShipmentSearchLimits.conditions,
-    description: `At most ${ShipmentSearchLimits.conditions} raw conditions and ${ShipmentSearchLimits.totalValues} raw operands across filters. Range endpoints, freight currency and freight unit each count as operands.`,
-    items: { oneOf: filterSchemas() },
-  })
+  @ApiPropertyOptional(shipmentSearchFilterSchema())
   filters?: WireFilter[];
 }

@@ -334,6 +334,11 @@ async function runSuites(suite) {
       "-e",
       `DISPOSABLE_CLUSTER_RUNTIME_PASSWORD=${runtimePass}`,
     ];
+    if (
+      key === "shipment-worker" &&
+      process.env.NEXORA_098_PREFERENCE_BENCHMARK === "1"
+    )
+      args.push("-e", "NEXORA_098_PREFERENCE_BENCHMARK=1");
     for (const dir of ["test", "scripts", "prisma"])
       args.push(
         "-v",

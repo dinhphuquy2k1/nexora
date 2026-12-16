@@ -213,19 +213,34 @@ export async function normalizeShipmentSearchText(
   tx: Pick<Prisma.TransactionClient, "$queryRaw">,
   filters: ShipmentSearchQuery["filters"],
 ): Promise<ShipmentSearchQuery["filters"]> {
+  const [normalized] = await normalizeShipmentSearchTextBatch(tx, [filters]);
+  return normalized;
+}
+
+export async function normalizeShipmentSearchTextBatch(
+  tx: Pick<Prisma.TransactionClient, "$queryRaw">,
+  configurations: readonly ShipmentSearchQuery["filters"][],
+): Promise<ShipmentSearchQuery["filters"][]> {
   const inputs: Prisma.Sql[] = [];
-  filters.forEach((condition, position) => {
-    if (condition.kind === "text") {
+  const positions: { group: number; index: number }[] = [];
+  configurations.forEach((filters, group) => {
+    filters.forEach((condition, index) => {
+      if (
+        condition.kind !== "text" &&
+        !(condition.kind === "set" && condition.field === "trackingCode")
+      )
+        return;
+      const position = positions.length;
+      positions.push({ group, index });
+      const product = condition.field === "productName";
+      const operands =
+        condition.kind === "text" ? [condition.value] : condition.values;
       inputs.push(
-        Prisma.sql`(${position}::int, ${condition.field === "productName"}::boolean, ${[condition.value]}::text[])`,
+        Prisma.sql`(${position}::int, ${product}::boolean, ${operands}::text[])`,
       );
-    } else if (condition.kind === "set" && condition.field === "trackingCode") {
-      inputs.push(
-        Prisma.sql`(${position}::int, FALSE, ${condition.values}::text[])`,
-      );
-    }
+    });
   });
-  if (!inputs.length) return filters;
+  if (!inputs.length) return [...configurations];
 
   // PostgreSQL applies the same case and accent rules to operands and columns.
   const rows = await tx.$queryRaw<
@@ -240,20 +255,21 @@ export async function normalizeShipmentSearchText(
     CROSS JOIN LATERAL unnest(c.operands) AS operand(value)
     GROUP BY c.position
   `);
-  const normalized = [...filters];
-  const identities = new Set<string>();
+  const normalized = configurations.map((filters) => [...filters]);
+  const identities = configurations.map(() => new Set<string>());
   for (const { position, values } of rows) {
-    const condition = filters[position];
+    const { group, index } = positions[position];
+    const condition = normalized[group][index];
     if (condition.kind === "text") {
       if (!values[0]) invalid();
-      normalized[position] = { ...condition, value: values[0] };
+      normalized[group][index] = { ...condition, value: values[0] };
     } else if (condition.kind === "set") {
       if (values.length > ShipmentSearchLimits.setValues) invalid();
-      normalized[position] = { ...condition, values: values.sort() };
+      normalized[group][index] = { ...condition, values: values.sort() };
     }
-    const identity = JSON.stringify(normalized[position]);
-    if (identities.has(identity)) invalid();
-    identities.add(identity);
+    const identity = JSON.stringify(normalized[group][index]);
+    if (identities[group].has(identity)) invalid();
+    identities[group].add(identity);
   }
   return normalized;
 }

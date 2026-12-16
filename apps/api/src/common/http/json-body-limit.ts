@@ -1,0 +1,1 @@
+export const API_JSON_BODY_LIMIT_BYTES = 100 * 1024;

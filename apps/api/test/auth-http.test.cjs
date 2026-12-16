@@ -1,8 +1,10 @@
 require("reflect-metadata");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { request } = require("node:http");
 const { Module } = require("@nestjs/common");
 const { NestFactory, APP_GUARD } = require("@nestjs/core");
+const { SwaggerModule } = require("@nestjs/swagger");
 const {
   AuthController,
 } = require("../dist/identity/presentation/auth.controller");
@@ -40,6 +42,7 @@ test("real Nest HTTP rejects Origin/type/session failures and preserves safe err
     abortOnError: false,
   });
   configure(app);
+  SwaggerModule.setup("api/docs", app, document(app));
   try {
     await app.listen(0, "127.0.0.1");
     const contract = document(app);
@@ -67,6 +70,24 @@ test("real Nest HTTP rejects Origin/type/session failures and preserves safe err
       assert.equal(errorSchema.properties[key].type, "string");
     }
     const url = await app.getUrl();
+    // Docs are registered before the default body parsers at app.init().
+    const docs = await new Promise((resolve, reject) => {
+      const req = request(
+        url + "/api/docs-json",
+        {
+          headers: { "content-type": "application/json", "content-length": 1 },
+        },
+        (res) => {
+          res.resume();
+          res.on("end", () => resolve(res));
+          res.on("error", reject);
+        },
+      );
+      req.on("error", reject);
+      req.end("{");
+    });
+    assert.equal(docs.statusCode, 200);
+    assert.equal(docs.headers["cache-control"], "no-store");
     for (const origin of [
       undefined,
       "http://localhost:3000",

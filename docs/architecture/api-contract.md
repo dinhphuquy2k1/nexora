@@ -372,3 +372,72 @@ resources return 404. Inactive target, stale linkage or missing reassignment
 confirmation return 409. Each batch is atomic, and unchanged roots retain
 their original timestamps and updater. The snapshot checks current linkage
 and does not detect an intervening change that reverted to the same value.
+
+## Saved Filter Preferences — Retail
+
+Filter Preferences use the current Workspace session policy. ADMIN and
+OPERATOR can access only their own records. Administrative routes retain
+their existing MFA requirements. Writes require a
+trusted Origin. Responses use no-store. The response envelope for individual
+reads and writes contains `preference`. List returns `preferences` and
+`pagination`. The preference contains `id`, `feature`, `name`, `schemaVersion`,
+`configuration`, `revision`, `createdAt` and `updatedAt`.
+
+| Operation                             | Request                                                    | Success                      |
+| ------------------------------------- | ---------------------------------------------------------- | ---------------------------- |
+| `POST /api/filter-preferences`        | JSON `feature`, `name`, `configuration`                    | 201 with new preference      |
+| `GET /api/filter-preferences`         | `feature=retail`, optional `page` and `pageSize`           | 200 with page                |
+| `GET /api/filter-preferences/{id}`    | UUID path parameter                                        | 200 with preference          |
+| `PUT /api/filter-preferences/{id}`    | JSON `expectedRevision`, `name`, `configuration`           | 200 with replaced preference |
+| `DELETE /api/filter-preferences/{id}` | UUID path parameter and `expectedRevision` query parameter | 204 with empty body          |
+
+`retail` is the only feature. Name is trimmed and contains 1–100 Unicode
+code points. Duplicate names and configurations are valid. Each successful
+POST creates a new ID and starts at revision 1. A matching PUT increments the
+revision and updates the timestamp even if values are identical. The ID,
+owner, feature, schema version and creation time are immutable. The largest
+revision is 2,147,483,647. PUT at that revision returns 409. DELETE still
+accepts a matching revision. List order is updated time descending, then ID
+descending. Defaults are page 1 and size 20, with a maximum size of 100.
+
+Example create body:
+
+```json
+{
+  "feature": "retail",
+  "name": "Kiện hàng chưa liên kết hôm nay",
+  "configuration": {
+    "quickFilter": "unlinked",
+    "filters": [
+      { "field": "originReceivedAt", "operator": "preset", "value": "today" }
+    ]
+  }
+}
+```
+
+Configuration contains only optional `filters`, `quickFilter` and `q`.
+`{}` is valid. Omitted keys remain omitted. The saved representation retains
+date preset codes and validated wire values. Send the compact JSON encoding
+of `configuration` as the complete Shipment Search request body. Search
+resolves presets at execution time. Additional Search properties, including
+`page`, `pageSize` and `stage`, consume the same request budget. Clients that
+add properties must account for the size of the resulting request.
+
+The API JSON parser caps the incoming body at 100 KiB (102,400 bytes).
+Preference Create and Replace and Shipment Search return 413
+`PAYLOAD_TOO_LARGE` for a body above this limit. Preference writes also cap
+the compact UTF-8 serialization of `configuration` at 102,400 bytes. A parsed
+write with an oversized configuration returns 400 `VALIDATION_ERROR`, even
+when its incoming encoding fits. The write envelope, including name and
+revision or feature, counts toward the transport limit.
+
+Unknown keys, unsupported features, invalid UUIDs and invalid configuration
+return 400. Invalid sessions return 401 and untrusted mutation origins return 403. Missing and foreign IDs return the same 404. Stale owned revisions
+return 409 `REVISION_CONFLICT`. An unreadable, oversized or unsupported-version
+stored row returns a safe 500 on Detail and on any List page containing that
+row. A read leaves stored data intact. With the known ID and exact revision,
+the owner can replace invalid or oversized v1 criteria with valid criteria.
+An unsupported schema version prevents replacement. Exact-revision deletion
+can remove those rows, including unsupported versions. A failed List can hide
+the ID and revision needed for explicit recovery. Ambiguous mutation responses
+require reading current records before the client decides whether to retry.

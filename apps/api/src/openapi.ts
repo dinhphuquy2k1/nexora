@@ -1,3 +1,5 @@
+import { FilterPreferenceController } from "./filter-preference/presentation/filter-preference.controller";
+import { FilterPreferenceService } from "./filter-preference/application/filter-preference.service";
 import { ShipmentController } from "./shipment/presentation/shipment.controller";
 import { ShipmentService } from "./shipment/application/shipment.service";
 import { SyncController } from "./sync/presentation/sync.controller";
@@ -37,8 +39,10 @@ import { AuthService } from "./identity/application/auth.service";
     AuthController,
     UserManagementController,
     SetupPasswordController,
+    FilterPreferenceController,
   ],
   providers: [
+    { provide: FilterPreferenceService, useValue: {} },
     { provide: ShipmentService, useValue: {} },
     { provide: SyncService, useValue: {} },
     { provide: CustomerService, useValue: {} },

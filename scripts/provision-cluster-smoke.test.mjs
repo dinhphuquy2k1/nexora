@@ -47,6 +47,8 @@ async function fixture(mode = "normal", suite, signal, options = {}) {
       FIXTURE_STATE: state,
       FIXTURE_MODE: mode,
     };
+    delete env.NEXORA_098_PREFERENCE_BENCHMARK;
+    if (options.preferenceBenchmark) env.NEXORA_098_PREFERENCE_BENCHMARK = "1";
     delete env.NODE_TEST_CONTEXT;
     const p = spawn(
       process.execPath,
@@ -185,6 +187,22 @@ test("cluster normal/selectors/TCP-only temporary startup", async () => {
   assert.ok(r.state.tcp >= 3);
   clean(r.state);
 });
+test("signed launcher passes the opt-in Preference benchmark only to Shipment", async () => {
+  const r = await fixture("normal", undefined, undefined, {
+    preferenceBenchmark: true,
+  });
+  assert.equal(r.code, 0, r.output);
+  const flagged = r.state.calls.filter(
+    (args) =>
+      args[0] === "create" &&
+      args.includes("NEXORA_098_PREFERENCE_BENCHMARK=1"),
+  );
+  assert.equal(flagged.length, 1);
+  assert.ok(flagged[0].includes("packages/database/test/shipment-worker.mjs"));
+  assert.ok(!flagged[0].includes("--uniship-runtime"));
+  clean(r.state);
+});
+
 test("cluster timeout never stamps or runs SQL; stopped/partial/ownership startup fails", async () => {
   const r = await fixture("tcp-timeout");
   assert.notEqual(r.code, 0);

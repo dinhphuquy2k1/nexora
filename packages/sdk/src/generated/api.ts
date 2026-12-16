@@ -467,6 +467,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/filter-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FilterPreferenceController_list"];
+        put?: never;
+        post: operations["FilterPreferenceController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/filter-preferences/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["FilterPreferenceController_get"];
+        put: operations["FilterPreferenceController_replace"];
+        post?: never;
+        delete: operations["FilterPreferenceController_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1290,6 +1322,377 @@ export interface components {
         };
         SetupSuccessDto: {
             success: boolean;
+        };
+        /** @description Strict request. Unknown properties are rejected. */
+        CreateFilterPreferenceDto: {
+            /** @enum {string} */
+            feature: "retail";
+            /** @description Trimmed nonblank name. Duplicate names are allowed. */
+            name: string;
+            /** @description Shipment Search wire criteria. All fields are optional and date presets are stored as codes. */
+            configuration: {
+                /** @description Up to 256 UTF-16 code units. */
+                q?: string;
+                /** @enum {string} */
+                quickFilter?: "linked" | "unlinked";
+                /** @description At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands. */
+                filters?: ({
+                    /** @enum {string} */
+                    field: "trackingCode" | "productName";
+                    /** @enum {string} */
+                    operator: "contains" | "notContains" | "eq" | "neq" | "startsWith" | "endsWith";
+                    /** @description Filter text uses at most 200 UTF-16 code units. */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "trackingCode";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "productName";
+                    /** @enum {string} */
+                    operator: "isPresent";
+                } | {
+                    /** @enum {string} */
+                    field: "logisticsStage";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: ("TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN")[];
+                } | {
+                    /** @enum {string} */
+                    field: "customerId";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "hasCustomer";
+                    /** @enum {string} */
+                    operator: "eq";
+                    value: boolean;
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "before" | "after" | "from" | "until";
+                    /** Format: date */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt" | "weightKg" | "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "isPresent" | "isMissing";
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "preset";
+                    /** @enum {string} */
+                    value: "today" | "yesterday" | "last7Days" | "last30Days" | "thisWeek" | "lastWeek" | "thisMonth" | "lastMonth";
+                } | {
+                    /** @enum {string} */
+                    field: "weightKg";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                    /** @description Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero. */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "weightKg";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                    value: {
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        amount: string;
+                        currency: string;
+                        /** @enum {string} */
+                        unit: "kg";
+                    };
+                } | {
+                    /** @enum {string} */
+                    field: "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: {
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        min: string;
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        max: string;
+                        currency: string;
+                        /** @enum {string} */
+                        unit: "kg";
+                    };
+                })[];
+            };
+        };
+        FilterPreferenceDto: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            feature: "retail";
+            /** @description Trimmed nonblank name. Duplicate names are allowed. */
+            name: string;
+            /** @enum {integer} */
+            schemaVersion: 1;
+            /** @description Shipment Search wire criteria. All fields are optional and date presets are stored as codes. */
+            configuration: {
+                /** @description Up to 256 UTF-16 code units. */
+                q?: string;
+                /** @enum {string} */
+                quickFilter?: "linked" | "unlinked";
+                /** @description At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands. */
+                filters?: ({
+                    /** @enum {string} */
+                    field: "trackingCode" | "productName";
+                    /** @enum {string} */
+                    operator: "contains" | "notContains" | "eq" | "neq" | "startsWith" | "endsWith";
+                    /** @description Filter text uses at most 200 UTF-16 code units. */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "trackingCode";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "productName";
+                    /** @enum {string} */
+                    operator: "isPresent";
+                } | {
+                    /** @enum {string} */
+                    field: "logisticsStage";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: ("TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN")[];
+                } | {
+                    /** @enum {string} */
+                    field: "customerId";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "hasCustomer";
+                    /** @enum {string} */
+                    operator: "eq";
+                    value: boolean;
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "before" | "after" | "from" | "until";
+                    /** Format: date */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt" | "weightKg" | "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "isPresent" | "isMissing";
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "preset";
+                    /** @enum {string} */
+                    value: "today" | "yesterday" | "last7Days" | "last30Days" | "thisWeek" | "lastWeek" | "thisMonth" | "lastMonth";
+                } | {
+                    /** @enum {string} */
+                    field: "weightKg";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                    /** @description Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero. */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "weightKg";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                    value: {
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        amount: string;
+                        currency: string;
+                        /** @enum {string} */
+                        unit: "kg";
+                    };
+                } | {
+                    /** @enum {string} */
+                    field: "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: {
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        min: string;
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        max: string;
+                        currency: string;
+                        /** @enum {string} */
+                        unit: "kg";
+                    };
+                })[];
+            };
+            revision: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        FilterPreferenceResponseDto: {
+            preference: components["schemas"]["FilterPreferenceDto"];
+        };
+        FilterPreferencePageDto: {
+            preferences: components["schemas"]["FilterPreferenceDto"][];
+            pagination: components["schemas"]["ShipmentPaginationDto"];
+        };
+        /** @description Full replacement. Unknown properties are rejected. */
+        ReplaceFilterPreferenceDto: {
+            expectedRevision: number;
+            /** @description Trimmed nonblank name. Duplicate names are allowed. */
+            name: string;
+            /** @description Shipment Search wire criteria. All fields are optional and date presets are stored as codes. */
+            configuration: {
+                /** @description Up to 256 UTF-16 code units. */
+                q?: string;
+                /** @enum {string} */
+                quickFilter?: "linked" | "unlinked";
+                /** @description At most 24 raw conditions and 300 raw operands across filters. Range endpoints, freight currency and freight unit each count as operands. */
+                filters?: ({
+                    /** @enum {string} */
+                    field: "trackingCode" | "productName";
+                    /** @enum {string} */
+                    operator: "contains" | "notContains" | "eq" | "neq" | "startsWith" | "endsWith";
+                    /** @description Filter text uses at most 200 UTF-16 code units. */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "trackingCode";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "productName";
+                    /** @enum {string} */
+                    operator: "isPresent";
+                } | {
+                    /** @enum {string} */
+                    field: "logisticsStage";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: ("TO_ORIGIN_WAREHOUSE" | "AT_ORIGIN_WAREHOUSE" | "TO_DEST_WAREHOUSE" | "AT_DEST_WAREHOUSE" | "DELIVERED" | "UNKNOWN")[];
+                } | {
+                    /** @enum {string} */
+                    field: "customerId";
+                    /** @enum {string} */
+                    operator: "in" | "notIn";
+                    /** @description At most 100 distinct values after canonical normalization. All raw values, including duplicates, count toward the request operand limit. */
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "hasCustomer";
+                    /** @enum {string} */
+                    operator: "eq";
+                    value: boolean;
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "before" | "after" | "from" | "until";
+                    /** Format: date */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt" | "weightKg" | "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "isPresent" | "isMissing";
+                } | {
+                    /** @enum {string} */
+                    field: "originReceivedAt" | "originDispatchedAt" | "destReceivedAt" | "destDispatchedAt" | "providerCreatedAt" | "lastSyncedAt";
+                    /** @enum {string} */
+                    operator: "preset";
+                    /** @enum {string} */
+                    value: "today" | "yesterday" | "last7Days" | "last30Days" | "thisWeek" | "lastWeek" | "thisMonth" | "lastMonth";
+                } | {
+                    /** @enum {string} */
+                    field: "weightKg";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                    /** @description Non-negative decimal string. Up to 7 integer and 3 fractional digits. Negative zero normalizes to zero. */
+                    value: string;
+                } | {
+                    /** @enum {string} */
+                    field: "weightKg";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: string[];
+                } | {
+                    /** @enum {string} */
+                    field: "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "eq" | "neq" | "gt" | "gte" | "lt" | "lte";
+                    value: {
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        amount: string;
+                        currency: string;
+                        /** @enum {string} */
+                        unit: "kg";
+                    };
+                } | {
+                    /** @enum {string} */
+                    field: "freightUnitPrice";
+                    /** @enum {string} */
+                    operator: "between";
+                    value: {
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        min: string;
+                        /** @description Non-negative decimal string. Up to 16 integer and 2 fractional digits. Negative zero normalizes to zero. */
+                        max: string;
+                        currency: string;
+                        /** @enum {string} */
+                        unit: "kg";
+                    };
+                })[];
+            };
         };
     };
     responses: never;
@@ -3187,6 +3590,319 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    FilterPreferenceController_list: {
+        parameters: {
+            query: {
+                feature: "retail";
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterPreferencePageDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    FilterPreferenceController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFilterPreferenceDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterPreferenceResponseDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    FilterPreferenceController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterPreferenceResponseDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    FilterPreferenceController_replace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceFilterPreferenceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilterPreferenceResponseDto"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    FilterPreferenceController_delete: {
+        parameters: {
+            query: {
+                expectedRevision: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

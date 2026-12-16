@@ -11,8 +11,10 @@ import type {
   INestApplication,
 } from "@nestjs/common";
 import { ApiProperty, DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { ExpressAdapter } from "@nestjs/platform-express";
 import { randomUUID } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
+import { API_JSON_BODY_LIMIT_BYTES } from "./common/http/json-body-limit";
 export class ApiErrorDto {
   @ApiProperty() code!: string;
   @ApiProperty() message!: string;
@@ -124,7 +126,7 @@ function httpFailureDiagnostic(error: unknown): {
   return { errorCode: "UNKNOWN_ERROR" };
 }
 
-function shipmentSearchBodyError(
+function boundedJsonBodyError(
   error: unknown,
   request: () => Request,
 ): number | undefined {
@@ -139,11 +141,12 @@ function shipmentSearchBodyError(
   if (type !== "entity.too.large" && type !== "entity.parse.failed")
     return undefined;
   const req = request();
-  if (
-    req.method !== "POST" ||
-    req.path.replace(/\/$/, "") !== "/api/shipments/search"
-  )
-    return undefined;
+  const path = req.path.replace(/\/$/, "");
+  const limitedRoute =
+    (req.method === "POST" &&
+      ["/api/shipments/search", "/api/filter-preferences"].includes(path)) ||
+    (req.method === "PUT" && /^\/api\/filter-preferences\/[^/]+$/.test(path));
+  if (!limitedRoute) return undefined;
   return type === "entity.too.large"
     ? HttpStatus.PAYLOAD_TOO_LARGE
     : HttpStatus.BAD_REQUEST;
@@ -154,11 +157,11 @@ class ErrorFilter implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const context = host.switchToHttp();
     const res = context.getResponse<Response>();
-    const searchBodyStatus = shipmentSearchBodyError(error, () =>
+    const boundedBodyStatus = boundedJsonBodyError(error, () =>
       context.getRequest<Request>(),
     );
     const status =
-      searchBodyStatus ??
+      boundedBodyStatus ??
       (error instanceof HttpException
         ? error.getStatus()
         : HttpStatus.INTERNAL_SERVER_ERROR);
@@ -170,7 +173,7 @@ class ErrorFilter implements ExceptionFilter {
         : null;
 
     const defaults =
-      searchBodyStatus === HttpStatus.PAYLOAD_TOO_LARGE
+      boundedBodyStatus === HttpStatus.PAYLOAD_TOO_LARGE
         ? {
             code: "PAYLOAD_TOO_LARGE",
             message: "Dữ liệu yêu cầu vượt quá giới hạn",
@@ -244,6 +247,17 @@ export function configure(app: INestApplication) {
     });
     next();
   });
+  if (httpAdapter instanceof ExpressAdapter) {
+    const registerParsers =
+      httpAdapter.registerParserMiddleware.bind(httpAdapter);
+    httpAdapter.registerParserMiddleware = (prefix, rawBody) => {
+      // Use Nest's init-time slot. ExpressAdapter skips its default JSON parser by name.
+      httpAdapter.useBodyParser("json", rawBody ?? false, {
+        limit: API_JSON_BODY_LIMIT_BYTES,
+      });
+      registerParsers(prefix, rawBody);
+    };
+  }
   // No request headers, paths, bodies or error strings are logged: credentials and sensitive content are excluded by construction.
   app.enableShutdownHooks();
 }

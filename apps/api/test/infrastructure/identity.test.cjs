@@ -29,25 +29,44 @@ if (previous) require.cache[databasePath] = previous;
 else delete require.cache[databasePath];
 const { AuthService } = require("../../dist/identity/application/auth.service");
 
-test("revocation is idempotent deleteMany and propagates database failures", async () => {
+test("revocation is idempotent, locks before deleting and propagates database failures", async () => {
   const adapter = new IdentityDatabaseAdapter("unused");
   let deleted;
-  adapter.instance = {
+  const events = [];
+  const tx = {
+    $queryRaw: async (parts, ...parameters) => {
+      const sql = parts.join("?");
+      if (sql.includes("FOR UPDATE OF u")) {
+        assert.deepEqual(parameters, ["token-hash"]);
+        events.push("lock owner");
+      }
+      return [];
+    },
     session: {
       deleteMany: async (args) => {
+        events.push("delete session");
         deleted = args;
         return { count: 0 };
       },
     },
   };
+  adapter.instance = { $transaction: async (callback) => callback(tx) };
   await adapter.deleteSessionByTokenHash("token-hash");
   assert.deepEqual(deleted, { where: { tokenHash: "token-hash" } });
-  adapter.instance.session.deleteMany = async () => {
+  assert.deepEqual(events, ["lock owner", "delete session"]);
+  tx.session.deleteMany = async () => {
     throw new Error("test database failure");
   };
   await assert.rejects(
     adapter.deleteSessionByTokenHash("token-hash"),
     /test database failure/,
+  );
+  tx.$queryRaw = async () => {
+    throw new Error("test lock failure");
+  };
+  await assert.rejects(
+    adapter.deleteSessionByTokenHash("token-hash"),
+    /test lock failure/,
   );
 });
 

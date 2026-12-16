@@ -2915,6 +2915,17 @@ test(
               },
             ),
         );
+      await require("./fixtures/filter-preference.cjs")(t, {
+        db,
+        base,
+        owner,
+        other,
+        adminActor,
+        tokens,
+        identity,
+        app,
+        root,
+      });
       await require("./fixtures/shipment-customer-assignment.cjs")(t, {
         db,
         owner,
