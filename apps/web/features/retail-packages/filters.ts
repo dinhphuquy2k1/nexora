@@ -164,6 +164,19 @@ export function trackingBatch(input: string) {
   }
   return { raw, values: [...distinct.values()] };
 }
+export function preserveTrackingBatch(
+  condition: FilterCondition | undefined,
+  operator: FilterOperator,
+): { field: "trackingCode"; operator: "in" | "notIn"; value: string[] } | null {
+  if (
+    condition?.field !== "trackingCode" ||
+    (operator !== "in" && operator !== "notIn") ||
+    !Array.isArray(condition.value) ||
+    !condition.value.some((value) => /[\n\r,\t]/u.test(value))
+  )
+    return null;
+  return { field: "trackingCode", operator, value: condition.value };
+}
 function isStage(value: string): value is LogisticsStageCode {
   return Object.values(LogisticsStage).some((stage) => stage === value);
 }

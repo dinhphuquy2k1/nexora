@@ -347,7 +347,7 @@ Button primary(default)/secondary/ghost/ghost-on-dark variants share control siz
 
 ### v3 shared control API migration
 
-Controls export `ControlSize` (`default | medium | large`), typed native/ref props, `ButtonVariant` (`primary | secondary | ghost | ghost-on-dark | emphasis`) and `buttonClassName` for real navigation presentation. Input/Select omit numeric native size; Textarea honors explicit `rows={1}`/`rows={2}` while enforcing its 3-line minimum for `rows >= 3`, and native multiple Select retains auto-height. Private mappings belong only to `Controls.module.css`; feature sizing/state overrides are retired. [Design System](design-system.md) owns defaults/public runtime points and consumer migration: current modules use `default` (`36px`), with Login/MFA/Setup primary controls using `large` (`48px`) under `NEXORA-064` (historical 32px/44px/compact references remain only in completed `NEXORA-031` provenance).
+Controls export `ControlSize` (`default | medium | large`), typed native/ref props, `ButtonVariant` (`primary | secondary | ghost | ghost-on-dark | emphasis | navy`) and `buttonClassName` for real navigation presentation. The Retail filter disclosures and saved preference dialogs consume `navy`. Input and Select omit numeric native size. Textarea honors explicit `rows={1}` and `rows={2}` and enforces its three-line minimum for `rows >= 3`. Native multiple Select retains auto-height. `Controls.module.css` owns private mappings and control states. The [Design System](design-system.md) owns current defaults and public runtime points.
 
 ## Shared Toast and modal viewport
 

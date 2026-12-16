@@ -25,9 +25,16 @@ export function useDismissable({
   useEffect(() => {
     if (!isOpen) return;
 
+    function hasForegroundModal() {
+      const modal = Array.from(document.querySelectorAll("dialog:modal")).at(
+        -1,
+      );
+      return Boolean(modal && !modal.contains(panelRef.current));
+    }
+
     function handleClickOutside(event: MouseEvent | TouchEvent) {
       const target = event.target as Node | null;
-      if (!target) return;
+      if (!target || hasForegroundModal()) return;
 
       // Ignore clicks on trigger so trigger's onClick can toggle state
       if (triggerRef?.current && triggerRef.current.contains(target)) {
@@ -41,7 +48,11 @@ export function useDismissable({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !event.defaultPrevented) {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !hasForegroundModal()
+      ) {
         event.stopPropagation();
         event.preventDefault();
         if (onEscapeRef.current) onEscapeRef.current();

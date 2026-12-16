@@ -658,6 +658,21 @@ try {
       ),
       5,
     );
+    await visit("/components?nested");
+    const nested = '[data-pager-filter-case="retail-filter"]';
+    await click(nested + " button[aria-haspopup]");
+    await click(nested + ' input[aria-label="Mã vận đơn"]');
+    await send("Input.insertText", { text: "Nested fixture" });
+    await click(nested + " button[type=submit]");
+    await until(`!!document.querySelector('${nested} dialog:modal')`);
+    await key("Escape", 27);
+    await until(`!document.querySelector('${nested} dialog:modal')`);
+    assert.equal(
+      await evaluate(`!!document.querySelector('${nested} [role=dialog]')`),
+      true,
+    );
+    await key("Escape", 27);
+    await until(`!document.querySelector('${nested} [role=dialog]')`);
     await visit("/components?max");
     await click(
       '[data-pager-filter-case="retail-filter"] button[aria-haspopup]',

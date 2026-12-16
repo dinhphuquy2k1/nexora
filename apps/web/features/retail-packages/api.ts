@@ -31,11 +31,19 @@ export function createShipmentApi(client = createWorkspaceApiClient()) {
         body,
       ),
     list: async (query: ShipmentListQuery, signal?: AbortSignal) => {
-      if (!shipmentJsonFits(query)) throw new ShipmentApiError(413, null);
+      const body: ShipmentListQuery = {
+        ...(query.stage ? { stage: query.stage } : {}),
+        ...(query.q ? { q: query.q } : {}),
+        ...(query.customerId ? { customerId: query.customerId } : {}),
+        ...(query.shipmentQ ? { shipmentQ: query.shipmentQ } : {}),
+        ...(query.quickFilter ? { quickFilter: query.quickFilter } : {}),
+        ...(query.filters?.length ? { filters: query.filters } : {}),
+        page: query.page,
+        pageSize: query.pageSize,
+      };
+      if (!shipmentJsonFits(body)) throw new ShipmentApiError(413, null);
       return readShipmentPage(
-        result(
-          await client.POST("/api/shipments/search", { body: query, signal }),
-        ),
+        result(await client.POST("/api/shipments/search", { body, signal })),
       );
     },
     get: async (id: string, signal?: AbortSignal) =>

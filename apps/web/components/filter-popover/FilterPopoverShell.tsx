@@ -125,13 +125,13 @@ export function FilterPopoverShell({
       <Button
         ref={triggerRef}
         id={`${id}-trigger`}
-        variant={activeTrigger && open ? "primary" : "secondary"}
+        variant={activeTrigger && open ? "navy" : "secondary"}
         pressEffect={triggerPressEffect}
         aria-label={triggerLabel}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls={open ? `${id}-panel` : undefined}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => setOpen(!open)}
       >
         {trigger}
       </Button>

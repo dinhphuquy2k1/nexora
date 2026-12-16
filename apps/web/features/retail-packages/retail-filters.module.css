@@ -1,27 +1,10 @@
 .filterAnchor {
   flex: none;
 }
-.filterAnchor > button[aria-expanded="true"],
-.primaryAction {
-  background-color: var(--color-primary);
-  color: var(--color-text-on-dark);
-}
-.filterAnchor > button[aria-expanded="true"]:hover,
-.primaryAction:hover:not(:disabled) {
-  background-color: var(--color-primary-hover);
-  color: var(--color-text-on-dark);
-}
-.primaryAction:disabled {
-  background: var(--control-disabled-border);
-  color: var(--control-disabled-text);
-  opacity: 1;
-}
 .triggerCount {
   font-variant-numeric: tabular-nums;
 }
 .panel {
-  --control-bg: var(--color-surface);
-  --control-font-size-default: var(--font-size-sm);
   gap: 0;
   padding: 0;
   color: var(--color-primary);
@@ -121,14 +104,14 @@
   min-width: 0;
 }
 .preset {
-  --control-size-default: var(--space-8);
   justify-content: space-between;
   white-space: normal;
   text-align: start;
 }
-.preset[aria-pressed="true"],
+.panel .preset[aria-pressed="true"],
+.panel .preset[aria-pressed="true"]:hover,
 .radioChoice:has(input:checked) {
-  border-color: var(--color-border-accent);
+  border-color: var(--color-accent);
   background: var(--color-accent-light);
 }
 .preset[aria-pressed="true"] svg {
@@ -136,16 +119,26 @@
 }
 .choiceGrid > .radioChoice {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   min-height: var(--control-size-default);
   border: 1px solid var(--color-border-subtle);
   border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
   cursor: pointer;
+}
+.choiceGrid > .radioChoice:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-accent-light);
 }
 .radioChoice input {
   accent-color: var(--color-accent-text);
+}
+.radioChoice small {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
 }
 .valueInput {
   position: relative;
@@ -169,7 +162,6 @@
 .currency {
   display: grid;
   gap: var(--space-1);
-  max-width: 6rem;
   min-width: 0;
 }
 .suffix {
@@ -247,6 +239,28 @@
 .options {
   display: grid;
   gap: var(--space-2);
+}
+.customerViews {
+  display: flex;
+  justify-self: start;
+  gap: var(--space-1);
+  border-radius: var(--radius-md);
+  padding: var(--space-1);
+  background: var(--color-surface-muted);
+}
+.customerViews button[aria-pressed="true"] {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+}
+.selectedCustomerRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-accent-light);
 }
 .optionList {
   display: flex;

@@ -10,6 +10,7 @@ import {
   formatPresetRange,
   shipmentJsonFits,
   getOperators,
+  preserveTrackingBatch,
 } from "../features/retail-packages/filters.ts";
 import {
   applyFilter,
@@ -24,6 +25,21 @@ import {
 import { shipmentListQuery } from "../features/retail-packages/presentation.ts";
 
 const customerId = "51e6f927-802f-435e-9378-f956a4297b62";
+
+test("editing a saved tracking set preserves literal delimiters across set operators", () => {
+  const saved = {
+    field: "trackingCode",
+    operator: "in",
+    value: ["A,B", "C\nD", "E\tF"],
+  };
+  assert.deepEqual(preserveTrackingBatch(saved, "in"), saved);
+  assert.deepEqual(preserveTrackingBatch(saved, "notIn"), {
+    ...saved,
+    operator: "notIn",
+  });
+  assert.equal(preserveTrackingBatch(saved, "eq"), null);
+  assert.equal(preserveTrackingBatch({ ...saved, value: ["ABC"] }, "in"), null);
+});
 
 test("contradiction hints recognize exact bounds and incompatible sets without changing criteria", () => {
   const minimum = createCondition("weightKg", "gte", "10.001");

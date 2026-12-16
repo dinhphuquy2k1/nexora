@@ -4,6 +4,7 @@ import {
   Button,
   buttonClassName,
   Checkbox,
+  Overlay,
   SearchInput,
   Select,
   Textarea,
@@ -113,6 +114,7 @@ function Fixture() {
   const [retailIntent, setRetailIntent] = useState<FilterEditorIntent | null>(
     null,
   );
+  const [confirmRetailFilter, setConfirmRetailFilter] = useState(false);
   const [filters, setFilters] = useState<FilterCondition[]>(
     params.has("max")
       ? Array.from({ length: 24 }, (_, i) => ({
@@ -243,10 +245,25 @@ function Fixture() {
           onIntent={setRetailIntent}
           validate={(filter) => filterLimitsError([...filters, filter])}
           onSubmit={(f) => {
+            if (params.has("nested")) {
+              setConfirmRetailFilter(true);
+              return false;
+            }
             setFilters((v) => [...v, f]);
             return true;
           }}
         />
+        {confirmRetailFilter && (
+          <Overlay
+            open
+            label="Xác nhận bộ lọc kiểm thử"
+            onDismiss={() => setConfirmRetailFilter(false)}
+          >
+            <Button autoFocus onClick={() => setConfirmRetailFilter(false)}>
+              Hủy xác nhận
+            </Button>
+          </Overlay>
+        )}
         <output>{filters.length}</output>
       </section>
       <section

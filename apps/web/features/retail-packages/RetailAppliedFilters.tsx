@@ -420,10 +420,7 @@ export function RetailLinkageConfirmation({
         >
           Hủy
         </Button>
-        <Button
-          className={styles.primaryAction}
-          onClick={controls.confirmUnlinked}
-        >
+        <Button variant="navy" onClick={controls.confirmUnlinked}>
           Bật Chưa liên kết
         </Button>
       </footer>

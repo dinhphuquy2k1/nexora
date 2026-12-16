@@ -364,7 +364,7 @@ export function RetailSavedFilters({
             </div>
             <footer className={styles.footer}>
               <Button
-                className={styles.primaryAction}
+                variant="navy"
                 disabled={!canSave}
                 onClick={() => {
                   setIntent({ kind: "create", configuration });
@@ -591,7 +591,7 @@ function SavedDialog({
             Hủy
           </Button>
           <Button
-            className={styles.primaryAction}
+            variant="navy"
             type="submit"
             disabled={
               busy || Boolean(failure?.reconcile) || (!deleting && invalidName)

@@ -12,6 +12,8 @@ import {
   CalendarDays,
   Check,
   Filter,
+  Link2,
+  Link2Off,
   Package,
   Scale,
   Users,
@@ -36,6 +38,7 @@ import {
   isSet,
   operatorLabel,
   presetLabels,
+  preserveTrackingBatch,
   stageLabels,
   trackingBatch,
   wireDate,
@@ -194,14 +197,21 @@ function ConditionEditor({
   const [fieldOpen, setFieldOpen] = useState(false);
   const [fieldSearch, setFieldSearch] = useState("");
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
-  const condition = createCondition(
-    field,
-    operator,
-    draft.first,
-    draft.last,
-    draft.selected,
-    draft.currency,
-  );
+  const [replaceBatch, setReplaceBatch] = useState(false);
+  const preservedBatch =
+    !replaceBatch && field === "trackingCode"
+      ? preserveTrackingBatch(intent.condition, operator)
+      : null;
+  const condition =
+    preservedBatch ??
+    createCondition(
+      field,
+      operator,
+      draft.first,
+      draft.last,
+      draft.selected,
+      draft.currency,
+    );
   const weightError =
     operator === "between"
       ? "Nhập hai mức cân nặng hợp lệ và giá trị bắt đầu không lớn hơn giá trị kết thúc."
@@ -254,6 +264,7 @@ function ConditionEditor({
   }
   function selectField(next: FilterField | null) {
     if (next && next !== field) {
+      setReplaceBatch(true);
       setField(next);
       const nextOperator = defaultOperator(next);
       setOperator(nextOperator);
@@ -352,17 +363,34 @@ function ConditionEditor({
           aria-label="Trạng thái liên kết khách hàng"
         >
           {[
-            { value: "false", label: "Chưa liên kết" },
-            { value: "true", label: "Đã liên kết" },
-          ].map(({ value, label }) => (
+            {
+              value: "false",
+              label: "Chưa liên kết",
+              icon: Link2Off,
+              description: "Kiện hàng chưa được gắn khách hàng.",
+            },
+            {
+              value: "true",
+              label: "Đã liên kết",
+              icon: Link2,
+              description: "Kiện hàng đã được gắn khách hàng.",
+            },
+          ].map(({ value, label, icon: Icon, description }) => (
             <label className={styles.radioChoice} key={value}>
               <input
                 name={`${id}-linkage`}
                 type="radio"
+                aria-label={label}
                 checked={value === draft.first}
                 onChange={() => update({ first: value })}
               />
-              {label}
+              <span>
+                <strong className={styles.iconLabel}>
+                  <Icon size={14} aria-hidden="true" />
+                  {label}
+                </strong>
+                <small>{description}</small>
+              </span>
             </label>
           ))}
         </div>
@@ -478,6 +506,30 @@ function ConditionEditor({
       );
     }
     if (field === "trackingCode" && isSet(operator)) {
+      if (preservedBatch)
+        return (
+          <>
+            <Textarea
+              readOnly
+              aria-label="Danh sách mã vận đơn"
+              value={JSON.stringify(preservedBatch.value)}
+            />
+            <p className={styles.hint}>
+              Danh sách đã lưu có mã chứa ký tự phân cách. Bạn có thể giữ nguyên
+              hoặc nhập danh sách mới.
+            </p>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setReplaceBatch(true);
+                update({ first: "" });
+                setTouched(false);
+              }}
+            >
+              Thay danh sách mã vận đơn
+            </Button>
+          </>
+        );
       const { raw, values } = trackingBatch(draft.first);
       return (
         <>
@@ -633,7 +685,7 @@ function ConditionEditor({
             Hủy
           </Button>
           <Button
-            className={styles.primaryAction}
+            variant="navy"
             type="submit"
             disabled={!condition || Boolean(error)}
           >

@@ -6,6 +6,7 @@ import { URLSearchParams } from "node:url";
 import vm from "node:vm";
 import ts from "typescript";
 import { loadComponent } from "./helpers/render-component.mjs";
+import { parseRetailQuery } from "../features/retail-packages/query.ts";
 
 // Execute the actual page's effect with explicit read/query snapshots. Existing
 // hook and browser regressions separately verify how these snapshots are fenced.
@@ -62,11 +63,20 @@ function recover({
     filters: [],
   };
   let selection = {
-    scope: JSON.stringify([1, query.status, query.search]),
+    scope: JSON.stringify([
+      1,
+      query.status,
+      query.search,
+      undefined,
+      [],
+      undefined,
+      undefined,
+    ]),
     api,
     ids: {},
   };
   const require = createRequire(import.meta.url);
+  const componentCache = new Map();
   const module = { exports: {} };
   vm.runInNewContext(source, {
     module,
@@ -170,8 +180,29 @@ function recover({
             query,
             invalid,
             change: (...args) => calls.push(args),
+            getLiveQuery: () => ({
+              query: liveLocation
+                ? {
+                    ...query,
+                    ...parseRetailQuery(
+                      new URLSearchParams(liveLocation.search),
+                    ),
+                  }
+                : query,
+              invalid,
+            }),
           }),
         };
+      if (name === "./RetailAppliedFilters.tsx")
+        return {
+          useRetailFilters: () => ({ overlayOpen: false }),
+          RetailAppliedFilters: () => null,
+          RetailLinkageConfirmation: () => null,
+        };
+      if (name === "./RetailFilterPopover.tsx")
+        return { RetailFilterPopover: () => null };
+      if (name === "./RetailSavedFilters.tsx")
+        return { RetailSavedFilters: () => null };
       if (name === "./useShipmentRead.ts")
         return {
           useShipmentList: () => ({
@@ -211,7 +242,8 @@ function recover({
       if (name === "./row.ts" && sequence)
         return { toRetailRow: (value) => value };
       if (name.endsWith(".css")) return {};
-      if (name.startsWith(".")) return loadComponent(new URL(name, root));
+      if (name.startsWith("."))
+        return loadComponent(new URL(name, root), componentCache);
       if (name === "@nexora/ui") return {};
       return require(name);
     },
@@ -551,7 +583,9 @@ for (const [name, drafts] of [
 }
 
 test("F09 retained assignment action fences draft, URL, detached controls, and replaced reads", () => {
-  const liveLocation = { search: "?status=at_origin&search=REFRESH" };
+  const liveLocation = {
+    search: "?status=at_origin&search=REFRESH&pageSize=20",
+  };
   recover({
     page: 1,
     liveLocation,
@@ -562,10 +596,10 @@ test("F09 retained assignment action fences draft, URL, detached controls, and r
       retained(shipment, assignmentTrigger);
       assert.equal(ready.requests(), 0);
       ready.search({ target: { value: "REFRESH" } });
-      liveLocation.search = "?status=at_origin&search=REFRESH-A";
+      liveLocation.search = "?status=at_origin&search=REFRESH-A&pageSize=20";
       retained(shipment, assignmentTrigger);
       assert.equal(ready.requests(), 0);
-      liveLocation.search = "?status=at_origin&search=REFRESH";
+      liveLocation.search = "?status=at_origin&search=REFRESH&pageSize=20";
       for (const trigger of [
         { ...assignmentTrigger, isConnected: false },
         { ...assignmentTrigger, disabled: true },

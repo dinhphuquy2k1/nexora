@@ -38,6 +38,8 @@ export function FilterCustomerOptions({
   const [known, setKnown] = useState<Record<string, Summary>>({});
   const [selectionError, setSelectionError] = useState("");
   const checkRef = useRef<HTMLInputElement>(null);
+  const latestSelected = useRef(selected);
+  latestSelected.current = selected;
   const q = normalizeCustomerSearchQuery(search);
   const epoch = getCurrentSessionEpoch();
   const key = JSON.stringify([epoch, q, page, refresh]);
@@ -58,8 +60,19 @@ export function FilterCustomerOptions({
               if (
                 !controller.signal.aborted &&
                 epoch === getCurrentSessionEpoch()
-              )
+              ) {
                 setRead({ key, page: result });
+                const matched = result.customers.filter(({ id }) =>
+                  latestSelected.current.includes(id),
+                );
+                if (matched.length)
+                  setKnown((previous) => ({
+                    ...previous,
+                    ...Object.fromEntries(
+                      matched.map((customer) => [customer.id, customer]),
+                    ),
+                  }));
+              }
             },
             (error: unknown) => {
               if (
@@ -78,20 +91,13 @@ export function FilterCustomerOptions({
     };
   }, [epoch, key, onlySelected, page, q]);
   const current = read?.key === key ? read : undefined;
-  const selectedOptions = selected.filter(
-    (id) =>
-      !q ||
-      `${known[id]?.name ?? ""} ${known[id]?.code ?? ""} ${id}`
-        .toLocaleLowerCase("vi")
-        .includes(q.toLocaleLowerCase("vi")),
-  );
   const total = onlySelected
-    ? selectedOptions.length
+    ? selected.length
     : current?.page?.pagination.total;
   const totalPages = Math.max(1, Math.ceil((total ?? 0) / pageSize));
   const currentPage = Math.min(page, totalPages);
   const shown = onlySelected
-    ? selectedOptions
+    ? selected
         .slice((currentPage - 1) * pageSize, currentPage * pageSize)
         .map((id) => ({ id, customer: known[id] }))
     : (current?.page?.customers ?? []).map((customer) => ({
@@ -138,6 +144,21 @@ export function FilterCustomerOptions({
   }
   const loading = !onlySelected && !current;
   const error = !onlySelected ? current?.error : undefined;
+  function optionLabel(customer: Summary | undefined, id: string) {
+    return (
+      <span className={styles.customerOption}>
+        <span>
+          <strong>{customer?.name ?? "Khách hàng chưa có thông tin"}</strong>
+          <small>{customer?.code ?? id}</small>
+        </span>
+        {customer && (
+          <StatusBadge ok={customer.status === "ACTIVE" ? true : null}>
+            {CustomerStatusLabelsVi[customer.status]}
+          </StatusBadge>
+        )}
+      </span>
+    );
+  }
   return (
     <div className={styles.options}>
       <div className={styles.between}>
@@ -172,24 +193,26 @@ export function FilterCustomerOptions({
         </div>
       )}
       <div
-        className={styles.between}
+        className={styles.customerViews}
         role="group"
         aria-label="Danh sách khách hàng"
       >
         <Button
-          variant={onlySelected ? "secondary" : "primary"}
+          variant="ghost"
           aria-pressed={!onlySelected}
           onClick={() => changeView(false)}
         >
           Tất cả
         </Button>
         <Button
-          variant={onlySelected ? "primary" : "secondary"}
+          variant="ghost"
           aria-pressed={onlySelected}
           onClick={() => changeView(true)}
         >
-          Đã chọn
+          Đã chọn ({selected.length})
         </Button>
+      </div>
+      {!onlySelected && (
         <SearchInput
           leadingIcon={<Search />}
           placeholder="Tìm tên, mã, số điện thoại…"
@@ -201,23 +224,27 @@ export function FilterCustomerOptions({
             setPage(1);
           }}
         />
-      </div>
+      )}
       <div className={styles.optionList} aria-busy={loading}>
-        <Checkbox
-          ref={checkRef}
-          checked={allChecked}
-          aria-checked={mixed ? "mixed" : allChecked}
-          disabled={!shown.length}
-          onChange={() =>
-            toggle(
-              shown.map(({ id }) => id),
-              !allChecked,
-            )
-          }
-          appearance="accent"
-        >
-          Chọn tất cả trên trang
-        </Checkbox>
+        {onlySelected ? (
+          shown.length > 0 && <p>{selected.length} khách hàng đang chọn</p>
+        ) : (
+          <Checkbox
+            ref={checkRef}
+            checked={allChecked}
+            aria-checked={mixed ? "mixed" : allChecked}
+            disabled={!shown.length}
+            onChange={() =>
+              toggle(
+                shown.map(({ id }) => id),
+                !allChecked,
+              )
+            }
+            appearance="accent"
+          >
+            Chọn tất cả trên trang
+          </Checkbox>
+        )}
         {loading && <p role="status">Đang tải khách hàng…</p>}
         {error && (
           <div role="alert">
@@ -231,31 +258,36 @@ export function FilterCustomerOptions({
           </div>
         )}
         {!loading && !error && !shown.length && (
-          <p>Không tìm thấy khách hàng.</p>
+          <p>
+            {onlySelected
+              ? "Chưa chọn khách hàng nào."
+              : "Không tìm thấy khách hàng."}
+          </p>
         )}
-        {shown.map(({ id, customer }) => (
-          <Checkbox
-            key={id}
-            checked={selected.includes(id)}
-            onChange={(event) => toggle([id], event.target.checked)}
-            appearance="accent"
-            className={styles.optionRow}
-          >
-            <span className={styles.customerOption}>
-              <span>
-                <strong>
-                  {customer?.name ?? "Khách hàng chưa có thông tin"}
-                </strong>
-                <small>{customer?.code ?? id}</small>
-              </span>
-              {customer && (
-                <StatusBadge ok={customer.status === "ACTIVE" ? true : null}>
-                  {CustomerStatusLabelsVi[customer.status]}
-                </StatusBadge>
-              )}
-            </span>
-          </Checkbox>
-        ))}
+        {shown.map(({ id, customer }) =>
+          onlySelected ? (
+            <div className={styles.selectedCustomerRow} key={id}>
+              {optionLabel(customer, id)}
+              <Button
+                presentation="inline"
+                aria-label={`Bỏ khách hàng ${customer?.name ?? id}`}
+                onClick={() => toggle([id], false)}
+              >
+                Bỏ chọn
+              </Button>
+            </div>
+          ) : (
+            <Checkbox
+              key={id}
+              checked={selected.includes(id)}
+              onChange={(event) => toggle([id], event.target.checked)}
+              appearance="accent"
+              className={styles.optionRow}
+            >
+              {optionLabel(customer, id)}
+            </Checkbox>
+          ),
+        )}
       </div>
       {selectionError && (
         <p className={styles.error} role="alert">
