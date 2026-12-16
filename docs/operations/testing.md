@@ -2492,6 +2492,16 @@ forward upgrade with authentic prior migrations. Provisioning tests repeat
 grants, check denied writes and exercise worker denial. The disposable data
 smoke includes a preference with a dynamic preset across restart/down-up.
 
+For the Retail editor use `apps/web/test/retail-advanced-filter.test.mjs` for
+the registry, typed values, synchronization and UTF-8 envelope boundaries.
+The existing Pager and Retail Chromium runners cover drafts, field selection,
+validation, focus, query commits and the behavior of old navigation links.
+The shared SearchableCombobox acceptance runner verifies the other consumers
+when the editor changes nested popup or Escape handling. Keep authenticated
+API checks separate from browser fixture checks and the prototype captures.
+Record comparison conditions, measurements and acceptance results in the
+[WP4 task](../tasks/active/NEXORA-100-advanced-filter-ui.md).
+
 Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
 the signed Shipment and observation suites. The Shipment suite runs
 `node --test integration/shipment-integration.test.cjs` from `apps/api` with

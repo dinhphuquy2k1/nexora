@@ -370,6 +370,19 @@
   background-color: var(--color-action-emphasis-hover);
   color: var(--color-action-emphasis-text);
 }
+.navy {
+  background-color: var(--color-primary);
+  color: var(--color-text-on-dark);
+}
+.navy:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+  color: var(--color-text-on-dark);
+}
+.navy:disabled {
+  background-color: var(--control-disabled-border);
+  color: var(--control-disabled-text);
+  opacity: 1;
+}
 @media (prefers-reduced-motion: reduce) {
   .button,
   .input,

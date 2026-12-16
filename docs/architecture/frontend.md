@@ -812,6 +812,36 @@ is absent from the list projection, so the Retail list has no authoritative
 account display name. [NEXORA-093](../tasks/active/NEXORA-093-shipment-carrier-account-projection.md)
 tracks the owner-scoped read contract.
 
+### Retail advanced filters and saved preferences
+
+The Retail filter shell shares the command deck with Search, status tabs and
+the linkage shortcut. Each editor owns its draft until Apply. Retail retains
+applied clauses and linkage in workspace-session memory. Navigation holds the
+tab, quick search, pagination and compatible customer scope. Existing links
+that carry the retired `filters` parameter still open and retain navigation.
+
+Retail sends the complete request to Shipment Search through the Workspace
+SDK. Search determines rows, statistics and totals. Assignment and Sharing
+continue to require a settled result for the exact current request. The filter
+editor generation and the Search lifecycle guard superseded reads. The
+customer filter picker uses existing Customer search with both active and
+inactive results and retains selected IDs across pages and queries.
+
+The quick linkage button and advanced linkage editor share the same state.
+Selecting unlinked while customer conditions are applied opens a confirmation.
+Accepting it removes the customer conditions and applies unlinked atomically.
+Advanced stage conditions select the All tab. Choosing a specific tab clears
+those conditions. Reset clears quick search, linkage, conditions and tab and
+returns to page one, retaining the existing page size and column preferences.
+
+Saved preferences load on demand in pages of ten. Search by name applies to
+loaded records. Apply reads the selected record and replaces quick search,
+linkage and advanced clauses. Creating, copying, renaming, updating and
+deleting require explicit actions. Revision conflicts require reconciliation.
+An ambiguous mutation result requires checking the server before another
+attempt. The client measures the complete UTF-8 JSON request envelope for
+Search and each preference write before sending it.
+
 ### Unified Shipment Sharing — NEXORA-095
 
 Retail and the Customer List mount one Sharing dialog owned by

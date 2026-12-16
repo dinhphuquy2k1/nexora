@@ -75,6 +75,13 @@ export function retailListState({
       description: "Hãy thử thay đổi hoặc xóa từ khóa tìm kiếm.",
       action: "clearSearch",
     };
+  if (query.quickFilter || query.filters.length)
+    return {
+      kind: "filtered",
+      title: "Không tìm thấy kiện hàng phù hợp",
+      description: "Hãy thử thay đổi hoặc xóa các điều kiện đang áp dụng.",
+      action: "reset",
+    };
   if (data.stats.total === 0)
     return {
       kind: "global",

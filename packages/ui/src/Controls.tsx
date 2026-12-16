@@ -6,6 +6,7 @@ export type ButtonVariant =
   | "secondary"
   | "ghost"
   | "emphasis"
+  | "navy"
   | "ghost-on-dark";
 type SizeProps = { size?: ControlSize };
 export type PressEffect = "scale" | "none";
@@ -64,6 +65,7 @@ const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
   secondary: styles.secondary,
   ghost: styles.ghost,
   emphasis: styles.emphasis,
+  navy: styles.navy,
   "ghost-on-dark": styles.ghostOnDark,
 };
 

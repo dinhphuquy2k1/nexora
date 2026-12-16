@@ -25,6 +25,7 @@ export async function verifyRetailLoading({
     const firstCard=root.querySelector('[data-skeleton-card], [data-mobile-shipment]');
     const cardBounds=firstCard?{...rect(firstCard),product:rect(firstCard.querySelector('[class*="mobileCardProduct"]')),meta:rect(firstCard.querySelector('[class*="mobileCardMeta"]'))}:null;
     return {
+      appliedBarHeight:root.querySelector('[aria-label="Bộ lọc đang áp dụng"]')?.getBoundingClientRect().height??0,
       requestCount:(window.__retailFixture?.events??[]).filter(e=>e.method==='list').length,
       badgeStyles:[...root.querySelectorAll('[data-tab-count-badge]')].map(e=>{const s=getComputedStyle(e);return {text:e.textContent,color:s.color,background:s.backgroundColor,opacity:s.opacity,children:e.querySelectorAll('svg').length}}),
       notice:root.querySelectorAll('tr[data-read-notice]').length,
@@ -46,6 +47,13 @@ export async function verifyRetailLoading({
   })()`);
   };
   const stable = (before, after, width) => {
+    // Applying criteria may add the scoped filter strip above an otherwise stable table.
+    const filterDelta = after.appliedBarHeight - before.appliedBarHeight;
+    const layout = {
+      deck: { height: filterDelta },
+      card: { y: filterDelta, height: -filterDelta },
+      header: { y: after.header.width ? filterDelta : 0 },
+    };
     for (const name of [
       "deck",
       "tabs",
@@ -59,11 +67,13 @@ export async function verifyRetailLoading({
         width < 768 && ["card", "footer"].includes(name)
           ? ["x", "width"]
           : ["x", "y", "width", "height"];
-      for (const field of fields)
+      for (const field of fields) {
+        const expected = before[name][field] + (layout[name]?.[field] ?? 0);
         assert.ok(
-          Math.abs(before[name][field] - after[name][field]) < 1,
-          `${width} ${name}.${field} displaced`,
+          Math.abs(expected - after[name][field]) < 1,
+          `${width} ${name}.${field} displaced (${expected} expected, ${after[name][field]} actual)`,
         );
+      }
     }
     assert.deepEqual(
       before.tabWidths,

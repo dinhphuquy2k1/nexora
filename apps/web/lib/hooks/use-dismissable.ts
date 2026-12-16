@@ -5,6 +5,7 @@ export interface UseDismissableOptions {
   triggerRef?: RefObject<HTMLElement | null>;
   isOpen?: boolean;
   onClose: () => void;
+  onEscape?: () => void;
 }
 
 export function useDismissable({
@@ -12,18 +13,28 @@ export function useDismissable({
   triggerRef,
   isOpen = true,
   onClose,
+  onEscape,
 }: UseDismissableOptions): void {
   const onCloseRef = useRef(onClose);
+  const onEscapeRef = useRef(onEscape);
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    onEscapeRef.current = onEscape;
+  }, [onClose, onEscape]);
 
   useEffect(() => {
     if (!isOpen) return;
 
+    function hasForegroundModal() {
+      const modal = Array.from(document.querySelectorAll("dialog:modal")).at(
+        -1,
+      );
+      return Boolean(modal && !modal.contains(panelRef.current));
+    }
+
     function handleClickOutside(event: MouseEvent | TouchEvent) {
       const target = event.target as Node | null;
-      if (!target) return;
+      if (!target || hasForegroundModal()) return;
 
       // Ignore clicks on trigger so trigger's onClick can toggle state
       if (triggerRef?.current && triggerRef.current.contains(target)) {
@@ -37,10 +48,18 @@ export function useDismissable({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !hasForegroundModal()
+      ) {
         event.stopPropagation();
-        onCloseRef.current();
-        triggerRef?.current?.focus();
+        event.preventDefault();
+        if (onEscapeRef.current) onEscapeRef.current();
+        else {
+          onCloseRef.current();
+          triggerRef?.current?.focus();
+        }
       }
     }
 

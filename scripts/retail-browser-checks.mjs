@@ -124,9 +124,7 @@ export async function verifyRetailBrowser({
       if (
         (u.origin === baseUrl &&
           u.pathname.startsWith("/api/shipments") &&
-          (!validShipmentRead ||
-            u.searchParams.has("claim") ||
-            u.searchParams.has("filters"))) ||
+          (!validShipmentRead || u.searchParams.has("claim"))) ||
         (verifyingOverlayRoute &&
           u.origin === baseUrl &&
           u.pathname.startsWith("/api/customers") &&
@@ -2051,15 +2049,42 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate(
-        "document.querySelector('button[aria-label=\"Bộ lọc nâng cao\"]').disabled",
+        `document.querySelector('button[aria-label="Bộ lọc"]').disabled`,
       ),
-      true,
+      false,
+    );
+    await click("Bộ lọc");
+    await until(
+      `!!document.querySelector('[role=dialog][aria-label="Thêm điều kiện lọc"]')`,
+    );
+    const beforeDraft = await evaluate(
+      "window.__retailFixture.events.filter(e=>e.method==='list').length",
+    );
+    await type("Mã vận đơn", "FIXTURE0001");
+    assert.equal(
+      await evaluate(
+        "window.__retailFixture.events.filter(e=>e.method==='list').length",
+      ),
+      beforeDraft,
+    );
+    await click("Thêm điều kiện");
+    await until(
+      `window.__retailFixture.events.some(e=>e.method==='list'&&e.query.filters?.[0]?.value==='FIXTURE0001')`,
     );
     assert.equal(
       await evaluate(
-        "document.querySelector('button[aria-label=\"Bộ lọc nâng cao\"]').title",
+        "window.__retailFixture.events.filter(e=>e.method==='list').length",
       ),
-      "Đang phát triển",
+      beforeDraft + 1,
+    );
+    assert.equal(
+      await evaluate("new URLSearchParams(location.search).has('filters')"),
+      false,
+    );
+    await snapshot("retail-wp4-active-filter");
+    await click("Đặt lại tất cả");
+    await until(
+      `window.__retailFixture.events.filter(e=>e.method==='list').length===${beforeDraft + 2}`,
     );
     assert.equal(
       await evaluate("document.querySelector('#retail-tab-disputed').disabled"),
@@ -2094,9 +2119,9 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate(
-        "document.querySelectorAll('button[aria-label^=\"Xóa bộ lọc:\"]').length",
+        `document.querySelectorAll('button[aria-label^="Xóa Ngày"]').length`,
       ),
-      1,
+      0,
     );
     assert.equal(
       await evaluate(
@@ -2104,25 +2129,10 @@ export async function verifyRetailBrowser({
       ),
       true,
     );
-    await snapshot("legacy-filter-chips");
-    await click("Xóa tất cả");
-    await until(
-      "document.querySelectorAll('button[aria-label^=\"Xóa bộ lọc:\"]').length===0",
-    );
-    await evaluate(
-      "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
-    );
     assert.equal(
       await evaluate("new URLSearchParams(location.search).get('page')"),
       "2",
-      "legacy filter removal preserves page",
-    );
-    assert.equal(
-      await evaluate(
-        "window.__retailFixture.events.filter(e=>e.method==='list').length",
-      ),
-      1,
-      "legacy filter removal must not fetch",
+      "retired legacy filter preserves navigation",
     );
     checks.step("RETAIL_COLUMNS_PRESET_DEFAULT");
     await click("Tùy chỉnh cột hiển thị");
@@ -2717,9 +2727,9 @@ export async function verifyRetailBrowser({
       "!new URLSearchParams(location.search).has('search')&&new URLSearchParams(location.search).get('status')==='delivered'&&document.querySelector('[data-read-state]').dataset.readState==='ready'",
     );
     assert.equal(
-      await evaluate("new URLSearchParams(location.search).get('filters')"),
-      decodeURIComponent(dateFilter),
-      "clear search preserves other filters",
+      await evaluate("new URLSearchParams(location.search).has('filters')"),
+      false,
+      "Changing quick search retires the legacy filter parameter",
     );
     assert.equal(
       await evaluate(
