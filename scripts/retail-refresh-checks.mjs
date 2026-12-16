@@ -331,16 +331,33 @@ export async function verifyRetailRefresh({
     `${ready} && document.querySelectorAll('tbody [data-package-id]').length===20`,
   );
 
-  // Non-all stage and legacy inert filter chips survive correction unchanged.
-  const filters = JSON.stringify([
+  // Non-all stage and the applied memory criteria survive pagination recovery.
+  const filters = [
     { field: "trackingCode", operator: "contains", value: "REFRESH" },
-  ]);
+  ];
   await navigate(
     origin +
       "/fixture?fixtureMode=refresh&status=at_origin&search=REFRESH&page=5&pageSize=20&filters=" +
-      encodeURIComponent(filters),
+      encodeURIComponent(JSON.stringify(filters)),
   );
   await until(ready);
+  assert.equal(
+    await evaluate(
+      "window.__retailFixture.events.filter(e=>e.method==='list').some(e=>e.query.filters?.length)",
+    ),
+    false,
+  );
+  await click('button[aria-label="Bộ lọc"]');
+  await click('input[aria-label="Mã vận đơn"]');
+  await send("Input.insertText", { text: "REFRESH" });
+  await click('[role=dialog] button[type="submit"]');
+  await until(
+    `${ready} && new URLSearchParams(location.search).get('page')==='1'`,
+  );
+  await click('button[aria-label="Trang cuối"]');
+  await until(
+    `${ready} && new URLSearchParams(location.search).get('page')==='5'`,
+  );
   await replaceCount(78);
   const beforeKeyboard = await lists();
   await evaluate(
@@ -368,8 +385,14 @@ export async function verifyRetailRefresh({
     "at_origin",
   );
   assert.equal(
-    await evaluate("new URLSearchParams(location.search).get('filters')"),
-    filters,
+    await evaluate("new URLSearchParams(location.search).has('filters')"),
+    false,
+  );
+  assert.deepEqual(
+    await evaluate(
+      "window.__retailFixture.events.filter(e=>e.method==='list').slice(-2).map(e=>e.query.filters)",
+    ),
+    [filters, filters],
   );
   assert.equal(
     await evaluate(

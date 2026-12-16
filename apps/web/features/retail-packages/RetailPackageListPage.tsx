@@ -1035,6 +1035,7 @@ export function RetailPackageListPage({
         }
         toolbar={
           <ListToolbar
+            className={styles.retailToolbar}
             start={
               <div className={styles.searchGroup}>
                 <RetailFilterPopover

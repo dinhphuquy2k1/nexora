@@ -124,9 +124,7 @@ export async function verifyRetailBrowser({
       if (
         (u.origin === baseUrl &&
           u.pathname.startsWith("/api/shipments") &&
-          (!validShipmentRead ||
-            u.searchParams.has("claim") ||
-            u.searchParams.has("filters"))) ||
+          (!validShipmentRead || u.searchParams.has("claim"))) ||
         (verifyingOverlayRoute &&
           u.origin === baseUrl &&
           u.pathname.startsWith("/api/customers") &&
@@ -2729,9 +2727,9 @@ export async function verifyRetailBrowser({
       "!new URLSearchParams(location.search).has('search')&&new URLSearchParams(location.search).get('status')==='delivered'&&document.querySelector('[data-read-state]').dataset.readState==='ready'",
     );
     assert.equal(
-      await evaluate("new URLSearchParams(location.search).get('filters')"),
-      decodeURIComponent(dateFilter),
-      "clear search preserves other filters",
+      await evaluate("new URLSearchParams(location.search).has('filters')"),
+      false,
+      "Changing quick search retires the legacy filter parameter",
     );
     assert.equal(
       await evaluate(
