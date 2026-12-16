@@ -2491,3 +2491,33 @@ uses the existing restricted-role launcher. The migration suite verifies a
 forward upgrade with authentic prior migrations. Provisioning tests repeat
 grants, check denied writes and exercise worker denial. The disposable data
 smoke includes a preference with a dynamic preset across restart/down-up.
+
+Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
+the signed Shipment and observation suites. The Shipment suite runs
+`node --test integration/shipment-integration.test.cjs` from `apps/api` with
+the built API, a disposable database and real runtime-role authentication.
+Replay tests measure compact UTF-8 serialization at 102,400 and 102,401
+bytes, send valid UTF-8 and UTF-16LE bodies over HTTP, and compare Search
+results at the same evaluation time. They check validation and transport
+responses, unchanged rows after failed writes, and fail-closed Detail/List
+with explicit revision-based recovery. The recovery matrix also covers
+unsupported versions, invalid metadata and unaffected pages.
+
+The lock tests observe blocker PIDs in PostgreSQL for same-owner Preference,
+Search, Assignment and logout requests, and complete different-owner Search
+while an exclusive Preference table lock is held. Hold the actual user-row
+lock through the logout timeout to verify the safe error, intact sessions and
+cookie, exact-session retry, and best-effort expired-session cleanup.
+
+Run `NEXORA_098_PREFERENCE_BENCHMARK=1 node scripts/provision-cluster-smoke.mjs --suite=shipment-worker`
+to measure representative pages, maximum operands and
+conditions, mixed and near-budget Unicode pages, and four concurrent List
+requests. The runner reports client HTTP latency through JSON decoding,
+response bytes, adapter statement counts and elapsed SQL calls including
+driver work, normalization, transaction time, owner-lock query/hold time and
+Node RSS sampled every 10 ms in the combined API and test process. Lock wait
+includes execution and driver time for the lock statement. Correctness and
+database snapshots run outside the timed samples. The same flag measures
+first, final and out-of-range pages at 100, 1,000 and 10,000 scoped rows and
+records storage and representative `EXPLAIN (ANALYZE, BUFFERS)` plans for
+count and ordered reads.

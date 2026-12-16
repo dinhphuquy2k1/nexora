@@ -417,12 +417,27 @@ Example create body:
 
 Configuration contains only optional `filters`, `quickFilter` and `q`.
 `{}` is valid. Omitted keys remain omitted. The saved representation retains
-date preset codes and validated wire values. It can be sent directly to
-Shipment Search, which resolves presets at execution time. Unknown keys,
-unsupported features, invalid UUIDs and invalid configuration return 400.
-Write bodies use the existing 100 KiB cap and 413 response. Invalid sessions
-return 401 and untrusted mutation origins return 403. Missing and foreign IDs
-return the same 404. Stale owned revisions return 409 `REVISION_CONFLICT`.
-Unreadable or unsupported stored schema returns a safe 500. Read failures
-do not transform a persisted configuration. Ambiguous mutation responses
+date preset codes and validated wire values. Send the compact JSON encoding
+of `configuration` as the complete Shipment Search request body. Search
+resolves presets at execution time. Additional Search properties, including
+`page`, `pageSize` and `stage`, consume the same request budget. Clients that
+add properties must account for the size of the resulting request.
+
+The API JSON parser caps the incoming body at 100 KiB (102,400 bytes).
+Preference Create and Replace and Shipment Search return 413
+`PAYLOAD_TOO_LARGE` for a body above this limit. Preference writes also cap
+the compact UTF-8 serialization of `configuration` at 102,400 bytes. A parsed
+write with an oversized configuration returns 400 `VALIDATION_ERROR`, even
+when its incoming encoding fits. The write envelope, including name and
+revision or feature, counts toward the transport limit.
+
+Unknown keys, unsupported features, invalid UUIDs and invalid configuration
+return 400. Invalid sessions return 401 and untrusted mutation origins return 403. Missing and foreign IDs return the same 404. Stale owned revisions
+return 409 `REVISION_CONFLICT`. An unreadable, oversized or unsupported-version
+stored row returns a safe 500 on Detail and on any List page containing that
+row. A read leaves stored data intact. With the known ID and exact revision,
+the owner can replace invalid or oversized v1 criteria with valid criteria.
+An unsupported schema version prevents replacement. Exact-revision deletion
+can remove those rows, including unsupported versions. A failed List can hide
+the ID and revision needed for explicit recovery. Ambiguous mutation responses
 require reading current records before the client decides whether to retry.

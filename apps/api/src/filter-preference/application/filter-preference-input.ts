@@ -1,4 +1,5 @@
 import { isUuid } from "../../common/validation/uuid";
+import { API_JSON_BODY_LIMIT_BYTES } from "../../common/http/json-body-limit";
 import {
   parsePagination,
   parsePositiveInteger,
@@ -41,6 +42,8 @@ export function filterPreferenceConfiguration(input: unknown): {
         invalidPreference();
       return value;
     });
+    if (Buffer.byteLength(wire, "utf8") > API_JSON_BODY_LIMIT_BYTES)
+      invalidPreference();
     return { wire, filters: query.filters };
   } catch (error) {
     if (error instanceof ShipmentError && error.code === "VALIDATION_ERROR")

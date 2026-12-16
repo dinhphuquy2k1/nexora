@@ -41,7 +41,7 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
-Retail owners can explicitly save multiple independent Search configurations with guarded revisions.
+Retail owners can explicitly save multiple independent Search configurations with guarded revisions. The v3 remediation bounds compact UTF-8 replay and documents fail-closed recovery and shared owner-lock contention.
 
 ### Canonical owners
 
@@ -55,19 +55,25 @@ Run `pnpm docs:check` and `pnpm preflight:check`.
 
 ## Evidence
 
-| Claim                 | Evidence                                                                                                                                                                                                                                                                        | Date       | Result |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Baseline and SPEC     | Verified merged PR #93 and latest main at e39f149fea4d6774aa18166040b38086f0485187. Verified owner attachment checksum and unused task/branch identity.                                                                                                                         | 2026-12-15 | PASS   |
-| NEXORA-097 closure    | Main checkout `e39f149fea4d6774aa18166040b38086f0485187` passed Foundation and Preflight. The first commit closes the merged task and transfers the external enforcement gate to NEXORA-099.                                                                                    | 2026-12-15 | PASS   |
-| WP3 RED               | Signed PostgreSQL Shipment suite on baseline API returned HTTP 404 instead of 201 for Preference POST. The expected owner-lock overlap was absent. All prior Shipment tests passed.                                                                                             | 2026-12-15 | FAIL   |
-| CRUD GREEN            | Signed `node --test integration/shipment-integration.test.cjs` using PostgreSQL 17.11, `nexora_app` and `nexora_sync`. Exact owner scope, independent writes, safe stored errors, Search round trip and concurrent revision checks passed.                                      | 2026-12-15 | PASS   |
-| Migration and ACL     | `pnpm test:migrations`; `node test/provision-cluster.mjs`; `node --test test/provision-runtime.test.mjs` in `packages/database` on the signed disposable cluster. Authentic forward upgrade preserved old rows, repeat/drift passed and grants revoked stale column privileges. | 2026-12-15 | PASS   |
-| OpenAPI compatibility | `pnpm contracts:generate` and structural comparison against merged PR #93. All 29 previous paths and 83 previous schemas were identical. Two Preference paths and their DTO schemas were additive.                                                                              | 2026-12-15 | PASS   |
-
-| Representative performance | Signed `NEXORA_097_SEARCH_BENCHMARK=1 NEXORA_098_PREFERENCE_BENCHMARK=1 node --test integration/shipment-integration.test.cjs`, 39/39. List 100: 40.24/45.62 ms and 6 adapter statements. Create 300 raw operands: 16.02/20.93 ms and 5 statements. Replace 300: 16.46/23.60 ms and 6 statements. 20 warm requests each, using PostgreSQL 17.11 and four 10k Search owners. | 2026-12-15 | PASS |
-| Independent assurance finding | Active legacy ADMIN password-level session passed Identity authentication and was rejected by WP3 v1 recheck. Ordinary Workspace access is preserved by the v2 amendment. | 2026-12-15 | FAIL |
-| Workspace assurance and final races GREEN | Signed restricted PostgreSQL suite passed 38/38 after v2. Legacy ADMIN workspace access, foreign 404, both actual logout lock orderings, expiry after admission, disablement under lock, rollback and bounded Preference validation passed. | 2026-12-15 | PASS |
-| Identity unit fixture RED | First host quality run found the legacy adapter mock did not implement the transaction boundary required by the logout ordering change. The original idempotence and failure assertions remain, with explicit lock-before-delete and lock failure cases. | 2026-12-15 | FAIL |
+| Claim                                     | Evidence                                                                                                                                                                                                                                                                                                                                                                    | Date       | Result |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| Baseline and SPEC                         | Verified merged PR #93 and latest main at e39f149fea4d6774aa18166040b38086f0485187. Verified owner attachment checksum and unused task/branch identity.                                                                                                                                                                                                                     | 2026-12-15 | PASS   |
+| NEXORA-097 closure                        | Main checkout `e39f149fea4d6774aa18166040b38086f0485187` passed Foundation and Preflight. The first commit closes the merged task and transfers the external enforcement gate to NEXORA-099.                                                                                                                                                                                | 2026-12-15 | PASS   |
+| WP3 RED                                   | Signed PostgreSQL Shipment suite on baseline API returned HTTP 404 instead of 201 for Preference POST. The expected owner-lock overlap was absent. All prior Shipment tests passed.                                                                                                                                                                                         | 2026-12-15 | FAIL   |
+| CRUD GREEN                                | Signed `node --test integration/shipment-integration.test.cjs` using PostgreSQL 17.11, `nexora_app` and `nexora_sync`. Exact owner scope, independent writes, safe stored errors, Search round trip and concurrent revision checks passed.                                                                                                                                  | 2026-12-15 | PASS   |
+| Migration and ACL                         | `pnpm test:migrations`; `node test/provision-cluster.mjs`; `node --test test/provision-runtime.test.mjs` in `packages/database` on the signed disposable cluster. Authentic forward upgrade preserved old rows, repeat/drift passed and grants revoked stale column privileges.                                                                                             | 2026-12-15 | PASS   |
+| OpenAPI compatibility                     | `pnpm contracts:generate` and structural comparison against merged PR #93. All 29 previous paths and 83 previous schemas were identical. Two Preference paths and their DTO schemas were additive.                                                                                                                                                                          | 2026-12-15 | PASS   |
+| Representative performance                | Signed `NEXORA_097_SEARCH_BENCHMARK=1 NEXORA_098_PREFERENCE_BENCHMARK=1 node --test integration/shipment-integration.test.cjs`, 39/39. List 100: 40.24/45.62 ms and 6 adapter statements. Create 300 raw operands: 16.02/20.93 ms and 5 statements. Replace 300: 16.46/23.60 ms and 6 statements. 20 warm requests each, using PostgreSQL 17.11 and four 10k Search owners. | 2026-12-15 | PASS   |
+| Independent assurance finding             | Active legacy ADMIN password-level session passed Identity authentication and was rejected by WP3 v1 recheck. Ordinary Workspace access is preserved by the v2 amendment.                                                                                                                                                                                                   | 2026-12-15 | FAIL   |
+| Workspace assurance and final races GREEN | Signed restricted PostgreSQL suite passed 38/38 after v2. Legacy ADMIN workspace access, foreign 404, both actual logout lock orderings, expiry after admission, disablement under lock, rollback and bounded Preference validation passed.                                                                                                                                 | 2026-12-15 | PASS   |
+| Identity unit fixture RED                 | First host quality run found the legacy adapter mock did not implement the transaction boundary required by the logout ordering change. The original idempotence and failure assertions remain, with explicit lock-before-delete and lock failure cases.                                                                                                                    | 2026-12-15 | FAIL   |
+| F06 reproduced RED                        | Baseline `306d9d83` native fixture accepted 102,401 UTF-8 bytes. Signed PostgreSQL accepted UTF-16LE Create 83,746 bytes with 201 and Replace 83,726 bytes with 200. Stored Detail/List returned 200. Search replay returned 413.                                                                                                                                           | 2026-12-16 | FAIL   |
+| F06 GREEN                                 | Same fixtures reject the writes with safe 400 and preserve rows. At 102,400 bytes, readback and exact Search replay succeed. At 102,401 bytes, Search returns 413 and stored Detail/List return safe 500. Exact-revision recovery passed.                                                                                                                                   | 2026-12-16 | PASS   |
+| Independent review RED                    | A preliminary parser registration ran before enabled Swagger routes. The auth HTTP regression received 400 on a request previously served by Swagger with 200. The launcher also omitted the positive Preference benchmark flag in its Docker environment.                                                                                                                  | 2026-12-16 | FAIL   |
+| Independent review GREEN                  | Registration now runs at Nest initialization and retains raw-body and URL-encoded handling. Auth HTTP and Preference tests passed 6/6 in the independent review. Launcher flag forwarding is confined to the signed Shipment suite. No remaining P1/P2 implementation findings.                                                                                             | 2026-12-16 | PASS   |
+| Signed PostgreSQL remediation             | `NEXORA_098_PREFERENCE_BENCHMARK=1 node --test integration/shipment-integration.test.cjs` passed 43/43. True lock overlap, timeout/retry, expired cleanup, corrupt pages, exact CRUD recovery and page/cardinality workloads executed with restricted roles on PostgreSQL 17.11.                                                                                            | 2026-12-16 | PASS   |
+| Local Docker quality                      | First attempt failed to verify the proxy CA. Retry supplied the existing Dockerfile `build_ca` secret and exhausted 30 GiB during Compose container creation. Hosted checks use their own executor.                                                                                                                                                                         | 2026-12-16 | FAIL   |
+| Effective main enforcement                | GitHub reports `protected: false`, effective rules `[]`, detailed protection HTTP 403. NEXORA-099 retains owner custody.                                                                                                                                                                                                                                                    | 2026-12-16 | FAIL   |
 
 ### Shipment Search benchmark comparison
 
@@ -102,12 +108,12 @@ with zero unexpected errors. No production SLA is claimed.
 
 ## PR94 focused remediation plan
 
-Classification remains SIGNIFICANT. The read-only audit confirmed reviewed and
-initial HEAD `76e55043eb7e72e2d6826e0b9b52d3a04f738f7d`, base
+Classification remains SIGNIFICANT. The original read-only audit confirmed
+reviewed HEAD `76e55043eb7e72e2d6826e0b9b52d3a04f738f7d`, base
 `e39f149fea4d6774aa18166040b38086f0485187`, a clean tree and an open non-draft
-PR #94. The owner SPEC digest matches the design record. Keep v2 for
-verification-only work. If a concrete defect requires a material change,
-record the delta and bind a new immutable snapshot before production edits.
+PR #94. The owner SPEC digest matches the design record. Resume HEAD
+`306d9d83b35e4cacbf63dbc5e4dc996a8125e23e` changed only this task record and the
+v3 snapshot. The v3 amendment binds the F06 change.
 
 | Finding | Classification   | Actual path or function                                                            | Observed behavior and existing evidence                                                                                                                                          | Missing evidence, action and verification                                                                                                                                                                             |
 | ------- | ---------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -116,7 +122,7 @@ record the delta and bind a new immutable snapshot before production edits.
 | F03     | VERIFICATION GAP | Preference `transaction`, Shipment `search` and Assignment, Identity logout        | Search succeeds with a passive preference-table lock. All use an owner lock where required.                                                                                      | Observe PostgreSQL holder/blocked PIDs for downstream contention and compare same/different owners. Verify timeout, rollback, exact-session ordering and recovery.                                                    |
 | F04     | DESIGN TRADE-OFF | Preference `list`, shared pagination and owner/order index                         | Page size ≤100. No owner-approved record cap.                                                                                                                                    | Measure real scoped count, first/deep/empty pages, order, plans and storage for 100/1,000/10,000. Keep cap decision with owner.                                                                                       |
 | F05     | VERIFICATION GAP | Preference `checkedRows`, `replace`, `delete`                                      | Design v1 fails closed on corrupt requested rows. Earlier tests cover unknown version and duplicate PostgreSQL-normalized text.                                                  | Extend real corrupted-storage and explicit recovery matrix, including good pages, invalid metadata, stale and foreign mutations and untouched records.                                                                |
-| F06     | REGRESSION RISK  | `filterPreferenceConfiguration`, Preference `checkedRows`, HTTP Search body parser | Existing accepted writes have a 100 KiB HTTP bound. Privileged JSONB may violate the transport budget while satisfying operand limits.                                           | Measure UTF-8 wire bytes and run HTTP replay, List and Detail. Record RED before any material read-policy amendment.                                                                                                  |
+| F06     | CONFIRMED DEFECT | `filterPreferenceConfiguration`, Preference `checkedRows`, HTTP Search body parser | Under-cap UTF-16LE writes admitted a serialized configuration above the Search transport budget. Oversized JSONB was readable.                                                   | Apply one byte limit to the shared read/write validator and Express parser. Exercise transport, serialized size and recovery boundaries.                                                                              |
 | F07     | VERIFICATION GAP | Preference input, adapter, DTO and Shipment/Identity imports                       | Shipment owns parser/DTO/SQL, Identity owns session recheck, Preference owns CRUD.                                                                                               | Audit import direction, boundaries and OpenAPI shape.                                                                                                                                                                 |
 | F08     | DESIGN TRADE-OFF | Preference port `configuration: unknown` and adapter                               | Persisted JSON stays untrusted through the adapter and runs the canonical runtime validator before returning from reads.                                                         | Check DTO/SDK against checked wire shape. Prefer the existing trust boundary absent a canonical wire type with a stronger guarantee.                                                                                  |
 | F09     | CONFIRMED DEFECT | PR body and active task                                                            | PR is non-draft while the description requests keeping draft.                                                                                                                    | Synchronize wording, preserve history and record timestamped SHA-bound evidence. Leave PR state in owner custody.                                                                                                     |
@@ -138,3 +144,70 @@ and Shipment reuse boundaries. Scope decisions about future WP4 recovery or a
 per-owner quota remain with the product owner.
 
 The F06 signed PostgreSQL RED at 2026-12-15 07:19 UTC returned POST 201 and PUT 200 for over-cap replay wire admitted through UTF-16LE. Detail and List returned 200 while Search UTF-8 replay returned 413. Design v3 preserves v2 authorization and adds the byte validation before any production edits.
+
+## Remediation disposition
+
+| Finding | Observed result and change                                                                                                                                                                                      | Verification                                                                                                                                           | Resolution                   |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------- |
+| F01     | Logout failure preserves the cookie and sessions. Retry revokes the exact session. Expired cleanup remains best-effort. AccountMenu redirects after HTTP success and restores retry after failure.              | PostgreSQL timeout/retry, two active sessions, expired cleanup and AccountMenu source and tests.                                                       | VERIFIED WITHOUT CODE CHANGE |
+| F02     | A near-budget page returns 10.26 MB. Normalization dominates dense-page SQL. Same-owner concurrency spends most of its time behind the owner lock.                                                              | Flagged workload matrix, exact wire parity, no-text behavior, per-configuration duplicate validation, no mutation and recovery.                        | VERIFIED WITHOUT CODE CHANGE |
+| F03     | Same-owner Search queues behind Preference via the owner lock and resumes after a failed Create rolls back. Foreign Search finishes while the table remains locked.                                             | PostgreSQL PID chains for List/Search, Create/Search, Replace/Assignment and List/Logout. Scope, rollback, no-write snapshots and SQL statement audit. | VERIFIED WITHOUT CODE CHANGE |
+| F04     | Bounded pages remain correct at 100, 1,000 and 10,000 records. The proposed per-owner quota remains a product decision.                                                                                         | Scoped count, exact ordered pages, real plans, storage and HTTP timings.                                                                               | BLOCKED BY PRODUCT DECISION  |
+| F05     | Valid v1 replacement repairs invalid or oversized criteria. Unsupported version and invalid metadata reject Replace. Exact DELETE succeeds in all tested states, including a date outside the JavaScript range. | Safe Detail/List, unaffected page, stale/foreign/missing paths, row snapshots and Search.                                                              | VERIFIED WITHOUT CODE CHANGE |
+| F06     | The API JSON parser and shared Preference read/write validator use one byte limit.                                                                                                                              | Native boundary and signed HTTP RED/GREEN.                                                                                                             | FIXED                        |
+| F07     | Preference Application reuses Shipment parsing and API Common. Infrastructure reuses Shipment normalization and Identity session policy. Shipment and Identity have no reverse Preference dependency.           | Import and boundary audit, generated schema parity and exclusion of Search-only options.                                                               | VERIFIED WITHOUT CODE CHANGE |
+| F08     | Stored configuration stays untrusted until validated. The SDK publishes the existing schema.                                                                                                                    | Runtime validator and generated contract tests.                                                                                                        | VERIFIED WITHOUT CODE CHANGE |
+| F09     | Updated API Contract, Backend, Testing, task record and PR evidence.                                                                                                                                            | Documentation checks and exact-head outcome in PR #94.                                                                                                 | FIXED                        |
+| F10     | `main` enforcement remains owner-controlled under NEXORA-099.                                                                                                                                                   | `protected: false`, effective branch rules `[]`, detailed API 403.                                                                                     | EXTERNAL BLOCKER             |
+
+WP4 must account for fields added to the standalone Search request. A corrupt
+List page can withhold the ID and revision the client needs for explicit
+recovery.
+
+### Preference page and cardinality evidence
+
+The signed PostgreSQL 17.11 host run completed every measured request without
+errors. List shapes used eight waves. Concurrent List sent four same-owner
+requests per wave. HTTP latency includes client decoding. Adapter query
+latencies include driver work. Node RSS was sampled every 10 ms in the
+combined API and fixture process and includes memory retained by prior cases.
+
+| Workload           | Records | Configuration bytes | Response bytes | HTTP p50/p95 ms | Statements | SQL / normalize p95 ms | Transaction p95 ms | Lock query / hold p95 ms | RSS peak / growth MiB |
+| ------------------ | ------: | ------------------: | -------------: | --------------: | ---------: | ---------------------: | -----------------: | -----------------------: | --------------------: |
+| typical-20         |      20 |                 269 |          9,851 |     11.97/15.44 |          6 |              5.31/1.73 |              11.83 |               0.69/10.29 |             825.4/0.4 |
+| typical-100        |     100 |                 269 |         48,973 |     26.65/47.09 |          6 |            23.57/11.41 |              43.39 |               4.15/36.03 |             825.9/0.2 |
+| operands-300       |     100 |              60,736 |      6,095,673 |   430.23/533.42 |          6 |          450.93/417.29 |             504.38 |              1.16/501.35 |            907.0/63.5 |
+| conditions-24      |     100 |               1,819 |        203,973 |     63.29/87.42 |          6 |            44.54/38.62 |              81.46 |               0.77/79.61 |             878.7/3.4 |
+| mixed-100          |     100 |           2–102,350 |      2,018,095 |   175.07/336.59 |          6 |          265.62/246.92 |             310.23 |              2.39/307.97 |            903.0/19.9 |
+| unicode-100        |     100 |             102,350 |     10,257,073 |   708.85/838.72 |          6 |          657.45/611.87 |             761.65 |              1.29/759.67 |             878.2/8.7 |
+| unicode-concurrent |     100 |             102,350 |     10,257,073 | 1641.27/3125.13 |          6 |         2911.68/660.27 |            3040.22 |           2300.29/870.91 |            905.4/26.9 |
+| no-text-100        |     100 |                 128 |         34,873 |     30.02/38.92 |          5 |              4.88/0.00 |              33.46 |               0.68/31.42 |             853.9/0.0 |
+
+Typical criteria included four conditions and a dynamic preset. Maximum
+operand and Unicode criteria used three sets of 100 raw and distinct
+operands each. Mixed pages ranged from zero to 24 conditions and zero to 300
+operands. No-text pages retained the preset and numeric condition with zero
+normalization statements. Correctness and unchanged-row snapshots ran outside
+measurements. The test also exercised recovery after deliberate lock failures.
+
+| Records | First / final / empty HTTP p50/p95 ms   | Count / first / final / empty SQL ms | Owner row bytes | Relation / indexes bytes |
+| ------: | --------------------------------------- | ------------------------------------ | --------------: | -----------------------: |
+|     100 | 30.38/40.23 / 30.38/40.23 / 5.71/5.94   | 0.038 / 0.071 / 0.094 / 0.061        |          44,800 |      1,818,624 / 147,456 |
+|   1,000 | 41.80/128.76 / 43.90/48.79 / 7.68/10.46 | 0.235 / 0.112 / 0.697 / 1.004        |         448,000 |      2,228,224 / 262,144 |
+|  10,000 | 34.25/42.03 / 32.81/35.24 / 9.06/11.74  | 2.068 / 0.104 / 25.668 / 12.042      |       4,480,000 |    6,324,224 / 1,490,944 |
+
+The first page used `idx_filter_preferences_owner_feature_updated` at 1,000
+and 10,000 records. The owner dominated the synthetic table. PostgreSQL chose
+sequential scans for count and scanning plus sorting for the deep and empty
+pages. Relation size includes pages allocated during earlier fixture runs.
+The 10,000 typical rows used 4.48 MB in row storage. A cap would bound
+accumulation and deep offsets and create quota and deletion requirements for
+WP4. A 100-record quota would still allow the measured 10.26 MB page. Keep the
+current no-cap policy for PR94 and ask the product owner to decide whether
+WP4 needs a quota. Chunked normalization may reduce per-statement working
+memory with additional round trips. A lower page size or a summary/detail
+contract would address response size and would require a contract decision.
+The synthetic run establishes workload cost without a production SLA.
+
+Final hosted workflow conclusions and checkout provenance are recorded in
+PR #94. Historical v2 browser failures and successful reruns remain in the PR.

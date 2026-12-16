@@ -11,8 +11,10 @@ import type {
   INestApplication,
 } from "@nestjs/common";
 import { ApiProperty, DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { ExpressAdapter } from "@nestjs/platform-express";
 import { randomUUID } from "node:crypto";
 import type { Request, Response, NextFunction } from "express";
+import { API_JSON_BODY_LIMIT_BYTES } from "./common/http/json-body-limit";
 export class ApiErrorDto {
   @ApiProperty() code!: string;
   @ApiProperty() message!: string;
@@ -245,6 +247,17 @@ export function configure(app: INestApplication) {
     });
     next();
   });
+  if (httpAdapter instanceof ExpressAdapter) {
+    const registerParsers =
+      httpAdapter.registerParserMiddleware.bind(httpAdapter);
+    httpAdapter.registerParserMiddleware = (prefix, rawBody) => {
+      // Use Nest's init-time slot. ExpressAdapter skips its default JSON parser by name.
+      httpAdapter.useBodyParser("json", rawBody ?? false, {
+        limit: API_JSON_BODY_LIMIT_BYTES,
+      });
+      registerParsers(prefix, rawBody);
+    };
+  }
   // No request headers, paths, bodies or error strings are logged: credentials and sensitive content are excluded by construction.
   app.enableShutdownHooks();
 }

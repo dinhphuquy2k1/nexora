@@ -3,6 +3,9 @@ const { test } = require("node:test");
 const path = require("node:path");
 const fs = require("node:fs");
 const {
+  configurationOfSize,
+} = require("../helpers/filter-preference-fixture.cjs");
+const {
   filterPreferenceConfiguration,
   filterPreferencePage,
   deleteFilterPreferenceInput,
@@ -136,6 +139,19 @@ test("Preference validation retains Search limits before serialization and rejec
     JSON.parse(filterPreferenceConfiguration(contradictory).wire),
     contradictory,
   );
+});
+
+test("Preference replay budget counts compact serialized UTF-8 bytes, including escaping", () => {
+  const exact = configurationOfSize(102400);
+  const over = configurationOfSize(102401);
+  const { wire } = filterPreferenceConfiguration(exact);
+  assert.equal(Buffer.byteLength(wire, "utf8"), 102400);
+  assert.ok(wire.includes('😀\\"\\\\\\n'));
+  assert.ok(Buffer.byteLength(JSON.stringify(over), "utf16le") < 102400);
+  assert.equal(shipmentSearchInput(over).filters.length, 3);
+  assert.throws(() => filterPreferenceConfiguration(over), {
+    code: "VALIDATION_ERROR",
+  });
 });
 
 test("Preference pagination and revision policies use strict wire types and physical bounds", () => {

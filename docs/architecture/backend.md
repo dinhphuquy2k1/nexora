@@ -338,3 +338,10 @@ operation wins this lock and rechecks successfully, it commits before a
 waiting logout. A logout or disablement that wins invalidates queued work.
 Owner and revision predicates protect replacement and deletion within that
 transaction. No credentials or criteria enter request/error logs.
+
+Shipment Search and Customer Assignment share the same owner-row lock with
+Preferences and exact-session logout. A Preference transaction waiting on a
+downstream database operation can therefore delay same-owner work until commit
+or rollback. Separate owners hold separate user rows. The authenticated
+PostgreSQL fixture verifies that Search resumes after a timed-out Preference
+write rolls back, even while the Preference table remains locked.
