@@ -1,6 +1,6 @@
 # NEXORA-100 · Retail Advanced Filter UI
 
-Status: IN PROGRESS
+Status: VERIFICATION PENDING
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -76,9 +76,65 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 
 ## Evidence
 
-| Claim                  | Evidence                                                                                                                                                          | Date       | Result |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
-| Baseline and reference | Verified latest main and PR94 merge at `bca816e73d89df221b533736267dda04d8d6fe50`. Both ZIP and SPEC raw digests match the owner inputs recorded in the snapshot. | 2026-12-16 | PASS   |
+| Claim                            | Evidence                                                                                                                                                                                                                                                                                         | Date       | Result |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------ |
+| Baseline and reference           | Verified latest main and PR94 merge at `bca816e73d89df221b533736267dda04d8d6fe50`. Both ZIP and SPEC raw digests match the owner inputs recorded in the snapshot.                                                                                                                                | 2026-12-16 | PASS   |
+| Round 1 RED                      | 01:35–01:40 UTC, reviewed source plus new tests. Native suite lacked the comparator and accepted malformed POST. Retail Chromium failed A01 active after save, C01 server preview and D05 active and quick draft isolation.                                                                      | 2026-12-28 | FAIL   |
+| Review RED                       | 01:44–01:46 UTC, native nested criteria rejection and fixture direct DELETE 404 submit guard failed on the initial implementation.                                                                                                                                                               | 2026-12-28 | FAIL   |
+| Initial broader checks           | 01:42–01:44 UTC, pnpm lint reported missing globals in tests. Web tests found a port 3001 collision and a pagination VM listener error. Fixed globals and listener lifecycle, stopped the local server before rerunning.                                                                         | 2026-12-28 | FAIL   |
+| Native and static GREEN          | 01:47–01:50 UTC, Node 24.19.0 and pnpm 10.34.6. Frozen install, Shared build, 17 native tests, pnpm --filter @nexora/web test (526), Web typecheck, pnpm lint, pnpm test:lint (72), node scripts/boundaries.mjs, pnpm docs:check and preflight passed.                                           | 2026-12-28 | PASS   |
+| Retail and Pager Chromium        | 01:49–01:54 UTC, node scripts/build-retail-fixture.mjs and verifyRetailBrowser fixtureOnly with M3 evidence. All A, C and D fixture assertions and existing Retail phases passed. node scripts/pager-filter-browser-checks.mjs artifacts ../pager --acceptance passed with 18 separate captures. | 2026-12-28 | PASS   |
+| Authenticated HTTP               | 01:47 and 01:52 UTC, local Chromium CDP over disposable Next/Nest and PostgreSQL. A01, A02, C01, C02, C03, D02. Confirmed DB readback via owner Detail and List and inspected request counts and payloads.                                                                                       | 2026-12-28 | PASS   |
+| Independent re-review            | 01:50 UTC, ab219ba. Review of Round 1 and PR scope, 17 native tests, 15 additional malformed-response probes, both diff checks, v3 digest and boundaries. No remaining Round 1 finding.                                                                                                          | 2026-12-28 | PASS   |
+| Local Docker quality             | 01:42–01:47 UTC, sh scripts/quality-docker.sh. Initial certificate error. Temporary build secret allowed image builds. Local VFS capacity prevented full execution.                                                                                                                              | 2026-12-28 | FAIL   |
+| Initial host quality             | 01:49–01:53 UTC, pnpm quality passed typecheck then failed 1 of 468 tooling tests at the maintenance fixture DDL_AND_FIXTURES step under concurrent load.                                                                                                                                        | 2026-12-28 | FAIL   |
+| Maintenance fixture in isolation | 01:53 UTC, node --test scripts/dev-cleanup-smoke.test.mjs passed 3/3 without code changes. PR #95 tracks the full quality rerun and hosted gates.                                                                                                                                                | 2026-12-28 | PASS   |
+
+### Round 1 verification and follow-up
+
+The Round 1 source commit is `ab219ba5618303e9971973561284308d7fd198e2`.
+The plan commit is `aed0ec19704e175618ac00e986119bf258f82123`. The
+2026-12-28 UTC window below includes pre-commit checks on the same source
+and excludes historical WP4 CI. The PR tracks the subsequent documentation
+commit, GitHub merge ref and hosted results.
+
+| Cases    | Executed behavior                                                                                                                                                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A01, A02 | Fresh and dirty saves selected the POST ID. The next PUT targeted that ID and revision while the previous record stayed unchanged. Copy from null and dirty selections preserved URL, page and active.                                                             |
+| A03, A04 | Active and other targets, cancel, 100/101 code points, repeated submit, concurrent navigation and late settlement. A held write dispatched once.                                                                                                                   |
+| B01–B04  | Customer, stage and tracking sets, exact price and weight, range order, presets, navigation exclusion, linkage compatibility, undo and frozen inputs.                                                                                                              |
+| C01, C02 | Repeated 409s required separate reads and confirmations. The fixture observed PUT revisions 1, 2, 3. Cancel sent no further write. Rename kept typed name and latest criteria. Create instead preserved the source.                                                |
+| C03      | Delete conflict, cancel, explicit new revision, unavailable target on DELETE or GET. No POST or implicit removal.                                                                                                                                                  |
+| C04, C05 | Lost writes, duplicate candidates, paged List and Detail, read retry, explicit duplicate warning, invalid successes, HTTP 400/401/403/404/408/409/413/429/500/503 and exact UTF-8 envelopes at 102400/102401 bytes.                                                |
+| D01, D02 | Zero Shipment Search from editor drafts or CRUD. One per changed commit, zero on identical Apply. Separate blur, pending timer, URL, stage, reset, customer scope and page size assertions.                                                                        |
+| D03, D04 | Incompatible and oversized Apply retained baseline without dispatch. Failed Search retained committed criteria and disabled Share. Both unlink paths preserved state on cancel and committed once on confirmation. Positive and negative Customer cases exercised. |
+| D05      | Late List and Detail after reopen, held A→B→A reads, epoch replacement during reads, timer and mutation. Old intent, active and late responses stayed out of the new dialog.                                                                                       |
+
+The local authenticated check used Chromium 156, a synthetic OPERATOR,
+two independent login sessions, Nest, Next and a fresh PostgreSQL 17.11
+container with applied migrations and the restricted app role. It exercised
+A01, A02, C01, C02, C03 and D02 through actual HTTP.
+Fault injection and the remaining branches used the loopback Retail fixture
+and native client injection. No production writes or user volumes were used.
+
+The Retail runner captured active, reconciled Rename and uncertain POST
+inspection at six viewports each. The 390×844 examples were reviewed.
+The 18 synthetic PNGs and checksums stay outside Git. No new reference
+comparison was possible without the original ZIP and SPEC.
+
+The first independent review found unsafe nested response shapes (P1),
+direct 404, timeout and stale empty inspection handling, and coverage gaps
+(P2). The second review checked the fixes at the source commit, including
+15 injected response rejections, and reported no outstanding P1/P2/P3
+within Round 1. This recommends owner review only.
+
+**Follow-up outside Round 1.** The original V01–V20 disposition and
+NEXORA-099 remain open. The Next build reports the existing middleware
+deprecation and Edge runtime warnings. These received no changes.
+Local Docker quality remains incomplete. The first build failed TLS trust.
+Using a temporary Compose build CA secret got through image builds. The
+rootless VFS run was stopped during container creation at about 3 GB free
+on a 32 GB disk. The isolated stack was taken down without deleting volumes.
 
 ## Visual acceptance
 
