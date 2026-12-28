@@ -9,10 +9,29 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-28-wp4-v4
-Reviewed baseline: ae80f49bad56df3f2db55e7edec342016d027738
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-28-wp4-v4.md
-Design SHA-256: a5135fb2e7864849186dfb1e06e98d230d66507df4ecd0b36d534089a0d3ebc1
+Plan revision: rev-2026-12-28-wp4-v5
+Reviewed baseline: f4d7b34b3c66d5fb6c6022fa78eaf4d94335a790
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-28-wp4-v5.md
+Design SHA-256: 3780833d4b02a430c441d12961c0871749fc51f3e7aef72fd5533f7565a2f326
+
+### Round 3 pre-code review
+
+The [v5 inspection, eight-column reuse audit and rollback plan](../design-reviews/NEXORA-100-rev-2026-12-28-wp4-v5.md)
+starts from f4d7b34. Both supplied reference digests match. The picker owns
+full labels only until unmount. Keep a session-scoped projection separate
+from draft, query and saved identity. Accept edits only after Apply and
+prune across all Customer clauses. Avoid storage, DTO caching, duplicate
+parsers and global summary changes. Roll back the Web-only delta together
+if request, focus or session regressions appear.
+
+| Finding | File and scope                                                                                                                        | Tests              |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| F07     | RetailAppliedFilters, RetailPackageListPage, RetailFilterPopover, FilterCustomerOptions, filter-display.ts. Draft and applied labels. | M07.1–5, E01/03/04 |
+| F08     | FilterCustomerOptions and local retail-filters CSS. Page, preview and mixed states.                                                   | M08.1–5            |
+| F09     | filter-display.ts and RetailAppliedFilters. Typed chips and original indexes.                                                         | M09.1–4, E02/05    |
+| F10     | RetailFilterPopover. Existing trackingBatch, counters and preserved sets.                                                             | M10.1–5            |
+| F11     | RetailFilterPopover and local CSS. Independent clear and Vietnam preview.                                                             | M11.1–5            |
+| F12     | RetailFilterPopover and local CSS. Exact decimal guidance and suffix.                                                                 | M12.1–6, E06       |
 
 ### Round 2 pre-code review
 
