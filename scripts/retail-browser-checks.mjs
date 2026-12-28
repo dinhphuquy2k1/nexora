@@ -192,6 +192,7 @@ export async function verifyRetailBrowser({
   }
   async function key(key, shift = false) {
     const code = {
+      Backspace: 8,
       Escape: 27,
       Tab: 9,
       Enter: 13,
@@ -278,7 +279,14 @@ export async function verifyRetailBrowser({
         "document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))",
       );
       const geometry = await evaluate(
-        `(()=>{const list=document.querySelector('#retail-packages-list-page'),tabs=document.querySelector('[role=tablist]'),table=document.querySelector('table'),dialog=document.querySelector('dialog[open]');return{controlSizeDefault:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-size-default')),noOverflow:document.documentElement.scrollWidth<=innerWidth,tabs:tabs.querySelectorAll('[role=tab]').length,cols:table.querySelectorAll('colgroup col').length,availability:list.dataset.availability,dialog:!!dialog,dialogFits:!dialog||dialog.getBoundingClientRect().width<=innerWidth,panelsFit:Array.from(document.querySelectorAll('[role=dialog]')).filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}),controls:Array.from(document.querySelectorAll('button[data-size=default],input[data-size=default],select[data-size=default]')).filter(e=>e.getClientRects().length&&!e.closest('[inert]')).map(e=>e.getBoundingClientRect().height)};})()`,
+        `(()=>{const list=document.querySelector('#retail-packages-list-page'),tabs=document.querySelector('[role=tablist]'),table=document.querySelector('table'),dialog=document.querySelector('dialog[open]');return{controlSizeDefault:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-size-default')),noOverflow:document.documentElement.scrollWidth<=innerWidth,tabs:tabs.querySelectorAll('[role=tab]').length,cols:table.querySelectorAll('colgroup col').length,availability:list.dataset.availability,dialog:!!dialog,dialogFits:!dialog||dialog.getBoundingClientRect().width<=innerWidth,panelsFit:Array.from(document.querySelectorAll('[role=dialog]')).filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}),controls:Array.from(document.querySelectorAll('button[data-size=default],input[data-size=default],select[data-size=default]')).filter(e=>e.getClientRects().length&&!e.closest('[inert]')).flatMap(e=>{
+          const height=e.getBoundingClientRect().height;
+          const group=e.closest('[data-selected-overlay]');
+          if(!group||!e.matches('button[aria-label="Mở Trường lọc"]'))return [height];
+          // The icon trigger fills the inside of the bordered combobox.
+          const style=getComputedStyle(group);
+          return [group.getBoundingClientRect().height,height+parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth)];
+        })};})()`,
       );
       geometry.columnPicker = await inspectRetailColumnPicker(evaluate);
       assert.equal(geometry.noOverflow, true);

@@ -1,58 +1,24 @@
-import { parseExactDecimal } from "@nexora/shared/numeric";
 import {
-  LogisticsStage,
   ShipmentSearchLimits,
-  ShipmentSearchOperators,
-  ShipmentSearchPresets,
-  ShipmentWeightUnit,
   type LogisticsStageCode,
 } from "@nexora/shared/shipment";
-import { isUuid } from "@nexora/shared/validation";
-import type { components } from "@nexora/sdk";
-
-export type SavedConfiguration =
-  components["schemas"]["FilterPreferenceDto"]["configuration"];
-export type FilterCondition = NonNullable<
-  components["schemas"]["ShipmentSearchDto"]["filters"]
->[number];
-export type FilterField = keyof typeof ShipmentSearchOperators;
-export type FilterOperator =
-  (typeof ShipmentSearchOperators)[FilterField][number];
-type DateField = Extract<FilterCondition, { operator: "preset" }>["field"];
-type DatePreset = (typeof ShipmentSearchPresets)[number];
-export const filterGroups = {
-  package: "Thông tin kiện hàng",
-  customer: "Khách hàng",
-  time: "Thời gian",
-  cost: "Cân nặng và chi phí",
-} as const;
-export type FilterGroup = keyof typeof filterGroups;
-export const filterFields = {
-  trackingCode: { label: "Mã vận đơn", group: "package" },
-  productName: { label: "Tên sản phẩm", group: "package" },
-  logisticsStage: { label: "Trạng thái vận chuyển", group: "package" },
-  customerId: { label: "Khách hàng", group: "customer" },
-  hasCustomer: { label: "Trạng thái liên kết khách hàng", group: "customer" },
-  originReceivedAt: { label: "Ngày nhập kho gửi", group: "time" },
-  originDispatchedAt: { label: "Ngày xuất kho gửi", group: "time" },
-  destReceivedAt: { label: "Ngày nhập kho nhận", group: "time" },
-  destDispatchedAt: { label: "Ngày xuất kho nhận", group: "time" },
-  providerCreatedAt: {
-    label: "Ngày tạo đơn tại hãng vận chuyển",
-    group: "time",
-  },
-  lastSyncedAt: { label: "Ngày đồng bộ gần nhất", group: "time" },
-  weightKg: { label: "Cân nặng", group: "cost" },
-  freightUnitPrice: { label: "Đơn giá vận chuyển", group: "cost" },
-} as const satisfies Record<FilterField, { label: string; group: FilterGroup }>;
-export const getOperators = (field: FilterField): readonly FilterOperator[] =>
-  ShipmentSearchOperators[field];
-export const isDateField = (field: FilterField): field is DateField =>
-  filterFields[field].group === "time";
-export const isPresence = (operator: FilterOperator) =>
-  operator === "isPresent" || operator === "isMissing";
-export const isSet = (operator: FilterOperator) =>
-  operator === "in" || operator === "notIn";
+import {
+  filterFields,
+  isDateField,
+  isPresence,
+  isSet,
+  displayDate,
+  dateValue,
+  decimalKey,
+  trackingKey,
+  productKey,
+  type DatePreset,
+  type FilterCondition,
+  type FilterField,
+  type FilterOperator,
+  type FilterIssue,
+} from "./filter-values.ts";
+export * from "./filter-values.ts";
 const operatorLabels = {
   contains: "Có chứa",
   notContains: "Không chứa",
@@ -113,20 +79,8 @@ const vietnamDate = new Intl.DateTimeFormat("sv-SE", {
   month: "2-digit",
   day: "2-digit",
 });
-const dayMs = 86_400_000;
-const dateValue = (iso: string) => new Date(`${iso}T00:00:00Z`);
-export const displayDate = (value: string) =>
-  value.split("-").reverse().join("/");
-export function wireDate(input: string) {
-  const parts = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(input.trim());
-  if (!parts || parts[3] === "0000") return null;
-  const iso = `${parts[3]}-${parts[2]}-${parts[1]}`;
-  const date = dateValue(iso);
-  return Number.isFinite(date.getTime()) && date.toISOString().startsWith(iso)
-    ? iso
-    : null;
-}
-export function formatPresetRange(preset: DatePreset, now = new Date()) {
+export const dayMs = 86_400_000;
+export function presetDays(preset: DatePreset, now: Date) {
   const today = dateValue(vietnamDate.format(now));
   const monday = today.getTime() - ((today.getUTCDay() + 6) % 7) * dayMs;
   const month = (delta: number) =>
@@ -142,165 +96,15 @@ export function formatPresetRange(preset: DatePreset, now = new Date()) {
     thisMonth: [month(0), month(1) - dayMs],
     lastMonth: [month(-1), month(0) - dayMs],
   };
-  const [start, end] = ranges[preset].map((day) =>
+  return ranges[preset];
+}
+export function formatPresetRange(preset: DatePreset, now: Date) {
+  const [start, end] = presetDays(preset, now).map((day) =>
     displayDate(new Date(day).toISOString().slice(0, 10)),
   );
   return start === end ? start : `${start} – ${end}`;
 }
 
-const validText = (value: string) =>
-  value.length > 0 &&
-  value.length <= ShipmentSearchLimits.textLength &&
-  !/[\0\uD800-\uDFFF]/u.test(value);
-export function trackingBatch(input: string) {
-  const raw = input
-    .split(/[\n\r,\t]+/u)
-    .map((value) => value.trim())
-    .filter(Boolean);
-  const distinct = new Map<string, string>();
-  for (const value of raw) {
-    const key = value.toLowerCase();
-    if (!distinct.has(key)) distinct.set(key, value);
-  }
-  return { raw, values: [...distinct.values()] };
-}
-export function preserveTrackingBatch(
-  condition: FilterCondition | undefined,
-  operator: FilterOperator,
-): { field: "trackingCode"; operator: "in" | "notIn"; value: string[] } | null {
-  if (
-    condition?.field !== "trackingCode" ||
-    (operator !== "in" && operator !== "notIn") ||
-    !Array.isArray(condition.value) ||
-    !condition.value.some((value) => /[\n\r,\t]/u.test(value))
-  )
-    return null;
-  return { field: "trackingCode", operator, value: condition.value };
-}
-function isStage(value: string): value is LogisticsStageCode {
-  return Object.values(LogisticsStage).some((stage) => stage === value);
-}
-function isPreset(value: string): value is DatePreset {
-  return ShipmentSearchPresets.some((preset) => preset === value);
-}
-
-export function createCondition(
-  field: FilterField,
-  operator: FilterOperator,
-  first: string,
-  last = "",
-  selected: readonly string[] = [],
-  currency = "",
-): FilterCondition | null {
-  if (!getOperators(field).includes(operator)) return null;
-  if (operator === "isPresent" || operator === "isMissing") {
-    if (field === "productName" && operator === "isPresent")
-      return { field, operator };
-    return isDateField(field) ||
-      field === "weightKg" ||
-      field === "freightUnitPrice"
-      ? { field, operator }
-      : null;
-  }
-  if (field === "hasCustomer")
-    return first === "true" || first === "false"
-      ? { field, operator: "eq", value: first === "true" }
-      : null;
-  if (operator === "in" || operator === "notIn") {
-    if (field === "trackingCode") {
-      const { raw, values } = trackingBatch(first);
-      return raw.length &&
-        raw.length <= ShipmentSearchLimits.totalValues &&
-        values.length <= ShipmentSearchLimits.setValues &&
-        raw.every(validText)
-        ? { field, operator, value: values }
-        : null;
-    }
-    const value = [...new Set(selected)];
-    if (!value.length || value.length > ShipmentSearchLimits.setValues)
-      return null;
-    if (field === "customerId" && value.every(isUuid))
-      return { field, operator, value: value.map((id) => id.toLowerCase()) };
-    if (field === "logisticsStage" && value.every(isStage))
-      return { field, operator, value };
-    return null;
-  }
-  if (isDateField(field)) {
-    if (operator === "preset")
-      return isPreset(first) ? { field, operator, value: first } : null;
-    const value = wireDate(first);
-    if (!value) return null;
-    if (operator === "between") {
-      const end = wireDate(last);
-      return end && end >= value
-        ? { field, operator, value: [value, end] }
-        : null;
-    }
-    if (
-      operator === "eq" ||
-      operator === "neq" ||
-      operator === "before" ||
-      operator === "after" ||
-      operator === "from" ||
-      operator === "until"
-    )
-      return { field, operator, value };
-  }
-  if (field === "trackingCode" || field === "productName") {
-    const value = first.trim();
-    if (
-      (operator === "eq" ||
-        operator === "neq" ||
-        operator === "contains" ||
-        operator === "notContains" ||
-        operator === "startsWith" ||
-        operator === "endsWith") &&
-      validText(first) &&
-      value
-    )
-      return { field, operator, value };
-    return null;
-  }
-  if (
-    (field !== "freightUnitPrice" && field !== "weightKg") ||
-    (operator !== "eq" &&
-      operator !== "neq" &&
-      operator !== "gt" &&
-      operator !== "gte" &&
-      operator !== "lt" &&
-      operator !== "lte" &&
-      operator !== "between")
-  )
-    return null;
-  const price = field === "freightUnitPrice";
-  const value = first.trim();
-  const max = last.trim();
-  const amount = parseExactDecimal(value, price ? 18 : 10, price ? 2 : 3);
-  const unit = ShipmentWeightUnit.KILOGRAM;
-  if (
-    amount === null ||
-    amount.startsWith("-") ||
-    (price && !/^[A-Z]{3}$/u.test(currency))
-  )
-    return null;
-  if (operator === "between") {
-    const end = parseExactDecimal(max, price ? 18 : 10, price ? 2 : 3);
-    if (
-      end === null ||
-      end.startsWith("-") ||
-      BigInt(end.replace(".", "")) < BigInt(amount.replace(".", ""))
-    )
-      return null;
-    if (field === "weightKg") return { field, operator, value: [value, max] };
-    return { field, operator, value: { min: value, max, currency, unit } };
-  }
-  if (field === "weightKg") return { field, operator, value };
-  return { field, operator, value: { amount: value, currency, unit } };
-}
-
-function decimalKey(value: string, price: boolean) {
-  return parseExactDecimal(value, price ? 18 : 10, price ? 2 : 3) ?? value;
-}
 export function filterIdentity(condition: FilterCondition): string {
   const { field, operator } = condition;
   if (!("value" in condition)) return JSON.stringify([field, operator]);
@@ -313,15 +117,10 @@ function filterOperandKey(
   let key: unknown = value;
   if (field === "trackingCode")
     key = Array.isArray(value)
-      ? [...new Set(value.map((item) => item.trim().toLowerCase()))].sort()
-      : String(value).trim().toLowerCase();
+      ? [...new Set(value.map(trackingKey))].sort()
+      : trackingKey(String(value));
   if (field === "productName" && typeof value === "string")
-    key = value
-      .trim()
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/\p{M}/gu, "")
-      .replaceAll("đ", "d");
+    key = productKey(value);
   if (
     (field === "customerId" || field === "logisticsStage") &&
     Array.isArray(value)
@@ -348,85 +147,21 @@ function filterOperandKey(
   return key;
 }
 
-export function conditionsContradict(
-  left: FilterCondition,
-  right: FilterCondition,
-): boolean {
-  if (left.field !== right.field) return false;
-  if (left.operator === "isMissing" || right.operator === "isMissing")
-    return left.operator !== right.operator;
-  if (!("value" in left) || !("value" in right)) return false;
-  if (
-    (left.operator === "eq" && right.operator === "neq") ||
-    (left.operator === "neq" && right.operator === "eq")
-  )
-    return (
-      JSON.stringify(filterOperandKey(left)) ===
-      JSON.stringify(filterOperandKey(right))
-    );
-
-  if (
-    left.operator === "in" &&
-    right.operator === "in" &&
-    Array.isArray(left.value) &&
-    Array.isArray(right.value)
-  ) {
-    const rhs = new Set(right.value.map((value) => value.toLowerCase()));
-    return left.value.every((value) => !rhs.has(value.toLowerCase()));
-  }
-  const included =
-    left.operator === "in" ? left : right.operator === "in" ? right : null;
-  const excluded =
-    left.operator === "notIn"
-      ? left
-      : right.operator === "notIn"
-        ? right
-        : null;
-  if (
-    included &&
-    excluded &&
-    Array.isArray(included.value) &&
-    Array.isArray(excluded.value)
-  ) {
-    const blocked = new Set(excluded.value.map((value) => value.toLowerCase()));
-    return included.value.every((value) => blocked.has(value.toLowerCase()));
-  }
-
-  const lo =
-    left.operator === "gt" || left.operator === "gte"
-      ? left
-      : right.operator === "gt" || right.operator === "gte"
-        ? right
-        : null;
-  const hi =
-    left.operator === "lt" || left.operator === "lte"
-      ? left
-      : right.operator === "lt" || right.operator === "lte"
-        ? right
-        : null;
-  if (
-    lo?.field === "weightKg" &&
-    hi?.field === "weightKg" &&
-    typeof lo.value === "string" &&
-    typeof hi.value === "string"
-  ) {
-    const min = BigInt(decimalKey(lo.value, false).replace(".", ""));
-    const max = BigInt(decimalKey(hi.value, false).replace(".", ""));
-    return (
-      min > max ||
-      (min === max && (lo.operator === "gt" || hi.operator === "lt"))
-    );
-  }
-  return false;
-}
-export function filterLimitsError(conditions: readonly FilterCondition[]) {
+export function filterLimitsError(
+  conditions: readonly FilterCondition[],
+): FilterIssue | undefined {
   if (conditions.length > ShipmentSearchLimits.conditions)
-    return `Tối đa ${ShipmentSearchLimits.conditions} điều kiện lọc.`;
+    return {
+      code: "conditionLimit",
+      target: "form",
+      max: ShipmentSearchLimits.conditions,
+      actual: conditions.length,
+    };
   const ids = new Set<string>();
   let operands = 0;
   for (const condition of conditions) {
     const id = filterIdentity(condition);
-    if (ids.has(id)) return "Điều kiện này đã được áp dụng.";
+    if (ids.has(id)) return { code: "duplicate", target: "form" };
     ids.add(id);
     if (!("value" in condition)) continue;
     const value = condition.value;
@@ -437,7 +172,12 @@ export function filterLimitsError(conditions: readonly FilterCondition[]) {
         : 1;
   }
   return operands > ShipmentSearchLimits.totalValues
-    ? `Tối đa ${ShipmentSearchLimits.totalValues} giá trị cho tất cả điều kiện.`
+    ? {
+        code: "operandLimit",
+        target: "form",
+        max: ShipmentSearchLimits.totalValues,
+        actual: operands,
+      }
     : undefined;
 }
 

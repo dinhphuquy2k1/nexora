@@ -4,19 +4,22 @@ import { Bookmark, Filter, Link2, Link2Off, Pencil, X } from "lucide-react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { STATUS_TABS } from "./columns.ts";
 import {
-  conditionsContradict,
+  filterFields,
   filterIdentity,
-  filterLimitsError,
   filterSummary,
   type FilterCondition,
 } from "./filters.ts";
 import {
-  applyFilter,
   applySavedFilters,
   areSavedConfigurationsEqual,
   savedConfiguration,
   setLinkage,
 } from "./query.ts";
+import {
+  detectContradictions,
+  type FilterWarning,
+} from "./filter-contradictions.ts";
+import { previewFilter } from "./filter-validation.ts";
 import type { FilterEditorIntent } from "./RetailFilterPopover.tsx";
 import type { SavedIntent } from "./RetailSavedFilters.tsx";
 import type { SavedFilter } from "./saved-filter-api.ts";
@@ -57,62 +60,20 @@ export function useRetailFilters(
     intent: FilterEditorIntent,
   ) {
     const current = readQuery();
-    const error = validateCondition(condition, intent);
-    if (error) return false;
-    const previous =
-      intent.index === -1 ? { ...current, quickFilter: undefined } : current;
-    const unlinked = condition.field === "hasCustomer" && !condition.value;
-    if (
-      unlinked &&
-      previous.filters.some(({ field }) => field === "customerId")
-    ) {
-      setConfirmation({
-        before: current,
-        after: applyFilter(
-          previous,
-          condition,
-          intent.index === -1 ? undefined : intent.index,
-          true,
-        ),
-      });
+    const result = previewFilter(current, condition, intent);
+    if (!result.ok) return false;
+    if (result.confirm) {
+      setConfirmation({ before: current, after: result.query });
       return false;
     }
-    return apply(
-      applyFilter(
-        previous,
-        condition,
-        intent.index === -1 ? undefined : intent.index,
-      ),
-    );
+    return apply(result.query);
   }
   function validateCondition(
     condition: FilterCondition,
     intent: FilterEditorIntent,
   ) {
-    const current = readQuery();
-    if (intent.index !== undefined && intent.index >= 0) {
-      const old = current.filters[intent.index];
-      if (
-        !old ||
-        !intent.condition ||
-        filterIdentity(old) !== filterIdentity(intent.condition)
-      )
-        return "Điều kiện đang sửa đã thay đổi. Hãy mở lại trình sửa.";
-    }
-    if (
-      condition.field === "customerId" &&
-      condition.operator === "notIn" &&
-      current.quickFilter === "unlinked" &&
-      intent.index !== -1
-    )
-      return "Hãy bỏ trạng thái Chưa liên kết trước khi áp dụng điều kiện này.";
-    return filterLimitsError(
-      applyFilter(
-        current,
-        condition,
-        intent.index === -1 ? undefined : intent.index,
-      ).filters,
-    );
+    const result = previewFilter(readQuery(), condition, intent);
+    return result.ok ? undefined : result.issue;
   }
   function toggleUnlinked() {
     const current = readQuery();
@@ -203,12 +164,25 @@ export function useRetailFilters(
 }
 
 type Controls = ReturnType<typeof useRetailFilters>;
-function warnOfContradictions(filters: readonly FilterCondition[]): boolean {
-  return filters.some((left, index) =>
-    filters.slice(index + 1).some((right) => conditionsContradict(left, right)),
-  );
+function warningMessage({
+  field,
+  code,
+  preview,
+  conditionIndexes,
+}: FilterWarning) {
+  const label = filterFields[field].label;
+  const positions = conditionIndexes.map((i) => i + 1).join(", ");
+  const reason = {
+    missing: "Không thể vừa thiếu dữ liệu vừa có giá trị.",
+    currency: "Các điều kiện yêu cầu những loại tiền tệ khác nhau.",
+    range: "Không có giá trị nào thỏa mãn tất cả các giới hạn.",
+    dates: "Không có ngày nào thỏa mãn tất cả điều kiện.",
+    set: "Không còn giá trị chung sau khi áp dụng các điều kiện.",
+    opposite: "Cùng một giá trị vừa được yêu cầu vừa bị loại trừ.",
+  }[code];
+  const note = preview ? " Đây là ước tính theo ngày hiện tại ở Việt Nam." : "";
+  return `${label} (điều kiện ${positions}). ${reason}${note}`;
 }
-
 export function RetailAppliedFilters({
   query,
   controls,
@@ -392,11 +366,11 @@ export function RetailAppliedFilters({
           )}
         </div>
       )}
-      {warnOfContradictions(query.filters) && (
-        <p className={styles.hint} role="status">
-          Một số điều kiện có thể mâu thuẫn. Hãy kiểm tra nếu không có kết quả.
+      {detectContradictions(query.filters, new Date()).map((warning) => (
+        <p key={warning.field} className={styles.hint} role="status">
+          {warningMessage(warning)}
         </p>
-      )}
+      ))}
     </div>
   );
 }

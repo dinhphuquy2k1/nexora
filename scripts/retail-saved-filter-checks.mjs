@@ -175,6 +175,217 @@ export async function verifyRetailSavedFilters({
     await evaluate(submit + ".click()");
     await error("thay đổi ở nơi khác");
   }
+  // Round 2 exercises the same mounted Retail editor and Preference transport.
+  // D02 and D04 below cover UI05's stage/scope and linkage confirmation paths.
+  const editor = "document.querySelector('[role=dialog] form')";
+  const submitDraft = editor + ".querySelector('button[type=submit]')";
+  const alert = editor + ".querySelector('[role=alert]')";
+  const warning =
+    "document.querySelector('[aria-label=\"Bộ lọc đang áp dụng\"] p[role=status]')";
+  const lastSearch = () => evaluate(searches + ".at(-1).query");
+  const control = (label) =>
+    editor + ".querySelector('input[aria-label=\"" + label + "\"]')";
+  async function field(label) {
+    await click("Mở Trường lọc");
+    const option =
+      "[...document.querySelectorAll('[role=option]')].find(e=>e.textContent.trim().endsWith(" +
+      JSON.stringify(label) +
+      "))";
+    await until("!!" + option);
+    await evaluate(option + ".click()");
+    await until("!document.querySelector('[role=option]')");
+  }
+  async function selectOperator(value) {
+    await evaluate(
+      "(()=>{const op=document.querySelector('[data-editor-operator]');op.value=" +
+        JSON.stringify(value) +
+        ";op.dispatchEvent(new Event('change',{bubbles:true}));return op.value})()",
+    );
+    await until(
+      "document.querySelector('[data-editor-operator]').value===" +
+        JSON.stringify(value),
+    );
+  }
+  async function oneSearch(actionName) {
+    const before = await count();
+    await click(actionName);
+    await until(searches + ".length>" + before + "&&" + ready);
+    assert.equal(await count(), before + 1);
+  }
+  async function targeted(label) {
+    const item = control(label);
+    assert.ok(
+      await evaluate(
+        item +
+          ".getAttribute('aria-invalid')==='true'&&document.getElementById(" +
+          item +
+          ".getAttribute('aria-describedby'))===" +
+          alert +
+          "&&!!" +
+          alert,
+      ),
+    );
+  }
+  checks.step("RETAIL_UI01_UI02");
+  await start([a], "search=FIXTURE&pageSize=10&page=2");
+  const initialCount = await count();
+  await click("Bộ lọc");
+  assert.ok(await evaluate(submitDraft + ".disabled&&!" + alert));
+  await type("Mã vận đơn", "temporary");
+  await evaluate(control("Mã vận đơn") + ".select()");
+  await key("Backspace");
+  assert.equal(await evaluate(control("Mã vận đơn") + ".value"), "");
+  await key("Tab");
+  await targeted("Mã vận đơn");
+  await type("Mã vận đơn", "valid");
+  assert.ok(await evaluate("!" + alert));
+  await field("Đơn giá vận chuyển");
+  await evaluate(control("Tiền tệ ISO") + ".select()");
+  await key("Backspace");
+  await key("Tab");
+  await targeted("Tiền tệ ISO");
+  await type("Tiền tệ ISO", "ABCD");
+  assert.ok(await evaluate("!" + editor + ".innerText.includes('ABCD/kg')"));
+  await type("Tiền tệ ISO", "JPY");
+  await type("Giá trị đến", "20");
+  await evaluate(control("Giá trị đến") + ".select()");
+  await key("Backspace");
+  await key("Tab");
+  await targeted("Giá trị đến");
+  await field("Ngày đồng bộ gần nhất");
+  await selectOperator("between");
+  await type("Đến ngày", "31/04/2026");
+  await evaluate(control("Lịch cho đến ngày") + ".focus()");
+  assert.ok(await evaluate("!" + alert));
+  await evaluate("document.querySelector('[data-editor-operator]').focus()");
+  await targeted("Đến ngày");
+  await field("Cân nặng");
+  assert.ok(await evaluate("!" + alert));
+  await type("Giá trị", "1.0001");
+  await key("Tab");
+  await targeted("Giá trị");
+  await selectOperator("between");
+  await type("Giá trị từ", "10");
+  await key("Tab");
+  assert.ok(await evaluate("!" + alert + "&&" + submitDraft + ".disabled"));
+  await type("Giá trị đến", "5");
+  await evaluate(editor + ".requestSubmit()");
+  await targeted("Giá trị đến");
+  assert.ok(
+    await evaluate(
+      control("Giá trị từ") +
+        ".getAttribute('aria-invalid')!=='true'&&" +
+        control("Giá trị đến") +
+        ".value==='5'&&" +
+        submitDraft +
+        ".disabled",
+    ),
+  );
+  assert.equal(await count(), initialCount);
+  assert.equal(
+    await evaluate("new URLSearchParams(location.search).get('page')"),
+    "2",
+  );
+  await snapshot("retail-filter-error");
+  await type("Giá trị đến", "15");
+  await oneSearch("Thêm điều kiện");
+  const span = { field: "weightKg", operator: "between", value: ["10", "15"] };
+  assert.deepEqual((await lastSearch()).filters, [span]);
+  assert.equal((await lastSearch()).page, 1);
+  checks.step("RETAIL_UI03");
+  await click("Bộ lọc");
+  await field("Cân nặng");
+  await selectOperator("gt");
+  await type("Giá trị", "20");
+  assert.ok(await evaluate("!" + warning));
+  await oneSearch("Thêm điều kiện");
+  assert.deepEqual((await lastSearch()).filters, [
+    span,
+    { field: "weightKg", operator: "gt", value: "20" },
+  ]);
+  assert.match(await evaluate(warning + ".textContent"), /Cân nặng/);
+  await snapshot("retail-filter-warning");
+  assert.equal(await count(), initialCount + 2);
+  await oneSearch("Xóa Cân nặng · Lớn hơn 20 kg");
+  assert.ok(await evaluate("!" + warning));
+  await oneSearch("Đặt lại tất cả");
+  assert.ok(await evaluate("!" + warning));
+  checks.step("RETAIL_UI04");
+  const clauses = [
+    { field: "logisticsStage", operator: "in", value: ["UNKNOWN"] },
+    ...Array.from({ length: 23 }, (_, i) => ({
+      field: "weightKg",
+      operator: "neq",
+      value: String(i),
+    })),
+  ];
+  await start([row(8, "Full", { q: "FIXTURE", filters: clauses })]);
+  await apply("Full");
+  const editLabel = "Sửa Cân nặng · Khác 0 kg";
+  const atLimit = await count();
+  await click(editLabel);
+  await type("Giá trị", "1.000");
+  await evaluate(editor + ".requestSubmit()");
+  assert.match(await evaluate(alert + ".textContent"), /đã được áp dụng/);
+  assert.ok(
+    await evaluate(
+      control("Giá trị") + ".getAttribute('aria-invalid')!=='true'",
+    ),
+  );
+  await click("Hủy");
+  await active("Full");
+  assert.equal(await count(), atLimit);
+  await click(editLabel);
+  await type("Giá trị", "30");
+  await oneSearch("Lưu thay đổi");
+  const changed = await lastSearch();
+  assert.deepEqual(
+    changed.filters,
+    clauses.map((c, i) => (i === 1 ? { ...c, value: "30" } : c)),
+  );
+  await click("Sửa Cân nặng · Khác 30 kg");
+  await type("Giá trị", "31");
+  await evaluate(
+    "history.pushState(null,'','?status=delivered&search=FIXTURE');dispatchEvent(new PopStateEvent('popstate'));true",
+  );
+  await until(ready + "&&" + searches + ".length===" + (atLimit + 2));
+  await evaluate(editor + ".requestSubmit()");
+  assert.match(await evaluate(alert + ".textContent"), /đã thay đổi/);
+  assert.equal(await count(), atLimit + 2);
+  assert.deepEqual((await lastSearch()).filters, changed.filters.slice(1));
+  await click("Hủy");
+  checks.step("RETAIL_UI06");
+  const today = { field: "lastSyncedAt", operator: "preset", value: "today" };
+  await start(
+    [row(9, "Dynamic", { filters: [today] })],
+    "search=FIXTURE&pageSize=20",
+  );
+  await apply("Dynamic");
+  const dynamicCount = await count();
+  await click("Bộ lọc");
+  await field("Ngày đồng bộ gần nhất");
+  await click("Hôm qua");
+  await oneSearch("Thêm điều kiện");
+  assert.match(await evaluate(warning + ".textContent"), /Việt Nam/);
+  assert.deepEqual(await lastSearch(), {
+    filters: [today, { ...today, value: "yesterday" }],
+    page: 1,
+    pageSize: 20,
+  });
+  await click("Sửa Ngày đồng bộ gần nhất · Khoảng ngày nhanh Hôm qua");
+  await selectOperator("isPresent");
+  await oneSearch("Lưu thay đổi");
+  assert.ok(await evaluate("!" + warning));
+  assert.deepEqual((await lastSearch()).filters, [
+    today,
+    { field: "lastSyncedAt", operator: "isPresent" },
+  ]);
+  assert.deepEqual(await written(), []);
+  assert.equal(await count(), dynamicCount + 2);
+  assert.deepEqual(
+    await evaluate("window.__preferences.calls.map(c=>c.method)"),
+    ["GET", "GET"],
+  );
   checks.step("RETAIL_SAVED_A01_D01");
   for (const usingA of [false, true]) {
     await start();

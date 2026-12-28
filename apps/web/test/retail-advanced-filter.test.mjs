@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { ShipmentSearchOperators } from "@nexora/shared/shipment";
 import {
   createCondition,
-  conditionsContradict,
   filterFields,
   formatPresetRange,
   shipmentJsonFits,
@@ -23,6 +22,10 @@ import {
   retailQueryString,
 } from "../features/retail-packages/query.ts";
 import { shipmentListQuery } from "../features/retail-packages/presentation.ts";
+
+import { detectContradictions } from "../features/retail-packages/filter-contradictions.ts";
+const conditionsContradict = (left, right) =>
+  detectContradictions([left, right], new Date(0)).length > 0;
 
 const customerId = "51e6f927-802f-435e-9378-f956a4297b62";
 

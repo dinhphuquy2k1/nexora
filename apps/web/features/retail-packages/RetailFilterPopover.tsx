@@ -26,7 +26,10 @@ import {
 import { FilterPopoverShell } from "../../components/filter-popover/FilterPopoverShell.tsx";
 import { FilterCustomerOptions } from "./FilterCustomerOptions.tsx";
 import {
-  createCondition,
+  validateDraft,
+  validCurrency,
+  type IssueTarget,
+  type FilterIssue,
   displayDate,
   filterFields,
   filterGroups,
@@ -114,7 +117,7 @@ export function RetailFilterPopover({
   validate: (
     condition: FilterCondition,
     intent: FilterEditorIntent,
-  ) => string | undefined;
+  ) => FilterIssue | undefined;
 }) {
   const [size, setSize] = useState<{
     intent: FilterEditorIntent;
@@ -167,6 +170,88 @@ export function RetailFilterPopover({
   );
 }
 
+function issueMessage(
+  issue: FilterIssue,
+  field: FilterField,
+  operator: FilterOperator,
+) {
+  const { code, target, max, position } = issue;
+  const date = isDateField(field);
+  const label = date ? "Ngày" : filterFields[field].label;
+  const value = label.toLocaleLowerCase("vi");
+  switch (code) {
+    case "field":
+      return "Chọn trường lọc hợp lệ.";
+    case "operator":
+      return "Chọn điều kiện phù hợp với trường lọc.";
+    case "required": {
+      if (target === "currency") return "Nhập mã tiền tệ.";
+      if (target === "selected") return "Chọn ít nhất một " + value + ".";
+      if (operator === "between")
+        return (
+          "Nhập " + value + (target === "last" ? " kết thúc." : " bắt đầu.")
+        );
+      return "Nhập " + value + ".";
+    }
+    case "invalidText":
+      return (
+        (position ? "Mã thứ " + position : label) +
+        " không hợp lệ. Hãy kiểm tra ký tự đã nhập."
+      );
+    case "textLength":
+      return (
+        (position ? "Mã thứ " + position : label) +
+        " vượt quá " +
+        max +
+        " ký tự."
+      );
+    case "negative":
+      return label + " phải bằng hoặc lớn hơn 0.";
+    case "precision":
+      return (
+        label + " chỉ hỗ trợ tối đa " + max + " chữ số trước dấu thập phân."
+      );
+    case "scale":
+      return label + " chỉ hỗ trợ tối đa " + max + " chữ số thập phân.";
+    case "decimal":
+      return (
+        "Nhập " + value + " bằng chữ số, dùng dấu chấm cho phần thập phân."
+      );
+    case "order":
+      return date
+        ? "Ngày kết thúc phải bằng hoặc sau ngày bắt đầu."
+        : "Giá trị kết thúc phải bằng hoặc lớn hơn giá trị bắt đầu.";
+    case "currency":
+      return "Nhập mã tiền tệ gồm 3 chữ cái từ A đến Z.";
+    case "date":
+      return "Nhập ngày hợp lệ theo dạng DD/MM/YYYY.";
+    case "preset":
+      return "Chọn khoảng ngày nhanh hợp lệ.";
+    case "boolean":
+      return "Chọn trạng thái liên kết.";
+    case "uuid":
+      return "Chọn lại khách hàng có mã định danh hợp lệ.";
+    case "stage":
+      return "Chọn trạng thái vận chuyển hợp lệ.";
+    case "setLimit":
+      return "Chọn tối đa " + max + " giá trị khác nhau.";
+    case "pasteLimit":
+      return "Mỗi lần nhập tối đa " + max + " mã vận đơn, kể cả mã trùng.";
+    case "conditionLimit":
+      return "Tối đa " + max + " điều kiện lọc.";
+    case "operandLimit":
+      return "Tối đa " + max + " giá trị cho tất cả điều kiện.";
+    case "duplicate":
+      return "Điều kiện này đã được áp dụng.";
+    case "stale":
+      return "Điều kiện đang sửa đã thay đổi. Hãy mở lại trình sửa.";
+    case "linkage":
+      return "Hãy bỏ trạng thái Chưa liên kết trước khi áp dụng điều kiện này.";
+    case "budget":
+      return "Bộ lọc vượt quá giới hạn dữ liệu tìm kiếm. Hãy bớt điều kiện hoặc giá trị và thử lại.";
+  }
+}
+
 function ConditionEditor({
   intent,
   onSubmit,
@@ -180,7 +265,7 @@ function ConditionEditor({
   validate: (
     condition: FilterCondition,
     intent: FilterEditorIntent,
-  ) => string | undefined;
+  ) => FilterIssue | undefined;
   onWidth: (width: number) => void;
 }) {
   const id = useId();
@@ -193,7 +278,12 @@ function ConditionEditor({
   const [draft, setDraft] = useState(() =>
     draftValue(intent.condition, field, operator),
   );
-  const [touched, setTouched] = useState(false);
+  const [touched, setTouched] = useState<IssueTarget[]>([]);
+  const [submitted, setSubmitted] = useState(false);
+  function clearFeedback() {
+    setTouched([]);
+    setSubmitted(false);
+  }
   const [fieldOpen, setFieldOpen] = useState(false);
   const [fieldSearch, setFieldSearch] = useState("");
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
@@ -202,27 +292,25 @@ function ConditionEditor({
     !replaceBatch && field === "trackingCode"
       ? preserveTrackingBatch(intent.condition, operator)
       : null;
-  const condition =
-    preservedBatch ??
-    createCondition(
-      field,
-      operator,
-      draft.first,
-      draft.last,
-      draft.selected,
-      draft.currency,
-    );
-  const weightError =
-    operator === "between"
-      ? "Nhập hai mức cân nặng hợp lệ và giá trị bắt đầu không lớn hơn giá trị kết thúc."
-      : "Nhập cân nặng không âm với tối đa 3 chữ số thập phân.";
-  const error = condition
-    ? validate(condition, intent)
-    : touched
-      ? field === "weightKg"
-        ? weightError
-        : "Kiểm tra lại giá trị và giới hạn của điều kiện lọc."
-      : undefined;
+  const result = preservedBatch
+    ? { ok: true as const, condition: preservedBatch }
+    : validateDraft(
+        field,
+        operator,
+        draft.first,
+        draft.last,
+        draft.selected,
+        draft.currency,
+      );
+  const condition = result.ok ? result.condition : undefined;
+  const issue = result.ok
+    ? validate(result.condition, intent)
+    : (touched
+        .map((target) => result.issues.find((item) => item.target === target))
+        .find(Boolean) ??
+      result.issues.find((item) => item.max !== undefined) ??
+      (submitted ? result.issues[0] : undefined));
+  const error = issue ? issueMessage(issue, field, operator) : undefined;
   const present = isPresence(operator);
   const wide =
     field === "customerId"
@@ -260,7 +348,7 @@ function ConditionEditor({
       setDraft(draftValue(undefined, field, next));
     if (field === "trackingCode" && isSet(previous) && !isSet(next))
       update({ first: "" });
-    setTouched(false);
+    clearFeedback();
   }
   function selectField(next: FilterField | null) {
     if (next && next !== field) {
@@ -269,19 +357,28 @@ function ConditionEditor({
       const nextOperator = defaultOperator(next);
       setOperator(nextOperator);
       setDraft(draftValue(undefined, next, nextOperator));
-      setTouched(false);
+      clearFeedback();
     }
   }
   const selectedIcon = fieldIcons[filterFields[field].group];
   const SelectedIcon = selectedIcon;
   const limit = ShipmentSearchLimits.textLength;
-  const inputProps = {
-    "aria-invalid": Boolean(error),
-    "aria-describedby": error ? `${id}-error` : undefined,
-    onBlur: () => {
-      if (draft.first || draft.last) setTouched(true);
-    },
-  };
+  function description(target: IssueTarget) {
+    const invalid = Boolean(error && issue?.target === target);
+    return {
+      "aria-invalid": invalid,
+      "aria-describedby": invalid ? `${id}-error` : undefined,
+    };
+  }
+  function leave(target: IssueTarget) {
+    return (event: React.FocusEvent<HTMLElement>) => {
+      if (!event.currentTarget.contains(event.relatedTarget))
+        setTouched((previous) => [
+          target,
+          ...previous.filter((item) => item !== target),
+        ]);
+    };
+  }
   const textInput = (
     label: string,
     placeholder: string,
@@ -296,7 +393,8 @@ function ConditionEditor({
       }
     >
       <TextInput
-        {...inputProps}
+        {...description(key)}
+        onBlur={isDateField(field) ? undefined : leave(key)}
         aria-label={label}
         placeholder={placeholder}
         value={draft[key]}
@@ -308,17 +406,17 @@ function ConditionEditor({
   );
   function dateInput(label: string, key: "first" | "last") {
     return (
-      <div className={styles.dateInput}>
+      <div className={styles.dateInput} onBlur={leave(key)}>
         {textInput(label, "dd/mm/yyyy", key, " ")}
         <div className={styles.calendarControl}>
           <CalendarDays size={14} aria-hidden="true" />
           <TextInput
             type="date"
+            {...description(key)}
             aria-label={`Lịch cho ${label.toLocaleLowerCase("vi")}`}
             value={wireDate(draft[key]) ?? ""}
             onChange={(event) => {
               update({ [key]: displayDate(event.target.value) });
-              setTouched(true);
             }}
           />
         </div>
@@ -419,7 +517,8 @@ function ConditionEditor({
             {preset && (
               <div>
                 <strong>
-                  {presetLabels[preset]} · {formatPresetRange(preset)}
+                  {presetLabels[preset]} ·{" "}
+                  {formatPresetRange(preset, new Date())}
                 </strong>
                 <p className={styles.hint}>
                   Tự cập nhật theo ngày tìm kiếm, giờ Việt Nam.
@@ -450,7 +549,8 @@ function ConditionEditor({
     }
     if (field === "weightKg" || field === "freightUnitPrice") {
       const price = field === "freightUnitPrice";
-      const suffix = price ? `${draft.currency || "VND"}/kg` : "kg";
+      const currency = validCurrency(draft.currency) ? draft.currency : "";
+      const suffix = price ? `${currency}/kg` : "kg";
       const amount = textInput(
         operator === "between" ? "Giá trị từ" : "Giá trị",
         price ? "Ví dụ: 12.50" : "Ví dụ: 10",
@@ -474,10 +574,11 @@ function ConditionEditor({
           <span className={styles.fieldLabel}>Tiền tệ</span>
           <TextInput
             aria-label="Tiền tệ ISO"
+            {...description("currency")}
+            onBlur={leave("currency")}
             list={`${id}-currencies`}
             value={draft.currency}
             placeholder="VND"
-            maxLength={3}
             onChange={(event) =>
               update({ currency: event.target.value.toUpperCase() })
             }
@@ -523,7 +624,7 @@ function ConditionEditor({
               onClick={() => {
                 setReplaceBatch(true);
                 update({ first: "" });
-                setTouched(false);
+                clearFeedback();
               }}
             >
               Thay danh sách mã vận đơn
@@ -534,7 +635,8 @@ function ConditionEditor({
       return (
         <>
           <Textarea
-            {...inputProps}
+            {...description("first")}
+            onBlur={leave("first")}
             aria-label="Danh sách mã vận đơn"
             placeholder={"Ví dụ: UNI001\nUNI002"}
             value={draft.first}
@@ -578,10 +680,11 @@ function ConditionEditor({
     <>
       <form
         className={styles.editorForm}
+        aria-describedby={issue?.target === "form" ? `${id}-error` : undefined}
         onSubmit={(event) => {
           event.preventDefault();
-          if (condition && !error) onSubmit(condition);
-          else setTouched(true);
+          setSubmitted(true);
+          if (condition && !validate(condition, intent)) onSubmit(condition);
         }}
       >
         <div className={styles.editorBody}>
@@ -664,7 +767,18 @@ function ConditionEditor({
           {!present && (
             <div className={styles.field}>
               <span className={styles.fieldLabel}>Giá trị</span>
-              {editor()}
+              {field === "customerId" || field === "logisticsStage" ? (
+                <div
+                  role="group"
+                  aria-label={filterFields[field].label}
+                  {...description("selected")}
+                  onBlur={leave("selected")}
+                >
+                  {editor()}
+                </div>
+              ) : (
+                editor()
+              )}
             </div>
           )}
           {error && (
@@ -687,7 +801,7 @@ function ConditionEditor({
           <Button
             variant="navy"
             type="submit"
-            disabled={!condition || Boolean(error)}
+            disabled={!condition || Boolean(issue)}
           >
             {intent.condition ? "Lưu thay đổi" : "Thêm điều kiện"}
           </Button>
