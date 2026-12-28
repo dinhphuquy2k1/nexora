@@ -2517,6 +2517,36 @@ the existing synthetic adapter. The active, rename and uncertain-result
 captures use the Retail evidence directory. Treat this evidence separately
 from authenticated browser writes against disposable PostgreSQL.
 
+For Round 2 build Shared as above. From apps/web run the same native cases
+under both host time zones with fixed clocks in the date tests.
+
+```sh
+for zone in UTC Asia/Ho_Chi_Minh
+do
+  TZ="$zone" node --test test/retail-advanced-filter.test.mjs test/retail-filter-contradictions.test.mjs test/retail-filter-validation.test.mjs test/retail-saved-filter.test.mjs || exit 1
+done
+```
+
+W01–W12 exercise exact ranges, excluded points, Vietnam presets, set
+intersections, missing values and product opposites. VLD01–VLD12 cover
+typed errors, edit replacements, stale intents, distinct values versus
+wire operands and the 102400/102401 byte Search envelope. Registry
+enumeration checks 13 fields and 98 operator combinations at model level.
+M01–M03 check deterministic execution with frozen inputs, reuse of identity
+and bounded work at 24 conditions and 300 operands. Inspect the module
+imports and production call sites alongside the native suite.
+
+Rebuild the Retail fixture and run the same Retail browser phase as Round 1.
+UI01–UI04 check input-specific alerts, calendar focus, form submission,
+warning removal, request counts and editing at capacity. UI05 uses D02
+and D04 for stage, linkage, cancellation and confirmation. UI06 applies a
+dynamic saved preset. Count Preference List and Detail separately from
+Shipment Search and verify that edits send no preference write. Capture
+`retail-filter-error` and `retail-filter-warning` in the M3 evidence
+directory with the existing viewport matrix. These fixture checks exercise
+the mounted editor. Report authenticated HTTP, PostgreSQL and visual
+acceptance separately.
+
 Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
 the signed Shipment and observation suites. The Shipment suite runs
 `node --test integration/shipment-integration.test.cjs` from `apps/api` with

@@ -842,6 +842,41 @@ An ambiguous mutation result requires checking the server before another
 attempt. The client measures the complete UTF-8 JSON request envelope for
 Search and each preference write before sending it.
 
+#### Editor validation and applied warnings
+
+Retail keeps the Shipment SDK condition union. The feature's
+`filter-values.ts` validates each draft against the shared operator registry,
+presets, UUID, stage and exact decimal rules. It returns a condition or typed
+issues with the affected control and parameters. The existing nullable
+constructor delegates to it. `filters.ts` retains the import surface, labels,
+identity, calendar and request limits. Count distinct canonical set values
+separately from the local paste guard and all operands left on the wire.
+Presence contributes zero. Freight contributes three for one amount and
+four for a range including currency and unit.
+
+`filter-validation.ts` checks the original edit target, including the
+linkage shortcut. It projects the replacement with `applyFilter`, checks
+duplicates and counts on that candidate and measures the full Search
+envelope. The editor previews this transition and repeats it against the
+latest query on submit. Customer removal still needs explicit confirmation.
+An invalid draft stays open. The editor maps issues to Vietnamese feedback,
+prioritizing the most recently blurred invalid control. Explicit limits
+can appear immediately. Moving within a date control keeps it untouched.
+The affected control references its alert. Configuration issues belong to
+the form. A pristine invalid draft disables submit without showing an error.
+
+`filter-contradictions.ts` groups all applied clauses by field and returns
+one advisory per conflicting group with original indexes. Exact integer
+ticks and calendar days handle open bounds and exclusions. Price comparisons
+require compatible currency and unit. Set intersections apply to single
+values. Separate product matches may refer to different items. The detector
+avoids uncertain Unicode case comparisons and does no row matching.
+Preset previews use one supplied clock and the same Vietnam calendar as
+the editor. The server resolves the original preset codes. Warnings render
+in the status region without changing Search, the URL, saved state or
+selection. Duplicate, dirty and contradictory have distinct meanings even
+where they share canonical keys.
+
 #### Active saved filter and recovery
 
 An accepted Apply selects the latest Detail as the baseline. Only q, linkage
