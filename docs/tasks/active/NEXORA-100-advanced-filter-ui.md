@@ -9,10 +9,29 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-28-wp4-v3
-Reviewed baseline: 2ebe74f77c477aaccb4428b1ecaf55b27b930e7d
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-28-wp4-v3.md
-Design SHA-256: d9562c8b36cfe7d0c6e57e0680ea2134e73330e2ed5231558419e1e28f6b83e1
+Plan revision: rev-2026-12-28-wp4-v4
+Reviewed baseline: ae80f49bad56df3f2db55e7edec342016d027738
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-28-wp4-v4.md
+Design SHA-256: a5135fb2e7864849186dfb1e06e98d230d66507df4ecd0b36d534089a0d3ebc1
+
+### Round 2 pre-code review
+
+The [v4 inspection, reuse matrix and plan](../design-reviews/NEXORA-100-rev-2026-12-28-wp4-v4.md)
+builds on Round 1 at ae80f49. The owner SPEC digest matches WP3. The original ZIP
+was unavailable. Before code, reviewed the pair-only warning, ambiguous nullable
+validation, UUID spelling count, shared touched state and inconsistent edit paths.
+Keep Round 1 identity and lifecycle. Add pure, bounded diagnostics and test the
+editor against the actual SDK union and backend rules. Short model paths are
+under apps/web/features/retail-packages/. The existing Retail runner invokes
+scripts/retail-saved-filter-checks.mjs, which owns the needed browser fixture.
+
+| Rule                | Authority checked                                                                                          | Change or reuse                                                                                      | Cases                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Decimal and NULL    | SPEC §§3.3/3.6, shipment-search-input.ts, shipment-search.queries.ts and shared numeric                    | filter-values.ts and filter-contradictions.ts use scale 3/2 and compatible price units               | W01–04, W10, VLD03–04              |
+| Calendar            | SPEC §3.5 and shipment-search-dates.ts                                                                     | filters.ts and filter-contradictions.ts share explicit Vietnam preview days                          | W05–07, VLD05                      |
+| Typed sets and text | SPEC §§3.1–4, shipmentId, normalizeShipmentSearchTextBatch and Shipment integration vectors                | filter-values.ts and filters.ts share canonical operands, filter-contradictions.ts respects ANY/NONE | W08–09, W11–12, VLD01–02, VLD06–07 |
+| Edit admission      | ShipmentSearchOperators, ShipmentSearchLimits, generated ShipmentSearchDto, SPEC §§4–5 and merged envelope | filter-validation.ts uses applyFilter, shipmentListQuery, filterIdentity and shipmentJsonFits        | VLD08–12, M01–03                   |
+| Accessible feedback | SPEC WP4/§11, v2 confirmation, v3 baseline                                                                 | RetailFilterPopover.tsx and RetailAppliedFilters.tsx using current controls and status               | UI01–06                            |
 
 ### Round 1 pre-code review
 
@@ -56,6 +75,8 @@ scope. Assignment and Sharing retain their settled-read authorization gates.
 Documentation Impact: REQUIRED
 
 ### Changed facts
+
+Round 2 adds typed editor issues and advisory applied-group warnings.
 
 The Retail feature owns the editor draft, applied memory criteria and saved
 preference interactions. It sends full typed queries through the Workspace
