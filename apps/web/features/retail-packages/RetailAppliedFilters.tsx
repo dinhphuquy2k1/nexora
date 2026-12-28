@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Overlay } from "@nexora/ui";
 import { Bookmark, Filter, Link2, Link2Off, Pencil, X } from "lucide-react";
+import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { STATUS_TABS } from "./columns.ts";
 import {
   conditionsContradict,
@@ -12,6 +13,7 @@ import {
 import {
   applyFilter,
   applySavedFilters,
+  areSavedConfigurationsEqual,
   savedConfiguration,
   setLinkage,
 } from "./query.ts";
@@ -34,15 +36,22 @@ export function useRetailFilters(
     before: RetailQuery;
     after: RetailQuery;
   } | null>(null);
+  // The page can stay mounted while the Workspace changes. Reset before
+  // rendering children so a new dialog never receives the previous intent.
+  const epoch = getCurrentSessionEpoch();
+  const [filterEpoch, setFilterEpoch] = useState(epoch);
+  if (filterEpoch !== epoch) {
+    setFilterEpoch(epoch);
+    setEditor(null);
+    setSaved(null);
+    setSavedOpen(false);
+    setActiveSaved(null);
+    setConfirmation(null);
+  }
   const configuration = savedConfiguration(query);
-  const baseline = activeSaved
-    ? applySavedFilters(query, activeSaved.configuration)
-    : null;
   const dirty =
     activeSaved !== null &&
-    (baseline === null ||
-      JSON.stringify(savedConfiguration(baseline)) !==
-        JSON.stringify(configuration));
+    !areSavedConfigurationsEqual(activeSaved.configuration, configuration);
   function commitCondition(
     condition: FilterCondition,
     intent: FilterEditorIntent,
@@ -132,11 +141,13 @@ export function useRetailFilters(
     return true;
   }
   function onSaved(record: SavedFilter, kind: SavedIntent["kind"]) {
-    if (
+    setActiveSaved((active) =>
+      kind === "create" ||
       kind === "update" ||
-      (kind === "rename" && activeSaved?.id === record.id)
-    )
-      setActiveSaved(record);
+      (kind === "rename" && active?.id === record.id)
+        ? record
+        : active,
+    );
   }
   function reset() {
     if (
@@ -173,7 +184,7 @@ export function useRetailFilters(
     onApply,
     onSaved,
     onRemoved: (id: string) => {
-      if (activeSaved?.id === id) setActiveSaved(null);
+      setActiveSaved((active) => (active?.id === id ? null : active));
     },
     clearFilter: (index: number) => {
       const current = readQuery();

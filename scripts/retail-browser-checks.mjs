@@ -1,3 +1,4 @@
+import { verifyRetailSavedFilters } from "./retail-saved-filter-checks.mjs";
 import {
   verifyListPresentation,
   verifyEmptyViewport,
@@ -854,6 +855,18 @@ export async function verifyRetailBrowser({
       server.listen(0, "127.0.0.1", yes);
     });
     fixtureOrigin = "http://127.0.0.1:" + server.address().port;
+    await verifyRetailSavedFilters({
+      origin: fixtureOrigin,
+      navigate,
+      click,
+      type,
+      until,
+      evaluate,
+      key,
+      send,
+      snapshot,
+      checks,
+    });
     await navigate(fixtureOrigin + "/fixture");
     await until(
       "!!document.querySelector('[data-retail-fixture]')&&document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",

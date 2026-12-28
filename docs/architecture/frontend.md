@@ -842,6 +842,37 @@ An ambiguous mutation result requires checking the server before another
 attempt. The client measures the complete UTF-8 JSON request envelope for
 Search and each preference write before sending it.
 
+#### Active saved filter and recovery
+
+An accepted Apply selects the latest Detail as the baseline. Only q, linkage
+and conditions participate in comparison. Both sides use the same linkage
+projection, trimmed case-sensitive quick search and ordered filter identities.
+Set order within an operand is immaterial. Ranges retain endpoint order and
+decimal precision. An incompatible saved linkage cannot compare clean or
+replace the current query. The query admission check includes pagination
+and scope in its UTF-8 budget. A later Search failure retains the committed
+criteria and blocks bulk actions until the current read settles.
+
+Saving current criteria as a new record, including after an Update conflict,
+selects the POST response. Update selects the PUT response. Duplicate keeps
+the prior selection. Rename refreshes only a matching baseline and Delete
+clears only that baseline after 204. These actions leave Search alone.
+Dirty state reflects edits made even while a write is pending. Successful
+Reset clears active. Changing Workspace generation discards editor, dialog,
+confirmation and active state and cancels the prior quick search timer.
+
+The dialog separates the opening criteria, editable name and latest server
+record. A revision conflict requires Detail and a new confirmation before
+another PUT or DELETE. Update keeps local criteria and adopts an unedited
+server name. Rename keeps the typed name and latest server criteria. Delete
+never offers a copy. An unavailable record allows List refresh without
+inferring a successful deletion. After an uncertain write, including an
+unreadable response, the dialog keeps its draft. A known target requires a
+fresh Detail. For an unknown POST identity, staff inspect List pages and
+optional Detail in place. Only a deliberate action after the duplicate
+warning issues another POST. Neither read retries nor matching names or
+criteria acknowledge a write.
+
 ### Unified Shipment Sharing — NEXORA-095
 
 Retail and the Customer List mount one Sharing dialog owned by

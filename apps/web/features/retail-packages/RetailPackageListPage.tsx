@@ -287,28 +287,26 @@ export function RetailPackageListPage({
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sync searchDraft when query.search changes externally (popstate, direct URL changes)
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestSearchDraft.current = query.search;
     setSearchDraft(query.search);
-  }, [query.search]);
+  }, [query.search, currentEpoch]);
 
-  // Cancel pending debounce timer on popstate or unmount
+  // Cancel pending debounce on session change, popstate or unmount.
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    isSearchSessionActive.current = false;
+  }, []);
+  useLayoutEffect(
+    () => cancelPendingSearch,
+    [currentEpoch, cancelPendingSearch],
+  );
   useEffect(() => {
-    const handlePopState = () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-      isSearchSessionActive.current = false;
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-    };
+    window.addEventListener("popstate", cancelPendingSearch);
+    return () => window.removeEventListener("popstate", cancelPendingSearch);
   }, []);
 
   const commitSearch = useCallback(
@@ -342,6 +340,7 @@ export function RetailPackageListPage({
       return;
     }
     debounceTimerRef.current = setTimeout(() => {
+      if (currentEpoch !== getCurrentSessionEpoch()) return;
       const shouldReplace = isSearchSessionActive.current;
       change({ search: val, page: 1 }, { replace: shouldReplace });
       isSearchSessionActive.current = true;
@@ -370,11 +369,7 @@ export function RetailPackageListPage({
   };
   function applyRetailFilters(next: RetailQuery) {
     if (!change(next)) return false;
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-    isSearchSessionActive.current = false;
+    cancelPendingSearch();
     latestSearchDraft.current = next.search;
     setSearchDraft(next.search);
     return true;

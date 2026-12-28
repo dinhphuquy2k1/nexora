@@ -2502,6 +2502,21 @@ API checks separate from browser fixture checks and the prototype captures.
 Record comparison conditions, measurements and acceptance results in the
 [WP4 task](../tasks/active/NEXORA-100-advanced-filter-ui.md).
 
+For Round 1, build Shared with `pnpm --filter @nexora/shared build`, then
+run `node --test test/retail-advanced-filter.test.mjs test/retail-saved-filter.test.mjs`
+from apps/web. The native suite covers ordered semantic comparison B01–B04,
+navigation projection and injected SDK response, revision and byte guards.
+Build the current TSX with `node scripts/build-retail-fixture.mjs` from root.
+The existing Retail phase of browser-login-smoke runs
+`scripts/retail-saved-filter-checks.mjs` inside its loopback fixture.
+A01–A04 check identity and request counts. C01–C05 simulate concurrent
+changes, unavailable records, lost replies and read failures. D01–D05
+exercise draft isolation, navigation, budget, linkage and generation fences.
+Only the fixture intercepts Preference fetches. Shipment list calls use
+the existing synthetic adapter. The active, rename and uncertain-result
+captures use the Retail evidence directory. Treat this evidence separately
+from authenticated browser writes against disposable PostgreSQL.
+
 Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
 the signed Shipment and observation suites. The Shipment suite runs
 `node --test integration/shipment-integration.test.cjs` from `apps/api` with

@@ -1,6 +1,10 @@
 import { isUuid, parsePagination } from "@nexora/shared/validation";
 import { PAGE_SIZE, PAGE_SIZE_OPTIONS, STATUS_TABS } from "./columns.ts";
-import type { FilterCondition, SavedConfiguration } from "./filters.ts";
+import {
+  filterIdentity,
+  type FilterCondition,
+  type SavedConfiguration,
+} from "./filters.ts";
 import type { RetailQuery } from "./types.ts";
 export const DEFAULT_RETAIL_QUERY: RetailQuery = {
   status: "all",
@@ -150,4 +154,23 @@ export function savedConfiguration(query: RetailQuery): SavedConfiguration {
     ...(query.quickFilter ? { quickFilter: query.quickFilter } : {}),
     ...(query.filters.length ? { filters: [...query.filters] } : {}),
   };
+}
+
+export function areSavedConfigurationsEqual(
+  left: SavedConfiguration,
+  right: SavedConfiguration,
+): boolean {
+  const a = applySavedFilters(DEFAULT_RETAIL_QUERY, left);
+  const b = applySavedFilters(DEFAULT_RETAIL_QUERY, right);
+  return (
+    a !== null &&
+    b !== null &&
+    a.search.trim() === b.search.trim() &&
+    a.quickFilter === b.quickFilter &&
+    a.filters.length === b.filters.length &&
+    a.filters.every(
+      (filter, index) =>
+        filterIdentity(filter) === filterIdentity(b.filters[index]!),
+    )
+  );
 }
