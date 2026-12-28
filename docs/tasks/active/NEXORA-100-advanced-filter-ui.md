@@ -1,6 +1,6 @@
 # NEXORA-100 · Retail Advanced Filter UI
 
-Status: VERIFICATION PENDING
+Status: IN PROGRESS
 Capability: IMPLEMENTED
 Verification: PARTIALLY VERIFIED
 
@@ -9,10 +9,26 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-16-wp4-v2
-Reviewed baseline: bca816e73d89df221b533736267dda04d8d6fe50
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-16-wp4-v2.md
-Design SHA-256: 78b449a8397989e1e7efdea299499bfc1c6f3d97738c17dd4849f58d82a83e90
+Plan revision: rev-2026-12-28-wp4-v3
+Reviewed baseline: 2ebe74f77c477aaccb4428b1ecaf55b27b930e7d
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-28-wp4-v3.md
+Design SHA-256: d9562c8b36cfe7d0c6e57e0680ea2134e73330e2ed5231558419e1e28f6b83e1
+
+### Round 1 pre-code review
+
+The [v3 audit and plan](../design-reviews/NEXORA-100-rev-2026-12-28-wp4-v3.md)
+extends v2 on the clean PR #95 head. F01 separates current Create from
+Duplicate in RetailSavedFilters and RetailAppliedFilters and selects the
+returned baseline by intent. F02 replaces raw JSON dirty checks with
+applySavedFilters and filterIdentity in query.ts. F03 keeps the modal draft
+through 409 and uncertain writes, separates GET errors and verifies SDK
+responses before changing saved-filter-api.ts. F04 tests the existing
+applyRetailFilters timer, navigation, budget and epoch guards before changing
+any failing path. Editor draft, applied query and server record stay
+independent. Stale results, unintended replay and wrong-ID updates are the
+primary risks. Use native Web tests A01–D05 and the Retail Chromium runner
+with separate disposable authenticated checks. No SPEC or ZIP was supplied
+for this revision. The historical evidence below belongs to v2.
 
 The [WP4 design snapshot](../design-reviews/NEXORA-100-rev-2026-12-16-wp4-v2.md)
 records the reuse and token matrices, scope, reference provenance and checks.
