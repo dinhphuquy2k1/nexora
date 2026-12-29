@@ -842,6 +842,33 @@ An ambiguous mutation result requires checking the server before another
 attempt. The client measures the complete UTF-8 JSON request envelope for
 Search and each preference write before sending it.
 
+#### Retail filter keyboard and feedback
+
+Retail marks one native value control per editor for the existing shell.
+Presence uses the operator. Customer uses the search input. A focused
+combobox dismisses its list before the editor. Composition and multiline
+input keep their native editing behavior. If a committed edit removes the
+opener, Retail restores focus to its filter trigger after the DOM update.
+Linkage confirmation and saved actions use the existing native Overlay.
+Outside clicks retain their destination.
+
+Field lookup uses `filter-field-search.ts` on the registry in declaration
+order. Compare the query independently with the original label and group
+after collapsing whitespace, lowercasing in Vietnamese, decomposing Unicode,
+removing combining marks and folding đ to d. This only affects the field
+picker. Product, tracking, customer and Shipment queries keep their own
+semantics. At narrow widths the Customer pager and badge can wrap and the
+remove action retains its width.
+
+Each saved row describes advanced count, keyword and linkage, revision and
+the existing active or edited state. The disclosure belongs to the row ID.
+A single Detail read owns the next intent. Loading more or retrying a List
+page preserves the current query and previously loaded records. Only a
+successful current response can show empty or no match. Reopening the list
+or refreshing after a mutation still starts a new version at page one.
+Detail errors leave the current list available. Recovery after an uncertain
+write remains explicit.
+
 #### Editor validation and applied warnings
 
 Retail keeps the Shipment SDK condition union. The feature's

@@ -2574,6 +2574,30 @@ Chromium with Inter at 1440×900 and 390×844, DPR 1. Record zoom or reflow
 checks separately. Keep reference differences, authenticated HTTP evidence
 and fixture results distinct.
 
+Round 4 runs in the same fixture and native suite. Rebuild with
+`node scripts/build-retail-fixture.mjs` before the browser phase.
+
+- K01–06 check the native focus target after paint, first input, Tab,
+  Enter, composition, dismissal, chip replacement and linkage confirmation.
+  Run the Pager and Filter acceptance and SearchableCombobox checks as well.
+  The Retail editor starts at tracking input. Carrier keeps its select.
+- S01–05 combine native Vietnamese label and group matching with mouse,
+  keyboard and composition in the real combobox.
+- P01–06 require separate V01–20 reference and actual evidence. P04 also
+  drives the narrow Customer picker with a long synthetic name.
+  R01–03 and R05–06 cover edge placement, breakpoint and landscape changes,
+  hit tests, 24 conditions and refresh. Allow one CSS pixel for rounding.
+  For R04 use browser zoom at 100, 125, 150 and 200 percent. Record outer
+  and inner widths and visual viewport scale. Tab through Customer, date,
+  batch and a modal. Record physical keyboard testing separately from resize.
+- U01–06 and L01–07 use the existing Retail harness. Hold List, Detail and
+  Customer reads, check duplicate names by ID, dialog targets and focus,
+  and fail page three after two successes. Click retry twice and assert
+  List pages 1, 2, 3, 3 with no duplicate records. Check Shipment timeout,
+  service unavailability, retained criteria and disabled bulk actions.
+  Rerun C01–05 and D01–05 for revision, reconciliation, epoch and stale
+  result coverage. Separate fixture fault injection from HTTP verification.
+
 Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
 the signed Shipment and observation suites. The Shipment suite runs
 `node --test integration/shipment-integration.test.cjs` from `apps/api` with

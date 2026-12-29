@@ -115,6 +115,10 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
+Round 4 scopes initial focus and folded field search to Retail, reflows
+Customer and saved controls, and separates failed page retry from reload.
+Existing query, write, revision and session contracts remain authoritative.
+
 Round 3 separates applied and draft Customer labels. It adds typed set chips,
 tracking batch counts, independent date clear actions, and exact decimal
 guidance. Search, saved lifecycle and session boundaries remain authoritative.
@@ -168,6 +172,35 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 3 Chromium                 | Mounted M07–M12 and E01–E06 including retained labels, held List responses, exact wire assertions, composite saved edits, stage reset, late Search and confirmation. M09 and E03 rerun after focus and overflow fixes.                                                                                                     | 2026-12-29 | PASS   |
 | Round 3 HTTP                     | Local production Web, Nest and disposable PostgreSQL 17.11. 12 successful Search responses including initial load, 1 empty Customer List, 2 Preference reads, 0 browser preference writes. A separate client seeded a preset.                                                                                              | 2026-12-29 | PASS   |
 | Round 3 independent review       | Read-only review against f4d7b34. Reproduced and resolved three P2s. Reviewer reran both native zones, 100 Customer and six tracking probes, M07–M09 and diff checks. No remaining P1–P3 reported.                                                                                                                         | 2026-12-29 | PASS   |
+| Round 4 RED                      | Chromium focused the operator, consumed Escape, lost detached focus, missed unaccented labels and retried pages 1,2,3,1. A 291px Customer pager occupied 250px. The long selected row shrank its remove control.                                                                                                           | 2026-12-29 | FAIL   |
+| Round 4 review RED               | Independent Chromium probes found BODY after saved actions or failed reads, duplicate AX names without descriptions and 358/356px Delete overflow. A long preview could take initial focus.                                                                                                                                | 2026-12-29 | FAIL   |
+| Round 4 native and browser       | 50/50 per TZ. Mounted K, S, P04, R, U and L checks. Replayed replaced value focus, long Delete, disclosure, retry and Detail after review. Pager with Carrier and SearchableCombobox acceptance passed.                                                                                                                    | 2026-12-29 | PASS   |
+| Round 4 geometry                 | Resize and real browser zoom 100/125/150/200 with 16 keyboard traversals. Modal 356/356px after reflow. Narrow Customer pager, dismissal and footer hit tests passed.                                                                                                                                                      | 2026-12-29 | PASS   |
+| Round 4 HTTP                     | Disposable PostgreSQL 17.11, production Web and Nest. Successful authenticated run observed 12 Search, one Customer List, five Preference List, three Detail and one each explicit POST, PUT and DELETE. Initial Delete Enter cancelled.                                                                                   | 2026-12-29 | PASS   |
+| Round 4 independent review       | Reviewer confirmed both P2 and one P3 addressed through keyboard, Chromium accessibility tree and geometry probes. Owner visual decision remains open.                                                                                                                                                                     | 2026-12-29 | PASS   |
+
+### Round 4 verification and follow-up
+
+The v6 plan was committed as `9f84cc120115776ad5c022314f1eb440da0ab9c8`.
+Implementation and tests are `66e716f78e9e280247a2650fc53aee9e5a21a30b`
+and `69b931e68744a25a9c8b317542cb0fb62f1a5325`.
+The latter covers selection when the old value is removed without pointer
+focus transfer. Keep a surviving combobox focused.
+
+The full K01–06, S01–05, P01–06, R01–06, U01–06 and L01–07 matrix and
+the V01–20 measurement ledger accompany the PR review. The matching ZIP
+and SPEC retain the same digests as Round 3. Reference and actual captures
+use Inter at 1440×900 and 390×844, Chromium 156, DPR 1. The actual 390px
+fixture reserves a 6px gutter. The 360px panel respects 12px margins.
+Control height, palette, native Overlay, local loaded-record guidance,
+advanced counts and recovery previews explain visible differences.
+The narrower Customer list wraps its pager, status and selection labels.
+No shared shell or token change was necessary.
+
+Keep all prior visual failures for traceability. The owner must assess
+current differences. Standalone owner WebP and physical virtual keyboard
+evidence are unavailable. Keep Draft, verification pending and separate
+hosted results by exact PR head. No additional round is included.
 
 ### Round 3 verification and follow-up
 
