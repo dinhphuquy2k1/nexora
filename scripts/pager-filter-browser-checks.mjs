@@ -331,7 +331,7 @@ try {
       const root = `[data-pager-filter-case="${kind}"]`;
       await click(root + ' button[aria-haspopup="dialog"]');
       await until(
-        `document.activeElement === document.querySelector('${root} [role=dialog] select')`,
+        `document.activeElement === document.querySelector('${root} [role=dialog] ${kind === "retail-filter" ? 'input[aria-label="Mã vận đơn"]' : "select"}')`,
       );
       await snap(`${kind}-${width}`, root);
       if (acceptance) {

@@ -200,6 +200,7 @@ export async function verifyRetailBrowser({
       Tab: 9,
       Enter: 13,
       " ": 32,
+      ArrowDown: 40,
       ArrowRight: 39,
       ArrowLeft: 37,
     }[key];

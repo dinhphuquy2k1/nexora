@@ -50,6 +50,8 @@ function installPreferences(records) {
     const fault = state.faults.shift();
     const result = (status, data) => Response.json(data, { status });
     if (typeof fault === "number") return result(fault, {});
+    if (fault === "timeout")
+      throw new globalThis.DOMException("Synthetic timeout", "TimeoutError");
     const current = state.records.find((row) => row.id === id);
     let response;
     if (method === "GET" && !id) {
@@ -299,6 +301,918 @@ export async function verifyRetailSavedFilters({
     await click("Bộ lọc");
     await field("Khách hàng");
   };
+  const paint = () =>
+    evaluate(
+      "new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))",
+    );
+  const focused = async (expr) => {
+    await paint();
+    assert.ok(
+      await evaluate("document.activeElement===" + expr),
+      "focus " +
+        expr +
+        " vs " +
+        (await evaluate(
+          "document.activeElement.outerHTML.split('>')[0].slice(0,130)",
+        )),
+    );
+  };
+  const editorTrigger = action("Bộ lọc");
+  const target = editor + ".querySelector('[data-filter-focus]')";
+  const combo = editor + ".querySelector('input[role=combobox]')";
+  const dialog = "document.querySelector('[role=dialog]')";
+  const mouse = async (expr) => {
+    const { x, y } = await evaluate(
+      "(()=>{const b=" +
+        expr +
+        ";b.scrollIntoView({block:'nearest'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()",
+    );
+    for (const type of ["mousePressed", "mouseReleased"])
+      await send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
+  };
+  checks.step("RETAIL_K01_K06");
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 1440,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  {
+    await start();
+    const n = await count();
+    for (const method of ["mouse", "Enter", " "]) {
+      if (method === "mouse") await mouse(editorTrigger);
+      else {
+        await evaluate(editorTrigger + ".focus()");
+        await key(method);
+      }
+      await until("!!" + editor);
+      await focused(control("Mã vận đơn"));
+      assert.ok(
+        await evaluate(
+          editorTrigger +
+            ".getAttribute('aria-controls')===" +
+            dialog +
+            ".id&&" +
+            editorTrigger +
+            ".getAttribute('aria-expanded')==='true'&&" +
+            combo +
+            ".getAttribute('aria-expanded')==='false'",
+        ),
+      );
+      await send("Input.insertText", { text: "Đ" });
+      assert.equal(await evaluate(control("Mã vận đơn") + ".value"), "Đ");
+      if (method === "Enter") await click("Hủy");
+      else if (method === " ") await click("Đóng bộ lọc");
+      else await key("Escape");
+      await focused(editorTrigger);
+      assert.ok(
+        await evaluate(
+          "!" +
+            editorTrigger +
+            ".hasAttribute('aria-controls')&&" +
+            editorTrigger +
+            ".getAttribute('aria-expanded')==='false'",
+        ),
+      );
+    }
+    await click("Bộ lọc");
+    await focused(control("Mã vận đơn"));
+    await key("Tab", true);
+    await focused(editor + ".querySelector('select')");
+    await key("Tab");
+    await focused(control("Mã vận đơn"));
+    assert.ok(
+      await evaluate("document.activeElement.matches(':focus-visible')"),
+    );
+    await mouse(action("Mở Trường lọc"));
+    await focused(combo);
+    await until("!!document.querySelector('[role=option]')");
+    await key("Escape");
+    await until("!document.querySelector('[role=option]')");
+    await focused(combo);
+    assert.ok(
+      await evaluate(combo + ".getAttribute('aria-expanded')==='false'"),
+    );
+    await key("Escape");
+    await focused(editorTrigger);
+    await click("Bộ lọc");
+    await focused(control("Mã vận đơn"));
+    await mouse(quick);
+    await focused(quick);
+    await click("Bộ lọc");
+    await selectOperator("in");
+    await evaluate(editor + ".querySelector('textarea').focus()");
+    await send("Input.insertText", { text: "A" });
+    await key("Enter");
+    assert.equal(
+      await evaluate(editor + ".querySelector('textarea').value"),
+      "A\n",
+    );
+    await key("Escape");
+    await click("Bộ lọc");
+    await focused(control("Mã vận đơn"));
+    await key("Enter");
+    await type("Mã vận đơn", "Đơn");
+    await evaluate(
+      "document.activeElement.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}))",
+    );
+    await key("Enter");
+    await paint();
+    assert.ok(await evaluate("!!" + editor));
+    await evaluate(
+      "document.activeElement.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))",
+    );
+    assert.equal(await count(), n);
+    await key("Enter");
+    await until("!" + editor + "&&" + ready);
+    assert.equal(await count(), n + 1);
+    assert.deepEqual(await written(), []);
+    await openChip();
+    await field("Trạng thái liên kết khách hàng");
+    await oneSearch("Lưu thay đổi");
+    await focused(editorTrigger);
+    const cases = [
+      [
+        { field: "trackingCode", operator: "contains", value: "TEST" },
+        'input[aria-label="Mã vận đơn"]',
+      ],
+      [
+        { field: "trackingCode", operator: "in", value: ["A", "B"] },
+        "textarea",
+      ],
+      [
+        {
+          field: "lastSyncedAt",
+          operator: "between",
+          value: ["2024-02-29", "2024-03-01"],
+        },
+        'input[aria-label="Từ ngày"]',
+      ],
+      [
+        { field: "lastSyncedAt", operator: "preset", value: "lastMonth" },
+        "button[aria-pressed=true]",
+      ],
+      [
+        { field: "logisticsStage", operator: "in", value: ["UNKNOWN"] },
+        "input[type=checkbox]",
+      ],
+      [{ field: "weightKg", operator: "isPresent" }, "select"],
+      [
+        {
+          field: "freightUnitPrice",
+          operator: "eq",
+          value: { amount: "12.50", currency: "EUR", unit: "kg" },
+        },
+        'input[aria-label="Giá trị"]',
+      ],
+      [
+        { field: "customerId", operator: "in", value: [cid(1)] },
+        'input[aria-label="Tìm khách hàng"]',
+      ],
+    ];
+    await lookup(
+      cases.map(([condition], i) =>
+        row(30 + i, "Focus" + i, { filters: [condition] }),
+      ),
+    );
+    for (const [i, [condition, selector]] of cases.entries()) {
+      await apply("Focus" + i);
+      const after = await count();
+      if (condition.field === "customerId")
+        await evaluate("window.__lookup.faults.push('hold')");
+      await openChip();
+      await focused(target);
+      assert.ok(
+        await evaluate(
+          target +
+            ".matches(" +
+            JSON.stringify(selector) +
+            ")&&" +
+            editor +
+            ".querySelectorAll('[data-filter-focus]').length===1",
+        ),
+      );
+      if (condition.field === "customerId") {
+        await until("window.__lookup.pending.length===1");
+        await key("Tab", true);
+        await evaluate("window.__lookup.pending.shift()()");
+        await showCode("DEMO005");
+        assert.ok(await evaluate("document.activeElement!==" + target));
+      }
+      await key("Escape");
+      await focused(chipButton());
+      await active("Focus" + i);
+      assert.equal(await count(), after);
+    }
+    await click("Chưa liên kết");
+    await until("!!" + modal);
+    await key("Escape");
+    await closed();
+    await focused(
+      "[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Chưa liên kết')",
+    );
+    await click("Bộ lọc");
+    await field("Trạng thái liên kết khách hàng");
+    await click("Thêm điều kiện");
+    await until("!!" + modal);
+    await key("Escape");
+    await closed();
+    await focused(submitDraft);
+    await click("Thêm điều kiện");
+    await until("!!" + modal);
+    await oneSearch("Bật Chưa liên kết");
+    await closed();
+    await focused(editorTrigger);
+    await start([row(40, "Link", { quickFilter: "linked" })]);
+    await apply("Link");
+    await click("Sửa trạng thái liên kết");
+    await focused(editor + ".querySelector('input[type=radio]:checked')");
+    await key("Escape");
+    await focused(action("Sửa trạng thái liên kết"));
+    assert.deepEqual(await written(), []);
+  }
+  await send("Emulation.clearDeviceMetricsOverride", {});
+  checks.step("RETAIL_S01_S05");
+  {
+    await start();
+    const n = await count();
+    await click("Bộ lọc");
+    await focused(target);
+    const options = "document.querySelectorAll('[role=option]')";
+    const searchFields = async (text, size) => {
+      await evaluate(combo + ".focus();" + combo + ".select();true");
+      await send("Input.insertText", { text });
+      await until(options + ".length===" + size);
+    };
+    await mouse(action("Mở Trường lọc"));
+    await until(options + ".length===13");
+    await searchFields("ma van don", 1);
+    assert.ok(
+      await evaluate(options + "[0].textContent.endsWith('Mã vận đơn')"),
+    );
+    for (const [q, size] of [
+      ["thoi gian", 6],
+      ["khach hang", 2],
+      ["chi phi", 2],
+    ]) {
+      await searchFields(q, size);
+      assert.equal(
+        await evaluate(
+          "document.querySelectorAll('[role=option] small').length",
+        ),
+        1,
+      );
+    }
+    await searchFields("xyz", 0);
+    await until(
+      "document.body.innerText.includes('Không tìm thấy trường lọc')",
+    );
+    await key("Escape");
+    await focused(combo);
+    assert.ok(await evaluate("!!" + control("Mã vận đơn")));
+    await mouse(action("Mở Trường lọc"));
+    await until(options + ".length===13");
+    await searchFields("don gia", 1);
+    await key("ArrowDown");
+    await until("!!" + combo + ".getAttribute('aria-activedescendant')");
+    await key("Enter");
+    await until("!!" + control("Giá trị từ") + "&&" + options + ".length===0");
+    assert.equal(
+      await evaluate(editor + ".querySelector('select').value"),
+      "between",
+    );
+    await mouse(action("Mở Trường lọc"));
+    await until(options + ".length===13");
+    await focused(combo);
+    await send("Input.imeSetComposition", {
+      text: "đồng",
+      selectionStart: 4,
+      selectionEnd: 4,
+    });
+    await send("Input.insertText", { text: "đồng bộ" });
+    await until(options + ".length===1");
+    await mouse(options + "[0]");
+    await until(
+      editor +
+        ".querySelector('select').value==='preset'&&" +
+        options +
+        ".length===0",
+    );
+    await key("Escape");
+    await focused(editorTrigger);
+    assert.equal(await count(), n);
+    assert.deepEqual(await evaluate("window.__preferences.calls"), []);
+  }
+  const resize = async (width, height) => {
+    await send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await paint();
+  };
+  const fits = async () => {
+    await paint();
+    assert.deepEqual(
+      await evaluate(
+        `[document.documentElement,${dialog},...${dialog}.querySelectorAll('form>div,footer,[role=group],[aria-busy]')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>[e.tagName,e.clientWidth,e.scrollWidth])`,
+      ),
+      [],
+    );
+  };
+  checks.step("RETAIL_P04");
+  {
+    await resize(320, 568);
+    await lookup();
+    const n = await count();
+    await evaluate("window.__lookup.rows[0].name='A'.repeat(90)");
+    await openCustomer();
+    await showCode("DEMO005");
+    await fits();
+    await tick(1);
+    await fits();
+    await click("Đã chọn (1)");
+    await fits();
+    await mouse(
+      editor + ".querySelector('button[aria-label^=\"Bỏ khách hàng\"]')",
+    );
+    await showCode("Chưa chọn khách hàng");
+    await key("Escape");
+    await click("Bộ lọc");
+    await field("Trạng thái liên kết khách hàng");
+    const radios = editor + ".querySelectorAll('input[type=radio]')";
+    assert.ok(
+      await evaluate(
+        radios +
+          "[0].getBoundingClientRect().bottom<" +
+          radios +
+          "[1].getBoundingClientRect().top",
+      ),
+    );
+    await key("Escape");
+    assert.equal(await count(), n);
+    assert.deepEqual(await written(), []);
+  }
+  checks.step("RETAIL_R01_R06");
+  {
+    const visible = async (expr) => {
+      const hit = await evaluate(
+        `(()=>{const el=${expr};const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return el.contains(hit)&&r.width>0&&r.height>0&&r.bottom<=innerHeight+1&&r.left>=-1&&r.right<=document.documentElement.clientWidth+1})()`,
+      );
+      assert.ok(
+        hit,
+        "hit test " +
+          expr +
+          " at " +
+          (await evaluate("[innerWidth,innerHeight]")),
+      );
+    };
+    const geometry = async (width) => {
+      await fits();
+      assert.ok(
+        await evaluate(
+          `(()=>{const p=${dialog}.getBoundingClientRect(),w=document.documentElement.clientWidth;return p.left>=11&&p.right<=w-11&&p.top>=11&&p.bottom<=innerHeight-11&&Math.abs(p.width-Math.min(${width},w-24))<=1})()`,
+        ),
+        "panel " +
+          width +
+          " at " +
+          (await evaluate("[innerWidth,innerHeight]")),
+      );
+      await visible(action("Đóng bộ lọc"));
+      await visible(dialog + ".querySelector('footer button')");
+      if (await evaluate("!!" + editor)) await visible(submitDraft);
+    };
+    await resize(1440, 900);
+    await lookup();
+    const n = await count();
+    // Move the fixture mount down to exercise the real bottom-edge flip.
+    await evaluate(
+      "document.getElementById('fixture-root').style.paddingTop='60vh'",
+    );
+    await mouse(editorTrigger);
+    await focused(target);
+    await geometry(440);
+    assert.ok(
+      await evaluate(
+        dialog +
+          ".getBoundingClientRect().bottom<" +
+          editorTrigger +
+          ".getBoundingClientRect().top",
+      ),
+    );
+    await key("Escape");
+    await evaluate(
+      "document.getElementById('fixture-root').style.paddingTop=''",
+    );
+    await mouse(editorTrigger);
+    await focused(target);
+    await send("Input.insertText", { text: "Draft" });
+    const sizes = [
+      [1440, 900],
+      [1280, 720],
+      [1024, 768],
+      ...[639, 640, 641, 650].flatMap((w) =>
+        [599, 600, 601].map((h) => [w, h]),
+      ),
+      [390, 844],
+      [375, 667],
+      [320, 568],
+      [844, 390],
+    ];
+    for (const [w, h] of sizes) {
+      await resize(w, h);
+      await geometry(440);
+      assert.equal(await evaluate(target + ".value"), "Draft");
+      await focused(target);
+    }
+    await mouse(dialog + ".querySelector('footer button')");
+    await focused(editorTrigger);
+    for (const [w, h] of [
+      [1440, 900],
+      [1280, 720],
+      [1024, 768],
+      [650, 601],
+      [390, 844],
+      [375, 667],
+      [320, 568],
+      [844, 390],
+    ]) {
+      await resize(w, h);
+      for (const el of [editorTrigger, quick, action("Bộ lọc đã lưu")]) {
+        await evaluate(el + ".scrollIntoView({block:'nearest'});true");
+        await paint();
+        await visible(el);
+      }
+      await mouse(action("Bộ lọc đã lưu"));
+      await focused(dialog + ".querySelector('input[type=search]')");
+      await geometry(400);
+      await mouse(action("Đóng bộ lọc"));
+      await focused(action("Bộ lọc đã lưu"));
+    }
+    await resize(1440, 900);
+    await mouse(editorTrigger);
+    await field("Khách hàng");
+    await showCode("DEMO005");
+    await geometry(500);
+    await field("Đơn giá vận chuyển");
+    await geometry(464);
+    await type("Giá trị từ", "-1");
+    await evaluate(editor + ".requestSubmit()");
+    await until("!!" + alert);
+    await resize(320, 568);
+    await geometry(464);
+    await evaluate(alert + ".scrollIntoView({block:'nearest'});true");
+    await paint();
+    await visible(alert);
+    await field("Ngày đồng bộ gần nhất");
+    await selectOperator("between");
+    await geometry(480);
+    await resize(844, 390);
+    await geometry(480);
+    await key("Escape");
+    await resize(390, 844);
+    await mouse(editorTrigger);
+    await focused(target);
+    await send("Input.insertText", { text: "T" });
+    await geometry(440);
+    await mouse(submitDraft);
+    await until(
+      "!" + editor + "&&" + ready + "&&" + searches + ".length===" + (n + 1),
+    );
+    assert.equal((await lastSearch()).page, 1);
+    assert.deepEqual(await written(), []);
+    await start([
+      row(44, "Mobile", {
+        filters: Array.from({ length: 24 }, (_, i) => ({
+          field: "weightKg",
+          operator: "neq",
+          value: String(i),
+        })),
+      }),
+    ]);
+    await apply("Mobile");
+    await click("+21 điều kiện");
+    await mouse(chipButton(23));
+    await focused(target);
+    await geometry(440);
+    await key("Escape");
+    await focused(chipButton(23));
+    await click("Thu gọn");
+    const gutter = await evaluate("document.documentElement.clientWidth");
+    const prev = await count();
+    await click("Làm mới dữ liệu");
+    await until(ready + "&&" + searches + ".length===" + (prev + 1));
+    assert.equal(
+      await evaluate("document.documentElement.clientWidth"),
+      gutter,
+    );
+    assert.ok(
+      await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),
+    );
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
+  checks.step("RETAIL_U01_U06");
+  {
+    const long = "T".repeat(100);
+    const search = "Tìm trong bộ lọc đã tải";
+    const actions = (name) => action("Thao tác cho bộ lọc " + name);
+    const expanded = dialog + ".querySelectorAll('button[aria-expanded=true]')";
+    const rows = [
+      a,
+      b,
+      row(3, "Alpha", { quickFilter: "linked" }),
+      row(4, long),
+      ...Array.from({ length: 6 }, (_, i) => row(i + 5, "Demo" + i)),
+      row(11, "Later"),
+    ];
+    await start(rows);
+    const n = await count();
+    await list("Alpha");
+    await focused(dialog + ".querySelector('input[type=search]')");
+    assert.match(
+      await evaluate(dialog + ".innerText"),
+      /Tìm trong các bộ lọc đã tải/,
+    );
+    await type(search, "Later");
+    assert.equal(await evaluate("window.__preferences.calls.length"), 1);
+    await click("Tải thêm bộ lọc");
+    await until("!!" + action("Áp dụng Later"));
+    assert.deepEqual(
+      await evaluate(
+        "window.__preferences.calls.map(c=>[c.query.page,c.query.pageSize])",
+      ),
+      [
+        ["1", "10"],
+        ["2", "10"],
+      ],
+    );
+    await type(search, "Alpha");
+    const duplicates =
+      dialog + ".querySelectorAll('button[aria-label=\"Áp dụng Alpha\"]')";
+    assert.equal(await evaluate(duplicates + ".length"), 2);
+    assert.ok(
+      await evaluate(
+        `[...${duplicates}].every(b=>[b,b.nextElementSibling].every(el=>document.getElementById(el.getAttribute("aria-describedby"))===b.querySelector("small")))`,
+      ),
+    );
+    assert.match(
+      await evaluate(duplicates + "[0].innerText"),
+      /0 điều kiện nâng cao.*Có từ khóa/s,
+    );
+    assert.match(await evaluate(duplicates + "[1].innerText"), /Đã liên kết/);
+    await evaluate(duplicates + "[1].click()");
+    await until("!" + dialog + "&&" + ready);
+    await active("Alpha");
+    assert.equal(
+      await evaluate("window.__preferences.calls.at(-1).id"),
+      rows[2].id,
+    );
+    assert.equal(await count(), n + 1);
+    await change();
+    await list("Alpha");
+    assert.doesNotMatch(
+      await evaluate(duplicates + "[0].innerText"),
+      /Đang áp dụng|chưa lưu/,
+    );
+    assert.match(
+      await evaluate(duplicates + "[1].innerText"),
+      /Có thay đổi chưa lưu/,
+    );
+    await click("Thao tác cho bộ lọc Alpha");
+    await click("Thao tác cho bộ lọc Beta");
+    assert.equal(await evaluate(expanded + ".length"), 1);
+    await type(search, "Alpha");
+    await type(search, "Beta");
+    assert.equal(await evaluate(expanded + ".length"), 0);
+    await evaluate(actions("Beta") + ".focus()");
+    await key("Enter");
+    await until(expanded + ".length===1");
+    assert.ok(
+      await evaluate(
+        "!!document.getElementById(" +
+          actions("Beta") +
+          ".getAttribute('aria-controls'))",
+      ),
+    );
+    await key("Tab");
+    await focused(action("Đổi tên Beta"));
+    await key("Escape");
+    await focused(actions("Beta"));
+    assert.equal(await evaluate(expanded + ".length"), 0);
+    await key("Escape");
+    await list("Alpha");
+    await resize(320, 568);
+    await mouse(actions(long));
+    await fits();
+    assert.ok(
+      await evaluate(
+        "document.getElementById(" +
+          actions(long) +
+          ".getAttribute('aria-controls')).innerText.includes(" +
+          JSON.stringify(long) +
+          ")",
+      ),
+    );
+    await key("Escape");
+    await key("Escape");
+    await resize(1440, 900);
+    const after = await count();
+    for (const [verb, title] of [
+      ["", "Lưu bộ lọc mới"],
+      ["Cập nhật", "Cập nhật bộ lọc đã lưu"],
+      ["Sao chép", "Tạo bản sao bộ lọc"],
+      ["Đổi tên", "Đổi tên bộ lọc"],
+      ["Xóa", "Xóa bộ lọc đã lưu"],
+    ]) {
+      if (verb) await edit("Beta", verb);
+      else {
+        await list("Alpha");
+        await click("Lưu bộ lọc hiện tại");
+        await until("!!" + modal);
+      }
+      await paint();
+      assert.equal(
+        await evaluate(modal + ".getAttribute('aria-label')"),
+        title,
+      );
+      const text = await evaluate(modal + ".innerText");
+      if (verb) assert.match(text, /Beta/);
+      assert.match(
+        text,
+        !verb || verb === "Cập nhật" ? /Chưa liên kết/ : /FIXTURE/,
+      );
+      if (verb === "Xóa") {
+        await focused(modal + ".querySelector('footer button')");
+        await key("Enter");
+      } else await key("Escape");
+      await closed();
+      await focused(action("Bộ lọc đã lưu"));
+      await active("Alpha", true);
+    }
+    assert.equal(await count(), after);
+    assert.deepEqual(await written(), []);
+    await list("Beta");
+    await faults("hold");
+    await click("Áp dụng Beta");
+    await pending();
+    assert.ok(
+      await evaluate(
+        actions("Alpha") +
+          ".disabled&&" +
+          dialog +
+          ".querySelector('footer button').disabled",
+      ),
+    );
+    await evaluate(action("Áp dụng Alpha") + ".click()");
+    await key("Escape");
+    await list("Beta");
+    await release();
+    await paint();
+    await active("Alpha", true);
+    assert.equal(await count(), after);
+    assert.equal(
+      await evaluate(
+        "window.__preferences.calls.filter(c=>c.id===" +
+          JSON.stringify(b.id) +
+          ").length",
+      ),
+      3,
+    );
+    await key("Escape");
+    await edit("Beta", "Đổi tên");
+    await setName("Retained");
+    await faults("hold");
+    await key("Enter");
+    await pending();
+    await key("Enter");
+    await release();
+    await closed();
+    assert.equal((await written()).length, 1);
+    await resize(844, 390);
+    await start([
+      row(50, long, {
+        q: "Q".repeat(200),
+        quickFilter: "linked",
+        filters: [
+          {
+            field: "trackingCode",
+            operator: "in",
+            value: ["A".repeat(180), "B".repeat(180)],
+          },
+        ],
+      }),
+    ]);
+    await edit(long, "Xóa");
+    await focused(modal + ".querySelector('footer button')");
+    assert.ok(
+      await evaluate(
+        `(()=>{const d=${modal},body=d.querySelector('form>div'),b=${submit}.getBoundingClientRect();return d.scrollHeight<=d.clientHeight+1&&d.scrollWidth<=d.clientWidth+1&&body.scrollHeight>body.clientHeight&&${submit}.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2))})()`,
+      ),
+    );
+    await key("Escape");
+    await focused(action("Bộ lọc đã lưu"));
+    assert.deepEqual(await written(), []);
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
+  checks.step("RETAIL_L01_L03");
+  {
+    const search = "Tìm trong bộ lọc đã tải";
+    const text = dialog + ".innerText";
+    const status = dialog + ".querySelector('[role=status]')";
+    const pages = () =>
+      evaluate(
+        "window.__preferences.calls.filter(c=>!c.id).map(c=>Number(c.query.page))",
+      );
+    const rows = Array.from({ length: 22 }, (_, i) =>
+      row(i + 1, "Page" + (i + 1)),
+    );
+    await start(rows);
+    const n = await count();
+    await list("Page1");
+    await type(search, "Page");
+    await click("Tải thêm bộ lọc");
+    await until("!!" + action("Áp dụng Page20"));
+    await faults(503, "hold");
+    await click("Tải thêm bộ lọc");
+    await until("!!" + dialog + ".querySelector('[role=alert]')");
+    await evaluate(
+      "(()=>{const retry=[..." +
+        dialog +
+        ".querySelectorAll('button')].find(b=>b.textContent.trim()==='Thử lại');retry.scrollIntoView({block:'nearest'});return true})()",
+    );
+    await paint();
+    await evaluate(
+      "(()=>{const retry=[..." +
+        dialog +
+        ".querySelectorAll('button')].find(b=>b.textContent.trim()==='Thử lại');retry.click();retry.click();return true})()",
+    );
+    await pending();
+    assert.deepEqual(await pages(), [1, 2, 3, 3]);
+    assert.ok(
+      await evaluate(
+        "!!" +
+          action("Áp dụng Page20") +
+          "&&" +
+          text +
+          ".includes('Đang tải thêm')&&" +
+          dialog +
+          ".querySelector('[aria-busy=true]').scrollTop>0",
+      ),
+    );
+    await release();
+    await until("!!" + action("Áp dụng Page22"));
+    assert.deepEqual(
+      await evaluate(
+        "[..." +
+          dialog +
+          ".querySelectorAll('button[aria-label^=\"Áp dụng \"]')].map(e=>e.ariaLabel)",
+      ),
+      rows.map((r) => "Áp dụng " + r.name),
+    );
+    assert.equal(
+      await evaluate(dialog + ".querySelector('input').value"),
+      "Page",
+    );
+    await type(search, "no match");
+    assert.match(
+      await evaluate(text),
+      /Không tìm thấy.*trong các bộ lọc đã tải/,
+    );
+    assert.equal(await count(), n);
+    assert.deepEqual(await written(), []);
+    await key("Escape");
+    await start([]);
+    await faults("hold");
+    await click("Bộ lọc đã lưu");
+    await pending();
+    assert.ok(await evaluate(status + ".textContent.includes('Đang tải')"));
+    assert.doesNotMatch(await evaluate(text), /Chưa có|Không tìm thấy/);
+    await release();
+    await until(text + ".includes('Chưa có bộ lọc đã lưu')");
+    await key("Escape");
+    await start();
+    await faults(503, "hold");
+    await click("Bộ lọc đã lưu");
+    await until("!!" + dialog + ".querySelector('[role=alert]')");
+    await type(search, "Alpha");
+    await click("Thử lại");
+    await pending();
+    await release();
+    await until("!!" + action("Áp dụng Alpha"));
+    assert.deepEqual(await pages(), [1, 1]);
+    await focused(dialog + ".querySelector('input[type=search]')");
+    for (const [fault, msg] of [
+      [404, "không còn khả dụng"],
+      ["timeout", "Không thể hoàn tất"],
+    ]) {
+      await faults(fault);
+      await click("Áp dụng Alpha");
+      await until(text + ".includes(" + JSON.stringify(msg) + ")");
+      await focused(dialog + ".querySelector('input[type=search]')");
+      assert.equal(
+        await evaluate(dialog + ".querySelector('input').value"),
+        "Alpha",
+      );
+      assert.ok(await evaluate("!!" + action("Áp dụng Alpha") + "&&!" + modal));
+    }
+    await faults("hold");
+    await click("Áp dụng Alpha");
+    await pending();
+    await key("Escape");
+    await list("Beta");
+    await release();
+    await paint();
+    assert.doesNotMatch(
+      await evaluate(text),
+      /không còn khả dụng|Không thể hoàn tất/,
+    );
+    await key("Escape");
+    assert.deepEqual(await written(), []);
+  }
+  checks.step("RETAIL_L04_L07");
+  {
+    await lookup();
+    const n = await count();
+    await openCustomer();
+    await showCode("DEMO005");
+    await tick(1);
+    await evaluate("window.__lookup.faults.push('hold','hold-fail','fail')");
+    for (const [q, i] of [
+      ["DEMO006", 1],
+      ["DEMO011", 2],
+    ]) {
+      await type("Tìm khách hàng", q);
+      await until("window.__lookup.pending.length===" + i);
+    }
+    await type("Tìm khách hàng", "DEMO006");
+    await until("!!" + alert);
+    assert.equal(await evaluate(boxes + ".length"), 1);
+    await click("Thử lại");
+    await showCode("DEMO006");
+    await evaluate(
+      "window.__lookup.pending.pop()();window.__lookup.pending.pop()();true",
+    );
+    await paint();
+    await showCode("DEMO006");
+    assert.ok(await evaluate("!" + alert));
+    await click("Đã chọn (1)");
+    await showCode("DEMO001");
+    await key("Escape");
+    assert.equal(await count(), n);
+    await start([], "fixtureMode=empty&search=FIXTURE");
+    assert.match(await evaluate(bar), /0 kiện phù hợp/);
+    await start();
+    const base = await count();
+    await evaluate(
+      "document.querySelector('tbody [data-column=selection] input').click()",
+    );
+    await until(
+      "!document.querySelector('[data-retail-bulk-action=share]').disabled",
+    );
+    await evaluate("window.__retailFixture.hold()");
+    await click("Làm mới dữ liệu");
+    await until(bar + ".includes('Đang cập nhật')");
+    await evaluate(
+      "window.__retailFixture.fail('timeout');window.__retailFixture.release()",
+    );
+    for (const [msg, next] of [
+      ["Không thể tải dữ liệu kiện hàng", 503],
+      ["Dịch vụ tìm kiếm đang tạm gián đoạn", false],
+    ]) {
+      await until(
+        "document.body.innerText.includes(" + JSON.stringify(msg) + ")",
+      );
+      assert.match(await evaluate(bar), /Lỗi tải kết quả tìm kiếm/);
+      assert.doesNotMatch(await evaluate(bar), /kiện phù hợp/);
+      assert.ok(
+        await evaluate(
+          "document.querySelector('[data-retail-bulk-action=share]').disabled",
+        ),
+      );
+      assert.equal(await evaluate(quick + ".value"), "FIXTURE");
+      await evaluate("window.__retailFixture.fail(" + next + ")");
+      await click("Thử lại");
+    }
+    await until(ready);
+    assert.equal(await count(), base + 3);
+    assert.match(await evaluate(bar), /30 kiện phù hợp/);
+    await faults(503);
+    await click("Bộ lọc đã lưu");
+    await until("!!" + dialog + ".querySelector('[role=alert]')");
+    await key("Escape");
+    await change();
+    assert.deepEqual(await written(), []);
+    // C01–C05 below assert mutation status mapping, lost responses,
+    // explicit List/Detail reconciliation and exact write counts.
+  }
   checks.step("RETAIL_M07");
   await lookup();
   await openCustomer();

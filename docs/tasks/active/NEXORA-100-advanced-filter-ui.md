@@ -32,6 +32,8 @@ focus or CSS changes. Revert local behavior with its tests if it regresses.
 | F17     | RetailSavedFilters, RetailPackageListPage and local CSS. ID disclosure, metadata and safe modal intent          | U01–06 | V16–18      |
 | F18     | RetailSavedFilters and feedback consumers. Page retry and independent busy/error states                         | L01–07 | V10, V15–20 |
 
+**F18 fixture delta before tests.** The existing isolated Retail read seam can hold, reject transport or return 500 and 403, but cannot distinguish timeout and 503. Extend only the test-only fail switch in `apps/web/test/fixtures/retail-entry.tsx` to inject those outcomes for L05. The existing Preference stub will also reject a Detail read with TimeoutError for L03. Keep the SDK, auth and production handlers unchanged.
+
 ### Round 3 pre-code review
 
 The [v5 inspection, eight-column reuse audit and rollback plan](../design-reviews/NEXORA-100-rev-2026-12-28-wp4-v5.md)

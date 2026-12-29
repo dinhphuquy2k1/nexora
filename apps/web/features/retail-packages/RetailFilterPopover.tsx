@@ -1,5 +1,11 @@
 "use client";
-import { useId, useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Button,
   Checkbox,
@@ -26,6 +32,7 @@ import {
 } from "@nexora/shared/shipment";
 import { FilterPopoverShell } from "../../components/filter-popover/FilterPopoverShell.tsx";
 import { type CustomerLabels } from "./filter-display.ts";
+import { matchingFields } from "./filter-field-search.ts";
 import { FilterCustomerOptions } from "./FilterCustomerOptions.tsx";
 import {
   validateDraft,
@@ -66,10 +73,6 @@ const fieldIcons = {
   time: CalendarDays,
   cost: Scale,
 } satisfies Record<FilterGroup, typeof Package>;
-const fieldOptions = Object.keys(filterFields).filter(
-  (key): key is FilterField => Object.hasOwn(filterFields, key),
-);
-
 function defaultOperator(field: FilterField): FilterOperator {
   if (isDateField(field)) return "preset";
   if (field === "weightKg") return "gte";
@@ -130,6 +133,23 @@ export function RetailFilterPopover({
     intent: FilterEditorIntent,
   ) => FilterIssue | undefined;
 }) {
+  const triggerIcon = useRef<SVGSVGElement>(null);
+  const submittedFrom = useRef<FilterEditorIntent | null>(null);
+  useLayoutEffect(() => {
+    // The shell restores focus before React removes a replaced chip.
+    if (
+      !intent &&
+      submittedFrom.current &&
+      document.activeElement === document.body
+    ) {
+      const chip = submittedFrom.current.trigger;
+      (chip?.isConnected
+        ? chip
+        : triggerIcon.current?.closest("button")
+      )?.focus();
+    }
+    submittedFrom.current = null;
+  }, [intent]);
   const [size, setSize] = useState<{
     intent: FilterEditorIntent;
     width: number;
@@ -138,7 +158,7 @@ export function RetailFilterPopover({
     <FilterPopoverShell
       trigger={
         <>
-          <Filter size={15} aria-hidden="true" /> Bộ lọc{" "}
+          <Filter ref={triggerIcon} size={15} aria-hidden="true" /> Bộ lọc{" "}
           {count > 0 && <span className={styles.triggerCount}>{count}</span>}
         </>
       }
@@ -153,7 +173,7 @@ export function RetailFilterPopover({
       anchorClassName={styles.filterAnchor}
       panelClassName={styles.panel}
       headingClassName={styles.heading}
-      initialFocusSelector="[data-editor-operator], [type=radio]:checked"
+      initialFocusSelector="[data-filter-focus]"
       floatingWidth={size?.intent === intent ? size.width : 440}
       returnFocusTo={intent?.trigger}
     >
@@ -165,6 +185,7 @@ export function RetailFilterPopover({
             labels={labels}
             validate={validate}
             onSubmit={(condition, known) => {
+              submittedFrom.current = intent;
               if (onSubmit(condition, intent, known)) close();
             }}
             close={close}
@@ -283,6 +304,7 @@ function ConditionEditor({
   onWidth: (width: number) => void;
 }) {
   const id = useId();
+  const composing = useRef(false);
   const [field, setField] = useState<FilterField>(
     intent.condition?.field ?? "trackingCode",
   );
@@ -342,13 +364,7 @@ function ConditionEditor({
   useLayoutEffect(() => {
     onWidth(wide);
   }, [onWidth, wide]);
-  const items = fieldOptions.filter(
-    (option) =>
-      (option === field && !fieldSearch) ||
-      `${filterFields[option].label} ${filterGroups[filterFields[option].group]}`
-        .toLocaleLowerCase("vi")
-        .includes(fieldSearch.trim().toLocaleLowerCase("vi")),
-  );
+  const items = matchingFields(fieldSearch);
   function update(patch: Partial<typeof draft>) {
     setDraft((previous) => ({ ...previous, ...patch }));
   }
@@ -409,6 +425,7 @@ function ConditionEditor({
       }
     >
       <TextInput
+        data-filter-focus={key === "first" || undefined}
         {...description(key)}
         onBlur={isDateField(field) ? undefined : leave(key)}
         aria-label={label}
@@ -473,9 +490,10 @@ function ConditionEditor({
     if (field === "logisticsStage")
       return (
         <div className={styles.optionList}>
-          {Object.values(LogisticsStage).map((stage) => (
+          {Object.values(LogisticsStage).map((stage, index) => (
             <Checkbox
               key={stage}
+              data-filter-focus={index === 0 || undefined}
               appearance="accent"
               checked={draft.selected.includes(stage)}
               onChange={(event) =>
@@ -516,6 +534,7 @@ function ConditionEditor({
               <input
                 name={`${id}-linkage`}
                 type="radio"
+                data-filter-focus={value === draft.first || undefined}
                 aria-label={label}
                 checked={value === draft.first}
                 onChange={() => update({ first: value })}
@@ -544,6 +563,7 @@ function ConditionEditor({
                   key={value}
                   variant="secondary"
                   aria-pressed={value === preset}
+                  data-filter-focus={value === preset || undefined}
                   className={styles.preset}
                   onClick={() => update({ first: value })}
                 >
@@ -663,6 +683,7 @@ function ConditionEditor({
         return (
           <>
             <Textarea
+              data-filter-focus
               readOnly
               aria-label="Danh sách mã vận đơn"
               value={JSON.stringify(preservedBatch.value)}
@@ -687,6 +708,7 @@ function ConditionEditor({
       return (
         <>
           <Textarea
+            data-filter-focus
             {...description("first")}
             onBlur={leave("first")}
             aria-label="Danh sách mã vận đơn"
@@ -730,8 +752,35 @@ function ConditionEditor({
       <form
         className={styles.editorForm}
         aria-describedby={issue?.target === "form" ? `${id}-error` : undefined}
+        onKeyDownCapture={(event) => {
+          if (event.key !== "Escape") return;
+          if (event.nativeEvent.isComposing || composing.current) {
+            event.stopPropagation();
+            return;
+          }
+          // A closed Base UI combobox consumes Escape to clear its selection.
+          // This field is required. Dismiss only the topmost Retail layer.
+          if (
+            fieldOpen ||
+            (event.target instanceof HTMLInputElement &&
+              event.target.role === "combobox")
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!fieldOpen) return close();
+            setFieldOpen(false);
+            setFieldSearch("");
+          }
+        }}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={() => {
+          composing.current = false;
+        }}
         onSubmit={(event) => {
           event.preventDefault();
+          if (composing.current) return;
           setSubmitted(true);
           if (condition && !validate(condition, intent))
             onSubmit(condition, known);
@@ -760,7 +809,11 @@ function ConditionEditor({
                   if (!open) setFieldSearch("");
                 }}
                 onChange={selectField}
-                status={{ kind: "ready" }}
+                status={
+                  items.length
+                    ? { kind: "ready" }
+                    : { kind: "empty", message: "Không tìm thấy trường lọc." }
+                }
                 datasetKey={fieldSearch}
                 clearable={false}
                 portalContainer={portal}
@@ -796,6 +849,7 @@ function ConditionEditor({
                 <label htmlFor={`${id}-operator`}>Điều kiện</label>
                 <Select
                   id={`${id}-operator`}
+                  data-filter-focus={present || undefined}
                   data-editor-operator
                   value={operator}
                   onChange={(event) => {

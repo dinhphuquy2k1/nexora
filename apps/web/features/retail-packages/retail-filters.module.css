@@ -245,8 +245,13 @@
 .between > :last-child {
   min-width: 0;
 }
+.optionPager > nav {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
 .options {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
 }
 .customerViews {
@@ -294,6 +299,8 @@
 }
 .customerOption {
   display: flex;
+  min-width: 0;
+  overflow-wrap: anywhere;
   justify-content: space-between;
   gap: var(--space-2);
   align-items: center;
@@ -304,7 +311,6 @@
 }
 .customerOption small {
   color: var(--color-text-muted);
-  overflow-wrap: anywhere;
 }
 .optionChip,
 .chip,
@@ -339,6 +345,7 @@
   vertical-align: middle;
   margin-inline-end: var(--space-1);
 }
+.selectedCustomerRow > button,
 .chip button,
 .optionChip button {
   flex-shrink: 0;
@@ -384,15 +391,21 @@
 }
 .savedActions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   width: 100%;
   padding: var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
+.savedActions button,
+.modal button {
+  height: auto;
+  white-space: normal;
+}
 .savedActions button {
   justify-content: flex-start;
   text-align: start;
-  white-space: normal;
 }
 .savedRow > button:first-child {
   flex: 1;
@@ -408,6 +421,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.savedRow > button:focus-visible .savedName strong,
+.savedName small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .savedName small {
   color: var(--color-text-muted);
 }
@@ -417,6 +435,14 @@
   gap: var(--space-2);
   padding: var(--space-5) var(--space-4);
   text-align: center;
+}
+.modal form {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.modal[open] {
+  display: flex;
+  flex-direction: column;
 }
 .modal {
   width: min(448px, calc(100% - 24px));
@@ -432,15 +458,19 @@
   background: var(--color-surface-muted);
   overflow-wrap: anywhere;
 }
-.configPreview {
-  max-height: 10rem;
-  overflow: auto;
+.modal .editorBody > * {
+  flex-shrink: 0;
 }
 .mutationError {
   color: var(--color-status-error-text);
 }
 @media (max-width: 400px) {
+  .customerOption {
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  .choiceGrid[role="radiogroup"],
   .choiceGrid:has(.valueInput) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }

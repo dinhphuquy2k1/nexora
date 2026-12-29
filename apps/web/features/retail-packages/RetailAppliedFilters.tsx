@@ -3,7 +3,7 @@ import {
   retainedLabels,
   type CustomerLabels,
 } from "./filter-display.ts";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Overlay } from "@nexora/ui";
 import { Bookmark, Filter, Link2, Link2Off, Pencil, X } from "lucide-react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
@@ -405,11 +405,33 @@ export function RetailAppliedFilters({
   );
 }
 
+export function useFilterDialogFocus(open: boolean) {
+  // Capture before Overlay.showModal(). Removing a mounted native dialog
+  // can otherwise leave focus on the document instead of its opener.
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (open) {
+      opener.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    } else {
+      if (
+        opener.current?.isConnected &&
+        document.activeElement === document.body
+      )
+        opener.current.focus();
+      opener.current = null;
+    }
+  }, [open]);
+}
+
 export function RetailLinkageConfirmation({
   controls,
 }: {
   controls: Controls;
 }) {
+  useFilterDialogFocus(Boolean(controls.confirmation));
   if (!controls.confirmation) return null;
   return (
     <Overlay

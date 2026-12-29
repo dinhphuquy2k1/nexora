@@ -1,4 +1,5 @@
 import test from "node:test";
+import { matchingFields } from "../features/retail-packages/filter-field-search.ts";
 import { URLSearchParams } from "node:url";
 import {
   customerLabels,
@@ -218,4 +219,33 @@ test("M07.2–4 draft labels are minimal, independent and retained by the union 
   assert.deepEqual([...retainedLabels([other], known).keys()], [a]);
   assert.equal(retainedLabels([], known).size, 0);
   assert.equal(retainedLabels([{ ...first, value: [b] }], draft).size, 0);
+});
+test("S01–S04 field search folds Vietnamese independently within labels and groups", () => {
+  for (const q of [
+    "ma van don",
+    "MÃ VẬN ĐƠN",
+    " Mã   vận\tđơn ".normalize("NFD"),
+  ])
+    assert.deepEqual(matchingFields(q), ["trackingCode"]);
+  assert.equal(filterFields.trackingCode.label, "Mã vận đơn");
+  for (const q of ["don gia", "ĐƠN GIÁ"])
+    assert.deepEqual(matchingFields(q), ["freightUnitPrice"]);
+  assert.deepEqual(matchingFields("dong bo"), ["lastSyncedAt"]);
+  const keys = Object.keys(filterFields);
+  assert.equal(keys.length, 13);
+  assert.deepEqual(matchingFields(" \t"), keys);
+  for (const [q, group, size] of [
+    ["thoi gian", "time", 6],
+    ["khach hang", "customer", 2],
+    ["chi phi", "cost", 2],
+  ]) {
+    const result = matchingFields(q);
+    assert.equal(result.length, size);
+    assert.deepEqual(
+      result,
+      keys.filter((key) => filterFields[key].group === group),
+    );
+  }
+  for (const q of ["xxx", "trackingCode", "đơn thông"])
+    assert.deepEqual(matchingFields(q), []);
 });

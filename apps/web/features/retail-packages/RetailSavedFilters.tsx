@@ -20,6 +20,7 @@ import {
   savedFilterError,
   type SavedFilter,
 } from "./saved-filter-api.ts";
+import { useFilterDialogFocus } from "./RetailAppliedFilters.tsx";
 import styles from "./retail-filters.module.css";
 
 export type SavedIntent =
@@ -27,6 +28,7 @@ export type SavedIntent =
   | {
       kind: "copy";
       sourceId: string;
+      sourceName: string;
       configuration: SavedConfiguration;
       name: string;
     }
@@ -44,6 +46,7 @@ type SavedPage = Awaited<ReturnType<typeof savedFilterApi.list>>;
 export function RetailSavedFilters({
   configuration,
   active,
+  dirty,
   onApply,
   onSaved,
   onRemoved,
@@ -53,6 +56,7 @@ export function RetailSavedFilters({
 }: {
   configuration: SavedConfiguration;
   active: SavedFilter | null;
+  dirty: boolean;
   onApply: (record: SavedFilter) => boolean;
   onSaved: (record: SavedFilter, kind: SavedIntent["kind"]) => void;
   onRemoved: (id: string) => void;
@@ -60,9 +64,13 @@ export function RetailSavedFilters({
   setIntent: (intent: SavedIntent | null) => void;
   onDisclosure?: (open: boolean) => void;
 }) {
+  useFilterDialogFocus(Boolean(intent));
+  const search = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
+  // A retry must keep the failed page and its already merged prefix.
+  const [attempt, setAttempt] = useState(0);
   const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState<{
     version: number;
@@ -117,7 +125,7 @@ export function RetailSavedFilters({
       },
     );
     return () => controller.abort();
-  }, [open, page, version]);
+  }, [open, page, version, attempt]);
   useEffect(() => () => details.current?.abort(), []);
   function toggle(next: boolean) {
     setOpen(next);
@@ -142,6 +150,8 @@ export function RetailSavedFilters({
     const controller = new AbortController();
     details.current = controller;
     const epoch = getCurrentSessionEpoch();
+    // The initiating button becomes disabled while Detail is in flight.
+    search.current?.focus({ preventScroll: true });
     setLoadingId(record.id);
     setActionError("");
     try {
@@ -159,6 +169,7 @@ export function RetailSavedFilters({
         setIntent({
           kind: "copy",
           sourceId: saved.id,
+          sourceName: saved.name,
           name: `${[...saved.name].slice(0, 88).join("")} (bản sao)`,
           configuration: saved.configuration,
         });
@@ -173,7 +184,11 @@ export function RetailSavedFilters({
       if (!controller.signal.aborted && epoch === getCurrentSessionEpoch())
         setActionError(savedFilterError(error));
     } finally {
-      if (details.current === controller) {
+      if (
+        details.current === controller &&
+        !controller.signal.aborted &&
+        epoch === getCurrentSessionEpoch()
+      ) {
         details.current = null;
         setLoadingId(null);
       }
@@ -189,6 +204,8 @@ export function RetailSavedFilters({
     current?.records.filter(({ name }) =>
       name.toLocaleLowerCase("vi").includes(q.trim().toLocaleLowerCase("vi")),
     ) ?? [];
+  if (actionsId && !records.some((record) => record.id === actionsId))
+    setActionsId(null);
   const canSave = Boolean(
     configuration.q ||
       configuration.quickFilter ||
@@ -229,6 +246,7 @@ export function RetailSavedFilters({
           <>
             <div className={styles.savedSearch}>
               <SearchInput
+                ref={search}
                 type="search"
                 value={q}
                 onChange={(event) => setQ(event.target.value)}
@@ -236,23 +254,38 @@ export function RetailSavedFilters({
                 aria-label="Tìm trong bộ lọc đã tải"
                 placeholder="Tìm bộ lọc theo tên…"
               />
-              {q && <p className={styles.hint}>Tìm trong các bộ lọc đã tải.</p>}
-            </div>
-            <div className={styles.savedList} aria-busy={loading}>
+              <p className={styles.hint}>Tìm trong các bộ lọc đã tải.</p>
               {actionError && (
                 <p className={styles.error} role="alert">
                   {actionError}
                 </p>
               )}
-              {error && (
-                <div className={styles.listFeedback} role="alert">
-                  <strong>Không tải được bộ lọc đã lưu</strong>
-                  <p>{error}</p>
-                  <Button variant="secondary" onClick={reload}>
-                    Thử lại
-                  </Button>
-                </div>
+              {loadingId && (
+                <p className={styles.hint} role="status">
+                  Đang tải bộ lọc đã chọn…
+                </p>
               )}
+            </div>
+            <div
+              className={styles.savedList}
+              aria-busy={loading || !!loadingId}
+              onKeyDown={(event) => {
+                if (
+                  event.key !== "Escape" ||
+                  !actionsId ||
+                  event.nativeEvent.isComposing
+                )
+                  return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget
+                  .querySelector<HTMLButtonElement>(
+                    'button[aria-expanded="true"]',
+                  )
+                  ?.focus();
+                setActionsId(null);
+              }}
+            >
               {records.map((record) => (
                 <div key={record.id} className={styles.savedRow}>
                   <Button
@@ -262,19 +295,32 @@ export function RetailSavedFilters({
                       void detail(record, close, "apply");
                     }}
                     aria-label={`Áp dụng ${record.name}`}
+                    aria-describedby={`saved-summary-${record.id}`}
                   >
                     <span className={styles.savedName}>
                       <strong>{record.name}</strong>
-                      <small>
-                        {record.configuration.filters?.length ?? 0} điều kiện ·
-                        v{record.revision}{" "}
-                        {record.id === active?.id && "· Đang áp dụng"}
+                      <small id={`saved-summary-${record.id}`}>
+                        {record.configuration.filters?.length ?? 0} điều kiện
+                        nâng cao
+                        {record.configuration.q && " · Có từ khóa"}
+                        {record.configuration.quickFilter === "linked" &&
+                          " · Đã liên kết"}
+                        {record.configuration.quickFilter === "unlinked" &&
+                          " · Chưa liên kết"}
+                        {" · v"}
+                        {record.revision}
+                        {record.id === active?.id &&
+                          (dirty
+                            ? " · Có thay đổi chưa lưu"
+                            : " · Đang áp dụng")}
                       </small>
                     </span>
                   </Button>
                   <Button
                     presentation="compact"
+                    disabled={loadingId !== null}
                     aria-label={`Thao tác cho bộ lọc ${record.name}`}
+                    aria-describedby={`saved-summary-${record.id}`}
                     aria-expanded={actionsId === record.id}
                     aria-controls={
                       actionsId === record.id
@@ -294,6 +340,7 @@ export function RetailSavedFilters({
                       role="group"
                       aria-label={`Thao tác ${record.name}`}
                     >
+                      <strong>{record.name}</strong>
                       <Button
                         variant="ghost"
                         disabled={loadingId !== null}
@@ -344,20 +391,35 @@ export function RetailSavedFilters({
                   )}
                 </div>
               ))}
+              {error && (
+                <div className={styles.listFeedback} role="alert">
+                  <strong>
+                    {page === 1
+                      ? "Không tải được bộ lọc đã lưu"
+                      : "Không tải thêm được bộ lọc"}
+                  </strong>
+                  <p>{error}</p>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      search.current?.focus({ preventScroll: true });
+                      setFailed(undefined);
+                      setAttempt((previous) => previous + 1);
+                    }}
+                  >
+                    Thử lại
+                  </Button>
+                </div>
+              )}
               {loading && (
                 <p className={styles.listFeedback} role="status">
-                  Đang tải bộ lọc…
-                </p>
-              )}
-              {loadingId && (
-                <p className={styles.hint} role="status">
-                  Đang tải bộ lọc đã chọn…
+                  {page === 1 ? "Đang tải bộ lọc…" : "Đang tải thêm bộ lọc…"}
                 </p>
               )}
               {!error && !loading && records.length === 0 && (
-                <p className={styles.listFeedback}>
-                  {q
-                    ? "Không tìm thấy bộ lọc phù hợp."
+                <p className={styles.listFeedback} role="status">
+                  {current?.records.length && q.trim()
+                    ? "Không tìm thấy tên phù hợp trong các bộ lọc đã tải."
                     : "Chưa có bộ lọc đã lưu."}
                 </p>
               )}
@@ -367,7 +429,10 @@ export function RetailSavedFilters({
                   <Button
                     variant="secondary"
                     disabled={loading}
-                    onClick={() => setPage(current.page + 1)}
+                    onClick={() => {
+                      search.current?.focus({ preventScroll: true });
+                      setPage(current.page + 1);
+                    }}
                   >
                     Tải thêm bộ lọc
                   </Button>
@@ -376,7 +441,7 @@ export function RetailSavedFilters({
             <footer className={styles.footer}>
               <Button
                 variant="navy"
-                disabled={!canSave}
+                disabled={!canSave || loadingId !== null}
                 onClick={() => {
                   setIntent({ kind: "create", configuration });
                   close();
@@ -467,7 +532,7 @@ function RecordPreview({ record }: { record: SavedFilter }) {
 
 const titles = {
   create: "Lưu bộ lọc mới",
-  copy: "Lưu bộ lọc mới",
+  copy: "Tạo bản sao bộ lọc",
   rename: "Đổi tên bộ lọc",
   update: "Cập nhật bộ lọc đã lưu",
   delete: "Xóa bộ lọc đã lưu",
@@ -519,6 +584,11 @@ function SavedDialog({
     return () => lifetime.abort();
   }, []);
   const deleting = intent.kind === "delete";
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The scrollable preview can be the first native tab stop after showModal.
+    if (deleting) cancel.current?.focus();
+  }, [deleting]);
   const title = titles[intent.kind];
   const trimmed = name.trim();
   const invalidName =
@@ -607,7 +677,13 @@ function SavedDialog({
   const canCopy =
     intent.kind === "update" &&
     (failure?.conflict || (latest && !failure?.reconcile));
-  let submitLabel = deleting ? "Xóa bộ lọc" : "Lưu bộ lọc";
+  let submitLabel = {
+    delete: "Xóa bộ lọc",
+    update: "Cập nhật bộ lọc",
+    rename: "Đổi tên",
+    copy: "Tạo bản sao",
+    create: "Lưu bộ lọc",
+  }[intent.kind];
   if (latest)
     submitLabel = deleting
       ? "Xác nhận xóa phiên bản này"
@@ -622,6 +698,7 @@ function SavedDialog({
       }}
     >
       <form
+        aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
           if (!blocked) void execute(save, true);
@@ -631,6 +708,12 @@ function SavedDialog({
           <strong>{title}</strong>
         </header>
         <div className={styles.editorBody}>
+          {intent.kind === "copy" && <p>Bản sao của “{intent.sourceName}”</p>}
+          {record && !deleting && (
+            <p>
+              Bộ lọc “{record.name}” · v{record.revision}
+            </p>
+          )}
           {deleting ? (
             <p>Xóa bộ lọc “{record?.name}”?</p>
           ) : (
@@ -646,10 +729,10 @@ function SavedDialog({
                 />
               </label>
               <p className={styles.hint}>{[...trimmed].length}/100 ký tự</p>
-              {intent.kind !== "rename" && (
-                <ConfigurationPreview configuration={configuration} />
-              )}
             </>
+          )}
+          {(!latest || intent.kind === "update") && (
+            <ConfigurationPreview configuration={configuration} />
           )}
           {latest && !failure?.reconcile && (
             <>
@@ -756,7 +839,12 @@ function SavedDialog({
           )}
         </div>
         <footer className={styles.footer}>
-          <Button variant="secondary" disabled={busy} onClick={close}>
+          <Button
+            variant="secondary"
+            ref={cancel}
+            disabled={busy}
+            onClick={close}
+          >
             Hủy
           </Button>
           <Button variant="navy" type="submit" disabled={blocked}>

@@ -232,6 +232,7 @@ export function FilterCustomerOptions({
       </div>
       {!onlySelected && (
         <SearchInput
+          data-filter-focus
           leadingIcon={<Search />}
           placeholder="Tìm tên, mã, số điện thoại…"
           aria-label="Tìm khách hàng"

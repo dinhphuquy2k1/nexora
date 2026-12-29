@@ -1073,6 +1073,7 @@ export function RetailPackageListPage({
                   key={currentEpoch}
                   configuration={filters.configuration}
                   active={filters.activeSaved}
+                  dirty={filters.dirty}
                   onApply={filters.onApply}
                   onSaved={filters.onSaved}
                   onRemoved={filters.onRemoved}

@@ -64,7 +64,8 @@ assignmentDetails[0]!.customer = null;
 assignmentDetails[1]!.customerId = "00000000-0000-4000-8000-000000000125";
 assignmentDetails[1]!.customer =
   ASSIGNMENT_CUSTOMERS["00000000-0000-4000-8000-000000000125"];
-let failure: boolean | "transport" | "denied" | "malformed" = false;
+let failure: boolean | "transport" | "denied" | "malformed" | "timeout" | 503 =
+  false;
 let nextAssignmentOutcome = "ok";
 let nextGetOutcome = "ok";
 let holdAssignment = false;
@@ -192,7 +193,9 @@ Object.assign(window, {
     replaceCount: (count: number) => {
       population.splice(0, population.length, ...reviewDetails.slice(0, count));
     },
-    fail: (value: boolean | "transport" | "denied" | "malformed") => {
+    fail: (
+      value: boolean | "transport" | "denied" | "malformed" | "timeout" | 503,
+    ) => {
       failure = value;
     },
     hold: () => {
@@ -284,6 +287,9 @@ const api = {
           ?.customerId,
       });
     if (held) await new Promise<void>((resolve) => releases.add(resolve));
+    if (failure === "timeout")
+      throw new DOMException("Synthetic timeout", "TimeoutError");
+    if (failure === 503) throw new ShipmentApiError(503, {});
     if (failure === "transport") throw new TypeError("CONTROLLED_TRANSPORT");
     if (failure === "denied")
       throw new ShipmentApiError(403, { code: "FORBIDDEN" });
