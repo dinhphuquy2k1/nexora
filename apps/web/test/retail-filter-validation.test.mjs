@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {
+  createEditorDraft,
+  changeDraftOperator,
+} from "../features/retail-packages/filter-editor-draft.ts";
 import { chipLabel } from "../features/retail-packages/filter-display.ts";
 import { TextEncoder } from "node:util";
 import { ShipmentSearchOperators } from "@nexora/shared/shipment";
@@ -45,6 +49,11 @@ test("VLD01 SDK shapes for all 13 fields and 98 allowed pairs", () => {
   for (const [field, ops] of Object.entries(ShipmentSearchOperators)) {
     for (const op of ops) {
       const c = ok(field, op, ...sample(field, op));
+      const restored = createEditorDraft(c);
+      assert.equal(restored.field, field);
+      assert.equal(restored.operator, op);
+      const { first, last, selected, currency } = restored.draft;
+      assert.deepEqual(ok(field, op, first, last, selected, currency), c);
       n++;
       assert.equal(c.field, field);
       assert.equal(c.operator, op);
@@ -558,4 +567,50 @@ test("D5.4 repeated projections preserve frozen operands, clock and label Map en
   assert.deepEqual([...labels], [[person.id, person]]);
   assert.equal(labels.get(person.id), person);
   assert.equal(clock.toISOString(), "2026-12-31T16:59:59.000Z");
+});
+
+test("A5.1–3 editor defaults, preset boundaries and hidden range operands", () => {
+  const defaults = {
+    trackingCode: "contains",
+    productName: "contains",
+    customerId: "in",
+    logisticsStage: "in",
+    hasCustomer: "eq",
+    weightKg: "gte",
+    freightUnitPrice: "between",
+  };
+  for (const field of Object.keys(ShipmentSearchOperators)) {
+    const state = createEditorDraft(field);
+    assert.equal(state.operator, defaults[field] ?? "preset");
+    if (!(field in defaults)) assert.equal(state.draft.first, "last7Days");
+  }
+  assert.equal(createEditorDraft().field, "trackingCode");
+  assert.equal(createEditorDraft("hasCustomer").draft.first, "false");
+  const date = createEditorDraft("lastSyncedAt");
+  const custom = changeDraftOperator(date, "between");
+  assert.equal(custom.draft.first, "");
+  assert.deepEqual(
+    changeDraftOperator(changeDraftOperator(custom, "isMissing"), "preset"),
+    date,
+  );
+  const range = createEditorDraft({
+    field: "freightUnitPrice",
+    operator: "between",
+    value: { min: "1.00", max: "2.50", currency: "EUR", unit: "kg" },
+  });
+  Object.freeze(range.draft);
+  const single = changeDraftOperator(Object.freeze(range), "gte");
+  const { first, last, selected, currency } = single.draft;
+  assert.deepEqual(
+    ok(single.field, single.operator, first, last, selected, currency).value,
+    { amount: "1.00", currency: "EUR", unit: "kg" },
+  );
+  assert.deepEqual(changeDraftOperator(single, "between"), range);
+  const cleared = changeDraftOperator(range, "isPresent");
+  assert.deepEqual(cleared.draft, {
+    first: "",
+    last: "",
+    selected: [],
+    currency: "VND",
+  });
 });

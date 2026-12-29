@@ -32,6 +32,10 @@ import {
 } from "@nexora/shared/shipment";
 import { FilterPopoverShell } from "../../components/filter-popover/FilterPopoverShell.tsx";
 import { type CustomerLabels } from "./filter-display.ts";
+import {
+  createEditorDraft,
+  changeDraftOperator,
+} from "./filter-editor-draft.ts";
 import { matchingFields } from "./filter-field-search.ts";
 import { FilterCustomerOptions } from "./FilterCustomerOptions.tsx";
 import {
@@ -74,44 +78,6 @@ const fieldIcons = {
   time: CalendarDays,
   cost: Scale,
 } satisfies Record<FilterGroup, typeof Package>;
-function defaultOperator(field: FilterField): FilterOperator {
-  if (isDateField(field)) return "preset";
-  if (field === "weightKg") return "gte";
-  if (field === "freightUnitPrice") return "between";
-  return getOperators(field)[0];
-}
-function draftValue(
-  condition: FilterCondition | undefined,
-  field: FilterField,
-  operator: FilterOperator,
-) {
-  const raw = condition && "value" in condition ? condition.value : undefined;
-  let first = isDateField(field) && operator === "preset" ? "last7Days" : "";
-  if (field === "hasCustomer") first = "false";
-  let last = "";
-  let selected: string[] = [];
-  let currency = "VND";
-  if (typeof raw === "string")
-    first =
-      isDateField(field) && operator !== "preset" ? displayDate(raw) : raw;
-  else if (typeof raw === "boolean") first = String(raw);
-  else if (Array.isArray(raw)) {
-    if (field === "trackingCode") first = raw.join("\n");
-    else if (field === "customerId")
-      selected = [...new Set(raw.map((id) => id.toLowerCase()))];
-    else if (isSet(operator)) selected = raw;
-    else {
-      first = isDateField(field) ? displayDate(raw[0] ?? "") : (raw[0] ?? "");
-      last = isDateField(field) ? displayDate(raw[1] ?? "") : (raw[1] ?? "");
-    }
-  } else if (raw) {
-    currency = raw.currency;
-    first = "amount" in raw ? raw.amount : raw.min;
-    last = "max" in raw ? raw.max : "";
-  }
-  return { first, last, selected, currency };
-}
-
 export function RetailFilterPopover({
   intent,
   labels = new Map(),
@@ -306,16 +272,10 @@ function ConditionEditor({
 }) {
   const id = useId();
   const composing = useRef(false);
-  const [field, setField] = useState<FilterField>(
-    intent.condition?.field ?? "trackingCode",
-  );
-  const [operator, setOperator] = useState<FilterOperator>(
-    intent.condition?.operator ?? defaultOperator(field),
+  const [{ field, operator, draft }, setEditorDraft] = useState(() =>
+    createEditorDraft(intent.condition),
   );
   const [known, setKnown] = useState(labels);
-  const [draft, setDraft] = useState(() =>
-    draftValue(intent.condition, field, operator),
-  );
   const [touched, setTouched] = useState<IssueTarget[]>([]);
   const [submitted, setSubmitted] = useState(false);
   function clearFeedback() {
@@ -376,29 +336,20 @@ function ConditionEditor({
   }, [onWidth, wide]);
   const items = matchingFields(fieldSearch);
   function update(patch: Partial<typeof draft>) {
-    setDraft((previous) => ({ ...previous, ...patch }));
+    setEditorDraft((previous) => ({
+      ...previous,
+      draft: { ...previous.draft, ...patch },
+    }));
   }
   function changeOperator(next: FilterOperator) {
-    const previous = operator;
-    setOperator(next);
-    if (
-      isPresence(next) ||
-      isPresence(previous) ||
-      (isDateField(field) && (previous === "preset" || next === "preset"))
-    )
-      setDraft(draftValue(undefined, field, next));
-    if (field === "trackingCode" && isSet(previous) && !isSet(next))
-      update({ first: "" });
+    setEditorDraft((previous) => changeDraftOperator(previous, next));
     clearFeedback();
   }
   function selectField(next: FilterField | null) {
     if (next && next !== field) {
       setReplaceBatch(true);
       setKnown(labels);
-      setField(next);
-      const nextOperator = defaultOperator(next);
-      setOperator(nextOperator);
-      setDraft(draftValue(undefined, next, nextOperator));
+      setEditorDraft(createEditorDraft(next));
       clearFeedback();
     }
   }
