@@ -9,10 +9,27 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-29-wp4-v6
-Reviewed baseline: fc897c816c9f98f113e11be58f2f7c0f48eef3ca
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-29-wp4-v6.md
-Design SHA-256: 2148e2823cd6cf10406d2b2a6c5f79e8d054aa27e715f81b69aba0174656f495
+Plan revision: rev-2026-12-29-wp4-v7
+Reviewed baseline: c399c69a1544e320a97b3e9c215b7ff310e13ef3
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-29-wp4-v7.md
+Design SHA-256: 45d2bdbe6efe481d7d2708d695405a5f43054be2e60cc83871cf2456988eba6f
+
+### Round 5 pre-code review
+
+The [v7 inspection, transition table, reuse matrix and rollback plan](../design-reviews/NEXORA-100-rev-2026-12-29-wp4-v7.md)
+starts at c399c69 with F13–18 integrated. Baseline native checks passed.
+Today Page → Applied hook and views, Editor → local setters, Saved → embedded
+dialog and Applied focus. Keep one page instance and move only the owners below.
+Retain UI state, feedback, focus, request keys and guards. Roll back each move
+with its wiring and module-specific tests in reverse dependency order.
+
+| Risk                | Symbol and decision                                                                                       | Checks        |
+| ------------------- | --------------------------------------------------------------------------------------------------------- | ------------- |
+| Draft drift         | ConditionEditor → filter-editor-draft.ts for initial and next values only                                 | A5, G01/05    |
+| Session bleed       | Page → useRetailFilters.ts, Applied uses its type, update pagination VM                                   | B5, G02–04/10 |
+| Write replay        | Saved → RetailSavedFilterDialog.tsx owns SavedDialog, previews and intent type, keep key and List outside | C5, G06/12    |
+| Wrong normalization | Reuse existing filter-values, identity, display, validation, contradiction and query owners               | D5            |
+| Stale reads         | Retain shell, dismissal, picker, API and Shipment read owners and their independent guards                | E5, G07–11    |
 
 ### Round 4 pre-code review
 
@@ -114,6 +131,9 @@ scope. Assignment and Sharing retain their settled-read authorization gates.
 Documentation Impact: REQUIRED
 
 ### Changed facts
+
+Round 5 separates draft transitions, applied orchestration and dialog recovery.
+Record actual feature ownership in Frontend and coverage in Testing.
 
 Round 4 scopes initial focus and folded field search to Retail, reflows
 Customer and saved controls, and separates failed page retry from reload.
