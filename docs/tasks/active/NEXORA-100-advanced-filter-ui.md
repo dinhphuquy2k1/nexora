@@ -9,10 +9,28 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-28-wp4-v5
-Reviewed baseline: f4d7b34b3c66d5fb6c6022fa78eaf4d94335a790
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-28-wp4-v5.md
-Design SHA-256: 3780833d4b02a430c441d12961c0871749fc51f3e7aef72fd5533f7565a2f326
+Plan revision: rev-2026-12-29-wp4-v6
+Reviewed baseline: fc897c816c9f98f113e11be58f2f7c0f48eef3ca
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-29-wp4-v6.md
+Design SHA-256: 2148e2823cd6cf10406d2b2a6c5f79e8d054aa27e715f81b69aba0174656f495
+
+### Round 4 pre-code review
+
+The [v6 inspection and reuse matrix](../design-reviews/NEXORA-100-rev-2026-12-29-wp4-v6.md)
+binds this round to fc897c8. Round 3 is present. Keep M07–12 and E01–06
+as regression gates for Customer labels, page selection, chip positions,
+batch literals, dates and exact decimals. Retain shell and Overlay ownership,
+local draft and applied state, shared transport and recovery. Avoid global
+focus or CSS changes. Revert local behavior with its tests if it regresses.
+
+| Finding | File and planned behavior                                                                                       | Tests  | Visual      |
+| ------- | --------------------------------------------------------------------------------------------------------------- | ------ | ----------- |
+| F13     | RetailFilterPopover, FilterCustomerOptions, Pager runner. Native initial focus, keyboard and dismissal          | K01–06 | V02–14      |
+| F14     | RetailFilterPopover and filter-field-search.ts. Local folded matching                                           | S01–05 | V09         |
+| F15     | Retail editor, options, applied and saved controls and retail-filters CSS. Compare with ZIP and preserve tokens | P01–06 | V01–20      |
+| F16     | Retail filter CSS and toolbar only on measured overflow. Reflow, hits and scroll                                | R01–06 | V01–20      |
+| F17     | RetailSavedFilters, RetailPackageListPage and local CSS. ID disclosure, metadata and safe modal intent          | U01–06 | V16–18      |
+| F18     | RetailSavedFilters and feedback consumers. Page retry and independent busy/error states                         | L01–07 | V10, V15–20 |
 
 ### Round 3 pre-code review
 
