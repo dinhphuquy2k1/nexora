@@ -11,7 +11,7 @@ import {
   setLinkage,
 } from "./query.ts";
 import type { FilterEditorIntent } from "./RetailFilterPopover.tsx";
-import type { SavedIntent } from "./RetailSavedFilters.tsx";
+import type { SavedIntent } from "./RetailSavedFilterDialog.tsx";
 import type { SavedFilter } from "./saved-filter-api.ts";
 import type { RetailQuery } from "./types.ts";
 
