@@ -580,6 +580,10 @@ export async function verifyRetailSavedFilters({
     await mouse(action("Mở Trường lọc"));
     await until(options + ".length===13");
     await searchFields("don gia", 1);
+    await evaluate(combo + ".select()");
+    await key("Backspace");
+    await until(options + ".length===13");
+    await searchFields("don gia", 1);
     await key("ArrowDown");
     await until("!!" + combo + ".getAttribute('aria-activedescendant')");
     await key("Enter");
@@ -609,6 +613,29 @@ export async function verifyRetailSavedFilters({
     await focused(editorTrigger);
     assert.equal(await count(), n);
     assert.deepEqual(await evaluate("window.__preferences.calls"), []);
+    // Activation without pointer focus can remove the currently focused value.
+    await click("Bộ lọc");
+    await focused(control("Mã vận đơn"));
+    await evaluate(action("Mở Trường lọc") + ".click()");
+    await until(options + ".length===13");
+    await evaluate(
+      "[..." +
+        options +
+        "].find(o=>o.textContent.endsWith('Ngày đồng bộ gần nhất')).click()",
+    );
+    await until(options + ".length===0");
+    await paint();
+    assert.ok(
+      await evaluate(
+        "document.activeElement===" +
+          combo +
+          "||document.activeElement===" +
+          target,
+      ),
+    );
+    await key("Escape");
+    await focused(editorTrigger);
+    assert.equal(await count(), n);
   }
   const resize = async (width, height) => {
     await send("Emulation.setDeviceMetricsOverride", {

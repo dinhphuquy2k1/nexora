@@ -67,6 +67,7 @@ export type FilterEditorIntent = {
   index?: number;
   trigger?: HTMLElement;
 };
+const focusSelector = "[data-filter-focus]";
 const fieldIcons = {
   package: Package,
   customer: Users,
@@ -173,7 +174,7 @@ export function RetailFilterPopover({
       anchorClassName={styles.filterAnchor}
       panelClassName={styles.panel}
       headingClassName={styles.heading}
-      initialFocusSelector="[data-filter-focus]"
+      initialFocusSelector={focusSelector}
       floatingWidth={size?.intent === intent ? size.width : 440}
       returnFocusTo={intent?.trigger}
     >
@@ -322,6 +323,15 @@ function ConditionEditor({
     setSubmitted(false);
   }
   const [fieldOpen, setFieldOpen] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const previousField = useRef(field);
+  useLayoutEffect(() => {
+    if (fieldOpen || previousField.current === field) return;
+    previousField.current = field;
+    // A selection may unmount the old value without focusing the combobox.
+    if (document.activeElement === document.body)
+      form.current?.querySelector<HTMLElement>(focusSelector)?.focus();
+  }, [field, fieldOpen]);
   const [fieldSearch, setFieldSearch] = useState("");
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const [replaceBatch, setReplaceBatch] = useState(false);
@@ -750,6 +760,7 @@ function ConditionEditor({
   return (
     <>
       <form
+        ref={form}
         className={styles.editorForm}
         aria-describedby={issue?.target === "form" ? `${id}-error` : undefined}
         onKeyDownCapture={(event) => {
