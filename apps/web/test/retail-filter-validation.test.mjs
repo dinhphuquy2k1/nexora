@@ -515,3 +515,47 @@ test("M12.1–6 exact decimal spelling, cent intervals, units and identity", () 
     !("value" in ok("freightUnitPrice", "isMissing", "2", "4", [], "EUR")),
   );
 });
+
+test("D5.4 repeated projections preserve frozen operands, clock and label Map entries", () => {
+  const person = Object.freeze({
+    id: id(1),
+    name: "Mẫu",
+    code: "DEMO",
+    status: "ACTIVE",
+  });
+  const labels = new Map([[person.id, person]]);
+  const clock = new Date("2026-12-31T16:59:59.000Z");
+  const filters = Object.freeze([
+    Object.freeze({
+      field: "customerId",
+      operator: "in",
+      value: Object.freeze([person.id]),
+    }),
+    Object.freeze({
+      field: "lastSyncedAt",
+      operator: "preset",
+      value: "today",
+    }),
+    Object.freeze({
+      field: "lastSyncedAt",
+      operator: "after",
+      value: "2026-12-31",
+    }),
+  ]);
+  const query = Object.freeze({ ...initial, filters });
+  const inspect = () => ({
+    chips: filters.map((c) => chipLabel(c, labels)),
+    warnings: detectContradictions(filters, clock),
+    preview: previewFilter(query, filters[0], {
+      index: 0,
+      condition: filters[0],
+    }),
+  });
+  const before = inspect();
+  assert.equal(before.preview.ok, true);
+  assert.equal(before.warnings.length, 1);
+  assert.deepEqual(inspect(), before);
+  assert.deepEqual([...labels], [[person.id, person]]);
+  assert.equal(labels.get(person.id), person);
+  assert.equal(clock.toISOString(), "2026-12-31T16:59:59.000Z");
+});

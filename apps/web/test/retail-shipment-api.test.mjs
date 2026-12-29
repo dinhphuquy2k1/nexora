@@ -724,3 +724,50 @@ test("refresh exposes monotonic intent revision before effect while preserving c
   assert.equal(h.render({ ...q, page: 2 }).data, undefined);
   h.unmount();
 });
+
+test("G07 only A2 can publish after A1 → B → A2, including epoch and API replacement", async () => {
+  for (const change of ["query", "epoch", "api"]) {
+    const requests = [];
+    const list = (query, signal) =>
+      new Promise((resolve, reject) =>
+        requests.push({ query, signal, resolve, reject }),
+      );
+    const api = { list };
+    const h = await hookHarness(api);
+    const first = {
+      status: "all",
+      search: "A",
+      page: 1,
+      pageSize: 10,
+      filters: [],
+    };
+    h.render(first);
+    h.render({ ...first, search: "B" });
+    if (change === "epoch") h.session(2);
+    const current = change === "api" ? { list } : api;
+    const render = () => h.render(first, true, current);
+    render();
+    assert.deepEqual(
+      requests.map((r) => r.query.q),
+      ["A", "B", "A"],
+    );
+    assert.deepEqual(
+      requests.map((r) => r.signal.aborted),
+      [true, true, false],
+    );
+    const fresh = { marker: "A2" };
+    requests[2].resolve(fresh);
+    await new Promise(setImmediate);
+    assert.equal(render().data, fresh);
+    requests[0].resolve({ marker: "A1" });
+    await new Promise(setImmediate);
+    assert.equal(render().data, fresh);
+    requests[1].reject(new Error("late B"));
+    await new Promise(setImmediate);
+    const final = render();
+    assert.equal(final.data, fresh);
+    assert.equal(final.status, "ready");
+    assert.equal(requests.length, 3);
+    h.unmount();
+  }
+});

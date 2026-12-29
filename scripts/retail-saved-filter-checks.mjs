@@ -336,6 +336,236 @@ export async function verifyRetailSavedFilters({
         clickCount: 1,
       });
   };
+  checks.step("RETAIL_A5_G01_G04");
+  {
+    const scope = { customerId: a.id, pageSize: 10, q: "FIXTURE" };
+    await start(
+      [],
+      "filters=obsolete&page=2&pageSize=10&search=FIXTURE&shipmentQ=scoped&customerId=" +
+        a.id,
+    );
+    const n = await count();
+    assert.deepEqual(await lastSearch(), { ...scope, page: 2 });
+    await click("Bộ lọc");
+    await type("Mã vận đơn", "ABC");
+    await selectOperator("in");
+    assert.equal(
+      await evaluate(editor + ".querySelector('textarea').value"),
+      "ABC",
+    );
+    await selectOperator("eq");
+    assert.equal(await evaluate(control("Mã vận đơn") + ".value"), "");
+    await field("Cân nặng");
+    await selectOperator("between");
+    await type("Giá trị từ", "-1");
+    await key("Tab");
+    await targeted("Giá trị từ");
+    await type("Giá trị đến", "-2");
+    await key("Tab");
+    await targeted("Giá trị đến");
+    await type("Giá trị đến", "20");
+    await targeted("Giá trị từ");
+    await type("Giá trị từ", "1");
+    await evaluate("window.__draftInput=" + control("Giá trị từ") + ";true");
+    await send("Input.insertText", { text: "0" });
+    await paint();
+    assert.ok(
+      await evaluate(
+        "document.activeElement===window.__draftInput&&window.__draftInput.selectionStart===2&&!" +
+          alert,
+      ),
+    );
+    await selectOperator("gte");
+    assert.equal(await evaluate(control("Giá trị") + ".value"), "10");
+    await click("Hủy");
+    assert.equal(await count(), n);
+    await click("Bộ lọc");
+    await field("Cân nặng");
+    await selectOperator("between");
+    await type("Giá trị từ", "10");
+    await type("Giá trị đến", "20");
+    await selectOperator("gte");
+    await oneSearch("Thêm điều kiện");
+    const expected = {
+      ...scope,
+      filters: [{ field: "weightKg", operator: "gte", value: "10" }],
+    };
+    assert.deepEqual(await lastSearch(), { ...expected, page: 1 });
+    const url = await evaluate("location.href");
+    assert.ok(!new URL(url).searchParams.has("filters"));
+    for (const [direction, page] of [
+      ["back", 2],
+      ["forward", 1],
+    ]) {
+      await evaluate("history." + direction + "();true");
+      await until(searches + ".at(-1).query.page===" + page + "&&" + ready);
+      assert.deepEqual(await lastSearch(), { ...expected, page });
+    }
+    assert.equal(await count(), n + 3);
+    assert.deepEqual(await written(), []);
+    await navigate(url);
+    await until(ready);
+    assert.deepEqual(await lastSearch(), { ...scope, page: 1 });
+  }
+  checks.step("RETAIL_B5_STALE_CONFIRMATION");
+  {
+    const filters = [{ field: "customerId", operator: "notIn", value: [a.id] }];
+    await start([row(8, "Scoped", { filters })]);
+    await apply("Scoped");
+    const n = await count();
+    await click("Chưa liên kết");
+    await until("!!" + modal);
+    await evaluate(
+      "history.pushState(null,'','?search=FIXTURE');dispatchEvent(new PopStateEvent('popstate'));true",
+    );
+    await until(searches + ".length===" + (n + 1) + "&&" + ready);
+    await evaluate(modal + ".querySelectorAll('footer button')[1].click()");
+    await closed();
+    await paint();
+    assert.equal(await count(), n + 1);
+    assert.deepEqual((await lastSearch()).filters, filters);
+    assert.equal((await lastSearch()).quickFilter, undefined);
+    assert.deepEqual(await written(), []);
+  }
+  checks.step("RETAIL_C5_DETAIL_LIFETIME");
+  {
+    await start([a, row(2, "Beta", { q: "FIXTURE0001" })]);
+    const n = await count();
+    await list("Alpha");
+    await faults("hold");
+    await click("Áp dụng Alpha");
+    await pending();
+    await key("Escape");
+    await list("Beta");
+    await faults("hold");
+    await click("Áp dụng Beta");
+    await until("window.__preferences.pending.length===2");
+    await release();
+    await paint();
+    assert.ok(await evaluate(action("Áp dụng Alpha") + ".disabled&&!" + modal));
+    assert.equal(await count(), n);
+    await release();
+    await until(searches + ".length===" + (n + 1) + "&&" + ready);
+    await active("Beta");
+    assert.equal((await lastSearch()).q, "FIXTURE0001");
+    assert.deepEqual(
+      await evaluate("window.__preferences.calls.map(c=>[c.method,c.id])"),
+      [
+        ["GET", ""],
+        ["GET", a.id],
+        ["GET", ""],
+        ["GET", b.id],
+      ],
+    );
+  }
+  checks.step("RETAIL_E5_BOUNDED_EDIT");
+  {
+    const filters = [
+      ...[100, 100, 79].map((length, i) => ({
+        field: "trackingCode",
+        operator: "in",
+        value: Array.from({ length }, (_, j) => i + "-" + j),
+      })),
+      ...Array.from({ length: 21 }, (_, i) => ({
+        field: "weightKg",
+        operator: "neq",
+        value: String(i),
+      })),
+    ];
+    await start([row(9, "Maximum", { filters })]);
+    await apply("Maximum");
+    const n = await count();
+    assert.deepEqual((await lastSearch()).filters, filters);
+    await click("+21 điều kiện");
+    await openChip(23);
+    await type("Giá trị", "25");
+    await selectOperator("between");
+    await type("Giá trị đến", "26");
+    await evaluate(editor + ".requestSubmit()");
+    assert.match(await evaluate(alert + ".textContent"), /300/);
+    assert.equal(await evaluate(control("Giá trị từ") + ".value"), "25");
+    await click("Hủy");
+    await paint();
+    await active("Maximum");
+    assert.equal(await count(), n);
+    assert.equal(await evaluate("window.__preferences.calls.length"), 2);
+    assert.deepEqual(await written(), []);
+  }
+  checks.step("RETAIL_E5_LIST_DETAIL");
+  {
+    await start([
+      a,
+      b,
+      ...Array.from({ length: 9 }, (_, i) => row(10 + i, "Page" + i)),
+    ]);
+    const n = await count();
+    await list("Alpha");
+    await faults("hold", "hold");
+    await click("Tải thêm bộ lọc");
+    await pending();
+    await click("Áp dụng Alpha");
+    await until("window.__preferences.pending.length===2");
+    await release();
+    await until("!!" + action("Áp dụng Page8"));
+    assert.ok(await evaluate(action("Áp dụng Page8") + ".disabled"));
+    await key("Escape");
+    await release();
+    await paint();
+    assert.equal(await count(), n);
+    assert.deepEqual(
+      await evaluate("window.__preferences.calls.map(c=>c.id||c.query.page)"),
+      ["1", "2", a.id],
+    );
+    assert.deepEqual(await written(), []);
+    for (const fault of ["timeout", 408, 503]) {
+      await start();
+      await edit("Alpha", "Xóa");
+      await faults(fault, 503);
+      await evaluate(submit + ".click()");
+      await error("Chưa xác định kết quả");
+      await click("Tải phiên bản hiện tại");
+      await error("Không thể hoàn tất");
+      assert.deepEqual(
+        (await written()).map((c) => [c.method, c.id]),
+        [["DELETE", a.id]],
+      );
+      await click("Hủy");
+    }
+  }
+  checks.step("RETAIL_B5_LABEL_ADMISSION");
+  {
+    await lookup();
+    await openCustomer();
+    await tick(1);
+    await oneSearch("Thêm điều kiện");
+    await openCustomer();
+    await selectOperator("notIn");
+    await tick(1);
+    await oneSearch("Thêm điều kiện");
+    const n = await count();
+    await openChip(1);
+    await selectOperator("in");
+    await evaluate(editor + ".requestSubmit()");
+    assert.match(await evaluate(alert + ".textContent"), /đã được áp dụng/);
+    await click("Hủy");
+    assert.equal(await count(), n);
+    for (const remaining of [1, 0]) {
+      await oneSearch(
+        await evaluate(chipButton(0, "Xóa") + ".getAttribute('aria-label')"),
+      );
+      const text = await evaluate(bar);
+      assert.equal(Boolean(text?.includes("DEMO001")), remaining === 1);
+    }
+    assert.equal(await evaluate("window.__lookup.calls.length"), 3);
+    assert.ok(
+      await evaluate(
+        "!JSON.stringify([" +
+          searches +
+          ",location.href,localStorage,sessionStorage]).includes('DEMO001')",
+      ),
+    );
+    assert.deepEqual(await written(), []);
+  }
   checks.step("RETAIL_K01_K06");
   await send("Emulation.setDeviceMetricsOverride", {
     width: 1440,
