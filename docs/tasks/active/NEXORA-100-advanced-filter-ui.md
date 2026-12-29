@@ -95,6 +95,10 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
+Round 3 separates applied and draft Customer labels. It adds typed set chips,
+tracking batch counts, independent date clear actions, and exact decimal
+guidance. Search, saved lifecycle and session boundaries remain authoritative.
+
 Round 2 adds typed editor issues and advisory applied-group warnings.
 
 The Retail feature owns the editor draft, applied memory criteria and saved
@@ -137,6 +141,42 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 2 Retail Chromium          | 06:23–06:27 UTC, rebuilt Retail fixture, verifyRetailBrowser fixtureOnly. UI01–UI06 including D02/D04 passed. Error and warning captures at 1440×900, 1280×800, 1024×768, 768×1024, 390×844 and 375×812, scale 1 and default zoom.                                                                                         | 2026-12-28 | PASS   |
 | Round 2 authenticated            | 06:26 UTC, Chromium 1440×900, production Web build, local Nest and disposable PostgreSQL 17.11. UI01, reversed range and repair, AND warning, remove/reset and saved preset edit. Eight Search calls including initial load, two Preference GETs, zero UI writes. Separate setup session seeded a preset and checked List. | 2026-12-28 | PASS   |
 | Round 2 lint                     | 06:26 UTC, pnpm lint including boundaries and pnpm test:lint (72/72).                                                                                                                                                                                                                                                      | 2026-12-28 | PASS   |
+| Round 3 baseline                 | PR #95 at f4d7b34, main bca816e. Confirmed Round 2 implementation, Shared build and 44/44 baseline. Reference hashes match v5. Plan 6e65ee9 precedes source and tests.                                                                                                                                                     | 2026-12-28 | PASS   |
+| Round 3 RED                      | Failed retained cross-page label, mixed UUID selection, set wording, batch counts, missing date clear and invalid /kg suffix assertions on the old controls.                                                                                                                                                               | 2026-12-28 | FAIL   |
+| Round 3 review RED               | Rejected page selection lost indeterminate. Repeated saved values inflated counts. Updating or removing a chip detached the focused button. A long applied interval widened the page at 390 px.                                                                                                                            | 2026-12-29 | FAIL   |
+| Round 3 native                   | Node 24.19.0 and pnpm 10.34.6, 49/49 under UTC and Asia/Ho_Chi_Minh. The 98 operator combinations are formatter and model checks.                                                                                                                                                                                          | 2026-12-29 | PASS   |
+| Round 3 Chromium                 | Mounted M07–M12 and E01–E06 including retained labels, held List responses, exact wire assertions, composite saved edits, stage reset, late Search and confirmation. M09 and E03 rerun after focus and overflow fixes.                                                                                                     | 2026-12-29 | PASS   |
+| Round 3 HTTP                     | Local production Web, Nest and disposable PostgreSQL 17.11. 12 successful Search responses including initial load, 1 empty Customer List, 2 Preference reads, 0 browser preference writes. A separate client seeded a preset.                                                                                              | 2026-12-29 | PASS   |
+| Round 3 independent review       | Read-only review against f4d7b34. Reproduced and resolved three P2s. Reviewer reran both native zones, 100 Customer and six tracking probes, M07–M09 and diff checks. No remaining P1–P3 reported.                                                                                                                         | 2026-12-29 | PASS   |
+
+### Round 3 verification and follow-up
+
+The [v5 plan](../design-reviews/NEXORA-100-rev-2026-12-28-wp4-v5.md)
+is bound at `6e65ee913eb07e9d2c5b576df387b30e8169ba40`. Source and tests
+are `1e1a66387cdaaaae39148d36ec1d54938a8d4c48`. The F09 formatter shares
+the existing canonical set keys in filters.ts. It never reparses historical
+tracking literals. Stateless action positions keep focus across replacement
+and deletion. The applied row can shrink and long amounts and ranges wrap.
+
+The first integrated run raced a debounced Customer response. The fixture
+now holds that response while testing row availability. D05 also failed
+under load when separate browser commands let the quick search timer run
+before the epoch switch. The test now schedules that switch in the same
+browser turn. Both cases passed on rerun. The Web suite initially observed
+the repeated-value RED test while it was being added and subsequently
+passed 558/558. Pager acceptance produced 18 captures. See PR #95 for
+the final build, quality and hosted checks against the published revision.
+
+Chromium 156.0.8078.79, Inter, synthetic data, 1440×900 and 390×844 at DPR 1.
+Compared isolated ZIP controls and the mounted Retail fixture for V02–V15
+and V19, with extra V13 invalid and V14 long decimal states. Also used
+720×450 at DPR 2 to simulate 200% reflow. The 390 px interval and expanded
+composite bar passed after the local CSS fix. The ZIP and application
+still differ in controls, spacing, status, pager, chip colors and validation
+copy. The prototype treats tabs and currencies differently. Keep the
+historical visual table below unchanged. V01 and V16–V18/V20 are smoke
+coverage only. Owner visual acceptance and NEXORA-099 remain open. No
+change to Saved lifecycle, API, schema, dependencies or WP5.
 
 ### Round 2 verification and follow-up
 

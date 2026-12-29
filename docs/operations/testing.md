@@ -2547,6 +2547,33 @@ directory with the existing viewport matrix. These fixture checks exercise
 the mounted editor. Report authenticated HTTP, PostgreSQL and visual
 acceptance separately.
 
+Round 3 uses the same four native files in both time zones and the same
+Retail browser phase. Run the rebuilt fixture through
+`verifyRetailBrowser` in `scripts/browser-login-smoke.mjs`. The fixture
+build alone does not exercise the editor. In the saved-filter checks:
+
+- M07–M08 use synthetic paginated Customer List responses, delayed successes
+  and errors, mixed UUID casing, a session switch, removal on the last page
+  and two rejected page selections at the limit. Hold the response until
+  checking that old rows are unavailable. Inspect the native indeterminate
+  property as well as the selected count.
+- M09 and E05 verify original indexes, keyboard inspection, hidden warnings
+  and the 24-condition boundary. Include repeated saved literals in the
+  native formatter tests. The 98 registry pairs are model cases.
+- M10–M12 check real textarea input, preserved codes, date clear focus,
+  a controlled Vietnam midnight, and exact price strings. E01 and E03 cover
+  linkage and composite saved data. E02 uses D02. E04 combines the stale
+  editor, late lookup and D05 Search cases. E06 covers keyboard and outside
+  dismissal, linked errors and console exceptions.
+- Count Search separately from Customer List and Preference List, Detail
+  and writes. Draft-only interactions issue zero Search or preference writes.
+  A changed valid query issues one Search. Count explicit saves separately.
+
+Compare the same synthetic states in the reference and application using
+Chromium with Inter at 1440×900 and 390×844, DPR 1. Record zoom or reflow
+checks separately. Keep reference differences, authenticated HTTP evidence
+and fixture results distinct.
+
 Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
 the signed Shipment and observation suites. The Shipment suite runs
 `node --test integration/shipment-integration.test.cjs` from `apps/api` with

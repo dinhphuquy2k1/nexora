@@ -877,6 +877,39 @@ in the status region without changing Search, the URL, saved state or
 selection. Duplicate, dirty and contradictory have distinct meanings even
 where they share canonical keys.
 
+#### Retail filter display and editing
+
+Retail keeps Customer labels in memory for the current workspace session.
+The editor starts with the applied labels and refreshes selected IDs from
+the current Customer List page. A result row can display its supplied phone.
+Only ID, name, code and status enter the draft label map. The picker uses
+the existing server search and five-row pages across both statuses. An
+aborted lookup or an old session cannot publish results or errors. Page
+selection uses normalized UUIDs and rejects an oversized union as a whole.
+The preview shows two people. Its remaining count opens the selected list,
+where an unknown saved ID can be inspected in full or removed.
+
+Only an accepted condition change publishes draft labels. Retail retains
+labels for the union of all applied Customer clauses and hides them on the
+first render of another session. Cancel, validation and pending confirmation
+cannot publish draft labels. Neither lookup nor display data changes the
+Search body, URL, preference configuration or dirty comparison.
+
+Applied chips use `filter-display.ts` for Customer, stage and tracking sets.
+Count distinct members with the same keys as identity without splitting
+stored literals. The edit and remove names include the condition position
+for sets. Open the editor to inspect the list. Scalar chips continue to
+use the existing summary. Saved previews keep their original formatter.
+
+The tracking textarea reports entered, distinct and discarded duplicate
+counts from the draft parser. Validation still checks every nonempty token.
+A saved code containing a separator stays literal until explicit replacement.
+Date text and calendar share a draft. Clearing one endpoint returns focus
+to that text input and leaves the other endpoint intact. Preset previews
+use Vietnam time on render and only the code travels over the wire.
+Decimal inputs preserve the typed string. Both freight bounds use one
+editable currency and show a suffix only for a valid code.
+
 #### Active saved filter and recovery
 
 An accepted Apply selects the latest Detail as the baseline. Only q, linkage
