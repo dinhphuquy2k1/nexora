@@ -193,9 +193,10 @@ function recover({
             }),
           }),
         };
+      if (name === "./useRetailFilters.ts")
+        return { useRetailFilters: () => ({ overlayOpen: false }) };
       if (name === "./RetailAppliedFilters.tsx")
         return {
-          useRetailFilters: () => ({ overlayOpen: false }),
           RetailAppliedFilters: () => null,
           RetailLinkageConfirmation: () => null,
         };

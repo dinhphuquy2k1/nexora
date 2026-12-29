@@ -67,8 +67,8 @@ import { RetailFilterPopover } from "./RetailFilterPopover.tsx";
 import {
   RetailAppliedFilters,
   RetailLinkageConfirmation,
-  useRetailFilters,
 } from "./RetailAppliedFilters.tsx";
+import { useRetailFilters } from "./useRetailFilters.ts";
 import { RetailSavedFilters } from "./RetailSavedFilters.tsx";
 import type { RetailQuery } from "./types.ts";
 import { useRetailQuery } from "./useRetailQuery.ts";
