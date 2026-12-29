@@ -198,6 +198,28 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 4 geometry                 | Resize and real browser zoom 100/125/150/200 with 16 keyboard traversals. Modal 356/356px after reflow. Narrow Customer pager, dismissal and footer hit tests passed.                                                                                                                                                      | 2026-12-29 | PASS   |
 | Round 4 HTTP                     | Disposable PostgreSQL 17.11, production Web and Nest. Successful authenticated run observed 12 Search, one Customer List, five Preference List, three Detail and one each explicit POST, PUT and DELETE. Initial Delete Enter cancelled.                                                                                   | 2026-12-29 | PASS   |
 | Round 4 independent review       | Reviewer confirmed both P2 and one P3 addressed through keyboard, Chromium accessibility tree and geometry probes. Owner visual decision remains open.                                                                                                                                                                     | 2026-12-29 | PASS   |
+| Round 5 baseline                 | c399c69, native 50/50 and full loopback Retail phase. New characterization passed before production edits, including A1 → B → A2, 24/300, stale confirmation and competing reads.                                                                                                                                          | 2026-12-29 | PASS   |
+| Round 5 diagnostics              | First zoom probe stayed at 100%. Initial graph assertion rejected a pre-existing Assignment type cycle. Synthetic phone substring collided with the UUID suffix.                                                                                                                                                           | 2026-12-29 | FAIL   |
+| Round 5 reruns                   | Chromium profile 200%, 720×450 inner width and height, four Tab walks. Compared runtime and type imports against baseline. Distinct phone marker, modal rerender and live Search boundary rerun passed.                                                                                                                    | 2026-12-29 | PASS   |
+| Round 5 moves                    | Native 52/52 in UTC and Asia/Ho_Chi_Minh, page VM subset 40/40, typecheck and focused Chromium checks after extraction. Injected 102400/102401 UTF-8 envelope guards for Search and writes.                                                                                                                                | 2026-12-29 | PASS   |
+| Round 5 independent review       | Compared production blocks with c399c69, checked the page caller and matched 13 defaults, 98 valid pairs and 884 same-field operator transitions independently. No new P1–P3 at 9f5fceb. Owner review remains open.                                                                                                        | 2026-12-29 | PASS   |
+
+### Round 5 verification and follow-up
+
+Plan cdb38fd and characterization b36be28 preceded source moves abefd0c,
+f96bf1c and 9f5fceb. Both reference digests still match. R5_START is the
+integrated Round 4 head. Its complete loopback Retail phase reached Assignment
+integration. The additional checks use the same bundle pipeline and synthetic
+loopback runner. G06 also covers live Apply with an independent envelope.
+The initial phone marker matched part of the synthetic UUID. A distinct
+marker checks exact leakage without this collision.
+
+The runtime graph has no new cycles. Including type imports removes the
+Applied/Saved cycle. The Assignment modal/policy type cycle exists on both
+heads and is outside scope. No shared contract was changed. Final command,
+browser, visual, authenticated and hosted results belong to the PR head
+report. Historical visual failures, physical keyboard evidence and owner
+acceptance remain open. Keep Draft and VERIFICATION PENDING.
 
 ### Round 4 verification and follow-up
 

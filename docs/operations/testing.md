@@ -2598,6 +2598,33 @@ Round 4 runs in the same fixture and native suite. Rebuild with
   Rerun C01–05 and D01–05 for revision, reconciliation, epoch and stale
   result coverage. Separate fixture fault injection from HTTP verification.
 
+Round 5 adds characterization checks to the same WP4 commands. Run
+`node --test apps/web/test/retail-shipment-api.test.mjs apps/web/test/retail-pagination-recovery.test.mjs`
+for deferred A1 → B → A2 publication across API and session changes and
+the page VM. In both native time zones, VLD01 restores valid drafts for
+all 98 supported pairs. A5 checks defaults and operator transitions. D5.4
+checks frozen inputs, Map entries and a fixed clock. VLD12 and C05 measure
+Search, Create and Replace envelopes with injected transport.
+
+Run the rebuilt Retail phase of `scripts/browser-login-smoke.mjs`.
+The following steps in `scripts/retail-saved-filter-checks.mjs` use
+`verifyRetailBrowser` and its loopback synthetic data. Count dispatches
+after initial load and distinguish these from authenticated HTTP.
+
+- RETAIL_A5_G01_G04 checks blur priority, caret continuity, cancellation,
+  Apply, retired URL filters, history and reload.
+- RETAIL_B5_STALE_CONFIRMATION and RETAIL_B5_LABEL_ADMISSION check stale
+  intent, duplicate edits, shared IDs and metadata isolation.
+- RETAIL_C5_DETAIL_LIFETIME and RETAIL_E5_LIST_DETAIL hold concurrent reads,
+  release the stale Detail first and check ambiguous Delete reconciliation.
+- RETAIL_E5_BOUNDED_EDIT mounts 24 clauses and 300 operands and rejects a
+  301st operand without dispatch. RETAIL_C5_DRAFT_G06 checks a modal draft
+  across page navigation and applies independently sized Unicode requests
+  at the Search byte boundary through the live query guard.
+
+Keep the earlier WP4 checks. Compare screenshots at matching data, Inter,
+DPR and viewport, recording browser zoom independently from emulation.
+
 Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
 the signed Shipment and observation suites. The Shipment suite runs
 `node --test integration/shipment-integration.test.cjs` from `apps/api` with

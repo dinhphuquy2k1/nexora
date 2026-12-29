@@ -814,6 +814,26 @@ tracks the owner-scoped read contract.
 
 ### Retail advanced filters and saved preferences
 
+In `apps/web/features/retail-packages/`, `RetailPackageListPage` calls
+`useRetailFilters.ts` once. Chips and linkage confirmation in
+`RetailAppliedFilters.tsx` share these controls. The hook re-reads the live
+query on commit, accepts labels only after Apply succeeds, retains them by
+the union of applied IDs, and confirms only against the same query reference.
+It derives dirty from the ordered saved projection. `useRetailQuery.ts`
+owns session memory and navigation. `useShipmentRead.ts` fences results.
+
+`ConditionEditor` in `RetailFilterPopover.tsx` owns a single editor state.
+`filter-editor-draft.ts` initializes it from a field or condition and
+transitions operators synchronously. UI feedback, known labels, replacement
+intent and focus stay in the editor. Preserve historical tracking literals
+before validation. A retained upper bound is only sent for a range.
+
+`RetailSavedFilters.tsx` owns disclosure, search, paging, List and Detail
+controllers and the dialog key. `RetailSavedFilterDialog.tsx` owns previews,
+name draft, revision conflict inspection and mutation lifetime. Abort of a
+read cannot resolve an uncertain write. Keep the existing explicit recovery
+actions and the `saved-filter-api.ts` transport.
+
 The Retail filter shell shares the command deck with Search, status tabs and
 the linkage shortcut. Each editor owns its draft until Apply. Retail retains
 applied clauses and linkage in workspace-session memory. Navigation holds the
