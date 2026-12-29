@@ -9,10 +9,20 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-29-wp4-v7
-Reviewed baseline: c399c69a1544e320a97b3e9c215b7ff310e13ef3
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-29-wp4-v7.md
-Design SHA-256: 45d2bdbe6efe481d7d2708d695405a5f43054be2e60cc83871cf2456988eba6f
+Plan revision: rev-2026-12-29-wp4-v8
+Reviewed baseline: 6aadf7ad2c434fb3ab7199b9b20447eacde58c2c
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-29-wp4-v8.md
+Design SHA-256: 09a883108141602ca9494d7a9b408a13c1f066190e4f2124c636c55ca4e30561
+
+### Round 6 pre-code review
+
+The [v8 acceptance plan and reuse audit](../design-reviews/NEXORA-100-rev-2026-12-29-wp4-v8.md)
+starts at the integrated v7 head. Extend the existing Preference fixture
+to release a stale Detail failure while a new intent is busy. Check the
+request sequence through Back and Forward in D05 after a workspace change.
+Extend hook tests for quick and advanced criteria at fixed q. Retain the
+same browser runner, model contracts and state owners. Record
+independent review, local and hosted results separately.
 
 ### Round 5 pre-code review
 
