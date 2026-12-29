@@ -110,6 +110,14 @@ export function filterIdentity(condition: FilterCondition): string {
   if (!("value" in condition)) return JSON.stringify([field, operator]);
   return JSON.stringify([field, operator, filterOperandKey(condition)]);
 }
+// Count canonical members without splitting or rewriting stored literals.
+export function filterSetKeys(field: FilterField, values: readonly string[]) {
+  return new Set(
+    values.map(
+      field === "trackingCode" ? trackingKey : (item) => item.toLowerCase(),
+    ),
+  );
+}
 function filterOperandKey(
   condition: Extract<FilterCondition, { value: unknown }>,
 ) {
@@ -117,7 +125,7 @@ function filterOperandKey(
   let key: unknown = value;
   if (field === "trackingCode")
     key = Array.isArray(value)
-      ? [...new Set(value.map(trackingKey))].sort()
+      ? [...filterSetKeys(field, value)].sort()
       : trackingKey(String(value));
   if (field === "productName" && typeof value === "string")
     key = productKey(value);
@@ -125,7 +133,7 @@ function filterOperandKey(
     (field === "customerId" || field === "logisticsStage") &&
     Array.isArray(value)
   )
-    key = [...new Set(value.map((item) => item.toLowerCase()))].sort();
+    key = [...filterSetKeys(field, value)].sort();
   if (field === "weightKg")
     key = Array.isArray(value)
       ? value.map((part) => decimalKey(part, false))

@@ -10,6 +10,36 @@ function installPreferences(records) {
   globalThis.__preferences = state;
   globalThis.fetch = async (request, ...options) => {
     const url = new URL(request.url ?? request, location.href);
+    if (url.pathname.startsWith("/api/customers") && globalThis.__lookup) {
+      const data = globalThis.__lookup;
+      const params = Object.fromEntries(url.searchParams);
+      data.calls.push({
+        method: request.method,
+        path: url.pathname,
+        ...params,
+      });
+      const { page, pageSize, q = "" } = params;
+      const rows = data.rows.filter((c) =>
+        [c.name, c.code, c.phone].some((v) =>
+          v.includes(q.replaceAll(" ", "")),
+        ),
+      );
+      const start = (Number(page) - 1) * Number(pageSize);
+      const response = Response.json({
+        customers: rows.slice(start, start + Number(pageSize)),
+        pagination: {
+          page: Number(page),
+          pageSize: Number(pageSize),
+          total: rows.length,
+          totalPages: Math.ceil(rows.length / Number(pageSize)),
+        },
+      });
+      const fault = data.faults.shift();
+      if (fault?.startsWith("hold"))
+        await new Promise((resolve) => data.pending.push(resolve));
+      if (fault?.endsWith("fail")) return Response.json({}, { status: 503 });
+      return response;
+    }
     const path = "/api/filter-preferences";
     if (!url.pathname.startsWith(path)) return original(request, ...options);
     const { method } = request;
@@ -226,6 +256,741 @@ export async function verifyRetailSavedFilters({
       ),
     );
   }
+  const cid = (i) => "abcdef00-0000-4000-8000-" + String(i).padStart(12, "0");
+  const people = Array.from({ length: 105 }, (_, i) => ({
+    statusLabel: "Demo",
+    email: null,
+    note: null,
+    createdAt: a.createdAt,
+    updatedAt: a.updatedAt,
+    id: cid(i + 1),
+    name: i < 2 ? "Mẫu" : "Demo" + (i + 1),
+    code: "DEMO" + String(i + 1).padStart(3, "0"),
+    phone: "00000" + String(i + 1).padStart(3, "0"),
+    status: i === 1 ? "INACTIVE" : "ACTIVE",
+  }));
+  async function lookup(records = []) {
+    await start(records);
+    await evaluate(
+      "window.__lookup={rows:" +
+        JSON.stringify(people) +
+        ",calls:[],faults:[],pending:[]};true",
+    );
+  }
+  const formText = editor + ".textContent";
+  const boxes = editor + ".querySelectorAll('input[type=checkbox]')";
+  const tick = async (i) => {
+    await until(boxes + "[" + i + "]?.disabled===false");
+    await evaluate(boxes + "[" + i + "].click()");
+  };
+  const showCode = (code) =>
+    until(formText + ".includes(" + JSON.stringify(code) + ")");
+  const chipButton = (i = 0, verb = "Sửa") =>
+    'document.querySelectorAll(\'[aria-label="Bộ lọc đang áp dụng"] button[aria-label^="' +
+    verb +
+    ' "]:not([aria-label="Xóa từ khóa tìm kiếm nhanh"])\')[' +
+    i +
+    "]";
+  const openChip = async (i = 0) => {
+    await evaluate(chipButton(i) + ".click()");
+    await until("!!" + editor);
+  };
+  const openCustomer = async () => {
+    await click("Bộ lọc");
+    await field("Khách hàng");
+  };
+  checks.step("RETAIL_M07");
+  await lookup();
+  await openCustomer();
+  await tick(1);
+  await evaluate(
+    editor + ".querySelector('button[aria-label=\"Trang sau\"]').click()",
+  );
+  await showCode("DEMO006");
+  await tick(1);
+  await type("Tìm khách hàng", "DEMO011");
+  await showCode("DEMO011");
+  await tick(1);
+  await oneSearch("Thêm điều kiện");
+  assert.deepEqual((await lastSearch()).filters, [
+    { field: "customerId", operator: "in", value: [cid(1), cid(6), cid(11)] },
+  ]);
+  const afterApply = await count();
+  await evaluate("window.__lookup.faults.push('hold')");
+  await openChip();
+  await until("window.__lookup.pending.length===1");
+  await click("Đã chọn (3)");
+  for (const code of ["DEMO001", "DEMO006", "DEMO011"])
+    assert.ok(
+      await evaluate(formText + ".includes('" + code + "')"),
+      "retained " + code,
+    );
+  await evaluate("window.__lookup.pending.shift()()");
+  await key("Escape");
+  assert.equal(await count(), afterApply);
+  assert.deepEqual(await written(), []);
+  assert.ok(
+    await evaluate(
+      "window.__lookup.calls.every(c=>c.path==='/api/customers'&&c.method==='GET'&&!c.status)",
+    ),
+  );
+  const savedPeople = (ids) =>
+    row(7, "People", {
+      filters: [{ field: "customerId", operator: "in", value: ids }],
+    });
+  const selectedView = (n) => click("Đã chọn (" + n + ")");
+  const holdLookup = async (fault) => {
+    await evaluate(
+      "window.__lookup.faults.push(" + JSON.stringify(fault) + ")",
+    );
+  };
+  const releaseLookup = () => evaluate("window.__lookup.pending.shift()()");
+  const pendingLookup = () => until("window.__lookup.pending.length===1");
+  await lookup([savedPeople([cid(11)])]);
+  await apply("People");
+  const beforeLabels = await count();
+  await openChip();
+  await showCode("DEMO001");
+  await selectedView(1);
+  assert.ok(
+    await evaluate(
+      formText +
+        ".includes('Khách hàng chưa có thông tin')&&" +
+        formText +
+        ".includes('" +
+        cid(11) +
+        "')",
+    ),
+  );
+  const allCustomers = () =>
+    evaluate(editor + ".querySelector('button[aria-pressed]').click()");
+  await allCustomers();
+  await type("Tìm khách hàng", "DEMO011");
+  await showCode("DEMO011");
+  await selectedView(1);
+  await showCode("DEMO011");
+  await key("Escape");
+  await active("People");
+  assert.equal(await count(), beforeLabels);
+  await openChip();
+  await showCode("DEMO001");
+  await selectedView(1);
+  assert.ok(
+    await evaluate(formText + ".includes('Khách hàng chưa có thông tin')"),
+  );
+  await click("Bỏ khách hàng " + cid(11));
+  await evaluate(editor + ".requestSubmit()");
+  assert.ok(await evaluate(submitDraft + ".disabled"));
+  await key("Escape");
+  await active("People");
+  assert.equal(await count(), beforeLabels);
+  await openChip();
+  await showCode("DEMO001");
+  await holdLookup("hold");
+  await type("Tìm khách hàng", "DEMO011");
+  await pendingLookup();
+  await type("Tìm khách hàng", "DEMO006");
+  await showCode("DEMO006");
+  await evaluate("window.__lookup.rows[10].name='New label'");
+  await type("Tìm khách hàng", "DEMO011");
+  await showCode("New label");
+  await releaseLookup();
+  await delay(50);
+  await selectedView(1);
+  await showCode("New label");
+  await key("Escape");
+  await active("People");
+  assert.equal(await count(), beforeLabels);
+  assert.deepEqual(await written(), []);
+  await openChip();
+  await showCode("DEMO001");
+  await holdLookup("hold-fail");
+  await type("Tìm khách hàng", "DEMO011");
+  await pendingLookup();
+  await bump();
+  await until("!" + editor);
+  await releaseLookup();
+  await bump();
+  await until(ready);
+  assert.ok(
+    await evaluate(
+      "!document.body.textContent.includes('New label')&&!document.querySelector('[role=alert]')",
+    ),
+  );
+  assert.deepEqual(await written(), []);
+  checks.step("RETAIL_M08");
+  const pageNext = () =>
+    evaluate(
+      editor + ".querySelector('button[aria-label=\"Trang sau\"]').click()",
+    );
+  const selectedTotal = (n) =>
+    until(formText + ".includes('Đã chọn " + n + "/100')");
+  const mixedState = () =>
+    evaluate("[" + boxes + "[0].checked," + boxes + "[0].indeterminate]");
+  const lookupCalls = "window.__lookup.calls";
+  await lookup([savedPeople([cid(1).toUpperCase(), cid(6)])]);
+  await apply("People");
+  const capStart = await count();
+  await openChip();
+  await showCode("DEMO002");
+  assert.deepEqual(await mixedState(), [false, true]);
+  assert.ok(
+    await evaluate(
+      formText +
+        ".includes('Ngừng hoạt động')&&" +
+        formText +
+        ".includes('00000002')",
+    ),
+  );
+  await tick(0);
+  await selectedTotal(6);
+  assert.deepEqual(await mixedState(), [true, false]);
+  await tick(0);
+  await selectedTotal(1);
+  assert.deepEqual(await mixedState(), [false, false]);
+  await tick(0);
+  await click("+4");
+  await pageNext();
+  await click("Bỏ khách hàng Demo5 (DEMO005)");
+  await selectedTotal(5);
+  await showCode(cid(6));
+  await showCode("DEMO004");
+  await click("Xóa lựa chọn");
+  await selectedTotal(0);
+  await showCode("Chưa chọn khách hàng nào.");
+  await allCustomers();
+  await showCode("DEMO005");
+  await tick(1);
+  await tick(2);
+  await tick(3);
+  await click("+1");
+  assert.ok(await evaluate("!" + formText + ".includes('00000002')"));
+  await allCustomers();
+  await showCode("DEMO005");
+  await pageNext();
+  await showCode("DEMO010");
+  for (const q of [" Mẫu ", " DEMO002 ", " 0000 0002 "]) {
+    const old = await evaluate(lookupCalls + ".length");
+    await holdLookup("hold");
+    await type("Tìm khách hàng", q);
+    await pendingLookup();
+    assert.equal(await evaluate(boxes + ".length"), 1);
+    await releaseLookup();
+    await until(
+      lookupCalls + ".length>" + old + "&&" + boxes + "[1]?.disabled===false",
+    );
+    const req = await evaluate(lookupCalls + ".at(-1)");
+    assert.deepEqual(req, {
+      path: "/api/customers",
+      method: "GET",
+      page: "1",
+      pageSize: "5",
+      q: q.trim(),
+    });
+    await selectedTotal(3);
+  }
+  await type("Tìm khách hàng", "none");
+  await showCode("Không tìm thấy khách hàng.");
+  await holdLookup("fail");
+  await type("Tìm khách hàng", "DEMO010");
+  await showCode("Thử lại");
+  await click("Thử lại");
+  await showCode("DEMO010");
+  await selectedTotal(3);
+  await key("Escape");
+  await active("People");
+  assert.equal(await count(), capStart);
+  assert.deepEqual(await written(), []);
+  await lookup([savedPeople(people.slice(2, 101).map((c) => c.id))]);
+  await apply("People");
+  const at99 = await count();
+  await openChip();
+  await showCode("DEMO002");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await tick(0);
+    await selectedTotal(99);
+    await showCode("Chỉ có thể chọn tối đa 100");
+    assert.deepEqual(await mixedState(), [false, true]);
+  }
+  await tick(1);
+  await selectedTotal(100);
+  assert.ok(await evaluate("!" + alert));
+  await tick(2);
+  await selectedTotal(100);
+  await showCode("Chỉ có thể chọn tối đa 100");
+  await tick(1);
+  await tick(2);
+  await selectedTotal(100);
+  assert.ok(await evaluate("!" + alert));
+  await key("Escape");
+  assert.equal(await count(), at99);
+  assert.deepEqual(await written(), []);
+  checks.step("RETAIL_M09_E05");
+  const four = [
+    { field: "trackingCode", operator: "in", value: ["A", "B"] },
+    { field: "trackingCode", operator: "notIn", value: ["C", "D"] },
+    { field: "weightKg", operator: "gt", value: "20" },
+    { field: "weightKg", operator: "lt", value: "5" },
+  ];
+  await start([row(10, "Four", { filters: four })]);
+  await apply("Four");
+  const collapsed = await count();
+  assert.match(await evaluate(bar), /Trừ 2 mã/);
+  assert.match(await evaluate(warning + ".textContent"), /3, 4/);
+  await click("+1 điều kiện");
+  assert.equal(await count(), collapsed);
+  await evaluate(chipButton(3) + ".focus()");
+  await key("Enter");
+  await until("!!" + editor);
+  await type("Giá trị", "25");
+  await oneSearch("Lưu thay đổi");
+  assert.ok(await evaluate("!" + warning));
+  assert.ok(await evaluate("document.activeElement===" + chipButton(3)));
+  assert.deepEqual((await lastSearch()).filters, [
+    ...four.slice(0, 3),
+    { ...four[3], value: "25" },
+  ]);
+  await oneSearch(
+    await evaluate(chipButton(1, "Xóa") + ".getAttribute('aria-label')"),
+  );
+  assert.ok(await evaluate("document.activeElement===" + chipButton(1, "Xóa")));
+  assert.deepEqual((await lastSearch()).filters, [
+    four[0],
+    four[2],
+    { ...four[3], value: "25" },
+  ]);
+  await active("Four", true);
+  assert.deepEqual(await written(), []);
+  const equalSets = [four[0], { ...four[0], value: ["B", "C"] }];
+  await start([row(11, "Twin", { filters: equalSets })]);
+  await apply("Twin");
+  const twinCount = await count();
+  const buttons = await evaluate(
+    "[0,1].map(i=>document.querySelectorAll('[aria-label=\"Bộ lọc đang áp dụng\"] button[aria-label^=\"Sửa \"]')[i].getAttribute('aria-label'))",
+  );
+  assert.notEqual(buttons[0], buttons[1]);
+  await evaluate(chipButton(1) + ".focus()");
+  await key("Enter");
+  await until("!!" + editor);
+  assert.equal(
+    await evaluate(editor + ".querySelector('textarea').value"),
+    "B\nC",
+  );
+  await key("Escape");
+  await active("Twin");
+  assert.equal(await count(), twinCount);
+  assert.deepEqual(await written(), []);
+  checks.step("RETAIL_M10");
+  const textarea = editor + ".querySelector('textarea')";
+  async function paste(text) {
+    await evaluate(textarea + ".focus();" + textarea + ".select();true");
+    await send("Input.insertText", { text });
+    assert.equal(
+      await evaluate(textarea + ".value"),
+      text.replaceAll("\r\n", "\n"),
+    );
+  }
+  await start();
+  const batchStart = await count();
+  await click("Bộ lọc");
+  await selectOperator("in");
+  const codesText = " A1, a1\r\nB2\tC 3,,";
+  await paste(codesText);
+  assert.match(
+    await evaluate(formText),
+    /Đã nhập 4 · 3\/100 mã khác nhau · Đã loại 1 mã trùng/,
+  );
+  assert.ok(await evaluate(formText + ".includes('Tab')"));
+  await selectOperator("notIn");
+  assert.equal(
+    await evaluate(textarea + ".value"),
+    codesText.replaceAll("\r\n", "\n"),
+  );
+  await paste("first,,\t" + "X".repeat(201));
+  assert.match(await evaluate(alert + ".textContent"), /Mã thứ 2/);
+  await paste(Array(301).fill("X").join(","));
+  assert.ok(await evaluate(submitDraft + ".disabled"));
+  await paste(codesText);
+  assert.equal(await count(), batchStart);
+  await oneSearch("Thêm điều kiện");
+  assert.deepEqual((await lastSearch()).filters, [
+    { field: "trackingCode", operator: "notIn", value: ["A1", "B2", "C 3"] },
+  ]);
+  await openChip();
+  await selectOperator("eq");
+  assert.equal(await evaluate(control("Mã vận đơn") + ".value"), "");
+  await key("Escape");
+  const literal = {
+    field: "trackingCode",
+    operator: "in",
+    value: ["A,B", "X"],
+  };
+  await start([row(12, "Literal", { filters: [literal] })]);
+  await apply("Literal");
+  const literalCount = await count();
+  await openChip();
+  await selectOperator("notIn");
+  assert.deepEqual(
+    JSON.parse(await evaluate(textarea + ".value")),
+    literal.value,
+  );
+  await click("Thay danh sách mã vận đơn");
+  await paste("other");
+  await click("Hủy");
+  await active("Literal");
+  assert.equal(await count(), literalCount);
+  await openChip();
+  await selectOperator("notIn");
+  await oneSearch("Lưu thay đổi");
+  assert.deepEqual((await lastSearch()).filters, [
+    { ...literal, operator: "notIn" },
+  ]);
+  await openChip();
+  await click("Thay danh sách mã vận đơn");
+  await paste("A;B,New");
+  await oneSearch("Lưu thay đổi");
+  assert.deepEqual((await lastSearch()).filters[0].value, ["A;B", "New"]);
+  assert.deepEqual(await written(), []);
+  checks.step("RETAIL_M11");
+  await start([]);
+  const dateStart = await count();
+  await evaluate(
+    "window.__clock='2026-12-31T16:59:59Z';window.Date=class extends Date{constructor(...args){if(args.length)super(...args);else super(window.__clock)}};true",
+  );
+  await click("Bộ lọc");
+  await field("Ngày đồng bộ gần nhất");
+  const pressed = editor + ".querySelector('[aria-pressed=true]')";
+  assert.match(await evaluate(pressed + ".textContent"), /7 ngày qua/);
+  await click("Hôm nay");
+  assert.match(await evaluate(formText), /31\/12\/2026/);
+  await selectOperator("between");
+  await type("Từ ngày", "29/02/2024");
+  await type("Đến ngày", "01/03/2024");
+  assert.equal(
+    await evaluate(control("Lịch cho từ ngày") + ".value"),
+    "2024-02-29",
+  );
+  for (const label of ["Đến ngày", "Từ ngày"]) {
+    await click("Xóa " + label.toLocaleLowerCase("vi"));
+    assert.ok(
+      await evaluate(
+        "document.activeElement===" +
+          control(label) +
+          "&&" +
+          control(label) +
+          ".value===''&&!" +
+          alert,
+      ),
+    );
+    assert.equal(
+      await evaluate(
+        control(label === "Từ ngày" ? "Đến ngày" : "Từ ngày") + ".value",
+      ),
+      "29/02/2024",
+    );
+    const calendar = control("Lịch cho " + label.toLocaleLowerCase("vi"));
+    await evaluate(
+      "(()=>{const e=" +
+        calendar +
+        ";e.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'2024-02-29');e.dispatchEvent(new Event('change',{bubbles:true}));return true})()",
+    );
+    assert.equal(await evaluate(control(label) + ".value"), "29/02/2024");
+  }
+  assert.ok(await evaluate("!" + submitDraft + ".disabled"));
+  await type("Đến ngày", "28/02/2024");
+  await key("Enter");
+  await targeted("Đến ngày");
+  await selectOperator("eq");
+  await type("Ngày", "31/04/2026");
+  await key("Enter");
+  assert.equal(await count(), dateStart);
+  assert.ok(await evaluate(submitDraft + ".disabled"));
+  await evaluate("document.querySelector('[data-editor-operator]').focus()");
+  await targeted("Ngày");
+  await click("Xóa ngày");
+  assert.ok(await evaluate("document.activeElement===" + control("Ngày")));
+  await selectOperator("preset");
+  assert.match(await evaluate(pressed + ".textContent"), /7 ngày qua/);
+  await click("Hôm nay");
+  assert.equal(await count(), dateStart);
+  await oneSearch("Thêm điều kiện");
+  const dynamic = { field: "lastSyncedAt", operator: "preset", value: "today" };
+  assert.deepEqual((await lastSearch()).filters, [dynamic]);
+  await click("Lưu bộ lọc");
+  await setName("Clock");
+  await save();
+  await active("Clock");
+  assert.deepEqual((await written())[0].body.configuration.filters, [dynamic]);
+  await evaluate("window.__clock='2026-12-31T17:00:00Z'");
+  await openChip();
+  assert.match(await evaluate(pressed + ".textContent"), /Hôm nay/);
+  assert.match(await evaluate(formText), /01\/01\/2027/);
+  await selectOperator("between");
+  await selectOperator("isPresent");
+  await click("Hủy");
+  await active("Clock");
+  assert.equal(await count(), dateStart + 1);
+  assert.equal((await written()).length, 1);
+  checks.step("RETAIL_M12_E06");
+  await start();
+  const moneyStart = await count();
+  await click("Bộ lọc");
+  await field("Đơn giá vận chuyển");
+  const firstAmount = control("Giá trị từ"),
+    endAmount = control("Giá trị đến");
+  await type("Giá trị từ", "9.99");
+  await type("Giá trị đến", "10.00");
+  await type("Tiền tệ ISO", "VN");
+  await key("Tab");
+  await targeted("Tiền tệ ISO");
+  assert.ok(await evaluate("!" + formText + ".includes('/kg')"));
+  assert.match(await evaluate(formText), /dấu chấm.*2 chữ số/);
+  await type("Tiền tệ ISO", "V1D");
+  assert.ok(await evaluate(submitDraft + ".disabled"));
+  const currencyInput = control("Tiền tệ ISO");
+  await evaluate(currencyInput + ".select()");
+  await send("Input.insertText", { text: "usd" });
+  assert.equal(await evaluate(currencyInput + ".value"), "USD");
+  for (const currency of ["USD", "EUR"]) {
+    if (currency === "EUR") await type("Tiền tệ ISO", currency);
+    assert.deepEqual(
+      await evaluate(
+        "[" +
+          firstAmount +
+          "," +
+          endAmount +
+          "].map(e=>[e.value,e.parentElement.textContent,e.inputMode,e.type])",
+      ),
+      [
+        ["9.99", currency + "/kg", "decimal", "text"],
+        ["10.00", currency + "/kg", "decimal", "text"],
+      ],
+    );
+  }
+  await key("Tab");
+  assert.ok(await evaluate("document.activeElement===" + firstAmount));
+  await key("Tab", true);
+  assert.ok(await evaluate("document.activeElement===" + currencyInput));
+  assert.equal(await count(), moneyStart);
+  await evaluate(endAmount + ".focus()");
+  await key("Enter");
+  await until("!" + editor + "&&" + ready);
+  assert.equal(await count(), moneyStart + 1);
+  assert.deepEqual((await lastSearch()).filters[0].value, {
+    min: "9.99",
+    max: "10.00",
+    currency: "EUR",
+    unit: "kg",
+  });
+  await openChip();
+  await selectOperator("isPresent");
+  assert.ok(
+    await evaluate(
+      "!" + currencyInput + "&&!" + firstAmount + "&&!" + endAmount,
+    ),
+  );
+  await oneSearch("Lưu thay đổi");
+  assert.deepEqual((await lastSearch()).filters, [
+    { field: "freightUnitPrice", operator: "isPresent" },
+  ]);
+  await click("Bộ lọc");
+  await field("Cân nặng");
+  assert.match(await evaluate(formText), /dấu chấm.*3 chữ số/);
+  for (const value of ["-1", "1e3", "1,25", "1."]) {
+    await type("Giá trị", value);
+    await key("Tab");
+    await targeted("Giá trị");
+    assert.equal(await evaluate(control("Giá trị") + ".value"), value);
+  }
+  await key("Escape");
+  assert.equal(await count(), moneyStart + 2);
+  assert.deepEqual(await written(), []);
+  checks.step("RETAIL_E03");
+  const composite = [
+    { field: "customerId", operator: "in", value: [cid(103)] },
+    { field: "trackingCode", operator: "in", value: ["A,B", "X"] },
+    { field: "lastSyncedAt", operator: "preset", value: "lastMonth" },
+    {
+      field: "freightUnitPrice",
+      operator: "eq",
+      value: { amount: "9999999999999999.99", currency: "EUR", unit: "kg" },
+    },
+  ];
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await lookup([row(15, "Composite", { filters: composite })]);
+  await apply("Composite");
+  const baseRead = await count(),
+    baseHref = await evaluate("location.href");
+  await click("+1 điều kiện");
+  assert.ok(
+    await evaluate("document.documentElement.scrollWidth <= innerWidth"),
+  );
+  assert.ok(
+    await evaluate(
+      chipButton(3) +
+        ".previousElementSibling.scrollWidth <= " +
+        chipButton(3) +
+        ".previousElementSibling.clientWidth",
+    ),
+  );
+  await send("Emulation.clearDeviceMetricsOverride");
+  for (let i = 0; i < 4; i++) {
+    await openChip(i);
+    if (i === 0)
+      assert.match(await evaluate(formText), /Khách hàng chưa có thông tin/);
+    if (i === 1)
+      assert.ok(await evaluate(editor + ".querySelector('textarea').readOnly"));
+    if (i === 2)
+      assert.match(
+        await evaluate(
+          editor + ".querySelector('[aria-pressed=true]').textContent",
+        ),
+        /Tháng trước/,
+      );
+    if (i === 3)
+      assert.equal(
+        await evaluate(control("Giá trị") + ".value"),
+        "9999999999999999.99",
+      );
+    await click("Hủy");
+    await active("Composite");
+  }
+  assert.equal(await count(), baseRead);
+  assert.equal(await evaluate("location.href"), baseHref);
+  assert.deepEqual(await written(), []);
+  assert.deepEqual((await lastSearch()).filters, composite);
+  await openChip(3);
+  await type("Giá trị", "9999999999999999.98");
+  await oneSearch("Lưu thay đổi");
+  await active("Composite", true);
+  await click("Lưu bộ lọc");
+  await setName("Adjusted");
+  await save();
+  await active("Adjusted");
+  const postID = await evaluate("window.__preferences.records.at(-1).id");
+  await openChip(3);
+  await type("Giá trị", "1.00");
+  await oneSearch("Lưu thay đổi");
+  await click("Cập nhật bộ lọc");
+  await save();
+  await active("Adjusted");
+  await edit("Composite", "Sao chép");
+  await setName("Original copy");
+  await save();
+  await active("Adjusted");
+  const explicitWrites = await written();
+  assert.deepEqual(
+    explicitWrites.map((w) => w.method),
+    ["POST", "PUT", "POST"],
+  );
+  assert.equal(explicitWrites[1].id, postID);
+  assert.deepEqual(explicitWrites[2].body.configuration.filters, composite);
+  assert.equal(await count(), baseRead + 2);
+  checks.step("RETAIL_E05_LIMIT");
+  const fullSet = Array.from({ length: 24 }, (_, i) => ({
+    field: "weightKg",
+    operator: "neq",
+    value: String(i),
+  }));
+  await start([row(16, "Capacity", { filters: fullSet })]);
+  await apply("Capacity");
+  const fullReads = await count();
+  await click("Bộ lọc");
+  await type("Mã vận đơn", "extra");
+  await evaluate(editor + ".requestSubmit()");
+  assert.match(await evaluate(alert + ".textContent"), /24/);
+  await key("Escape");
+  assert.equal(await count(), fullReads);
+  await active("Capacity");
+  assert.deepEqual(await written(), []);
+  checks.step("RETAIL_E01");
+  const onePerson = { field: "customerId", operator: "in", value: [cid(1)] };
+  const otherClause = {
+    field: "customerId",
+    operator: "notIn",
+    value: [cid(1), cid(6)],
+  };
+  const unrelated = { field: "weightKg", operator: "gt", value: "2" };
+  await lookup([row(17, "Reuse", { filters: [onePerson, unrelated] })]);
+  await click("Bộ lọc");
+  await field("Khách hàng");
+  await tick(1);
+  await oneSearch("Thêm điều kiện");
+  assert.match(await evaluate(bar), /Mẫu \(DEMO001\)/);
+  await openChip();
+  await showCode("DEMO005");
+  await tick(1);
+  await tick(4);
+  await evaluate(
+    editor + ".querySelector('button[aria-label=\"Trang sau\"]').click()",
+  );
+  await showCode("DEMO010");
+  await tick(1);
+  await click("Hủy");
+  assert.deepEqual((await lastSearch()).filters, [onePerson]);
+  await click("Bộ lọc");
+  await field("Khách hàng");
+  await selectOperator("notIn");
+  await tick(1);
+  await evaluate(
+    editor + ".querySelector('button[aria-label=\"Trang sau\"]').click()",
+  );
+  await showCode("DEMO010");
+  await tick(1);
+  await oneSearch("Thêm điều kiện");
+  assert.deepEqual((await lastSearch()).filters, [onePerson, otherClause]);
+  await oneSearch(
+    await evaluate(chipButton(1, "Xóa") + ".getAttribute('aria-label')"),
+  );
+  assert.match(await evaluate(bar), /Mẫu \(DEMO001\)/);
+  await apply("Reuse");
+  const unlinkStart = await count();
+  const oldBar = await evaluate(bar);
+  await openChip();
+  await showCode("DEMO005");
+  await tick(1);
+  await evaluate(editor + ".requestSubmit()");
+  assert.ok(await evaluate(submitDraft + ".disabled"));
+  await key("Escape");
+  await active("Reuse");
+  assert.equal(await evaluate(bar), oldBar);
+  for (const confirm of [false, true]) {
+    await click("Chưa liên kết");
+    await until("!!" + modal);
+    await evaluate(
+      modal +
+        ".querySelectorAll('footer button')[" +
+        Number(confirm) +
+        "].click()",
+    );
+    await closed();
+    await until(ready);
+    assert.equal(await count(), unlinkStart + Number(confirm));
+    if (!confirm) assert.equal(await evaluate(bar), oldBar);
+  }
+  assert.deepEqual((await lastSearch()).filters, [unrelated]);
+  await apply("Reuse");
+  assert.match(await evaluate(bar), /Khách hàng chưa có thông tin/);
+  const outsideStart = await count();
+  await openChip();
+  await showCode("DEMO005");
+  for (const type of ["mousePressed", "mouseReleased"])
+    await send("Input.dispatchMouseEvent", {
+      type,
+      x: 2,
+      y: 2,
+      button: "left",
+      clickCount: 1,
+    });
+  await until("!" + editor);
+  assert.equal(await count(), outsideStart);
+  await active("Reuse");
+  assert.deepEqual(await written(), []);
   checks.step("RETAIL_UI01_UI02");
   await start([a], "search=FIXTURE&pageSize=10&page=2");
   const initialCount = await count();
@@ -530,6 +1295,10 @@ export async function verifyRetailSavedFilters({
   });
   const scope = "customerId=" + a.id + "&shipmentQ=scoped&pageSize=20";
   await start([saved], "status=delivered&search=old&" + scope);
+  const columns = () =>
+    evaluate("[...document.querySelectorAll('thead th')].map(e=>e.innerText)");
+  const beforeReset = await columns();
+  assert.ok(beforeReset.length);
   await list("Staged");
   n = await count();
   // Input without focus leaves the pending timer alive. A real blur commits separately.
@@ -563,8 +1332,13 @@ export async function verifyRetailSavedFilters({
   await until(searches + ".length===" + (n + 2) + "&&" + ready);
   assert.deepEqual((await last()).filters, [weight]);
   await active("Staged", true);
+  await click("Bộ lọc");
+  await type("Mã vận đơn", "FIXTURE");
+  await oneSearch("Thêm điều kiện");
+  assert.equal((await navigation()).status, "delivered");
+  assert.equal((await last()).filters.length, 2);
   await click("Đặt lại tất cả");
-  await until(searches + ".length===" + (n + 3) + "&&" + ready);
+  await until(searches + ".length===" + (n + 4) + "&&" + ready);
   assert.deepEqual(await last(), {
     page: 1,
     pageSize: 20,
@@ -573,6 +1347,8 @@ export async function verifyRetailSavedFilters({
   });
   assert.equal((await navigation()).status, "all");
   assert.ok(!(await evaluate(bar)));
+  assert.deepEqual(await columns(), beforeReset);
+  assert.deepEqual(await evaluate("window.__preferences.records[0]"), saved);
   const huge = {
     filters: Array.from({ length: 3 }, (_, i) => ({
       field: "trackingCode",
@@ -714,10 +1490,10 @@ export async function verifyRetailSavedFilters({
   await faults("hold");
   await click("Áp dụng Later");
   await pending();
+  // Switch after the input commit but before debounce, even on slow CDP links.
   await evaluate(
-    `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(${quick},"stale");${quick}.dispatchEvent(new Event("input",{bubbles:true}));true`,
+    `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(${quick},"stale");${quick}.dispatchEvent(new Event("input",{bubbles:true}));queueMicrotask(()=>window.__retailFixture.bumpWorkspaceEpoch());true`,
   );
-  await bump();
   await release();
   await until(ready);
   await delay(400);
@@ -746,12 +1522,19 @@ export async function verifyRetailSavedFilters({
   assert.equal(await evaluate(input + ".value"), "Fresh");
   assert.ok(!(await evaluate(bar))?.includes("Old draft"));
   await click("Hủy");
+  await evaluate(
+    "document.querySelector('tbody [data-column=selection] input').click()",
+  );
+  const shareDisabled =
+    "document.querySelector('[data-retail-bulk-action=share]').disabled";
+  await until("!" + shareDisabled);
   await evaluate("window.__retailFixture.hold()");
   n = await count();
   for (const term of ["FIXTURE0001", "FIXTURE0002", "FIXTURE0001"]) {
     await type("Tìm kiếm kiện lẻ", term);
     await key("Enter");
     await until(searches + ".length>" + n++);
+    assert.ok(await evaluate(shareDisabled));
   }
   await evaluate("window.__retailFixture.release()");
   await until(ready);

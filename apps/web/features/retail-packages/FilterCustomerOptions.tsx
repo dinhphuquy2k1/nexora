@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Button, Checkbox, Pager, SearchInput, StatusBadge } from "@nexora/ui";
 import {
   ChevronLeft,
@@ -16,7 +22,12 @@ import {
   CUSTOMER_PICKER_DEBOUNCE_MS,
   normalizeCustomerSearchQuery,
 } from "../customers/customer-picker-state.ts";
-import type { Summary } from "../customers/types.ts";
+import {
+  customerName,
+  customerLabels,
+  type CustomerLabels,
+  type CustomerLabel,
+} from "./filter-display.ts";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { pageWindow } from "../../lib/pagination.ts";
 import styles from "./retail-filters.module.css";
@@ -25,9 +36,13 @@ const pageSize = 5;
 type Page = Awaited<ReturnType<typeof customerApi.list>>;
 
 export function FilterCustomerOptions({
+  known,
+  setKnown,
   selected,
   onChange,
 }: {
+  known: CustomerLabels;
+  setKnown: Dispatch<SetStateAction<CustomerLabels>>;
   selected: readonly string[];
   onChange: (ids: string[]) => void;
 }) {
@@ -35,7 +50,6 @@ export function FilterCustomerOptions({
   const [page, setPage] = useState(1);
   const [onlySelected, setOnlySelected] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [known, setKnown] = useState<Record<string, Summary>>({});
   const [selectionError, setSelectionError] = useState("");
   const checkRef = useRef<HTMLInputElement>(null);
   const latestSelected = useRef(selected);
@@ -48,7 +62,8 @@ export function FilterCustomerOptions({
     page?: Page;
     error?: string;
   }>();
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setRead(undefined);
     if (onlySelected) return;
     const controller = new AbortController();
     const timer = setTimeout(
@@ -62,16 +77,10 @@ export function FilterCustomerOptions({
                 epoch === getCurrentSessionEpoch()
               ) {
                 setRead({ key, page: result });
-                const matched = result.customers.filter(({ id }) =>
-                  latestSelected.current.includes(id),
+                const ids = latestSelected.current;
+                setKnown((previous) =>
+                  customerLabels(ids, previous, result.customers),
                 );
-                if (matched.length)
-                  setKnown((previous) => ({
-                    ...previous,
-                    ...Object.fromEntries(
-                      matched.map((customer) => [customer.id, customer]),
-                    ),
-                  }));
               }
             },
             (error: unknown) => {
@@ -89,7 +98,7 @@ export function FilterCustomerOptions({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [epoch, key, onlySelected, page, q]);
+  }, [epoch, key, onlySelected, page, q, setKnown]);
   const current = read?.key === key ? read : undefined;
   const total = onlySelected
     ? selected.length
@@ -99,9 +108,9 @@ export function FilterCustomerOptions({
   const shown = onlySelected
     ? selected
         .slice((currentPage - 1) * pageSize, currentPage * pageSize)
-        .map((id) => ({ id, customer: known[id] }))
+        .map((id) => ({ id, customer: known.get(id) }))
     : (current?.page?.customers ?? []).map((customer) => ({
-        id: customer.id,
+        id: customer.id.toLowerCase(),
         customer,
       }));
   const selectedOnPage = shown.filter(({ id }) => selected.includes(id)).length;
@@ -116,6 +125,8 @@ export function FilterCustomerOptions({
       ? [...new Set([...selected, ...ids])]
       : selected.filter((id) => !ids.includes(id));
     if (next.length > ShipmentSearchLimits.setValues) {
+      // The browser clears indeterminate on click even when the union is rejected.
+      if (checkRef.current) checkRef.current.indeterminate = mixed;
       setSelectionError(
         `Chỉ có thể chọn tối đa ${ShipmentSearchLimits.setValues} khách hàng.`,
       );
@@ -126,15 +137,13 @@ export function FilterCustomerOptions({
         Math.min(currentPage, Math.max(1, Math.ceil(next.length / pageSize))),
       );
     setSelectionError("");
-    setKnown((previous) => {
-      const metadata: Record<string, Summary> = {};
-      for (const id of next) {
-        const customer =
-          shown.find((entry) => entry.id === id)?.customer ?? previous[id];
-        if (customer) metadata[id] = customer;
-      }
-      return metadata;
-    });
+    setKnown((previous) =>
+      customerLabels(
+        next,
+        previous,
+        onlySelected ? [] : current?.page?.customers,
+      ),
+    );
     onChange(next);
   }
   function changeView(value: boolean) {
@@ -144,12 +153,21 @@ export function FilterCustomerOptions({
   }
   const loading = !onlySelected && !current;
   const error = !onlySelected ? current?.error : undefined;
-  function optionLabel(customer: Summary | undefined, id: string) {
+  function personName(id: string) {
+    return known.has(id) ? customerName(id, known) : id;
+  }
+  function optionLabel(
+    customer: (CustomerLabel & { phone?: string }) | undefined,
+    id: string,
+  ) {
     return (
       <span className={styles.customerOption}>
         <span>
           <strong>{customer?.name ?? "Khách hàng chưa có thông tin"}</strong>
-          <small>{customer?.code ?? id}</small>
+          <small>
+            {customer?.code ?? id}
+            {!onlySelected && customer?.phone && " · " + customer.phone}
+          </small>
         </span>
         {customer && (
           <StatusBadge ok={customer.status === "ACTIVE" ? true : null}>
@@ -173,21 +191,21 @@ export function FilterCustomerOptions({
       </div>
       {selected.length > 0 && (
         <div className={styles.selectedOptions} aria-label="Khách hàng đã chọn">
-          {selected.slice(0, 3).map((id) => (
+          {selected.slice(0, 2).map((id) => (
             <span className={styles.optionChip} key={id}>
-              <span title={known[id]?.name ?? id}>{known[id]?.name ?? id}</span>
+              <span title={personName(id)}>{customerName(id, known)}</span>
               <Button
                 presentation="compact"
-                aria-label={`Bỏ chọn ${known[id]?.name ?? id}`}
+                aria-label={`Bỏ chọn ${personName(id)}`}
                 onClick={() => toggle([id], false)}
               >
                 <X size={12} />
               </Button>
             </span>
           ))}
-          {selected.length > 3 && (
+          {selected.length > 2 && (
             <Button presentation="inline" onClick={() => changeView(true)}>
-              +{selected.length - 3}
+              +{selected.length - 2}
             </Button>
           )}
         </div>
@@ -270,7 +288,7 @@ export function FilterCustomerOptions({
               {optionLabel(customer, id)}
               <Button
                 presentation="inline"
-                aria-label={`Bỏ khách hàng ${customer?.name ?? id}`}
+                aria-label={`Bỏ khách hàng ${personName(id)}`}
                 onClick={() => toggle([id], false)}
               >
                 Bỏ chọn

@@ -1,5 +1,9 @@
 import test from "node:test";
 import { URLSearchParams } from "node:url";
+import {
+  customerLabels,
+  retainedLabels,
+} from "../features/retail-packages/filter-display.ts";
 import { TextEncoder } from "node:util";
 import assert from "node:assert/strict";
 import { ShipmentSearchOperators } from "@nexora/shared/shipment";
@@ -185,4 +189,33 @@ test("request envelope budget counts UTF-8 JSON and rejects at byte 102401", () 
   assert.equal(shipmentJsonFits(exact), true);
   assert.equal(shipmentJsonFits({ q: exact.q + "3" }), false);
   assert.equal(shipmentJsonFits({ ...exact, page: 1, pageSize: 10 }), false);
+});
+
+test("M07.2–4 draft labels are minimal, independent and retained by the union of applied IDs", () => {
+  const a = "abcdef00-0000-4000-8000-000000000001",
+    b = a.replace(/1$/, "2");
+  const row = {
+    id: a.toUpperCase(),
+    code: "A",
+    name: "Demo",
+    status: "ACTIVE",
+    phone: "omit",
+    note: "omit",
+  };
+  const known = customerLabels([a, b], new Map(), [row, { ...row, id: b }]);
+  assert.deepEqual(known.get(a), {
+    id: a,
+    name: "Demo",
+    code: "A",
+    status: "ACTIVE",
+  });
+  const draft = customerLabels([a], known, [{ ...row, name: "Update" }]);
+  assert.equal(draft.get(a).name, "Update");
+  assert.equal(known.get(a).name, "Demo");
+  const first = { field: "customerId", operator: "in", value: [a, b] },
+    other = { ...first, operator: "notIn", value: [a.toUpperCase()] };
+  assert.equal(retainedLabels([first, other], known).size, 2);
+  assert.deepEqual([...retainedLabels([other], known).keys()], [a]);
+  assert.equal(retainedLabels([], known).size, 0);
+  assert.equal(retainedLabels([{ ...first, value: [b] }], draft).size, 0);
 });

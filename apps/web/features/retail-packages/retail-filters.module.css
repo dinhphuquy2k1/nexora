@@ -178,6 +178,15 @@
   position: relative;
   min-width: 0;
 }
+.dateInput:has(.clearDate) .valueInput > input {
+  padding-inline-end: calc(2 * var(--space-8));
+}
+.dateInput .clearDate {
+  position: absolute;
+  inset-inline-end: var(--space-8);
+  top: 50%;
+  transform: translateY(-50%);
+}
 .calendarControl {
   display: grid;
   place-items: center;
@@ -322,6 +331,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.chip > .fullValue {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .chip > span svg {
   vertical-align: middle;
   margin-inline-end: var(--space-1);
@@ -339,6 +352,7 @@
   font-size: var(--type-small-size);
 }
 .appliedRow {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;

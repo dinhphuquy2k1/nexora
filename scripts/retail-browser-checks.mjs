@@ -109,6 +109,7 @@ export async function verifyRetailBrowser({
   let fixtureOrigin = "",
     server;
   let verifyingOverlayRoute = false;
+  let observingFilterCases = false;
   let observingReceiptCases = false;
   const badRequests = [],
     errors = [];
@@ -139,11 +140,13 @@ export async function verifyRetailBrowser({
     if (fixtureOrigin && m.method === "Runtime.exceptionThrown")
       errors.push("BROWSER_EXCEPTION");
     if (
-      observingReceiptCases &&
+      (observingReceiptCases || observingFilterCases) &&
       m.method === "Runtime.consoleAPICalled" &&
       m.params.type === "error"
     )
-      errors.push("RECEIPT_CONSOLE_ERROR");
+      errors.push(
+        observingFilterCases ? "FILTER_CONSOLE_ERROR" : "RECEIPT_CONSOLE_ERROR",
+      );
   };
   socket.addEventListener("message", listener);
   async function until(expression) {
@@ -863,6 +866,7 @@ export async function verifyRetailBrowser({
       server.listen(0, "127.0.0.1", yes);
     });
     fixtureOrigin = "http://127.0.0.1:" + server.address().port;
+    observingFilterCases = true;
     await verifyRetailSavedFilters({
       origin: fixtureOrigin,
       navigate,
@@ -875,6 +879,7 @@ export async function verifyRetailBrowser({
       snapshot,
       checks,
     });
+    observingFilterCases = false;
     await navigate(fixtureOrigin + "/fixture");
     await until(
       "!!document.querySelector('[data-retail-fixture]')&&document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",

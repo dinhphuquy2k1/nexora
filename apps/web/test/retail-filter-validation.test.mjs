@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { chipLabel } from "../features/retail-packages/filter-display.ts";
 import { TextEncoder } from "node:util";
 import { ShipmentSearchOperators } from "@nexora/shared/shipment";
 import * as f from "../features/retail-packages/filters.ts";
@@ -352,5 +353,165 @@ test("M03 max 24 clauses and 300 operands without scanning the domain", () => {
   assert.deepEqual(
     warnings.map((w) => w.field),
     ["trackingCode"],
+  );
+});
+
+test("M09.1–4 chip vocabulary and 98 operator pairs preserve identity and saved summaries", () => {
+  const labels = new Map([
+    [id(1), { name: "Mẫu", code: "A1", status: "INACTIVE", id: id(1) }],
+  ]);
+  for (const [field, value] of [
+    ["customerId", [id(1), id(1).toUpperCase()]],
+    ["logisticsStage", ["UNKNOWN", "UNKNOWN"]],
+    ["trackingCode", ["A,B", "a,b"]],
+  ]) {
+    const saved = { field, operator: "notIn", value: Object.freeze(value) };
+    assert.equal(
+      chipLabel(saved, labels),
+      chipLabel({ ...saved, value: value.slice(0, 1) }, labels),
+    );
+  }
+  const label = (...args) => chipLabel(ok(...args), labels);
+  for (const [field, ops] of Object.entries(ShipmentSearchOperators))
+    for (const op of ops) {
+      const item = ok(field, op, ...sample(field, op));
+      const before = [f.filterSummary(item), f.filterIdentity(item)];
+      const text = chipLabel(item, labels);
+      assert.ok(text.includes(f.filterFields[field].label));
+      assert.doesNotMatch(text, /undefined|null|\[object/);
+      if (op === "notIn") assert.match(text, /· Trừ /);
+      else if (!f.isSet(op))
+        assert.ok(text.includes(f.operatorLabel(field, op)));
+      assert.deepEqual([f.filterSummary(item), f.filterIdentity(item)], before);
+    }
+  assert.match(label("customerId", "in", "", "", [id(1)]), /Mẫu \(A1\)/);
+  assert.match(
+    label("customerId", "notIn", "", "", [id(2)]),
+    /Trừ Khách hàng chưa có thông tin.*00000002/,
+  );
+  assert.match(label("customerId", "in", "", "", ids), /100 khách hàng/);
+  assert.match(
+    label("logisticsStage", "in", "", "", ["UNKNOWN"]),
+    /Chưa xác định/,
+  );
+  assert.match(
+    label("logisticsStage", "notIn", "", "", ["UNKNOWN", "DELIVERED"]),
+    /Trừ 2 trạng thái/,
+  );
+  assert.match(label("trackingCode", "in", "one"), /1 mã/);
+  assert.match(label("trackingCode", "notIn", "one,two"), /Trừ 2 mã/);
+  assert.ok(
+    label("productName", "notContains", "<b>Đỏ</b>").includes("<b>Đỏ</b>"),
+  );
+  assert.match(
+    label("freightUnitPrice", "eq", "9999999999999999.99", "", [], "EUR"),
+    /9999999999999999\.99 EUR\/kg/,
+  );
+});
+
+test("M10.1–4 raw tokens, first spelling, invalid positions and post-edit wire counts", () => {
+  for (const op of ["in", "notIn"]) {
+    const input = " A1, a1\r\nB2\tC 3,,";
+    assert.equal(f.trackingBatch(input).raw.length, 4);
+    assert.deepEqual(ok("trackingCode", op, input).value, ["A1", "B2", "C 3"]);
+    assert.deepEqual(ok("trackingCode", op, "X;Y").value, ["X;Y"]);
+    invalid("required", "first", "trackingCode", op, " ,\n\t ");
+    assert.equal(
+      invalid("invalidText", "first", "trackingCode", op, "A,,\tB\0").position,
+      2,
+    );
+    assert.equal(
+      invalid(
+        "textLength",
+        "first",
+        "trackingCode",
+        op,
+        "A,," + "b".repeat(201),
+      ).position,
+      2,
+    );
+    assert.equal(
+      ok("trackingCode", op, Array(300).fill("X").join(",")).value.length,
+      1,
+    );
+    invalid(
+      "pasteLimit",
+      "first",
+      "trackingCode",
+      op,
+      Array(301).fill("X").join(","),
+    );
+  }
+  const list = [codes("a", 100), codes("b", 100), codes("c", 99), text(1)];
+  assert.ok(edit(list, 2, codes("d", 99)).ok);
+  assert.equal(
+    check(edit(list, 2, codes("d", 100)), "operandLimit").actual,
+    301,
+  );
+});
+
+test("M11.1–5 wire date round trip and Vietnam midnight preview", () => {
+  for (const x of [
+    "29/02/2025",
+    "31/04/2026",
+    "00/01/2026",
+    "01/01/0000",
+    "01/0",
+  ])
+    assert.equal(f.wireDate(x), null);
+  assert.equal(f.displayDate(f.wireDate("29/02/2024")), "29/02/2024");
+  const after = new Date("2026-12-31T17:00:00Z");
+  assert.equal(
+    f.formatPresetRange("today", new Date(after.getTime() - 1000)),
+    "31/12/2026",
+  );
+  assert.equal(f.formatPresetRange("today", after), "01/01/2027");
+  assert.equal(f.formatPresetRange("yesterday", after), "31/12/2026");
+  assert.equal(
+    f.formatPresetRange("lastMonth", after),
+    "01/12/2026 – 31/12/2026",
+  );
+  assert.ok(!("value" in ok("lastSyncedAt", "isPresent", "today")));
+});
+
+test("M12.1–6 exact decimal spelling, cent intervals, units and identity", () => {
+  for (const value of ["0", "0.001", "9999999.999"])
+    assert.equal(ok("weightKg", "eq", value).value, value);
+  const amount = (n, currency = "EUR") =>
+    ok("freightUnitPrice", "eq", n, "", [], currency);
+  for (const value of ["0", "12.50", "9999999999999999.99"])
+    assert.deepEqual(amount(value).value, {
+      amount: value,
+      currency: "EUR",
+      unit: "kg",
+    });
+  for (const [min, max] of [
+    ["9.99", "10.00"],
+    ["1.0", "1.00"],
+    ["9999999999999999.98", "9999999999999999.99"],
+  ]) {
+    assert.deepEqual(
+      ok("freightUnitPrice", "between", min, max, [], "EUR").value,
+      { min, max, currency: "EUR", unit: "kg" },
+    );
+    if (min !== "1.0")
+      invalid(
+        "order",
+        "last",
+        "freightUnitPrice",
+        "between",
+        max,
+        min,
+        [],
+        "EUR",
+      );
+  }
+  assert.equal(f.filterIdentity(amount("1")), f.filterIdentity(amount("1.00")));
+  assert.notEqual(
+    f.filterIdentity(amount("1")),
+    f.filterIdentity(amount("1", "USD")),
+  );
+  assert.ok(
+    !("value" in ok("freightUnitPrice", "isMissing", "2", "4", [], "EUR")),
   );
 });

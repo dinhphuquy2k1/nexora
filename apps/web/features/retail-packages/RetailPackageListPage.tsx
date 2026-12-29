@@ -1035,6 +1035,7 @@ export function RetailPackageListPage({
               <div className={styles.searchGroup}>
                 <RetailFilterPopover
                   intent={filters.editor}
+                  labels={filters.labels}
                   onIntent={filters.setEditor}
                   count={
                     query.filters.length + Number(Boolean(query.quickFilter))

@@ -17,6 +17,7 @@ import {
   Package,
   Scale,
   Users,
+  X,
 } from "lucide-react";
 import {
   LogisticsStage,
@@ -24,10 +25,12 @@ import {
   ShipmentSearchPresets,
 } from "@nexora/shared/shipment";
 import { FilterPopoverShell } from "../../components/filter-popover/FilterPopoverShell.tsx";
+import { type CustomerLabels } from "./filter-display.ts";
 import { FilterCustomerOptions } from "./FilterCustomerOptions.tsx";
 import {
   validateDraft,
   validCurrency,
+  decimalPolicy,
   type IssueTarget,
   type FilterIssue,
   displayDate,
@@ -90,6 +93,8 @@ function draftValue(
   else if (typeof raw === "boolean") first = String(raw);
   else if (Array.isArray(raw)) {
     if (field === "trackingCode") first = raw.join("\n");
+    else if (field === "customerId")
+      selected = [...new Set(raw.map((id) => id.toLowerCase()))];
     else if (isSet(operator)) selected = raw;
     else {
       first = isDateField(field) ? displayDate(raw[0] ?? "") : (raw[0] ?? "");
@@ -105,15 +110,21 @@ function draftValue(
 
 export function RetailFilterPopover({
   intent,
+  labels = new Map(),
   onIntent,
   count,
   onSubmit,
   validate,
 }: {
+  labels?: CustomerLabels;
   intent: FilterEditorIntent | null;
   onIntent: (intent: FilterEditorIntent | null) => void;
   count: number;
-  onSubmit: (condition: FilterCondition, intent: FilterEditorIntent) => boolean;
+  onSubmit: (
+    condition: FilterCondition,
+    intent: FilterEditorIntent,
+    labels: CustomerLabels,
+  ) => boolean;
   validate: (
     condition: FilterCondition,
     intent: FilterEditorIntent,
@@ -151,9 +162,10 @@ export function RetailFilterPopover({
           <ConditionEditor
             key={`${intent.index ?? "new"}-${intent.condition?.field ?? "tracking"}`}
             intent={intent}
+            labels={labels}
             validate={validate}
-            onSubmit={(condition) => {
-              if (onSubmit(condition, intent)) close();
+            onSubmit={(condition, known) => {
+              if (onSubmit(condition, intent, known)) close();
             }}
             close={close}
             onWidth={(width) =>
@@ -254,13 +266,15 @@ function issueMessage(
 
 function ConditionEditor({
   intent,
+  labels,
   onSubmit,
   close,
   validate,
   onWidth,
 }: {
   intent: FilterEditorIntent;
-  onSubmit: (condition: FilterCondition) => void;
+  labels: CustomerLabels;
+  onSubmit: (condition: FilterCondition, known: CustomerLabels) => void;
   close: () => void;
   validate: (
     condition: FilterCondition,
@@ -275,6 +289,7 @@ function ConditionEditor({
   const [operator, setOperator] = useState<FilterOperator>(
     intent.condition?.operator ?? defaultOperator(field),
   );
+  const [known, setKnown] = useState(labels);
   const [draft, setDraft] = useState(() =>
     draftValue(intent.condition, field, operator),
   );
@@ -353,6 +368,7 @@ function ConditionEditor({
   function selectField(next: FilterField | null) {
     if (next && next !== field) {
       setReplaceBatch(true);
+      setKnown(labels);
       setField(next);
       const nextOperator = defaultOperator(next);
       setOperator(nextOperator);
@@ -408,6 +424,26 @@ function ConditionEditor({
     return (
       <div className={styles.dateInput} onBlur={leave(key)}>
         {textInput(label, "dd/mm/yyyy", key, " ")}
+        {draft[key] && (
+          <Button
+            type="button"
+            presentation="compact"
+            className={styles.clearDate}
+            aria-label={`Xóa ${label.toLocaleLowerCase("vi")}`}
+            onClick={(event) => {
+              event.currentTarget.parentElement
+                ?.querySelector("input")
+                ?.focus();
+              setTouched((previous) =>
+                previous.filter((target) => target !== key),
+              );
+              setSubmitted(false);
+              update({ [key]: "" });
+            }}
+          >
+            <X size={14} aria-hidden="true" />
+          </Button>
+        )}
         <div className={styles.calendarControl}>
           <CalendarDays size={14} aria-hidden="true" />
           <TextInput
@@ -428,6 +464,8 @@ function ConditionEditor({
     if (field === "customerId")
       return (
         <FilterCustomerOptions
+          known={known}
+          setKnown={setKnown}
           selected={draft.selected}
           onChange={(selected) => update({ selected })}
         />
@@ -550,7 +588,14 @@ function ConditionEditor({
     if (field === "weightKg" || field === "freightUnitPrice") {
       const price = field === "freightUnitPrice";
       const currency = validCurrency(draft.currency) ? draft.currency : "";
-      const suffix = price ? `${currency}/kg` : "kg";
+      const priceSuffix = currency ? currency + "/kg" : undefined;
+      const suffix = price ? priceSuffix : "kg";
+      const guidance = (
+        <p className={styles.hint}>
+          Nhập số không âm, dùng dấu chấm và tối đa {decimalPolicy[field].scale}{" "}
+          chữ số thập phân.
+        </p>
+      );
       const amount = textInput(
         operator === "between" ? "Giá trị từ" : "Giá trị",
         price ? "Ví dụ: 12.50" : "Ví dụ: 10",
@@ -568,7 +613,13 @@ function ConditionEditor({
         ) : (
           amount
         );
-      if (!price) return amounts;
+      if (!price)
+        return (
+          <>
+            {amounts}
+            {guidance}
+          </>
+        );
       const currencyControl = (
         <label className={styles.currency}>
           <span className={styles.fieldLabel}>Tiền tệ</span>
@@ -603,6 +654,7 @@ function ConditionEditor({
               {amounts}
             </div>
           )}
+          {guidance}
         </>
       );
     }
@@ -642,17 +694,14 @@ function ConditionEditor({
             value={draft.first}
             onChange={(event) => update({ first: event.target.value })}
           />
-          <div className={styles.between}>
-            <span className={styles.hint}>
-              Dán mã từ Excel, phân cách bằng xuống dòng hoặc dấu phẩy.
-            </span>
-            <strong>
-              {values.length}/{ShipmentSearchLimits.setValues}
-            </strong>
-          </div>
-          {raw.length !== values.length && (
-            <span className={styles.hint}>{raw.length} mã đã nhập</span>
-          )}
+          <p className={styles.hint}>
+            Dán mã từ Excel, phân cách bằng xuống dòng, dấu phẩy hoặc Tab.
+          </p>
+          <p role="status" className={styles.hint}>
+            Đã nhập {raw.length} · {values.length}/
+            {ShipmentSearchLimits.setValues} mã khác nhau · Đã loại{" "}
+            {raw.length - values.length} mã trùng
+          </p>
         </>
       );
     }
@@ -684,7 +733,8 @@ function ConditionEditor({
         onSubmit={(event) => {
           event.preventDefault();
           setSubmitted(true);
-          if (condition && !validate(condition, intent)) onSubmit(condition);
+          if (condition && !validate(condition, intent))
+            onSubmit(condition, known);
         }}
       >
         <div className={styles.editorBody}>
@@ -790,6 +840,7 @@ function ConditionEditor({
             !error &&
             !present &&
             field !== "hasCustomer" &&
+            !(field === "trackingCode" && isSet(operator) && !preservedBatch) &&
             operator !== "preset" && (
               <p className={styles.hint}>{filterSummary(condition)}</p>
             )}

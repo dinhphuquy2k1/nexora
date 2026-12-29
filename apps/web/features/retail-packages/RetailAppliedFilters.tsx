@@ -1,14 +1,14 @@
+import {
+  chipLabel,
+  retainedLabels,
+  type CustomerLabels,
+} from "./filter-display.ts";
 import { useState } from "react";
 import { Button, Overlay } from "@nexora/ui";
 import { Bookmark, Filter, Link2, Link2Off, Pencil, X } from "lucide-react";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { STATUS_TABS } from "./columns.ts";
-import {
-  filterFields,
-  filterIdentity,
-  filterSummary,
-  type FilterCondition,
-} from "./filters.ts";
+import { filterFields, isSet, type FilterCondition } from "./filters.ts";
 import {
   applySavedFilters,
   areSavedConfigurationsEqual,
@@ -31,6 +31,7 @@ export function useRetailFilters(
   readQuery: () => RetailQuery,
   apply: (query: RetailQuery) => boolean,
 ) {
+  const [labels, setLabels] = useState<CustomerLabels>(() => new Map());
   const [editor, setEditor] = useState<FilterEditorIntent | null>(null);
   const [saved, setSaved] = useState<SavedIntent | null>(null);
   const [savedOpen, setSavedOpen] = useState(false);
@@ -45,12 +46,19 @@ export function useRetailFilters(
   const [filterEpoch, setFilterEpoch] = useState(epoch);
   if (filterEpoch !== epoch) {
     setFilterEpoch(epoch);
+    setLabels(new Map());
     setEditor(null);
     setSaved(null);
     setSavedOpen(false);
     setActiveSaved(null);
     setConfirmation(null);
   }
+  const currentLabels =
+    filterEpoch === epoch
+      ? retainedLabels(query.filters, labels)
+      : new Map<string, never>();
+  if (filterEpoch === epoch && currentLabels.size !== labels.size)
+    setLabels(currentLabels);
   const configuration = savedConfiguration(query);
   const dirty =
     activeSaved !== null &&
@@ -58,7 +66,9 @@ export function useRetailFilters(
   function commitCondition(
     condition: FilterCondition,
     intent: FilterEditorIntent,
+    draftLabels: CustomerLabels,
   ) {
+    if (epoch !== getCurrentSessionEpoch()) return false;
     const current = readQuery();
     const result = previewFilter(current, condition, intent);
     if (!result.ok) return false;
@@ -66,7 +76,16 @@ export function useRetailFilters(
       setConfirmation({ before: current, after: result.query });
       return false;
     }
-    return apply(result.query);
+    if (!apply(result.query)) return false;
+    if (condition.field === "customerId") {
+      setLabels(
+        retainedLabels(
+          result.query.filters,
+          new Map([...currentLabels, ...draftLabels]),
+        ),
+      );
+    }
+    return true;
   }
   function validateCondition(
     condition: FilterCondition,
@@ -126,6 +145,7 @@ export function useRetailFilters(
     }
   }
   return {
+    labels: currentLabels,
     editor,
     setEditor,
     saved,
@@ -270,17 +290,27 @@ export function RetailAppliedFilters({
             </span>
           )}
           {visible.map((condition, index) => {
-            const label = filterSummary(condition);
+            const label = chipLabel(condition, controls.labels);
+            const description = isSet(condition.operator)
+              ? label + " (điều kiện " + (index + 1) + ")"
+              : label;
+            const showFullValue =
+              condition.field === "weightKg" ||
+              condition.field === "freightUnitPrice" ||
+              condition.operator === "between";
+            // Keep the action at this position mounted when its condition changes.
             return (
-              <span
-                className={styles.chip}
-                key={`${filterIdentity(condition)}:${index}`}
-              >
-                <span title={label}>{label}</span>
+              <span className={styles.chip} key={index}>
+                <span
+                  title={label}
+                  className={showFullValue ? styles.fullValue : undefined}
+                >
+                  {label}
+                </span>
                 <Button
                   presentation="compact"
                   compactSize="small"
-                  aria-label={`Sửa ${label}`}
+                  aria-label={`Sửa ${description}`}
                   onClick={(event) =>
                     controls.setEditor({
                       index,
@@ -294,7 +324,7 @@ export function RetailAppliedFilters({
                 <Button
                   presentation="compact"
                   compactSize="small"
-                  aria-label={`Xóa ${label}`}
+                  aria-label={`Xóa ${description}`}
                   onClick={() => controls.clearFilter(index)}
                 >
                   <X size={12} />
