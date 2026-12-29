@@ -535,6 +535,11 @@ export async function verifyRetailSavedFilters({
   checks.step("RETAIL_B5_LABEL_ADMISSION");
   {
     await lookup();
+    // The default synthetic phone is also a suffix of its UUID.
+    const phoneMarker = "00099988001";
+    await evaluate(
+      "window.__lookup.rows[0].phone=" + JSON.stringify(phoneMarker) + ";true",
+    );
     await openCustomer();
     await tick(1);
     await oneSearch("Thêm điều kiện");
@@ -557,14 +562,77 @@ export async function verifyRetailSavedFilters({
       assert.equal(Boolean(text?.includes("DEMO001")), remaining === 1);
     }
     assert.equal(await evaluate("window.__lookup.calls.length"), 3);
-    assert.ok(
-      await evaluate(
-        "!JSON.stringify([" +
-          searches +
-          ",location.href,localStorage,sessionStorage]).includes('DEMO001')",
-      ),
+    const surfaces = await evaluate(
+      "JSON.stringify([" +
+        searches +
+        ",location.href,localStorage,sessionStorage])",
     );
+    assert.doesNotMatch(surfaces, /DEMO001|"phone"|"statusLabel"|"email"/);
+    assert.ok(!surfaces.includes(phoneMarker));
     assert.deepEqual(await written(), []);
+  }
+  checks.step("RETAIL_C5_DRAFT_G06");
+  {
+    await start();
+    await click("Lưu bộ lọc");
+    await setName("Before navigation");
+    const n = await count();
+    await evaluate(
+      "history.pushState(null,'','?search=changed');dispatchEvent(new PopStateEvent('popstate'));true",
+    );
+    await until(quick + ".value==='changed'&&" + ready);
+    assert.equal(await evaluate(input + ".value"), "Before navigation");
+    await faults("hold");
+    await evaluate(submit + ".click()");
+    await pending();
+    await key("Escape");
+    await paint();
+    assert.ok(await evaluate("!!" + modal));
+    await key("Enter");
+    await release();
+    await closed();
+    assert.equal(await count(), n + 1);
+    assert.deepEqual(
+      (await written()).map((c) => [
+        c.method,
+        c.body.name,
+        c.body.configuration,
+      ]),
+      [["POST", "Before navigation", { q: "FIXTURE" }]],
+    );
+    // Construct the Search envelope independently of the production encoder.
+    const filters = Array.from({ length: 3 }, (_, i) => ({
+      field: "trackingCode",
+      operator: "in",
+      value: Array.from(
+        { length: 100 },
+        (_, j) => i + "-" + j + "ệ".repeat(110),
+      ),
+    }));
+    const exact = { page: 1, pageSize: 10, filters };
+    const padding = 102400 - Buffer.byteLength(JSON.stringify(exact));
+    for (let i = 0; i < padding; i++) filters[0].value[i % 100] += "x";
+    assert.equal(Buffer.byteLength(JSON.stringify(exact)), 102400);
+    const over = JSON.parse(JSON.stringify(exact));
+    over.filters[0].value[0] += "x";
+    assert.equal(Buffer.byteLength(JSON.stringify(over)), 102401);
+    await start(
+      [
+        row(11, "Exact", { filters }),
+        row(12, "Over", { filters: over.filters }),
+      ],
+      "pageSize=10&search=FIXTURE",
+    );
+    const before = await count();
+    await apply("Exact");
+    assert.deepEqual(await lastSearch(), exact);
+    await list("Over");
+    await click("Áp dụng Over");
+    await until("!!document.querySelector('[role=dialog] [role=alert]')");
+    await active("Exact");
+    assert.equal(await count(), before + 1);
+    assert.deepEqual(await written(), []);
+    await key("Escape");
   }
   checks.step("RETAIL_K01_K06");
   await send("Emulation.setDeviceMetricsOverride", {

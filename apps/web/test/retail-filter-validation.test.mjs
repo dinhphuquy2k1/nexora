@@ -312,12 +312,13 @@ test("VLD12 full UTF-8 Search request includes pagination and Vietnamese text", 
     filters: arrays.slice(0, 2),
     search: "kiện",
   };
-  const size = () =>
-    new TextEncoder().encode(
-      JSON.stringify(
-        shipmentListQuery({ ...current, page: 1, filters: arrays }),
-      ),
-    ).length;
+  const expected = {
+    q: "kiện",
+    filters: arrays,
+    page: 1,
+    pageSize: initial.pageSize,
+  };
+  const size = () => new TextEncoder().encode(JSON.stringify(expected)).length;
   const padding = 102400 - size();
   assert.ok(padding > 0);
   for (let i = 0; i < padding; i++) arrays[2].value[i % 100] += "z";
@@ -331,6 +332,7 @@ test("VLD12 full UTF-8 Search request includes pagination and Vietnamese text", 
   const api = createShipmentApi({
     POST: async (path, { body }) => {
       assert.equal(path, "/api/shipments/search");
+      assert.deepEqual(body, expected);
       bytes.push(new TextEncoder().encode(JSON.stringify(body)).length);
       return { response: new globalThis.Response(null, { status: 503 }) };
     },
