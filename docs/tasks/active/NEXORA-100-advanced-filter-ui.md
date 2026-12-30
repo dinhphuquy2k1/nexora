@@ -142,6 +142,10 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
+Round 6 extends test coverage for obsolete Detail failures, navigation
+across an epoch and badge scope. Testing and this task own the changes.
+Production ownership and the architecture documents remain current.
+
 Round 5 separates draft transitions, applied orchestration and dialog recovery.
 Record actual feature ownership in Frontend and coverage in Testing.
 
@@ -213,6 +217,20 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 5 reruns                   | Chromium profile 200%, 720×450 inner width and height, four Tab walks. Compared runtime and type imports against baseline. Distinct phone marker, modal rerender and live Search boundary rerun passed.                                                                                                                    | 2026-12-29 | PASS   |
 | Round 5 moves                    | Native 52/52 in UTC and Asia/Ho_Chi_Minh, page VM subset 40/40, typecheck and focused Chromium checks after extraction. Injected 102400/102401 UTF-8 envelope guards for Search and writes.                                                                                                                                | 2026-12-29 | PASS   |
 | Round 5 independent review       | Compared production blocks with c399c69, checked the page caller and matched 13 defaults, 98 valid pairs and 884 same-field operator transitions independently. No new P1–P3 at 9f5fceb. Owner review remains open.                                                                                                        | 2026-12-29 | PASS   |
+| Round 6 baseline                 | 6aadf7a at 07:20–07:29 UTC. Native 52/52 in UTC and Asia/Ho_Chi_Minh and full loopback Retail through Assignment passed. ZIP and SPEC match. No owner WebP in the supplied sources.                                                                                                                                        | 2026-12-29 | PASS   |
+| Round 6 test diagnostics         | 01:00–01:01 UTC before bb8af88. ESLint rejected the bare DOMException identifier. Hook suites reported 37/38 and 16/17 because strict equality observed different prototypes across the VM boundary.                                                                                                                       | 2026-12-30 | FAIL   |
+| Round 6 scope checks             | 01:00:05–01:01:54 UTC. Focused Chromium C5 and D05 passed for the bb8af88 test blocks. Use globalThis and structuredClone for the cross-realm assertion. Targeted ESLint passed and node --test on retail-shipment-api and retail-pagination-recovery passed 38/38 at bb8af88.                                             | 2026-12-30 | PASS   |
+| Round 6 independent review       | Review of bb8af88 against v8 found no outstanding P1 or P2 in the test changes. Report Preference status mapping and Workspace authentication coverage separately.                                                                                                                                                         | 2026-12-30 | PASS   |
+
+### Round 6 limits and provenance
+
+Keep historical failures. The final PR report records the exact candidate,
+checkout and run links after publication. Browser captures remain outside
+Git. CI evidence follows the default 14-day retention policy. Physical
+mobile keyboard testing and owner visual acceptance remain open. Read-only
+inspection on 2026-12-29 returned protected false and no effective branch
+rules. The detailed protection endpoint returned 403. Keep NEXORA-099
+external and the PR in Draft. No change to runtime or enforcement.
 
 ### Round 5 verification and follow-up
 

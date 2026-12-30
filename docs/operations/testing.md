@@ -2622,6 +2622,16 @@ after initial load and distinguish these from authenticated HTTP.
   across page navigation and applies independently sized Unicode requests
   at the Search byte boundary through the live query guard.
 
+For final acceptance, RETAIL_C5_DETAIL_LIFETIME releases both success
+and 503 from an obsolete Detail while the replacement is pending. Check
+the busy state, absence of alerts and which record initiates Search.
+RETAIL_SAVED_D05 checks the complete dispatch sequence after the workspace
+change, including a new quick filter and browser Back and Forward. In the
+Shipment hook tests, Badge retention fences also changes the quick filter
+or advanced criteria alone. Only badges may retain old statistics during
+that load. Verify timeout, same-request retry and authoritative zero.
+Separate Preference status mapping from Workspace UNAUTHORIZED handling.
+
 Keep the earlier WP4 checks. Compare screenshots at matching data, Inter,
 DPR and viewport, recording browser zoom independently from emulation.
 
