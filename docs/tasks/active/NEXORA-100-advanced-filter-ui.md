@@ -9,10 +9,17 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-29-wp4-v8
-Reviewed baseline: 6aadf7ad2c434fb3ab7199b9b20447eacde58c2c
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-29-wp4-v8.md
-Design SHA-256: 09a883108141602ca9494d7a9b408a13c1f066190e4f2124c636c55ca4e30561
+Plan revision: rev-2026-12-30-wp4-v9
+Reviewed baseline: 37ac62123432dff0acc7ef497eb6df4b1ae004cc
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-30-wp4-v9.md
+Design SHA-256: f5c059df5c7cc4f61ba8fb9af3daed5205c44775a822589f7dd23ee6cb1a15aa
+
+### Round 8 pre-code review
+
+The [v9 presentation plan and reuse audit](../design-reviews/NEXORA-100-rev-2026-12-30-wp4-v9.md)
+extends v8 after Round 7. Reuse the Retail controls and existing runner.
+Limit UX changes to the toolbar, editor, customer choices, applied chips
+and Saved feedback. Keep contract and state owners unchanged.
 
 ### Round 6 pre-code review
 
@@ -141,6 +148,9 @@ scope. Assignment and Sharing retain their settled-read authorization gates.
 Documentation Impact: REQUIRED
 
 ### Changed facts
+
+Round 8 changes local labels, feedback and layout. Testing owns the
+additional browser coverage. This task tracks visual and runtime evidence.
 
 Round 7 adds verification evidence to this task only. The launcher budget,
 application, test procedures and v8 design remain unchanged.
