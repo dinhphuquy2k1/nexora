@@ -1068,7 +1068,7 @@ export function RetailPackageListPage({
               </div>
             }
             end={
-              <>
+              <div className={styles.toolbarActions}>
                 <RetailSavedFilters
                   key={currentEpoch}
                   configuration={filters.configuration}
@@ -1090,12 +1090,13 @@ export function RetailPackageListPage({
                 />
 
                 <RefreshButton
+                  className={styles.toolbarRefresh}
                   refreshing={manualRefreshing}
                   disabled={invalid || read.loading || read.status === "idle"}
                   onClick={handleManualRefresh}
                   ariaLabel="Làm mới dữ liệu"
                 />
-              </>
+              </div>
             }
           />
         }

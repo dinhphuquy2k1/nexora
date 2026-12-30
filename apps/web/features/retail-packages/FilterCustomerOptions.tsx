@@ -36,11 +36,13 @@ const pageSize = 5;
 type Page = Awaited<ReturnType<typeof customerApi.list>>;
 
 export function FilterCustomerOptions({
+  excluding,
   known,
   setKnown,
   selected,
   onChange,
 }: {
+  excluding: boolean;
   known: CustomerLabels;
   setKnown: Dispatch<SetStateAction<CustomerLabels>>;
   selected: readonly string[];
@@ -169,23 +171,29 @@ export function FilterCustomerOptions({
             {!onlySelected && customer?.phone && " · " + customer.phone}
           </small>
         </span>
-        {customer && (
-          <StatusBadge ok={customer.status === "ACTIVE" ? true : null}>
-            {CustomerStatusLabelsVi[customer.status]}
-          </StatusBadge>
-        )}
+        {customer &&
+          (customer.status === "ACTIVE" ? (
+            <small>{CustomerStatusLabelsVi[customer.status]}</small>
+          ) : (
+            <StatusBadge ok={null}>
+              {CustomerStatusLabelsVi[customer.status]}
+            </StatusBadge>
+          ))}
       </span>
     );
   }
   return (
     <div className={styles.options}>
       <div className={styles.between}>
-        <strong>
-          Đã chọn {selected.length}/{ShipmentSearchLimits.setValues} khách hàng
-        </strong>
+        <span className={styles.hint}>
+          <strong>
+            {excluding ? "Loại trừ" : "Đã chọn"} {selected.length} khách hàng
+          </strong>{" "}
+          · Tối đa {ShipmentSearchLimits.setValues}
+        </span>
         {selected.length > 0 && (
           <Button presentation="inline" onClick={() => toggle(selected, false)}>
-            Xóa lựa chọn
+            Bỏ chọn tất cả
           </Button>
         )}
       </div>
@@ -205,7 +213,7 @@ export function FilterCustomerOptions({
           ))}
           {selected.length > 2 && (
             <Button presentation="inline" onClick={() => changeView(true)}>
-              +{selected.length - 2}
+              +{selected.length - 2} khách hàng
             </Button>
           )}
         </div>
@@ -245,9 +253,7 @@ export function FilterCustomerOptions({
         />
       )}
       <div className={styles.optionList} aria-busy={loading}>
-        {onlySelected ? (
-          shown.length > 0 && <p>{selected.length} khách hàng đang chọn</p>
-        ) : (
+        {!onlySelected && (
           <Checkbox
             ref={checkRef}
             checked={allChecked}
@@ -319,7 +325,11 @@ export function FilterCustomerOptions({
             page={currentPage}
             pages={pageWindow(currentPage, totalPages)}
             onPage={setPage}
-            summary={<span>{total} khách hàng</span>}
+            summary={
+              <span>
+                {total} {onlySelected ? "đã chọn" : "kết quả"}
+              </span>
+            }
             targets={{
               first: 1,
               previous: currentPage - 1,

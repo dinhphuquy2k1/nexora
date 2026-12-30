@@ -243,7 +243,11 @@ export function RetailSavedFilters({
                 aria-label="Tìm trong bộ lọc đã tải"
                 placeholder="Tìm bộ lọc theo tên…"
               />
-              <p className={styles.hint}>Tìm trong các bộ lọc đã tải.</p>
+              <p className={styles.hint}>
+                {current?.records.length
+                  ? "Tìm trong các bộ lọc đã tải."
+                  : "Tìm theo tên bộ lọc."}
+              </p>
               {actionError && (
                 <p className={styles.error} role="alert">
                   {actionError}
@@ -384,10 +388,14 @@ export function RetailSavedFilters({
                 <div className={styles.listFeedback} role="alert">
                   <strong>
                     {page === 1
-                      ? "Không tải được bộ lọc đã lưu"
+                      ? "Chưa tải được danh sách"
                       : "Không tải thêm được bộ lọc"}
                   </strong>
-                  <p>{error}</p>
+                  <p>
+                    {page === 1 && error === savedFilterError(undefined)
+                      ? "Thử lại để lấy các bộ lọc đã lưu."
+                      : error}
+                  </p>
                   <Button
                     variant="secondary"
                     onClick={() => {
@@ -407,9 +415,18 @@ export function RetailSavedFilters({
               )}
               {!error && !loading && records.length === 0 && (
                 <p className={styles.listFeedback} role="status">
-                  {current?.records.length && q.trim()
-                    ? "Không tìm thấy tên phù hợp trong các bộ lọc đã tải."
-                    : "Chưa có bộ lọc đã lưu."}
+                  {current?.records.length && q.trim() ? (
+                    "Không tìm thấy tên phù hợp trong các bộ lọc đã tải."
+                  ) : (
+                    <>
+                      Chưa có bộ lọc đã lưu.
+                      {canSave && (
+                        <span>
+                          Chọn Lưu bộ lọc hiện tại để dùng lại lần sau.
+                        </span>
+                      )}
+                    </>
+                  )}
                 </p>
               )}
               {!error &&

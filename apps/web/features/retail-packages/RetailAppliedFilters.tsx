@@ -1,7 +1,15 @@
 import { chipLabel } from "./filter-display.ts";
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { Button, Overlay } from "@nexora/ui";
-import { Bookmark, Filter, Link2, Link2Off, Pencil, X } from "lucide-react";
+import {
+  TriangleAlert,
+  Bookmark,
+  Filter,
+  Link2,
+  Link2Off,
+  Pencil,
+  X,
+} from "lucide-react";
 import { STATUS_TABS } from "./columns.ts";
 import { filterFields, isSet } from "./filters.ts";
 import {
@@ -129,36 +137,39 @@ export function RetailAppliedFilters({
               condition.operator === "between";
             // Keep the action at this position mounted when its condition changes.
             return (
-              <span className={styles.chip} key={index}>
-                <span
-                  title={label}
-                  className={showFullValue ? styles.fullValue : undefined}
-                >
-                  {label}
+              <Fragment key={index}>
+                {index > 0 && <strong className={styles.hint}>VÀ</strong>}
+                <span className={styles.chip}>
+                  <span
+                    title={label}
+                    className={showFullValue ? styles.fullValue : undefined}
+                  >
+                    {label}
+                  </span>
+                  <Button
+                    presentation="compact"
+                    compactSize="small"
+                    aria-label={`Sửa ${description}`}
+                    onClick={(event) =>
+                      controls.setEditor({
+                        index,
+                        condition,
+                        trigger: event.currentTarget,
+                      })
+                    }
+                  >
+                    <Pencil size={12} />
+                  </Button>
+                  <Button
+                    presentation="compact"
+                    compactSize="small"
+                    aria-label={`Xóa ${description}`}
+                    onClick={() => controls.clearFilter(index)}
+                  >
+                    <X size={12} />
+                  </Button>
                 </span>
-                <Button
-                  presentation="compact"
-                  compactSize="small"
-                  aria-label={`Sửa ${description}`}
-                  onClick={(event) =>
-                    controls.setEditor({
-                      index,
-                      condition,
-                      trigger: event.currentTarget,
-                    })
-                  }
-                >
-                  <Pencil size={12} />
-                </Button>
-                <Button
-                  presentation="compact"
-                  compactSize="small"
-                  aria-label={`Xóa ${description}`}
-                  onClick={() => controls.clearFilter(index)}
-                >
-                  <X size={12} />
-                </Button>
-              </span>
+              </Fragment>
             );
           })}
           {query.filters.length > 3 && (
@@ -183,7 +194,7 @@ export function RetailAppliedFilters({
           </span>
           {(query.search || linkage || query.filters.length > 0) && (
             <Button
-              presentation="inline"
+              variant="secondary"
               onClick={() =>
                 controls.setSaved({
                   kind: "create",
@@ -226,8 +237,16 @@ export function RetailAppliedFilters({
         </div>
       )}
       {detectContradictions(query.filters, new Date()).map((warning) => (
-        <p key={warning.field} className={styles.hint} role="status">
-          {warningMessage(warning)}
+        <p key={warning.field} className={styles.warning} role="status">
+          <TriangleAlert size={16} aria-hidden="true" />
+          <span>
+            <strong>
+              {warning.conditionIndexes.length === 2 ? "Hai" : "Các"} điều kiện{" "}
+              {filterFields[warning.field].label.toLocaleLowerCase("vi")} không
+              thể cùng đúng
+            </strong>
+            {warningMessage(warning)}
+          </span>
         </p>
       ))}
     </div>

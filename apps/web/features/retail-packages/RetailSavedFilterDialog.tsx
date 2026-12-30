@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Trash2 } from "lucide-react";
+import { useId, useEffect, useRef, useState } from "react";
 import { Button, Overlay, TextInput } from "@nexora/ui";
 import { getCurrentSessionEpoch } from "../../lib/api/workspace-auth.ts";
 import { ShipmentApiError } from "./errors.ts";
@@ -130,6 +131,7 @@ export function SavedDialog({
     return () => lifetime.abort();
   }, []);
   const deleting = intent.kind === "delete";
+  const nameHint = useId();
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // The scrollable preview can be the first native tab stop after showModal.
@@ -223,17 +225,13 @@ export function SavedDialog({
   const canCopy =
     intent.kind === "update" &&
     (failure?.conflict || (latest && !failure?.reconcile));
-  let submitLabel = {
-    delete: "Xóa bộ lọc",
-    update: "Cập nhật bộ lọc",
-    rename: "Đổi tên",
+  const submitLabel = {
+    delete: latest ? "Xác nhận xóa" : "Xóa bộ lọc",
+    update: latest ? "Xác nhận cập nhật" : "Cập nhật bộ lọc",
+    rename: latest ? "Xác nhận đổi tên" : "Đổi tên",
     copy: "Tạo bản sao",
     create: "Lưu bộ lọc",
   }[intent.kind];
-  if (latest)
-    submitLabel = deleting
-      ? "Xác nhận xóa phiên bản này"
-      : "Xác nhận cập nhật phiên bản này";
   return (
     <Overlay
       open
@@ -261,12 +259,27 @@ export function SavedDialog({
             </p>
           )}
           {deleting ? (
-            <p>Xóa bộ lọc “{record?.name}”?</p>
+            <>
+              <p>
+                Xóa bộ lọc “{record?.name}” · v{record?.revision}?
+              </p>
+              <p className={styles.deleteNotice}>
+                Chỉ xóa bộ lọc đã lưu. Kiện hàng và khách hàng được giữ nguyên.
+              </p>
+            </>
           ) : (
             <>
               <label className={styles.field}>
-                Tên bộ lọc
+                {intent.kind === "rename"
+                  ? "Tên mới"
+                  : intent.kind === "create"
+                    ? "Tên bộ lọc (bắt buộc)"
+                    : "Tên bộ lọc"}
                 <TextInput
+                  aria-describedby={nameHint}
+                  placeholder={
+                    intent.kind === "create" ? "Ví dụ Kiện chờ giao" : undefined
+                  }
                   autoFocus
                   value={name}
                   disabled={busy}
@@ -274,7 +287,11 @@ export function SavedDialog({
                   required
                 />
               </label>
-              <p className={styles.hint}>{[...trimmed].length}/100 ký tự</p>
+              <p id={nameHint} className={styles.hint}>
+                {intent.kind === "create" &&
+                  "Lưu từ khóa và điều kiện hiện tại thành bộ lọc mới. "}
+                {[...trimmed].length}/100 ký tự
+              </p>
             </>
           )}
           {(!latest || intent.kind === "update") && (
@@ -303,7 +320,7 @@ export function SavedDialog({
                       disabled={busy}
                       onClick={() => readRecord(record.id)}
                     >
-                      Tải phiên bản hiện tại
+                      Tải bản mới nhất
                     </Button>
                     {(failure.missing || readFailure?.missing) && (
                       <Button
@@ -394,6 +411,7 @@ export function SavedDialog({
             Hủy
           </Button>
           <Button variant="navy" type="submit" disabled={blocked}>
+            {deleting && !busy && <Trash2 size={16} aria-hidden="true" />}
             {busy ? "Đang xử lý…" : submitLabel}
           </Button>
         </footer>

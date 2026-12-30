@@ -63,6 +63,25 @@
   min-width: 0;
 }
 
+.toolbarActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-2);
+}
+@media (max-width: 480px) {
+  .retailToolbar[data-list-toolbar] {
+    padding-inline: var(--space-2);
+  }
+  .toolbarActions {
+    gap: var(--space-1);
+  }
+  .toolbarActions .toolbarRefresh {
+    padding-inline: var(--space-1);
+    gap: var(--space-1);
+  }
+}
 .searchWrapper {
   position: relative;
   flex: 1 1 min(100%, 9rem);

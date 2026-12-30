@@ -238,6 +238,26 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 7 hosted comparison        | Foundation 52651096747 and Preflight 52651096725 passed on e55ea68, same tree as a080679. Signed Shipment 43/43 and Observation 47/47 including both benchmarks. These runs describe the starting revision only.                                                                                                           | 2026-12-30 | PASS   |
 | Round 7 main enforcement         | Read-only GitHub queries at 02:03–02:06 UTC returned protected=false, no effective branch rules, no visible rulesets including parents, no reported required checks and HTTP 403 for detailed protection. Mandatory enforcement remains unverified.                                                                        | 2026-12-30 | FAIL   |
 | Round 7 reference and focus      | Verified original WebP SHA-256 and 2044×1148 dimensions. Chromium 156 pointer input on a080679 at 02:08 UTC reproduced V01/V02 with the empty tracking field focused, 0/200, disabled submit, no extra Search or Preference write and widths 440/360 at 1440/390.                                                          | 2026-12-30 | PASS   |
+| Round 8 baseline | 37ac621 product bundle on design-only 4470686. Reproduced disappearing numeric labels, weak warning, repeated customer summary, missing delete scope, rename confirmation mismatch and untouched blur on field navigation. | 2026-12-30 | FAIL |
+| Round 8 focused browser | Local v9 candidate after toolbar padding adjustment. S01–05 and R8 presentation checks including the 375px customer Pager, native clear, keyboard cancel and repeated conflicts. | 2026-12-30 | PASS |
+
+### Round 8 presentation and verification limits
+
+Use the v9 binding above. Round 8 preserves Shipment totals, the owner
+and revision of saved records, the single editor and the existing
+native search clear. RefreshButton has no compact variant. Group real
+actions with local spacing and retain its busy label. Only untouched
+navigation into the field selector bypasses the initial tracking error.
+The inclusive date label follows the next-day upper boundary in
+shipment-search-input.ts. Preserve the typed batch result of three codes
+from four inputs, the link confirmation, the eight presets and separate
+keyword count. Review the right-edge case independently of V02.
+
+Compare the 24 states, geometry and authenticated readback in the external
+Round 8 handoff. Track hosted checks by exact candidate SHA in PR #95.
+Keep owner acceptance pending, phone checks NOT RUN, the local signed
+timeout (43/43 and 44/47) and the external NEXORA-099 gate open.
+Roll back related presentation and assertions as a group per v9.
 
 ### Round 7 verification limits
 

@@ -197,7 +197,7 @@ export async function verifyRetailSavedFilters({
   const pending = () => until("window.__preferences.pending.length===1");
   const bump = () => evaluate("window.__retailFixture.bumpWorkspaceEpoch()");
   const reload = async () => {
-    await click("Tải phiên bản hiện tại");
+    await click("Tải bản mới nhất");
     await until("!" + submit + ".disabled");
   };
   const concurrent = (revision, name = "Server") =>
@@ -336,6 +336,15 @@ export async function verifyRetailSavedFilters({
         button: "left",
         clickCount: 1,
       });
+  };
+  const rangeLabels = async () => {
+    for (const label of ["Giá trị từ", "Giá trị đến"]) {
+      const name = await evaluate(control(label) + ".labels[0]?.innerText");
+      assert.equal(name, label);
+    }
+  };
+  const joins = async (expected) => {
+    assert.equal((await evaluate(bar))?.match(/VÀ/g)?.length ?? 0, expected);
   };
   checks.step("RETAIL_A5_G01_G04");
   {
@@ -483,6 +492,7 @@ export async function verifyRetailSavedFilters({
     const n = await count();
     assert.deepEqual((await lastSearch()).filters, filters);
     await click("+21 điều kiện");
+    await joins(23);
     await openChip(23);
     await type("Giá trị", "25");
     await selectOperator("between");
@@ -529,7 +539,7 @@ export async function verifyRetailSavedFilters({
       await faults(fault, 503);
       await evaluate(submit + ".click()");
       await error("Chưa xác định kết quả");
-      await click("Tải phiên bản hiện tại");
+      await click("Tải bản mới nhất");
       await error("Không thể hoàn tất");
       assert.deepEqual(
         (await written()).map((c) => [c.method, c.id]),
@@ -857,6 +867,8 @@ export async function verifyRetailSavedFilters({
     };
     await mouse(action("Mở Trường lọc"));
     await until(options + ".length===13");
+    assert.equal(await evaluate(combo + ".placeholder"), "Tìm trường lọc…");
+    assert.ok(await evaluate("!" + alert));
     await searchFields("ma van don", 1);
     assert.ok(
       await evaluate(options + "[0].textContent.endsWith('Mã vận đơn')"),
@@ -959,6 +971,197 @@ export async function verifyRetailSavedFilters({
       [],
     );
   };
+  checks.step("RETAIL_R8_PRESENTATION");
+  {
+    await start();
+    const n = await count();
+    for (const width of [375, 390, 768]) {
+      await resize(width, width === 375 ? 812 : 844);
+      assert.ok(
+        await evaluate(
+          `(()=>{const refresh=${action("Làm mới dữ liệu")}, saved=${action("Bộ lọc đã lưu")};return refresh.getBoundingClientRect().top===saved.getBoundingClientRect().top && document.documentElement.scrollWidth<=innerWidth})()`,
+        ),
+      );
+    }
+    await mouse(editorTrigger);
+    await focused(target);
+    assert.equal(await evaluate(target + ".placeholder"), "Ví dụ SF294810293");
+    assert.match(
+      await evaluate(formText),
+      /%, _ và [*] được tìm như ký tự thường.*0\/200/,
+    );
+    for (const literal of ["%", "_", "*", "A".repeat(200), "B".repeat(201)]) {
+      await type("Mã vận đơn", literal);
+      assert.equal(await evaluate(target + ".value"), literal);
+      assert.ok((await evaluate(formText)).includes(literal.length + "/200"));
+      assert.equal(
+        await evaluate(submitDraft + ".disabled"),
+        literal.length > 200,
+      );
+    }
+    await key("Escape");
+    await focused(editorTrigger);
+    await key("Enter");
+    await focused(target);
+    await field("Cân nặng");
+    for (const value of ["0", "10", "1.0001", "1.001", "10"]) {
+      await type("Giá trị", value);
+      await key("Tab");
+      const invalid = value === "1.0001";
+      assert.equal(await evaluate(submitDraft + ".disabled"), invalid);
+      assert.doesNotMatch(await evaluate(formText), /dấu chấm/);
+      if (invalid) {
+        await targeted("Giá trị");
+        assert.equal((await evaluate(formText)).match(/3 chữ số/g)?.length, 1);
+        assert.ok(await evaluate(alert + ".querySelector('svg')!==null"));
+      } else assert.ok((await evaluate(formText)).includes(value + " kg"));
+    }
+    await key("Escape");
+    assert.equal(await count(), n);
+    await change();
+    const withLinkage = await count();
+    await evaluate(quick + ".focus()");
+    await key("Escape");
+    await until(searches + ".length>" + withLinkage + "&&" + ready);
+    assert.equal(await count(), withLinkage + 1);
+    assert.equal((await lastSearch()).quickFilter, "unlinked");
+    assert.equal((await lastSearch()).q, undefined);
+    await resize(375, 812);
+    await lookup();
+    const initial = await count();
+    await openCustomer();
+    await showCode("DEMO005");
+    await showCode("105 kết quả");
+    for (const i of [1, 2, 3]) await tick(i);
+    await fits();
+    assert.ok(await evaluate(boxes + "[0].indeterminate"));
+    assert.doesNotMatch(await evaluate(formText), /3 giá trị/);
+    const pager =
+      editor + ".querySelector('nav[aria-label=\"Phân trang khách hàng\"]')";
+    const next = pager + ".querySelector('[aria-label=\"Trang sau\"]')";
+    const pagerInView = async () =>
+      assert.ok(
+        await evaluate(
+          pager +
+            ".getBoundingClientRect().bottom<=" +
+            submitDraft +
+            ".parentElement.getBoundingClientRect().top",
+        ),
+      );
+    await pagerInView();
+    await evaluate(next + ".focus()");
+    await key("Tab", true);
+    await key("Tab");
+    await focused(next);
+    await pagerInView();
+    await key("Enter");
+    await showCode("DEMO006");
+    await tick(1);
+    await evaluate(
+      pager + ".querySelector('[aria-label=\"Trang cuối\"]').click()",
+    );
+    await showCode("DEMO105");
+    await evaluate(
+      pager + ".querySelector('[aria-label=\"Trang đầu\"]').click()",
+    );
+    await showCode("DEMO005");
+    for (const checked of [true, false]) {
+      await tick(0);
+      assert.deepEqual(
+        await evaluate(
+          "[" + boxes + "[0].checked," + boxes + "[0].indeterminate]",
+        ),
+        [checked, false],
+      );
+    }
+    await click("Đã chọn (1)");
+    await showCode("DEMO006");
+    await key("Escape");
+    assert.equal(await count(), initial);
+    await start();
+    const before = await count();
+    for (const keyName of ["Escape", "Enter"]) {
+      await edit("Alpha", "Xóa");
+      assert.match(
+        await evaluate(modal + ".innerText"),
+        /Chỉ xóa bộ lọc đã lưu. Kiện hàng và khách hàng được giữ nguyên/,
+      );
+      assert.equal(
+        await evaluate("document.activeElement.textContent.trim()"),
+        "Hủy",
+      );
+      await key(keyName);
+      await closed();
+    }
+    await click("Lưu bộ lọc");
+    assert.equal(
+      await evaluate(input + ".labels[0].innerText.trim()"),
+      "Tên bộ lọc (bắt buộc)",
+    );
+    assert.match(
+      await evaluate(
+        "document.getElementById(" +
+          input +
+          ".getAttribute('aria-describedby')).textContent",
+      ),
+      /từ khóa.*điều kiện/,
+    );
+    for (const name of ["   ", "A".repeat(100), "B".repeat(101)]) {
+      await setName(name);
+      assert.equal(await evaluate(submit + ".disabled"), name.length !== 100);
+    }
+    await key("Escape");
+    await edit("Alpha", "Đổi tên");
+    assert.equal(
+      await evaluate(input + ".labels[0].innerText.trim()"),
+      "Tên mới",
+    );
+    await setName("Beta");
+    await setName("Alpha");
+    assert.deepEqual(await written(), []);
+    await save();
+    assert.deepEqual(
+      (await written()).map((w) => w.body),
+      [{ name: "Alpha", expectedRevision: 1, configuration: a.configuration }],
+    );
+    assert.equal(await count(), before);
+    await start();
+    await edit("Alpha", "Đổi tên");
+    await setName("Draft");
+    for (const revision of [2, 3]) {
+      await concurrent(revision);
+      await conflict();
+      await reload();
+      assert.equal(await evaluate(input + ".value"), "Draft");
+      assert.equal(
+        await evaluate(submit + ".innerText.trim()"),
+        "Xác nhận đổi tên",
+      );
+      assert.equal((await written()).length, revision - 1);
+      assert.ok(
+        await evaluate(
+          submit +
+            ".getBoundingClientRect().top===" +
+            modal +
+            ".querySelector('footer button').getBoundingClientRect().top",
+        ),
+      );
+    }
+    await click("Hủy");
+    assert.deepEqual(
+      (await written()).map((w) => w.body.expectedRevision),
+      [1, 2],
+    );
+    await start([], "");
+    await click("Bộ lọc đã lưu");
+    await until(dialog + ".innerText.includes('Chưa có bộ lọc đã lưu')");
+    assert.doesNotMatch(
+      await evaluate(dialog + ".innerText"),
+      /Chọn Lưu bộ lọc hiện tại/,
+    );
+    await key("Escape");
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
   checks.step("RETAIL_P04");
   {
     await resize(320, 568);
@@ -1425,14 +1628,20 @@ export async function verifyRetailSavedFilters({
     await click("Bộ lọc đã lưu");
     await pending();
     assert.ok(await evaluate(status + ".textContent.includes('Đang tải')"));
+    assert.doesNotMatch(await evaluate(text), /Tìm trong các bộ lọc đã tải/);
     assert.doesNotMatch(await evaluate(text), /Chưa có|Không tìm thấy/);
     await release();
     await until(text + ".includes('Chưa có bộ lọc đã lưu')");
+    assert.match(
+      await evaluate(text),
+      /Chọn Lưu bộ lọc hiện tại để dùng lại lần sau/,
+    );
     await key("Escape");
     await start();
     await faults(503, "hold");
     await click("Bộ lọc đã lưu");
     await until("!!" + dialog + ".querySelector('[role=alert]')");
+    assert.match(await evaluate(text), /Thử lại để lấy các bộ lọc đã lưu/);
     await type(search, "Alpha");
     await click("Thử lại");
     await pending();
@@ -1669,7 +1878,7 @@ export async function verifyRetailSavedFilters({
       editor + ".querySelector('button[aria-label=\"Trang sau\"]').click()",
     );
   const selectedTotal = (n) =>
-    until(formText + ".includes('Đã chọn " + n + "/100')");
+    until(formText + ".includes('" + n + " khách hàng · Tối đa 100')");
   const mixedState = () =>
     evaluate("[" + boxes + "[0].checked," + boxes + "[0].indeterminate]");
   const lookupCalls = "window.__lookup.calls";
@@ -1694,13 +1903,13 @@ export async function verifyRetailSavedFilters({
   await selectedTotal(1);
   assert.deepEqual(await mixedState(), [false, false]);
   await tick(0);
-  await click("+4");
+  await click("+4 khách hàng");
   await pageNext();
   await click("Bỏ khách hàng Demo5 (DEMO005)");
   await selectedTotal(5);
   await showCode(cid(6));
   await showCode("DEMO004");
-  await click("Xóa lựa chọn");
+  await click("Bỏ chọn tất cả");
   await selectedTotal(0);
   await showCode("Chưa chọn khách hàng nào.");
   await allCustomers();
@@ -1708,7 +1917,7 @@ export async function verifyRetailSavedFilters({
   await tick(1);
   await tick(2);
   await tick(3);
-  await click("+1");
+  await click("+1 khách hàng");
   assert.ok(await evaluate("!" + formText + ".includes('00000002')"));
   await allCustomers();
   await showCode("DEMO005");
@@ -1779,10 +1988,12 @@ export async function verifyRetailSavedFilters({
   ];
   await start([row(10, "Four", { filters: four })]);
   await apply("Four");
+  await joins(2);
   const collapsed = await count();
   assert.match(await evaluate(bar), /Trừ 2 mã/);
   assert.match(await evaluate(warning + ".textContent"), /3, 4/);
   await click("+1 điều kiện");
+  await joins(3);
   assert.equal(await count(), collapsed);
   await evaluate(chipButton(3) + ".focus()");
   await key("Enter");
@@ -1910,12 +2121,12 @@ export async function verifyRetailSavedFilters({
   assert.match(await evaluate(formText), /31\/12\/2026/);
   await selectOperator("between");
   await type("Từ ngày", "29/02/2024");
-  await type("Đến ngày", "01/03/2024");
+  await type("Đến hết ngày", "01/03/2024");
   assert.equal(
     await evaluate(control("Lịch cho từ ngày") + ".value"),
     "2024-02-29",
   );
-  for (const label of ["Đến ngày", "Từ ngày"]) {
+  for (const label of ["Đến hết ngày", "Từ ngày"]) {
     await click("Xóa " + label.toLocaleLowerCase("vi"));
     assert.ok(
       await evaluate(
@@ -1929,7 +2140,7 @@ export async function verifyRetailSavedFilters({
     );
     assert.equal(
       await evaluate(
-        control(label === "Từ ngày" ? "Đến ngày" : "Từ ngày") + ".value",
+        control(label === "Từ ngày" ? "Đến hết ngày" : "Từ ngày") + ".value",
       ),
       "29/02/2024",
     );
@@ -1942,9 +2153,9 @@ export async function verifyRetailSavedFilters({
     assert.equal(await evaluate(control(label) + ".value"), "29/02/2024");
   }
   assert.ok(await evaluate("!" + submitDraft + ".disabled"));
-  await type("Đến ngày", "28/02/2024");
+  await type("Đến hết ngày", "28/02/2024");
   await key("Enter");
-  await targeted("Đến ngày");
+  await targeted("Đến hết ngày");
   await selectOperator("eq");
   await type("Ngày", "31/04/2026");
   await key("Enter");
@@ -1983,11 +2194,13 @@ export async function verifyRetailSavedFilters({
   await field("Đơn giá vận chuyển");
   const firstAmount = control("Giá trị từ"),
     endAmount = control("Giá trị đến");
+  await rangeLabels();
   await type("Giá trị từ", "9.99");
   await type("Giá trị đến", "10.00");
   await type("Tiền tệ ISO", "VN");
   await key("Tab");
   await targeted("Tiền tệ ISO");
+  await rangeLabels();
   assert.ok(await evaluate("!" + formText + ".includes('/kg')"));
   assert.match(await evaluate(formText), /dấu chấm.*2 chữ số/);
   await type("Tiền tệ ISO", "V1D");
@@ -2264,11 +2477,11 @@ export async function verifyRetailSavedFilters({
   await targeted("Giá trị đến");
   await field("Ngày đồng bộ gần nhất");
   await selectOperator("between");
-  await type("Đến ngày", "31/04/2026");
-  await evaluate(control("Lịch cho đến ngày") + ".focus()");
+  await type("Đến hết ngày", "31/04/2026");
+  await evaluate(control("Lịch cho đến hết ngày") + ".focus()");
   assert.ok(await evaluate("!" + alert));
   await evaluate("document.querySelector('[data-editor-operator]').focus()");
-  await targeted("Đến ngày");
+  await targeted("Đến hết ngày");
   await field("Cân nặng");
   assert.ok(await evaluate("!" + alert));
   await type("Giá trị", "1.0001");
@@ -2280,6 +2493,7 @@ export async function verifyRetailSavedFilters({
   assert.ok(await evaluate("!" + alert + "&&" + submitDraft + ".disabled"));
   await type("Giá trị đến", "5");
   await evaluate(editor + ".requestSubmit()");
+  await rangeLabels();
   await targeted("Giá trị đến");
   assert.ok(
     await evaluate(
@@ -2303,6 +2517,7 @@ export async function verifyRetailSavedFilters({
   assert.deepEqual((await lastSearch()).filters, [span]);
   assert.equal((await lastSearch()).page, 1);
   checks.step("RETAIL_UI03");
+  await joins(0);
   await click("Bộ lọc");
   await field("Cân nặng");
   await selectOperator("gt");
@@ -2315,6 +2530,12 @@ export async function verifyRetailSavedFilters({
   ]);
   assert.match(await evaluate(warning + ".textContent"), /Cân nặng/);
   await snapshot("retail-filter-warning");
+  await joins(1);
+  assert.match(
+    await evaluate(warning + ".innerText"),
+    /Hai điều kiện cân nặng không thể cùng đúng/,
+  );
+  assert.ok(await evaluate(warning + ".querySelector('svg')!==null"));
   assert.equal(await count(), initialCount + 2);
   await oneSearch("Xóa Cân nặng · Lớn hơn 20 kg");
   assert.ok(await evaluate("!" + warning));
@@ -2831,6 +3052,10 @@ export async function verifyRetailSavedFilters({
     await conflict();
     await active("Alpha", true);
     await reload();
+    assert.equal(
+      await evaluate(submit + ".innerText.trim()"),
+      "Xác nhận cập nhật",
+    );
     assert.equal(await evaluate(input + ".value"), "Server");
     assert.ok(await evaluate(modal + '.innerText.includes("FIXTURE0001")'));
     assert.equal((await written()).length, revision - 1);
@@ -2859,6 +3084,10 @@ export async function verifyRetailSavedFilters({
   await concurrent(2);
   await conflict();
   await reload();
+  assert.equal(
+    await evaluate(submit + ".innerText.trim()"),
+    "Xác nhận đổi tên",
+  );
   assert.equal(await evaluate(input + ".value"), "Draft");
   assert.ok(await evaluate(modal + '.innerText.includes("Server")'));
   await snapshot("retail-saved-rename");
@@ -2891,13 +3120,17 @@ export async function verifyRetailSavedFilters({
     );
     if (decision === "missing") {
       await faults(404);
-      await click("Tải phiên bản hiện tại");
+      await click("Tải bản mới nhất");
       await error("không còn khả dụng");
       await click("Làm mới danh sách");
       await closed();
       await until("!!" + action("Áp dụng Server"));
     } else {
       await reload();
+      assert.equal(
+        await evaluate(submit + ".innerText.trim()"),
+        "Xác nhận xóa",
+      );
       assert.equal((await written()).length, 1);
       if (decision === "cancel") await click("Hủy");
       else await save();
@@ -2967,11 +3200,11 @@ export async function verifyRetailSavedFilters({
     await faults("lost", 503);
     await evaluate(submit + ".click()");
     await error("Chưa xác định kết quả");
-    await click("Tải phiên bản hiện tại");
+    await click("Tải bản mới nhất");
     await error("Không thể hoàn tất");
     await evaluate(modal + ".querySelector('form').requestSubmit()");
     if (verb === "Xóa") {
-      await click("Tải phiên bản hiện tại");
+      await click("Tải bản mới nhất");
       await error("không còn khả dụng");
     } else await reload();
     assert.equal((await written()).length, 1);
@@ -3002,9 +3235,7 @@ export async function verifyRetailSavedFilters({
   }
   await faults(500);
   await click("Bộ lọc đã lưu");
-  await until(
-    "document.body.innerText.includes('Không tải được bộ lọc đã lưu')",
-  );
+  await until("document.body.innerText.includes('Chưa tải được danh sách')");
   assert.ok(
     !(await evaluate(
       "document.body.innerText.includes('Chưa có bộ lọc đã lưu')",

@@ -15,6 +15,7 @@ import {
   Textarea,
 } from "@nexora/ui";
 import {
+  CircleAlert,
   CalendarDays,
   Check,
   Filter,
@@ -276,6 +277,8 @@ function ConditionEditor({
     createEditorDraft(intent.condition),
   );
   const [known, setKnown] = useState(labels);
+  const fieldSelector = useRef<HTMLDivElement>(null);
+  const editedTracking = useRef(false);
   const [touched, setTouched] = useState<IssueTarget[]>([]);
   const [submitted, setSubmitted] = useState(false);
   function clearFeedback() {
@@ -318,6 +321,7 @@ function ConditionEditor({
       result.issues.find((item) => item.max !== undefined) ??
       (submitted ? result.issues[0] : undefined));
   const error = issue ? issueMessage(issue, field, operator) : undefined;
+  const numericField = field === "weightKg" || field === "freightUnitPrice";
   const present = isPresence(operator);
   const wide =
     field === "customerId"
@@ -347,6 +351,7 @@ function ConditionEditor({
   }
   function selectField(next: FilterField | null) {
     if (next && next !== field) {
+      editedTracking.current = false;
       setReplaceBatch(true);
       setKnown(labels);
       setEditorDraft(createEditorDraft(next));
@@ -365,6 +370,15 @@ function ConditionEditor({
   }
   function leave(target: IssueTarget) {
     return (event: React.FocusEvent<HTMLElement>) => {
+      // Moving straight from initial focus to the field picker is navigation.
+      if (
+        target === "first" &&
+        field === "trackingCode" &&
+        !draft.first &&
+        !editedTracking.current &&
+        fieldSelector.current?.contains(event.relatedTarget)
+      )
+        return;
       if (!event.currentTarget.contains(event.relatedTarget))
         setTouched((previous) => [
           target,
@@ -386,6 +400,7 @@ function ConditionEditor({
       }
     >
       <TextInput
+        id={`${id}-${key}`}
         data-filter-focus={key === "first" || undefined}
         {...description(key)}
         onBlur={isDateField(field) ? undefined : leave(key)}
@@ -393,7 +408,10 @@ function ConditionEditor({
         placeholder={placeholder}
         value={draft[key]}
         inputMode={numeric ? "decimal" : undefined}
-        onChange={(event) => update({ [key]: event.target.value })}
+        onChange={(event) => {
+          if (field === "trackingCode") editedTracking.current = true;
+          update({ [key]: event.target.value });
+        }}
       />
       {suffix && <span className={styles.suffix}>{suffix}</span>}
     </div>
@@ -442,6 +460,7 @@ function ConditionEditor({
     if (field === "customerId")
       return (
         <FilterCustomerOptions
+          excluding={operator === "notIn"}
           known={known}
           setKnown={setKnown}
           selected={draft.selected}
@@ -558,8 +577,8 @@ function ConditionEditor({
             {start}
           </div>
           <div className={styles.field}>
-            <span className={styles.fieldLabel}>Đến ngày</span>
-            {dateInput("Đến ngày", "last")}
+            <span className={styles.fieldLabel}>Đến hết ngày</span>
+            {dateInput("Đến hết ngày", "last")}
           </div>
         </div>
       ) : (
@@ -571,11 +590,25 @@ function ConditionEditor({
       const currency = validCurrency(draft.currency) ? draft.currency : "";
       const priceSuffix = currency ? currency + "/kg" : undefined;
       const suffix = price ? priceSuffix : "kg";
-      const guidance = (
-        <p className={styles.hint}>
-          Nhập số không âm, dùng dấu chấm và tối đa {decimalPolicy[field].scale}{" "}
-          chữ số thập phân.
-        </p>
+      const feedback = (
+        <div className={styles.amountFeedback}>
+          {error && issue?.target !== "currency" ? (
+            <p id={`${id}-error`} className={styles.error} role="alert">
+              <CircleAlert size={14} aria-hidden="true" /> {error}
+            </p>
+          ) : condition ? (
+            <strong>
+              {field === "weightKg" && operator === "gte"
+                ? `Cân nặng ≥ ${draft.first} kg`
+                : filterSummary(condition)}
+            </strong>
+          ) : (
+            <p className={styles.hint}>
+              Số ≥ 0, dùng dấu chấm, tối đa {decimalPolicy[field].scale} chữ số
+              thập phân.
+            </p>
+          )}
+        </div>
       );
       const amount = textInput(
         operator === "between" ? "Giá trị từ" : "Giá trị",
@@ -588,8 +621,14 @@ function ConditionEditor({
       const amounts =
         operator === "between" ? (
           <div className={styles.choiceGrid}>
-            {amount}
-            {textInput("Giá trị đến", "Đến", "last", suffix, true, price)}
+            <div className={styles.field}>
+              <label htmlFor={`${id}-first`}>Giá trị từ</label>
+              {amount}
+            </div>
+            <div className={styles.field}>
+              <label htmlFor={`${id}-last`}>Giá trị đến</label>
+              {textInput("Giá trị đến", "Đến", "last", suffix, true, price)}
+            </div>
           </div>
         ) : (
           amount
@@ -598,7 +637,7 @@ function ConditionEditor({
         return (
           <>
             {amounts}
-            {guidance}
+            {feedback}
           </>
         );
       const currencyControl = (
@@ -635,7 +674,7 @@ function ConditionEditor({
               {amounts}
             </div>
           )}
-          {guidance}
+          {feedback}
         </>
       );
     }
@@ -692,13 +731,13 @@ function ConditionEditor({
       <>
         {textInput(
           filterFields[field].label,
-          field === "trackingCode" ? "Nhập mã vận đơn…" : "Nhập tên sản phẩm…",
+          field === "trackingCode" ? "Ví dụ SF294810293" : "Nhập tên sản phẩm…",
           "first",
         )}
         <div className={styles.between}>
           <span className={styles.hint}>
             {field === "trackingCode"
-              ? "Ký tự đặc biệt được tìm theo nghĩa gốc."
+              ? "%, _ và * được tìm như ký tự thường"
               : "Tìm tên sản phẩm có dấu hoặc không dấu."}
           </span>
           <span className={styles.hint}>
@@ -756,8 +795,9 @@ function ConditionEditor({
                 : styles.editorControls
             }
           >
-            <div className={styles.field}>
+            <div ref={fieldSelector} className={styles.field}>
               <SearchableCombobox
+                placeholder="Tìm trường lọc…"
                 className={styles.fieldSelector}
                 label="Trường lọc"
                 id={`${id}-field`}
@@ -832,7 +872,9 @@ function ConditionEditor({
           </div>
           {!present && (
             <div className={styles.field}>
-              <span className={styles.fieldLabel}>Giá trị</span>
+              {field !== "customerId" && (
+                <span className={styles.fieldLabel}>Giá trị</span>
+              )}
               {field === "customerId" || field === "logisticsStage" ? (
                 <div
                   role="group"
@@ -847,18 +889,25 @@ function ConditionEditor({
               )}
             </div>
           )}
-          {error && (
-            <p id={`${id}-error`} className={styles.error} role="alert">
-              {error}
-            </p>
-          )}
+          {error &&
+            (!numericField || present || issue?.target === "currency") && (
+              <p id={`${id}-error`} className={styles.error} role="alert">
+                {error}
+              </p>
+            )}
           {condition &&
             !error &&
             !present &&
+            !numericField &&
+            field !== "customerId" &&
             field !== "hasCustomer" &&
             !(field === "trackingCode" && isSet(operator) && !preservedBatch) &&
             operator !== "preset" && (
-              <p className={styles.hint}>{filterSummary(condition)}</p>
+              <p className={styles.hint}>
+                {isDateField(field) && operator === "between"
+                  ? `${draft.first} – hết ${draft.last}`
+                  : filterSummary(condition)}
+              </p>
             )}
         </div>
         <footer className={styles.footer}>
