@@ -971,6 +971,243 @@ export async function verifyRetailSavedFilters({
       [],
     );
   };
+  checks.step("RETAIL_R9_CUSTOMER");
+  {
+    await resize(390, 844);
+    await lookup();
+    const reads = await count();
+    await openCustomer();
+    await showCode("DEMO005");
+    const more = action("+1 khách hàng");
+    for (const n of [0, 1, 2]) {
+      assert.equal(await evaluate(formText + ".includes('+1')"), false);
+      await tick(n + 1);
+    }
+    await showCode("3 khách hàng · Tối đa 100");
+    await showCode("105 kết quả");
+    assert.deepEqual(
+      await evaluate(
+        "[" + boxes + "[0].indeterminate," + boxes + "[0].checked]",
+      ),
+      [true, false],
+    );
+    assert.ok(
+      await evaluate(`(()=>{const b=${more}; if(!b || b.innerText.trim()!=="+1")return false;
+    const r=b.getBoundingClientRect(),chip=b.previousElementSibling.getBoundingClientRect();
+    return r.top<chip.bottom&&r.bottom>chip.top})()`),
+      "compact +1 shares a row with DEMO002",
+    );
+    const pageButton = (label) =>
+      `${editor}.querySelector('nav[aria-label="Phân trang khách hàng"] button[aria-label="${label}"]')`;
+    const last = pageButton("Trang cuối");
+    for (const width of [390, 1440, 768]) {
+      await resize(width, width === 390 ? 844 : 900);
+      if (width === 1440)
+        assert.equal(
+          await evaluate(more + ".innerText.trim()"),
+          "+1 khách hàng",
+        );
+      if (width === 768) {
+        await evaluate(last + ".focus()");
+        await key("Tab", true);
+        await key("Tab");
+        await focused(last);
+      }
+      assert.ok(
+        await evaluate(`(()=>{const b=${last},r=b.getBoundingClientRect(),body=${editor}.querySelector("footer").previousElementSibling.getBoundingClientRect();
+      return r.top>=Math.max(body.top,0)&&r.bottom<=Math.min(body.bottom,innerHeight)&&b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()`),
+        "last Customer page reachable at " + width,
+      );
+    }
+    await key("Enter");
+    await showCode("DEMO105");
+    await mouse(pageButton("Trang đầu"));
+    await showCode("DEMO005");
+    await resize(390, 844);
+    for (const activation of ["Enter", " ", "click"]) {
+      await evaluate(more + ".focus()");
+      if (activation === "click") await mouse(more);
+      else await key(activation);
+      await focused(more);
+      await until(
+        `${editor}.querySelector('button[aria-pressed=true]').textContent.includes('Đã chọn (3)')`,
+      );
+      assert.match(await evaluate(formText), /DEMO001.*DEMO002.*DEMO003/);
+      await evaluate(
+        editor + ".querySelector('button[aria-pressed=false]').click()",
+      );
+      await showCode("DEMO005");
+    }
+    await key("Escape");
+    assert.equal(await count(), reads);
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
+  checks.step("RETAIL_R9_JOINS");
+  {
+    const clauses = Array.from({ length: 24 }, (_, i) => ({
+      field: "weightKg",
+      operator: "neq",
+      value: String(i),
+    }));
+    const layout = async (n) => {
+      await joins(Math.max(0, n - 1));
+      await paint();
+      assert.ok(
+        await evaluate(`(()=>{
+      const bar=document.querySelector('[aria-label="Bộ lọc đang áp dụng"]');
+      const labels=[...bar.querySelectorAll('button[aria-label^="Sửa Cân nặng"]')].map(b=>b.previousElementSibling);
+      const ops=[...bar.querySelectorAll('strong')].filter(e=>e.textContent==="VÀ");
+      return labels.length===${n}&&labels.every(e=>e.scrollWidth<=e.clientWidth+1)&&ops.every((op,i)=>{
+        const a=op.getBoundingClientRect(),b=labels[i+1].getBoundingClientRect();
+        return a.left<b.left&&a.top<b.bottom&&a.bottom>b.top;
+      })&&document.documentElement.scrollWidth<=innerWidth})()`),
+        "each VÀ must stay with the following weight",
+      );
+    };
+    for (const n of [0, 1, 2, 3, 5, 24]) {
+      await start([
+        row(83, "Group", {
+          q: "FIXTURE",
+          quickFilter: "unlinked",
+          ...(n ? { filters: clauses.slice(0, n) } : {}),
+        }),
+      ]);
+      await apply("Group");
+      const before = await count();
+      for (const w of [375, 390, 768]) {
+        await resize(w, 844);
+        await layout(Math.min(n, 3));
+        if (n > 3) {
+          await click("+" + (n - 3) + " điều kiện");
+          await layout(n);
+          await click("Thu gọn");
+        }
+      }
+      assert.equal(await count(), before);
+    }
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
+  checks.step("RETAIL_R9_LIST");
+  {
+    for (const fail of [false, true]) {
+      await resize(390, 844);
+      await start(fail ? [a] : []);
+      await faults(fail ? "hold-fail" : "hold");
+      await click("Bộ lọc đã lưu");
+      await pending();
+      const search =
+        dialog +
+        ".querySelector('input[type=search][aria-label=\"Tìm trong bộ lọc đã tải\"]')";
+      await focused(search);
+      await send("Input.insertText", { text: "Al" });
+      const position = async () => {
+        await paint();
+        return evaluate(
+          `(()=>{const i=${search};return [i.getBoundingClientRect().top,document.activeElement===i,i.value,i.selectionStart]})()`,
+        );
+      };
+      const initial = await position();
+      assert.deepEqual(initial.slice(1), [true, "Al", 2]);
+      await release();
+      await until(
+        dialog +
+          ".innerText.includes('" +
+          (fail ? "Chưa tải được danh sách" : "Chưa có bộ lọc đã lưu") +
+          "')",
+      );
+      assert.deepEqual(await position(), initial);
+      if (fail) {
+        await faults("hold");
+        await click("Thử lại");
+        await pending();
+        assert.deepEqual(await position(), initial);
+        await release();
+        await until("!!" + action("Áp dụng Alpha"));
+        assert.deepEqual((await position()).slice(1), initial.slice(1));
+        assert.deepEqual(
+          await evaluate(
+            "window.__preferences.calls.map(c=>[c.method,c.query.page])",
+          ),
+          [
+            ["GET", "1"],
+            ["GET", "1"],
+          ],
+        );
+      }
+      await key("Escape");
+    }
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
+  checks.step("RETAIL_R9_FREIGHT");
+  {
+    await start();
+    await click("Bộ lọc");
+    await field("Đơn giá vận chuyển");
+    for (const [lo, hi, unit] of [
+      ["9.99", "10.00", "VND"],
+      ["10.00", "10.00", "JPY"],
+      ["9999999999999999.98", "9999999999999999.99", "EUR"],
+    ]) {
+      await type("Giá trị từ", lo);
+      await type("Giá trị đến", hi);
+      await type("Tiền tệ ISO", unit);
+      await rangeLabels();
+      for (const width of [375, 390, 1440]) {
+        await resize(width, 844);
+        await fits();
+        const lines =
+          await evaluate(`(()=>{const e=[...${editor}.querySelectorAll("strong")].find(e=>e.innerText.includes("/kg"));if(!e)return [];
+        const range=document.createRange();range.selectNodeContents(e);
+        return [e.innerText.replaceAll("\\u00a0"," "),range.getClientRects().length]})()`);
+        assert.equal(lines[0], lo + " – " + hi + " " + unit + "/kg");
+        if (hi === "10.00") assert.equal(lines[1], 1);
+      }
+    }
+    await key("Escape");
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
+  checks.step("RETAIL_R9_COUNTER");
+  {
+    await start();
+    const before = await count();
+    await click("Lưu bộ lọc");
+    await focused(input);
+    for (const width of [375, 390]) {
+      await resize(width, 844);
+      for (const [name, n] of [
+        ["   ", 0],
+        ["  Đơn 😀  ", 5],
+        ["Đ".repeat(99), 99],
+        ["😀".repeat(100), 100],
+        ["a".repeat(101), 101],
+      ]) {
+        await setName(name);
+        const description =
+          await evaluate(`(()=>{const p=document.getElementById(${input}.getAttribute("aria-describedby"));
+          const range=document.createRange();
+          range.selectNodeContents(p);
+          const end=p.lastChild;
+          if(end.nodeType===Node.TEXT_NODE)range.setStart(end.previousSibling,0);
+          else range.selectNodeContents(end);
+          return [p.innerText.trim().endsWith("${n}/100 ký tự"),new Set([...range.getClientRects()].map(r=>r.top)).size]})()`);
+        assert.deepEqual(description, [true, 1]);
+        assert.equal(await evaluate(submit + ".disabled"), n === 0 || n > 100);
+      }
+    }
+    await key("Escape");
+    await closed();
+    assert.deepEqual(await written(), []);
+    await click("Lưu bộ lọc");
+    await setName("  Đơn 😀  ");
+    await key("Enter");
+    await closed();
+    assert.deepEqual(
+      (await written()).map((c) => [c.method, c.body.name]),
+      [["POST", "Đơn 😀"]],
+    );
+    assert.equal(await count(), before);
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
   checks.step("RETAIL_R8_WARNING_SCOPE");
   {
     await start([
@@ -2034,6 +2271,7 @@ export async function verifyRetailSavedFilters({
   }
   await tick(1);
   await selectedTotal(100);
+  assert.ok(await evaluate("!!" + action("+98 khách hàng")));
   assert.ok(await evaluate("!" + alert));
   await tick(2);
   await selectedTotal(100);

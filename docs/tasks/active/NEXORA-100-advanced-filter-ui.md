@@ -158,6 +158,10 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
+Round 9 groups the advanced join and clause, compacts the Customer
+overflow label and freight range preview, separates the name count and
+stabilizes first-page Saved feedback. Testing owns the regression checks.
+
 Round 8 changes local labels, feedback and layout. Testing owns the
 additional browser coverage. This task tracks visual and runtime evidence.
 
@@ -252,9 +256,29 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 8 independent review       | 8910228. Two P2 findings reproduced in RETAIL_R8_WARNING_SCOPE. Scoped the footer to Saved and distinguished a single impossible bound. Added same-name deselection and obsolete conflict read coverage.                                                                                                                   | 2026-12-30 | FAIL   |
 | Round 8 review recheck           | Candidate including review fixes. S01–05, R8 warning scope and R8 presentation passed in Chromium, including an epoch change while reading a conflicting rename. Full suite and hosted outcomes tracked separately.                                                                                                        | 2026-12-30 | PASS   |
 
+### Round 9 presentation and verification limits
+
+R9_START matches 5d95a1b. Reproduced a separate +1 line, detached joins,
+a split price unit and a split count at narrow widths. During one opening
+at 390×844, held page one moved the search input from y=626 to 597 on
+empty and 581 on failure with caret 2 intact. The five RETAIL_R9 cases
+failed against that bundle, then passed individually on local changes.
+The first desktop Customer recheck exposed an extra line boundary in
+the full button text. Grouping the text preserved the accessible name
+and the original switch action. Keep one scroll area and shared Pager.
+
+Shipment supplies the settled total. The Preferences contract increments
+the revision on a matching PUT even for identical values. Keep both
+behaviors and the field menu unchanged. Track exact candidate HTTP
+readbacks, paired captures, independent review and CI in Draft #95 and
+the owner handoff. Roll back presentation and its focused assertions
+per v10. No migration. WP4 remains VERIFICATION PENDING and NO-GO.
+Q6.3 needs owner review, Q6.6 needs PHONE-01–05 on a real device,
+Q7.4 retains the signed local failure and Q8.5 depends on NEXORA-099.
+
 ### Round 8 presentation and verification limits
 
-Use the historical v9 binding. Round 8 preserves Shipment totals, the owner
+Use the v9 binding above. Round 8 preserves Shipment totals, the owner
 and revision of saved records, the single editor and the existing
 native search clear. RefreshButton has no compact variant. Group real
 actions with local spacing and retain its busy label. Only untouched

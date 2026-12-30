@@ -1,5 +1,5 @@
 import { chipLabel } from "./filter-display.ts";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Overlay } from "@nexora/ui";
 import {
   TriangleAlert,
@@ -143,7 +143,7 @@ export function RetailAppliedFilters({
               condition.operator === "between";
             // Keep the action at this position mounted when its condition changes.
             return (
-              <Fragment key={index}>
+              <span className={styles.clause} key={index}>
                 {index > 0 && <strong className={styles.hint}>VÀ</strong>}
                 <span className={styles.chip}>
                   <span
@@ -175,7 +175,7 @@ export function RetailAppliedFilters({
                     <X size={12} />
                   </Button>
                 </span>
-              </Fragment>
+              </span>
             );
           })}
           {query.filters.length > 3 && (

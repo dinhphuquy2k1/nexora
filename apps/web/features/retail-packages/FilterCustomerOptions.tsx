@@ -212,8 +212,15 @@ export function FilterCustomerOptions({
             </span>
           ))}
           {selected.length > 2 && (
-            <Button presentation="inline" onClick={() => changeView(true)}>
-              +{selected.length - 2} khách hàng
+            <Button
+              presentation="inline"
+              aria-label={`+${selected.length - 2} khách hàng`}
+              onClick={() => changeView(true)}
+            >
+              <span>
+                +{selected.length - 2}
+                <span className={styles.customerSuffix}> khách hàng</span>
+              </span>
             </Button>
           )}
         </div>

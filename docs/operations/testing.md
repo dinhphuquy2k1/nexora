@@ -2632,6 +2632,24 @@ or advanced criteria alone. Only badges may retain old statistics during
 that load. Verify timeout, same-request retry and authoritative zero.
 Separate Preference status mapping from Workspace UNAUTHORIZED handling.
 
+Round 9 extends the same Retail browser fixture. RETAIL_R9_CUSTOMER
+checks compact and full Customer names, keyboard and pointer access,
+mixed page selection, Pager hit testing and unchanged Search counts.
+RETAIL_R9_JOINS checks visible conjunctions with keyword and quick
+criteria through 24 clauses. RETAIL_R9_LIST holds and releases page
+one to check the search position, caret and retry. RETAIL_R9_FREIGHT
+checks range previews without coercion. RETAIL_R9_COUNTER checks a
+single-line count, Unicode boundaries and Enter submission.
+
+Measure initial Saved responses within the same opening, keeping the
+viewport fixed. Check the last Customer page after scrolling at 768.
+Compare the 24 states against the Round 8 captures at both sizes.
+Capture authenticated Search rows and totals for 10–15 kg, adding
+a lower bound above 20 kg, removing that clause and then intersecting with 12–18 kg.
+Read back identical and trimmed Rename PUTs separately from two-session
+revision conflicts. Never treat fixture totals or a simulated keyboard
+as authenticated results or physical phone evidence.
+
 For Round 8, RETAIL_R8_WARNING_SCOPE checks a single impossible bound
 and isolation of the linkage footer. RETAIL_R8_PRESENTATION checks
 narrow toolbar alignment,

@@ -243,11 +243,9 @@ export function RetailSavedFilters({
                 aria-label="Tìm trong bộ lọc đã tải"
                 placeholder="Tìm bộ lọc theo tên…"
               />
-              <p className={styles.hint}>
-                {current?.records.length
-                  ? "Tìm trong các bộ lọc đã tải."
-                  : "Tìm theo tên bộ lọc."}
-              </p>
+              {!!current?.records.length && (
+                <p className={styles.hint}>Tìm trong các bộ lọc đã tải.</p>
+              )}
               {actionError && (
                 <p className={styles.error} role="alert">
                   {actionError}
@@ -261,6 +259,7 @@ export function RetailSavedFilters({
             </div>
             <div
               className={styles.savedList}
+              data-initial={!current?.records.length || undefined}
               aria-busy={loading || !!loadingId}
               onKeyDown={(event) => {
                 if (

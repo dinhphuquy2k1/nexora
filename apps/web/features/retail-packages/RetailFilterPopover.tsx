@@ -590,6 +590,11 @@ function ConditionEditor({
       const currency = validCurrency(draft.currency) ? draft.currency : "";
       const priceSuffix = currency ? currency + "/kg" : undefined;
       const suffix = price ? priceSuffix : "kg";
+      const rangePreview =
+        condition?.field === "freightUnitPrice" &&
+        condition.operator === "between"
+          ? `${condition.value.min} – ${condition.value.max}\u00a0${priceSuffix}`
+          : undefined;
       const feedback = (
         <div className={styles.amountFeedback}>
           {error && issue?.target !== "currency" ? (
@@ -600,7 +605,7 @@ function ConditionEditor({
             <strong>
               {field === "weightKg" && operator === "gte"
                 ? `Cân nặng ≥ ${draft.first} kg`
-                : filterSummary(condition)}
+                : (rangePreview ?? filterSummary(condition))}
             </strong>
           ) : (
             <p className={styles.hint}>

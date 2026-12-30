@@ -290,7 +290,9 @@ export function SavedDialog({
               <p id={nameHint} className={styles.hint}>
                 {intent.kind === "create" &&
                   "Lưu từ khóa và điều kiện hiện tại thành bộ lọc mới. "}
-                {[...trimmed].length}/100 ký tự
+                <span className={styles.nameCount}>
+                  {[...trimmed].length}/100 ký tự
+                </span>
               </p>
             </>
           )}

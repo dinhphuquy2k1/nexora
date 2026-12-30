@@ -358,6 +358,13 @@
 .customerOption small {
   color: var(--color-text-muted);
 }
+.clause {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
 .optionChip,
 .chip,
 .chip > span {
@@ -475,12 +482,24 @@
 .savedName small {
   color: var(--color-text-muted);
 }
+/* Reserve the initial retry message inside the scrollable list only. */
+.savedList[data-initial] > .listFeedback {
+  margin: 0;
+  padding-block: var(--space-2);
+  min-block-size: 8em;
+  align-content: center;
+}
 .listFeedback {
   display: grid;
   justify-items: center;
   gap: var(--space-2);
   padding: var(--space-5) var(--space-4);
   text-align: center;
+}
+.nameCount {
+  display: block;
+  white-space: nowrap;
+  text-align: end;
 }
 .modal form {
   max-width: 100%;
@@ -511,6 +530,9 @@
   color: var(--color-status-error-text);
 }
 @media (max-width: 400px) {
+  .customerSuffix {
+    display: none;
+  }
   .customerOption {
     flex-wrap: wrap;
     gap: var(--space-1);
