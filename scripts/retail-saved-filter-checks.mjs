@@ -96,8 +96,9 @@ function installPreferences(records) {
       response = new Response(null, { status: 204 });
     } else throw Error("Unexpected fixture verb");
     if (fault === "lost") throw new TypeError("Synthetic lost response");
-    if (fault === "hold")
+    if (fault === "hold" || fault === "hold-fail")
       await new Promise((resolve) => state.pending.push(resolve));
+    if (fault === "hold-fail") return result(503, {});
     return response;
   };
 }
@@ -428,11 +429,11 @@ export async function verifyRetailSavedFilters({
     assert.deepEqual(await written(), []);
   }
   checks.step("RETAIL_C5_DETAIL_LIFETIME");
-  {
+  for (const obsolete of ["hold", "hold-fail"]) {
     await start([a, row(2, "Beta", { q: "FIXTURE0001" })]);
     const n = await count();
     await list("Alpha");
-    await faults("hold");
+    await faults(obsolete);
     await click("Áp dụng Alpha");
     await pending();
     await key("Escape");
@@ -443,6 +444,11 @@ export async function verifyRetailSavedFilters({
     await release();
     await paint();
     assert.ok(await evaluate(action("Áp dụng Alpha") + ".disabled&&!" + modal));
+    assert.equal(
+      await evaluate("!!document.querySelector('[role=alert]')"),
+      false,
+      obsolete,
+    );
     assert.equal(await count(), n);
     await release();
     await until(searches + ".length===" + (n + 1) + "&&" + ready);
@@ -2729,6 +2735,7 @@ export async function verifyRetailSavedFilters({
   await faults("hold");
   await click("Áp dụng Later");
   await pending();
+  const beforeSwitch = await count();
   // Switch after the input commit but before debounce, even on slow CDP links.
   await evaluate(
     `Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(${quick},"stale");${quick}.dispatchEvent(new Event("input",{bubbles:true}));queueMicrotask(()=>window.__retailFixture.bumpWorkspaceEpoch());true`,
@@ -2746,6 +2753,36 @@ export async function verifyRetailSavedFilters({
     "active must not survive epoch",
   );
   assert.ok(!(await evaluate(bar))?.includes("Later"));
+  // A valid criterion in the new workspace must survive browser navigation.
+  await change();
+  const unlinkedCount = await count();
+  await type("Tìm kiếm kiện lẻ", "FIXTURE0002");
+  await key("Enter");
+  await until(searches + ".length===" + (unlinkedCount + 1) + "&&" + ready);
+  for (const [direction, q] of [
+    ["back", "FIXTURE"],
+    ["forward", "FIXTURE0002"],
+  ]) {
+    await evaluate("history." + direction + "();true");
+    await until(
+      searches + ".at(-1).query.q===" + JSON.stringify(q) + "&&" + ready,
+    );
+    assert.equal(await evaluate(quick + ".value"), q);
+  }
+  const sessionReads = await evaluate(
+    searches + ".slice(" + beforeSwitch + ").map(e=>e.query)",
+  );
+  const fresh = { q: "FIXTURE", page: 1, pageSize: 10 };
+  const unlinked = { ...fresh, quickFilter: "unlinked" };
+  const searched = { ...unlinked, q: "FIXTURE0002" };
+  assert.deepEqual(sessionReads, [
+    fresh,
+    unlinked,
+    searched,
+    unlinked,
+    searched,
+  ]);
+  assert.deepEqual(await written(), []);
   await apply("Alpha");
   await click("Lưu bộ lọc");
   await setName("Old draft");
