@@ -9,10 +9,19 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-30-wp4-v9
-Reviewed baseline: 37ac62123432dff0acc7ef497eb6df4b1ae004cc
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-30-wp4-v9.md
-Design SHA-256: f5c059df5c7cc4f61ba8fb9af3daed5205c44775a822589f7dd23ee6cb1a15aa
+Plan revision: rev-2026-12-30-wp4-v10
+Reviewed baseline: 5d95a1b61bde92b68310e8c8f8cb8438628751ef
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-30-wp4-v10.md
+Design SHA-256: 11372e36ced62dfbb942bd0bb9042265f8dcaf0ca5ff39250c1a6d714668018a
+
+### Round 9 pre-code review
+
+The [v10 review and reuse audit](../design-reviews/NEXORA-100-rev-2026-12-30-wp4-v10.md)
+limits presentation changes to Customer overflow, clause grouping, first
+Saved feedback, freight range preview and the name counter. Verify actual
+Search totals, navigation, phone availability and Rename independently.
+The previous v9 binding reviewed 37ac621 with digest
+`f5c059df5c7cc4f61ba8fb9af3daed5205c44775a822589f7dd23ee6cb1a15aa`.
 
 ### Round 8 pre-code review
 
@@ -245,7 +254,7 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 
 ### Round 8 presentation and verification limits
 
-Use the v9 binding above. Round 8 preserves Shipment totals, the owner
+Use the historical v9 binding. Round 8 preserves Shipment totals, the owner
 and revision of saved records, the single editor and the existing
 native search clear. RefreshButton has no compact variant. Group real
 actions with local spacing and retain its busy label. Only untouched
