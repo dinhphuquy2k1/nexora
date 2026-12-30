@@ -142,6 +142,9 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
+Round 7 adds verification evidence to this task only. The launcher budget,
+application, test procedures and v8 design remain unchanged.
+
 Round 6 extends test coverage for obsolete Detail failures, navigation
 across an epoch and badge scope. Testing and this task own the changes.
 Production ownership and the architecture documents remain current.
@@ -221,6 +224,29 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 6 test diagnostics         | 01:00–01:01 UTC before bb8af88. ESLint rejected the bare DOMException identifier. Hook suites reported 37/38 and 16/17 because strict equality observed different prototypes across the VM boundary.                                                                                                                       | 2026-12-30 | FAIL   |
 | Round 6 scope checks             | 01:00:05–01:01:54 UTC. Focused Chromium C5 and D05 passed for the bb8af88 test blocks. Use globalThis and structuredClone for the cross-realm assertion. Targeted ESLint passed and node --test on retail-shipment-api and retail-pagination-recovery passed 38/38 at bb8af88.                                             | 2026-12-30 | PASS   |
 | Round 6 independent review       | Review of bb8af88 against v8 found no outstanding P1 or P2 in the test changes. Report Preference status mapping and Workspace authentication coverage separately.                                                                                                                                                         | 2026-12-30 | PASS   |
+| Round 7 local integration        | a080679, 02:02–02:07 UTC. One measured signed shipment-worker run exited 1. Shipment 43/43, Observation 44/47. Launcher timeout at 02:07:08.643 preceded DB SIGKILL at .801 and a lost benchmark connection. Both containers were destroyed. No labeled container or network remained.                                     | 2026-12-30 | FAIL   |
+| Round 7 hosted comparison        | Foundation 52651096747 and Preflight 52651096725 passed on e55ea68, same tree as a080679. Signed Shipment 43/43 and Observation 47/47 including both benchmarks. These runs describe the starting revision only.                                                                                                           | 2026-12-30 | PASS   |
+| Round 7 main enforcement         | Read-only GitHub queries at 02:03–02:06 UTC returned protected=false, no effective branch rules, no visible rulesets including parents, no reported required checks and HTTP 403 for detailed protection. Mandatory enforcement remains unverified.                                                                        | 2026-12-30 | FAIL   |
+| Round 7 reference and focus      | Verified original WebP SHA-256 and 2044×1148 dimensions. Chromium 156 pointer input on a080679 at 02:08 UTC reproduced V01/V02 with the empty tracking field focused, 0/200, disabled submit, no extra Search or Preference write and widths 440/360 at 1440/390.                                                          | 2026-12-30 | PASS   |
+
+### Round 7 verification limits
+
+The original WebP SHA-256 is
+`e65ee5c8cff697f65a2dbaaa6ddec19170b0f0732d61a9f766b3734522788716`.
+Compare only the visible toolbar and open tracking editor. The reference
+does not establish CSS viewport or zoom. The app retains its shared icon,
+shorter hint, field spacing and action styles. At 390 CSS pixels the measured
+client width was 384 with a 6px gutter. Two 12px margins leave 360px.
+Keep the earlier matrix as history. Owner visual acceptance is pending.
+R06 with a physical phone keyboard remains untested. No layout change.
+
+The 180-second budget covers the attached worker, including three builds
+and both suites. The earlier bb8af88 worker exited before DB shutdown.
+Both earlier a080679 attempts and this run show DB shutdown before worker exit.
+Do not infer the cause of the earlier assertion or a product regression.
+Keep the separate HTTP diagnostics and NEXORA-099 open for owner review.
+The Round 7 owner report and filtered logs stay outside Git. The PR records
+the final checkout and CI links. Default CI artifact retention is 14 days.
 
 ### Round 6 limits and provenance
 
