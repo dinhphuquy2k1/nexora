@@ -401,7 +401,7 @@ export function SavedDialog({
             </Button>
           )}
         </div>
-        <footer className={styles.footer}>
+        <footer className={`${styles.footer} ${styles.savedFooter}`}>
           <Button
             variant="secondary"
             ref={cancel}

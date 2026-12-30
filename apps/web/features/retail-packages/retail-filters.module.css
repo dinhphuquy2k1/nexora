@@ -296,7 +296,7 @@
   background: var(--color-status-error-bg);
   color: var(--color-status-error-text);
 }
-.modal .footer {
+.modal .savedFooter {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
 }

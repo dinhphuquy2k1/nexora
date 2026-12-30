@@ -2632,10 +2632,13 @@ or advanced criteria alone. Only badges may retain old statistics during
 that load. Verify timeout, same-request retry and authoritative zero.
 Separate Preference status mapping from Workspace UNAUTHORIZED handling.
 
-For Round 8, RETAIL_R8_PRESENTATION checks narrow toolbar alignment,
+For Round 8, RETAIL_R8_WARNING_SCOPE checks a single impossible bound
+and isolation of the linkage footer. RETAIL_R8_PRESENTATION checks
+narrow toolbar alignment,
 native keyword clearing with linkage, literal tracking limits, decimal
 feedback, partial page selection, keyboard access to the inner Pager,
-cancel safety, name length and repeated rename conflicts. S01, M08–M12,
+cancel safety, name length, repeated rename conflicts and stale revision
+reads across a session change. S01, M08–M12,
 UI02–04 and Saved C01–03 also assert field navigation, linked range
 labels, clause separators, warning semantics and confirmation intent.
 Compare the ZIP, before and candidate pairs for all 24 states at 1440

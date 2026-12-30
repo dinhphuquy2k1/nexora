@@ -21,6 +21,12 @@ import type { RetailQuery } from "./types.ts";
 import styles from "./retail-filters.module.css";
 
 type Controls = ReturnType<typeof useRetailFilters>;
+function warningTitle({ field, conditionIndexes }: FilterWarning) {
+  const label = filterFields[field].label.toLocaleLowerCase("vi");
+  if (conditionIndexes.length === 1)
+    return `Điều kiện ${label} không thể thỏa mãn`;
+  return `${conditionIndexes.length === 2 ? "Hai" : "Các"} điều kiện ${label} không thể cùng đúng`;
+}
 function warningMessage({
   field,
   code,
@@ -240,11 +246,7 @@ export function RetailAppliedFilters({
         <p key={warning.field} className={styles.warning} role="status">
           <TriangleAlert size={16} aria-hidden="true" />
           <span>
-            <strong>
-              {warning.conditionIndexes.length === 2 ? "Hai" : "Các"} điều kiện{" "}
-              {filterFields[warning.field].label.toLocaleLowerCase("vi")} không
-              thể cùng đúng
-            </strong>
+            <strong>{warningTitle(warning)}</strong>
             {warningMessage(warning)}
           </span>
         </p>

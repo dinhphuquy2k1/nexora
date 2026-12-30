@@ -971,6 +971,37 @@ export async function verifyRetailSavedFilters({
       [],
     );
   };
+  checks.step("RETAIL_R8_WARNING_SCOPE");
+  {
+    await start([
+      row(80, "Bound", {
+        filters: [{ field: "weightKg", operator: "gt", value: "9999999.999" }],
+      }),
+    ]);
+    await apply("Bound");
+    const heading = await evaluate(
+      warning + ".querySelector('strong').innerText",
+    );
+    await start([
+      row(81, "Linked", {
+        filters: [{ field: "customerId", operator: "in", value: [cid(1)] }],
+      }),
+    ]);
+    await apply("Linked");
+    await click("Chưa liên kết");
+    await until("!!" + modal);
+    assert.deepEqual(
+      [
+        heading,
+        await evaluate(
+          "getComputedStyle(" + modal + ".querySelector('footer')).display",
+        ),
+      ],
+      ["Điều kiện cân nặng không thể thỏa mãn", "flex"],
+    );
+    await key("Escape");
+    await closed();
+  }
   checks.step("RETAIL_R8_PRESENTATION");
   {
     await start();
@@ -1152,6 +1183,32 @@ export async function verifyRetailSavedFilters({
       (await written()).map((w) => w.body.expectedRevision),
       [1, 2],
     );
+    await start();
+    await edit("Alpha", "Đổi tên");
+    await setName("Old draft");
+    await concurrent(2);
+    await conflict();
+    await faults("hold");
+    await click("Tải bản mới nhất");
+    await pending();
+    await bump();
+    await closed();
+    await until(ready);
+    await edit("Beta", "Đổi tên");
+    await setName("Fresh");
+    await release();
+    await paint();
+    assert.equal(await evaluate(input + ".value"), "Fresh");
+    assert.equal(await evaluate(submit + ".innerText.trim()"), "Đổi tên");
+    assert.doesNotMatch(
+      await evaluate(modal + ".innerText"),
+      /Server|Phiên bản 2/,
+    );
+    assert.deepEqual(
+      (await written()).map((w) => w.id),
+      [a.id],
+    );
+    await key("Escape");
     await start([], "");
     await click("Bộ lọc đã lưu");
     await until(dialog + ".innerText.includes('Chưa có bộ lọc đã lưu')");
@@ -1919,8 +1976,17 @@ export async function verifyRetailSavedFilters({
   await tick(3);
   await click("+1 khách hàng");
   assert.ok(await evaluate("!" + formText + ".includes('00000002')"));
+  await click("Bỏ khách hàng Mẫu (DEMO002)");
+  await selectedTotal(2);
+  await showCode("DEMO001");
+  assert.doesNotMatch(await evaluate(formText), /DEMO002/);
   await allCustomers();
   await showCode("DEMO005");
+  assert.deepEqual(
+    await evaluate("[" + boxes + "[1].checked," + boxes + "[2].checked]"),
+    [true, false],
+  );
+  await tick(2);
   await pageNext();
   await showCode("DEMO010");
   for (const q of [" Mẫu ", " DEMO002 ", " 0000 0002 "]) {
