@@ -142,10 +142,17 @@ function supported(value: string) {
     /^[\p{ASCII}Đđ\p{M}]*$/u.test(value.normalize("NFD"))
   );
 }
-const isExactSetOperand = (operator: FilterOperator) =>
-  isEqualityOperator(operator) || isSet(operator);
+type ExactEntry = Entry & {
+  condition: {
+    operator: typeof Op.EQ | typeof Op.NEQ | typeof Op.IN | typeof Op.NOT_IN;
+  };
+};
+function isExactSetOperand(entry: Entry): entry is ExactEntry {
+  const { operator } = entry.condition;
+  return isEqualityOperator(operator) || isSet(operator);
+}
 
-function emptySet(entries: Entry[]) {
+function emptySet(entries: readonly ExactEntry[]) {
   let allowed: Set<string> | undefined;
   const blocked = new Set<string>();
   for (const { condition: c } of entries) {
@@ -228,9 +235,7 @@ function evaluateGroup(
       field === "logisticsStage" ||
       field === "trackingCode"
     ) {
-      const exact = comparisons.filter((e) =>
-        isExactSetOperand(e.condition.operator),
-      );
+      const exact = comparisons.filter(isExactSetOperand);
       if (emptySet(exact)) return warning("set", exact);
     }
   }
