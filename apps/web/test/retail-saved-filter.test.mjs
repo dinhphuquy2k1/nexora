@@ -319,17 +319,19 @@ test("C04 unreadable nested criteria cannot become an active response", async ()
   );
 });
 
-test("R11 prior Saved ranges round-trip with the original revision and validated unit", async () => {
+test("R11 / T11 prior Saved ranges round-trip with the original revision and validated unit", async () => {
   const freight = {
     field: "freightUnitPrice",
     operator: "between",
     value: { min: "9.99", max: "10.00", currency: "VND", unit: "kg" },
   };
   const configuration = filters(
+    { field: "trackingCode", operator: "in", value: ["A,B", "C\nD"] },
     freight,
     { field: "weightKg", operator: "between", value: ["10", "15"] },
     { field: "lastSyncedAt", operator: "preset", value: "lastMonth" },
   );
+  const expected = globalThis.structuredClone(configuration);
   const prior = { ...record, configuration };
   const loaded = await client("GET", 200, { preference: prior }).get(id);
   const calls = [];
@@ -344,6 +346,9 @@ test("R11 prior Saved ranges round-trip with the original revision and validated
     name: record.name,
     expectedRevision: 7,
   });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(updated.configuration, expected);
+  assert.deepEqual(calls[0].args.body.configuration, expected);
   assert.equal(loaded.revision, 7);
   assert.equal(updated.revision, 8);
   for (const invalid of [
@@ -356,4 +361,181 @@ test("R11 prior Saved ranges round-trip with the original revision and validated
       }).get(id),
       /MALFORMED_PREFERENCE_RESPONSE/,
     );
+});
+
+// Use identical successful HTTP envelopes for valid and malformed values.
+// Keep a valid sibling in the list and a valid clause before the tested one.
+const responseCases = [
+  ["List", "GET", 200, (api) => api.list(1)],
+  ["Detail", "GET", 200, (api) => api.get(id)],
+  ["Create", "POST", 201, (api) => api.create(record.name, {})],
+  ["Replace", "PUT", 200, (api) => api.replace(record, record.name, {})],
+];
+const validIds = [
+  "AbCd1234-1234-1234-1234-1234567890AB",
+  "abcd1234-1234-1234-1234-1234567890ac",
+];
+const examples = [];
+for (const operator of ["in", "notIn"]) {
+  const stages = [
+    "TO_ORIGIN_WAREHOUSE",
+    "AT_ORIGIN_WAREHOUSE",
+    "TO_DEST_WAREHOUSE",
+    "AT_DEST_WAREHOUSE",
+    "DELIVERED",
+    "UNKNOWN",
+  ];
+  examples.push([
+    "T06",
+    "logisticsStage",
+    operator,
+    [stages],
+    [
+      ["BAD_STAGE"],
+      ["unknown"],
+      [""],
+      ["DELIVERED", "BAD_STAGE"],
+      ["BAD_STAGE", "DELIVERED"],
+      [null],
+      [1],
+      [],
+      null,
+      1,
+    ],
+  ]);
+  examples.push([
+    "T07",
+    "customerId",
+    operator,
+    [validIds],
+    [
+      ["invalid"],
+      [id, "invalid"],
+      ["invalid", id],
+      [id, null],
+      [1],
+      [id + " "],
+      [],
+    ],
+  ]);
+}
+for (const field of [
+  "originReceivedAt",
+  "originDispatchedAt",
+  "destReceivedAt",
+  "destDispatchedAt",
+  "providerCreatedAt",
+  "lastSyncedAt",
+]) {
+  examples.push([
+    "T08",
+    field,
+    "preset",
+    [
+      "today",
+      "yesterday",
+      "last7Days",
+      "last30Days",
+      "thisWeek",
+      "lastWeek",
+      "thisMonth",
+      "lastMonth",
+    ],
+    ["badPreset", "", "Today", 1, null],
+  ]);
+}
+for (const [route, method, status, request] of responseCases) {
+  for (const group of ["T06", "T07", "T08"]) {
+    for (const valid of [true, false]) {
+      test(
+        group +
+          " " +
+          route +
+          " " +
+          (valid ? "preserves wire values" : "rejects malformed values"),
+        async () => {
+          const calls = [];
+          let attempts = 0;
+          const admitted = [];
+          for (const [tag, field, operator, good, bad] of examples) {
+            if (tag !== group) continue;
+            for (const value of valid ? good : bad) {
+              const preference = {
+                ...record,
+                configuration: filters(
+                  { field: "productName", operator: "isPresent" },
+                  { field, operator, value },
+                ),
+              };
+              const data =
+                route === "List"
+                  ? {
+                      preferences: [{ ...record, id: other }, preference],
+                      pagination: {
+                        page: 1,
+                        pageSize: 10,
+                        total: 2,
+                        totalPages: 1,
+                      },
+                    }
+                  : { preference };
+              const expected = globalThis.structuredClone(
+                route === "List" ? data : preference,
+              );
+              const api = client(method, status, data, calls);
+              attempts++;
+              if (valid) assert.deepEqual(await request(api), expected);
+              else {
+                try {
+                  await request(api);
+                  admitted.push({ field, operator, value });
+                } catch (error) {
+                  assert.equal(error.message, "MALFORMED_PREFERENCE_RESPONSE");
+                }
+              }
+            }
+          }
+          assert.ok(attempts > 0);
+          assert.equal(calls.length, attempts);
+          assert.deepEqual(admitted, []);
+        },
+      );
+    }
+  }
+}
+test("T08/T12 reject wrong metadata, unsupported preset fields and valued presence", async () => {
+  for (const patch of [
+    { feature: "other" },
+    { schemaVersion: 2 },
+    { revision: 0 },
+    { revision: 1.5 },
+    {
+      configuration: filters({
+        field: "productName",
+        operator: "preset",
+        value: "today",
+      }),
+    },
+    {
+      configuration: filters({
+        field: "lastSyncedAt",
+        operator: "isMissing",
+        value: "today",
+      }),
+    },
+  ])
+    await assert.rejects(
+      client("GET", 200, { preference: { ...record, ...patch } }).get(id),
+      /MALFORMED_PREFERENCE_RESPONSE/,
+    );
+  for (const operator of ["isPresent", "isMissing"]) {
+    const preference = {
+      ...record,
+      configuration: filters({ field: "lastSyncedAt", operator }),
+    };
+    assert.deepEqual(
+      await client("GET", 200, { preference }).get(id),
+      preference,
+    );
+  }
 });

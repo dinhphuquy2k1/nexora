@@ -95,6 +95,17 @@ function installPreferences(records) {
       state.records = state.records.filter((row) => row !== current);
       response = new Response(null, { status: 204 });
     } else throw Error("Unexpected fixture verb");
+    if (fault === "malformed" || fault === "late-malformed") {
+      // Corrupt only the response. The write may already have committed.
+      const data = await response.json();
+      const item = data.preference ?? data.preferences.at(-1);
+      item.configuration.filters = [
+        { field: "logisticsStage", operator: "in", value: ["BAD_STAGE"] },
+      ];
+      if (fault === "late-malformed")
+        await new Promise((resolve) => state.pending.push(resolve));
+      return result(response.status, data);
+    }
     if (fault === "lost") throw new TypeError("Synthetic lost response");
     if (fault === "hold" || fault === "hold-fail")
       await new Promise((resolve) => state.pending.push(resolve));
@@ -971,6 +982,136 @@ export async function verifyRetailSavedFilters({
       [],
     );
   };
+  checks.step("RETAIL_R12_OPTIONS");
+  {
+    await lookup();
+    const initial = await count();
+    await openCustomer();
+    await showCode("DEMO002");
+    const peopleRows =
+      await evaluate(`Array.from(${boxes}).slice(1,3).map(box=>{
+      const option=box.closest('label');
+      const status=option.querySelector('strong').parentElement.nextElementSibling;
+      return [option.querySelector('strong').textContent,option.querySelector('small').textContent.split(' · ')[0],status.tagName,status.textContent];
+    })`);
+    assert.deepEqual(peopleRows, [
+      ["Mẫu", "DEMO001", "SMALL", "Đang hoạt động"],
+      ["Mẫu", "DEMO002", "SPAN", "Ngừng hoạt động"],
+    ]);
+    await key("Escape");
+    assert.equal(await count(), initial);
+  }
+  for (const operator of ["in", "notIn"]) {
+    await start();
+    const initial = await count();
+    await click("Bộ lọc");
+    await field("Trạng thái vận chuyển");
+    await selectOperator(operator);
+    assert.deepEqual(
+      await evaluate(
+        `Array.from(${boxes},b=>b.closest('label').textContent.trim())`,
+      ),
+      [
+        "Đang đến kho gửi",
+        "Đã về kho gửi",
+        "Đang về kho nhận",
+        "Đã về kho nhận",
+        "Đã giao hàng",
+        "Chưa xác định",
+      ],
+    );
+    await tick(5);
+    assert.equal(await count(), initial);
+    await oneSearch("Thêm điều kiện");
+    assert.deepEqual((await lastSearch()).filters, [
+      { field: "logisticsStage", operator, value: ["UNKNOWN"] },
+    ]);
+    const label =
+      "Trạng thái vận chuyển · " +
+      (operator === "notIn" ? "Trừ " : "") +
+      "Chưa xác định";
+    assert.ok((await evaluate(bar)).includes(label));
+    await openChip();
+    assert.ok(await evaluate(boxes + "[5].checked"));
+    await key("Escape");
+    await until("!" + editor);
+    await evaluate(chipButton(0, "Xóa") + ".click()");
+    await until(searches + ".length>" + (initial + 1) + "&&" + ready);
+    assert.equal((await lastSearch()).filters, undefined);
+    assert.equal(await count(), initial + 2);
+  }
+  checks.step("RETAIL_R12_READ");
+  {
+    await start();
+    const initial = await count();
+    const applied = await evaluate(bar);
+    await faults("malformed");
+    await click("Bộ lọc đã lưu");
+    await until("!!" + dialog + ".querySelector('[role=alert]')");
+    assert.ok(await evaluate("!" + action("Áp dụng Alpha")));
+    await snapshot("retail-r12-list");
+    await click("Thử lại");
+    await until("!!" + action("Áp dụng Alpha"));
+    await faults("malformed");
+    await click("Áp dụng Alpha");
+    await until("!!" + dialog + ".querySelector('[role=alert]')");
+    assert.equal(await evaluate(bar), applied);
+    assert.equal(await evaluate(quick + ".value"), "FIXTURE");
+    await snapshot("retail-r12-detail");
+    await faults("late-malformed");
+    await click("Áp dụng Alpha");
+    await pending();
+    await key("Escape");
+    await apply("Beta");
+    await release();
+    await paint();
+    await active("Beta");
+    assert.equal(await count(), initial);
+    assert.deepEqual(await written(), []);
+    assert.deepEqual(
+      await evaluate("window.__preferences.calls.map(c=>c.id?'Detail':'List')"),
+      ["List", "List", "Detail", "Detail", "List", "Detail"],
+    );
+  }
+  checks.step("RETAIL_R12_WRITE");
+  for (const method of ["POST", "PUT"]) {
+    await start();
+    const initial = await count();
+    if (method === "POST") await click("Lưu bộ lọc");
+    else await edit("Alpha", "Đổi tên");
+    await setName("Draft");
+    await faults("malformed", 503);
+    await evaluate(submit + ".click()");
+    await error("Chưa xác định kết quả");
+    await snapshot("retail-r12-" + method);
+    const inspect =
+      method === "POST" ? "Kiểm tra danh sách" : "Tải bản mới nhất";
+    await click(inspect);
+    await error("Không thể hoàn tất");
+    assert.equal(await evaluate(input + ".value"), "Draft");
+    assert.ok(!(await evaluate(bar)).includes("Draft"));
+    await click(inspect);
+    if (method === "POST") {
+      await until("!!" + action("Xem chi tiết Draft"));
+      await click("Xem chi tiết Draft");
+      await until(modal + ".innerText.includes('Phiên bản 1')");
+    } else await until(modal + ".innerText.includes('Phiên bản 2')");
+    assert.equal(await evaluate(input + ".value"), "Draft");
+    assert.deepEqual(
+      (await written()).map((c) => c.method),
+      [method],
+    );
+    assert.deepEqual(
+      await evaluate(
+        "window.__preferences.calls.map(c=>c.method==='GET'?(c.id?'Detail':'List'):c.method)",
+      ),
+      method === "POST"
+        ? ["POST", "List", "List", "Detail"]
+        : ["List", "Detail", "PUT", "Detail", "Detail"],
+    );
+    await click("Hủy");
+    assert.equal(await count(), initial);
+  }
   checks.step("RETAIL_R9_CUSTOMER");
   {
     await resize(390, 844);

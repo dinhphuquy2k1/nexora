@@ -2,7 +2,6 @@ import {
   ShipmentSearchOperator as Op,
   ShipmentSearchLimits,
   ShipmentWeightUnit,
-  type LogisticsStageCode,
 } from "@nexora/shared/shipment";
 import {
   filterFields,
@@ -56,14 +55,6 @@ export function operatorLabel(field: FilterField, operator: FilterOperator) {
   }
   return operatorLabels[operator];
 }
-export const stageLabels = {
-  TO_ORIGIN_WAREHOUSE: "Đang đến kho gửi",
-  AT_ORIGIN_WAREHOUSE: "Đã về kho gửi",
-  TO_DEST_WAREHOUSE: "Đang về kho nhận",
-  AT_DEST_WAREHOUSE: "Đã về kho nhận",
-  DELIVERED: "Đã giao hàng",
-  UNKNOWN: "Chưa xác định",
-} satisfies Record<LogisticsStageCode, string>;
 export const presetLabels = {
   today: "Hôm nay",
   yesterday: "Hôm qua",

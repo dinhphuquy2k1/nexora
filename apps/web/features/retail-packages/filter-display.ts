@@ -2,11 +2,11 @@ import { ShipmentSearchOperator as Op } from "@nexora/shared/shipment";
 import type { Summary } from "../customers/types.ts";
 import {
   filterFields,
-  stageLabels,
   filterSummary,
   filterSetKeys,
   type FilterCondition,
 } from "./filters.ts";
+import { stageLabel } from "./presentation.ts";
 
 export type CustomerLabel = Pick<Summary, "id" | "name" | "code" | "status">;
 export type CustomerLabels = ReadonlyMap<string, CustomerLabel>;
@@ -57,7 +57,8 @@ export function chipLabel(condition: FilterCondition, labels: CustomerLabels) {
     return prefix + count + " khách hàng";
   }
   if (field === "logisticsStage") {
-    if (count === 1) return prefix + stageLabels[value[0]!];
+    if (count === 1 && value[0] !== undefined)
+      return prefix + stageLabel(value[0]);
     return prefix + count + " trạng thái";
   }
   return prefix + count + " mã";

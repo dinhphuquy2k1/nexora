@@ -2,12 +2,16 @@ import test from "node:test";
 import { matchingFields } from "../features/retail-packages/filter-field-search.ts";
 import { URLSearchParams } from "node:url";
 import {
+  chipLabel,
   customerLabels,
   retainedLabels,
 } from "../features/retail-packages/filter-display.ts";
 import { TextEncoder } from "node:util";
 import assert from "node:assert/strict";
-import { ShipmentSearchOperators } from "@nexora/shared/shipment";
+import {
+  LogisticsStage,
+  ShipmentSearchOperators,
+} from "@nexora/shared/shipment";
 import {
   createCondition,
   filterFields,
@@ -26,7 +30,15 @@ import {
   parseRetailQuery,
   retailQueryString,
 } from "../features/retail-packages/query.ts";
-import { shipmentListQuery } from "../features/retail-packages/presentation.ts";
+import { createEditorDraft } from "../features/retail-packages/filter-editor-draft.ts";
+import {
+  stageLabel,
+  stageToTab,
+  tabToStage,
+  shipmentListQuery,
+  STATUS_LABELS,
+  RETAIL_TAB_LABELS,
+} from "../features/retail-packages/presentation.ts";
 
 import { detectContradictions } from "../features/retail-packages/filter-contradictions.ts";
 const conditionsContradict = (left, right) =>
@@ -248,4 +260,63 @@ test("S01–S04 field search folds Vietnamese independently within labels and gr
   }
   for (const q of ["xxx", "trackingCode", "đơn thông"])
     assert.deepEqual(matchingFields(q), []);
+});
+
+test("T04–05 stage order, labels, tabs, chips and reopened criteria agree", () => {
+  const stages = [
+    ["TO_ORIGIN_WAREHOUSE", "Đang đến kho gửi", "to_origin"],
+    ["AT_ORIGIN_WAREHOUSE", "Đã về kho gửi", "at_origin"],
+    ["TO_DEST_WAREHOUSE", "Đang về kho nhận", "in_transit"],
+    ["AT_DEST_WAREHOUSE", "Đã về kho nhận", "at_dest"],
+    ["DELIVERED", "Đã giao hàng", "delivered"],
+    ["UNKNOWN", "Chưa xác định", null],
+  ];
+  assert.deepEqual(
+    Object.values(LogisticsStage),
+    stages.map(([code]) => code),
+  );
+  assert.equal(tabToStage("all"), undefined);
+  assert.equal(tabToStage("disputed"), null);
+  assert.equal(RETAIL_TAB_LABELS.disputed, "Khiếu nại / Xử lý");
+  assert.equal(STATUS_LABELS.disputed, "Khiếu nại");
+  const current = { ...DEFAULT_RETAIL_QUERY, page: 4, status: "delivered" };
+  for (const [code, label, tab] of stages) {
+    assert.equal(stageLabel(code), label);
+    assert.equal(stageToTab(code), tab);
+    if (tab) {
+      assert.equal(tabToStage(tab), code);
+      assert.equal(RETAIL_TAB_LABELS[tab], label);
+    }
+    for (const operator of ["in", "notIn"]) {
+      const prefix =
+        "Trạng thái vận chuyển · " + (operator === "notIn" ? "Trừ " : "");
+      const clause = { field: "logisticsStage", operator, value: [code] };
+      assert.equal(chipLabel(clause, new Map()), prefix + label);
+      assert.equal(
+        chipLabel({ ...clause, value: [code, code] }, new Map()),
+        prefix + label,
+      );
+      assert.equal(
+        chipLabel(
+          { ...clause, value: [code, "UNKNOWN", "DELIVERED", code] },
+          new Map(),
+        ),
+        prefix +
+          (["UNKNOWN", "DELIVERED"].includes(code) ? 2 : 3) +
+          " trạng thái",
+      );
+      const applied = applyFilter(current, clause);
+      assert.equal(applied.status, "all");
+      assert.deepEqual(shipmentListQuery(applied), {
+        page: 1,
+        pageSize: 10,
+        filters: [clause],
+      });
+      const restored = applySavedFilters(current, { filters: [clause] });
+      assert.deepEqual(shipmentListQuery(restored), shipmentListQuery(applied));
+      assert.deepEqual(createEditorDraft(restored.filters[0]).draft.selected, [
+        code,
+      ]);
+    }
+  }
 });

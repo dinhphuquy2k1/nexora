@@ -450,6 +450,12 @@ vocabulary. ShipmentSearchOperators remains the ordered field-specific
 matrix used by the API parser, OpenAPI generator and Retail editor. Use that
 matrix for admissibility and the generated SDK for condition shapes.
 Retail owns operator labels, editor defaults and warning predicates.
+Use stageLabel in apps/web/features/retail-packages/presentation.ts for
+Shipment rows, history, filter options and single-stage chips. Keep the
+separate tab mapping and disputed captions. Retail checks incoming Saved
+stage and preset membership with the same filter-values.ts predicates as
+the editor and uses shared isUuid for Customer IDs. Preserve valid wire
+values and reject the entire unreadable response before applying it.
 Deploy the Web and API from the same revision. No storage change is involved.
 
 Retail Shipment integration uses the existing Pager with server totals; advanced

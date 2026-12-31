@@ -2632,6 +2632,20 @@ or advanced criteria alone. Only badges may retain old statistics during
 that load. Verify timeout, same-request retry and authoritative zero.
 Separate Preference status mapping from Workspace UNAUTHORIZED handling.
 
+Round 12 covers all six stages, labels and tab mappings in the Retail
+advanced filter tests. Run the Saved API tests against List, Detail, Create
+and Replace. Pair malformed stage, Customer UUID and preset values with valid
+controls using the same envelopes. Keep separate literal tracking values,
+decimal spelling, revision, metadata and HTTP status checks.
+RETAIL_R12_OPTIONS compares both Customer status presentations and the six
+stage choices, including UNKNOWN with both set operators. RETAIL_R12_READ
+verifies whole-response rejection, user retry and a late malformed Detail.
+RETAIL_R12_WRITE corrupts only a successful fixture response after the write.
+Check failed inspection, successful readback and no automatic replay or Search.
+Separate those synthetic failures from authenticated Search and revision
+conflicts. Compare immediate and delayed 409 focus and both directions of
+Saved result filtering after load separately from typing during loading.
+
 For Round 11 build Shared before testing its shipment subpath.
 `packages/shared/test/shipment-search.test.mjs` checks the independent
 ordered 13-field, 98-pair matrix, 20 named operators, presets, quick filters

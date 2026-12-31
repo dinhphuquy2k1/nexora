@@ -60,7 +60,6 @@ import {
   operatorLabel,
   presetLabels,
   preserveTrackingBatch,
-  stageLabels,
   trackingBatch,
   wireDate,
   type FilterCondition,
@@ -68,6 +67,7 @@ import {
   type FilterGroup,
   type FilterOperator,
 } from "./filters.ts";
+import { stageLabel } from "./presentation.ts";
 import styles from "./retail-filters.module.css";
 
 export type FilterEditorIntent = {
@@ -490,7 +490,7 @@ function ConditionEditor({
                 })
               }
             >
-              {stageLabels[stage]}
+              {stageLabel(stage)}
             </Checkbox>
           ))}
         </div>

@@ -21,6 +21,18 @@ covers Customer status, the Web stage labels and strict nested Saved response
 values. The v12 binding reviewed 80f7707 with digest
 `a9b1ac7105b0b09d684f6c0c58df31d51b25c8c12ea5ce7866390230adb23057`.
 
+### Round 12 implementation
+
+Retail reuses CustomerStatus and the presentation stage labels. Saved reads
+check stage, Customer ID and date preset membership before display or apply.
+A malformed successful write uses the existing uncertain-result inspection.
+The List, Detail, Create and Replace controls and browser cases are described
+in [Testing](../../operations/testing.md). No Shared or API contract changes.
+Keep UUID key normalization, linkage, defaults and lint proposals separate.
+Compare both historical focus and geometry issues against 3d53fa2. WP4 stays
+pending owner visual review, real phone testing, local launcher evidence
+and NEXORA-099. Keep the earlier local cluster timeout separate.
+
 ### Round 11 pre-code review
 
 The [v12 reuse audit](../design-reviews/NEXORA-100-rev-2026-12-31-wp4-v12.md)

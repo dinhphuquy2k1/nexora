@@ -14,7 +14,11 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { CustomerInputLimits, CustomerStatusLabelsVi } from "@nexora/shared";
+import {
+  CustomerInputLimits,
+  CustomerStatus,
+  CustomerStatusLabelsVi,
+} from "@nexora/shared";
 import { ShipmentSearchLimits } from "@nexora/shared/shipment";
 import { customerApi } from "../customers/api.ts";
 import { customerError } from "../customers/errors.ts";
@@ -172,7 +176,7 @@ export function FilterCustomerOptions({
           </small>
         </span>
         {customer &&
-          (customer.status === "ACTIVE" ? (
+          (customer.status === CustomerStatus.ACTIVE ? (
             <small>{CustomerStatusLabelsVi[customer.status]}</small>
           ) : (
             <StatusBadge ok={null}>

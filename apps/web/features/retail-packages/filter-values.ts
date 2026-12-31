@@ -93,7 +93,7 @@ export function preserveTrackingBatch(
     return null;
   return { field: "trackingCode", operator, value: condition.value };
 }
-function isStage(value: string): value is LogisticsStageCode {
+export function isStage(value: string): value is LogisticsStageCode {
   return Object.values(LogisticsStage).some((stage) => stage === value);
 }
 export function isPreset(value: string): value is DatePreset {

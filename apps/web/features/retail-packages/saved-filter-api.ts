@@ -12,6 +12,8 @@ import {
   filterFields,
   getOperators,
   isPresence,
+  isPreset,
+  isStage,
   isSet,
   shipmentJsonFits,
   type FilterCondition,
@@ -56,8 +58,15 @@ function readableCondition(condition: FilterCondition): boolean {
     return (
       Array.isArray(value) &&
       value.length > 0 &&
-      value.every((part) => typeof part === "string")
+      value.every((part) => {
+        if (typeof part !== "string") return false;
+        if (field === "logisticsStage") return isStage(part);
+        if (field === "customerId") return isUuid(part);
+        return true;
+      })
     );
+  if (operator === Op.PRESET)
+    return typeof value === "string" && isPreset(value);
   if (field === "freightUnitPrice") {
     if (
       !value ||
