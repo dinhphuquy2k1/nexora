@@ -9,10 +9,18 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-31-wp4-v11
-Reviewed baseline: 5e1637ef65e26d9cd789c69b56aeb98ea564da59
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-31-wp4-v11.md
-Design SHA-256: 9fba3ad72cdca2a594acb4d5c3d25eafcf491c4bc395d86963930d6137cfa12b
+Plan revision: rev-2026-12-31-wp4-v12
+Reviewed baseline: 80f77071251237ad4a10182a6a1a18b0234482d7
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-31-wp4-v12.md
+Design SHA-256: a9b1ac7105b0b09d684f6c0c58df31d51b25c8c12ea5ce7866390230adb23057
+
+### Round 11 pre-code review
+
+The [v12 reuse audit](../design-reviews/NEXORA-100-rev-2026-12-31-wp4-v12.md)
+covers Shared Search vocabulary, Retail operator use, units and name length.
+Preserve the ordered matrix and every wire and UI behavior. The v11 binding
+reviewed 5e1637e with digest
+`9fba3ad72cdca2a594acb4d5c3d25eafcf491c4bc395d86963930d6137cfa12b`.
 
 ### Round 10 pre-code review
 
