@@ -9,10 +9,18 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-30-wp4-v10
-Reviewed baseline: 5d95a1b61bde92b68310e8c8f8cb8438628751ef
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-30-wp4-v10.md
-Design SHA-256: 11372e36ced62dfbb942bd0bb9042265f8dcaf0ca5ff39250c1a6d714668018a
+Plan revision: rev-2026-12-31-wp4-v11
+Reviewed baseline: 5e1637ef65e26d9cd789c69b56aeb98ea564da59
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-31-wp4-v11.md
+Design SHA-256: 9fba3ad72cdca2a594acb4d5c3d25eafcf491c4bc395d86963930d6137cfa12b
+
+### Round 10 pre-code review
+
+The [v11 review and reuse audit](../design-reviews/NEXORA-100-rev-2026-12-31-wp4-v11.md)
+scopes V15 tail focus and contradictory empty guidance separately from
+V20 single-row positioning. Preserve the existing Search and Saved owners.
+The previous v10 binding reviewed 5d95a1b with digest
+`11372e36ced62dfbb942bd0bb9042265f8dcaf0ca5ff39250c1a6d714668018a`.
 
 ### Round 9 pre-code review
 
