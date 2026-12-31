@@ -12,7 +12,7 @@ Classification: SIGNIFICANT
 Plan revision: rev-2026-12-31-wp4-v13
 Reviewed baseline: 3d53fa27f9abc4c6135eb24eae67e639978de417
 Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-31-wp4-v13.md
-Design SHA-256: f356df6a51112c232fda1df011add40ae01933b6e031bc76d820c5d05ee4a444
+Design SHA-256: a4d87c7809d9717fffe84f2da61608de06da9a79b6a60a971374f500fc5b7ee4
 
 ### Round 12 pre-code review
 
