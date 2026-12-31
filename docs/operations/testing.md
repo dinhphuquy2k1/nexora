@@ -2632,6 +2632,17 @@ or advanced criteria alone. Only badges may retain old statistics during
 that load. Verify timeout, same-request retry and authoritative zero.
 Separate Preference status mapping from Workspace UNAUTHORIZED handling.
 
+For Round 11 build Shared before testing its shipment subpath.
+`packages/shared/test/shipment-search.test.mjs` checks the independent
+ordered 13-field, 98-pair matrix, 20 named operators, presets, quick filters
+and limits. Compare field and menu order as well as API normalization.
+Run the Retail tests in UTC and Asia/Ho_Chi_Minh. Check exact intersections
+separately from substring opposites, warning indexes, inclusion versus
+exclusion under unlinked, draft transitions, currency and legacy Saved
+round trips. RETAIL_R9_COUNTER also checks rejection of an embedded NUL.
+Keep trim and code point counting separate from Search UTF-16 lengths
+and the serialized UTF-8 envelope. Run contracts:check for SDK parity.
+
 Round 10 adds RETAIL_R10_REMOVE_FOCUS for keyboard removal with a hidden
 successor, expanded tail, middle, first and sole clause. Check the actual
 focused button and one Search per deletion. RETAIL_R10_EMPTY applies a

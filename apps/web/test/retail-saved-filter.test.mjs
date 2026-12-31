@@ -318,3 +318,42 @@ test("C04 unreadable nested criteria cannot become an active response", async ()
     literal,
   );
 });
+
+test("R11 prior Saved ranges round-trip with the original revision and validated unit", async () => {
+  const freight = {
+    field: "freightUnitPrice",
+    operator: "between",
+    value: { min: "9.99", max: "10.00", currency: "VND", unit: "kg" },
+  };
+  const configuration = filters(
+    freight,
+    { field: "weightKg", operator: "between", value: ["10", "15"] },
+    { field: "lastSyncedAt", operator: "preset", value: "lastMonth" },
+  );
+  const prior = { ...record, configuration };
+  const loaded = await client("GET", 200, { preference: prior }).get(id);
+  const calls = [];
+  const updated = await client(
+    "PUT",
+    200,
+    { preference: { ...prior, revision: 8 } },
+    calls,
+  ).replace(loaded, loaded.name, loaded.configuration);
+  assert.deepEqual(calls[0].args.body, {
+    configuration,
+    name: record.name,
+    expectedRevision: 7,
+  });
+  assert.equal(loaded.revision, 7);
+  assert.equal(updated.revision, 8);
+  for (const invalid of [
+    { ...freight, operator: "unknown" },
+    { ...freight, value: { ...freight.value, unit: "lb" } },
+  ])
+    await assert.rejects(
+      client("GET", 200, {
+        preference: { ...record, configuration: filters(invalid) },
+      }).get(id),
+      /MALFORMED_PREFERENCE_RESPONSE/,
+    );
+});

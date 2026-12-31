@@ -1,9 +1,14 @@
-import { ShipmentWeightUnit } from "@nexora/shared/shipment";
+import {
+  ShipmentSearchOperator as Op,
+  ShipmentWeightUnit,
+} from "@nexora/shared/shipment";
 import {
   dateValue,
   dayMs,
   decimalPolicy,
   filterDecimal,
+  isEqualityOperator,
+  isSet,
   isPreset,
   isDateField,
   presetDays,
@@ -11,6 +16,7 @@ import {
   trackingKey,
   units,
   type FilterField,
+  type FilterOperator,
   type FilterCondition,
 } from "./filters.ts";
 
@@ -34,30 +40,30 @@ class Interval {
   until(x: bigint) {
     if (this.upper === undefined || x < this.upper) this.upper = x;
   }
-  intersect(op: string, x: bigint, end = x) {
+  intersect(op: FilterOperator, x: bigint, end = x) {
     switch (op) {
-      case "neq":
+      case Op.NEQ:
         this.excluded.add(x);
         break;
-      case "gt":
-      case "after":
+      case Op.GT:
+      case Op.AFTER:
         this.from(x + 1n);
         break;
-      case "gte":
-      case "from":
+      case Op.GTE:
+      case Op.FROM:
         this.from(x);
         break;
-      case "lt":
-      case "before":
+      case Op.LT:
+      case Op.BEFORE:
         this.until(x - 1n);
         break;
-      case "lte":
-      case "until":
+      case Op.LTE:
+      case Op.UNTIL:
         this.until(x);
         break;
-      case "eq":
-      case "between":
-      case "preset":
+      case Op.EQ:
+      case Op.BETWEEN:
+      case Op.PRESET:
         this.from(x);
         this.until(end);
         break;
@@ -90,18 +96,18 @@ function numeric(
       if (v.unit !== ShipmentWeightUnit.KILOGRAM) return;
       if (currency && currency !== v.currency) return "currency";
       currency = v.currency;
-      if (c.operator === "between") {
+      if (c.operator === Op.BETWEEN) {
         start = c.value.min;
         end = c.value.max;
       } else start = c.value.amount;
     } else if (c.field === "weightKg") {
-      if (c.operator === "between") [start, end] = c.value;
+      if (c.operator === Op.BETWEEN) [start, end] = c.value;
       else start = c.value;
     }
     // Historical data may have passed only structural checks. Avoid
     // treating the identity fallback for malformed numbers as exact ticks.
     const left = filterDecimal(start, field);
-    const right = c.operator === "between" ? filterDecimal(end, field) : left;
+    const right = c.operator === Op.BETWEEN ? filterDecimal(end, field) : left;
     if (!left || !right || left.startsWith("-") || right.startsWith("-"))
       return;
     range.intersect(c.operator, units(left), units(right));
@@ -112,7 +118,7 @@ function dates(entries: Entry[], now: Date) {
   const range = new Interval();
   const day = (ms: number) => BigInt(ms / dayMs);
   for (const { condition: c } of entries) {
-    if (c.operator === "preset") {
+    if (c.operator === Op.PRESET) {
       if (!isPreset(c.value)) return false;
       const [start, end] = presetDays(c.value, now);
       range.intersect(c.operator, day(start), day(end));
@@ -136,18 +142,14 @@ function supported(value: string) {
     /^[\p{ASCII}Đđ\p{M}]*$/u.test(value.normalize("NFD"))
   );
 }
+const isExactSetOperand = (operator: FilterOperator) =>
+  isEqualityOperator(operator) || isSet(operator);
+
 function emptySet(entries: Entry[]) {
   let allowed: Set<string> | undefined;
   const blocked = new Set<string>();
   for (const { condition: c } of entries) {
     if (!("value" in c)) continue;
-    if (
-      c.operator !== "eq" &&
-      c.operator !== "neq" &&
-      c.operator !== "in" &&
-      c.operator !== "notIn"
-    )
-      continue;
     const raw = Array.isArray(c.value) ? c.value : [c.value];
     const keys = new Set<string>();
     for (const value of raw) {
@@ -159,7 +161,7 @@ function emptySet(entries: Entry[]) {
       if (c.field === "trackingCode") keys.add(trackingKey(value));
       else keys.add(c.field === "customerId" ? value.toLowerCase() : value);
     }
-    if (c.operator === "neq" || c.operator === "notIn") {
+    if (c.operator === Op.NEQ || c.operator === Op.NOT_IN) {
       for (const key of keys) blocked.add(key);
     } else if (!allowed) allowed = keys;
     else for (const key of allowed) if (!keys.has(key)) allowed.delete(key);
@@ -176,16 +178,14 @@ function opposites(entries: Entry[]) {
       continue;
     const { operator } = c;
     if (
-      operator !== "eq" &&
-      operator !== "neq" &&
-      operator !== "contains" &&
-      operator !== "notContains"
+      !isEqualityOperator(operator) &&
+      operator !== Op.CONTAINS &&
+      operator !== Op.NOT_CONTAINS
     )
       continue;
     const value =
       c.field === "productName" ? productKey(c.value) : trackingKey(c.value);
-    const key =
-      (operator === "eq" || operator === "neq" ? "exact:" : "part:") + value;
+    const key = (isEqualityOperator(operator) ? "exact:" : "part:") + value;
     const other = seen.get(key);
     if (other && other.condition.operator !== operator) return [other, entry];
     seen.set(key, entry);
@@ -201,8 +201,8 @@ function evaluateGroup(
     cause: Entry[],
     preview = false,
   ) => ({ field, code, conditionIndexes: cause.map((e) => e.index), preview });
-  const missing = entries.find((e) => e.condition.operator === "isMissing");
-  const real = entries.find((e) => e.condition.operator !== "isMissing");
+  const missing = entries.find((e) => e.condition.operator === Op.IS_MISSING);
+  const real = entries.find((e) => e.condition.operator !== Op.IS_MISSING);
   if (missing && real)
     return warning(
       "missing",
@@ -214,7 +214,7 @@ function evaluateGroup(
     const code = numeric(comparisons, field);
     if (code) return warning(code, comparisons);
   } else if (isDateField(field)) {
-    const fixed = comparisons.filter((e) => e.condition.operator !== "preset");
+    const fixed = comparisons.filter((e) => e.condition.operator !== Op.PRESET);
     if (dates(fixed, now)) return warning("dates", fixed);
     if (fixed.length !== comparisons.length && dates(comparisons, now))
       return warning("dates", comparisons, true);
@@ -229,7 +229,7 @@ function evaluateGroup(
       field === "trackingCode"
     ) {
       const exact = comparisons.filter((e) =>
-        ["eq", "neq", "in", "notIn"].includes(e.condition.operator),
+        isExactSetOperand(e.condition.operator),
       );
       if (emptySet(exact)) return warning("set", exact);
     }

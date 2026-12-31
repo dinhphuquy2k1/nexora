@@ -202,3 +202,42 @@ test("M01 malformed historical operands cannot crash warning rendering", () => {
   no(money);
   no({ field: "weightKg", operator: "eq", value: "bad" });
 });
+
+test("R11 exact intersections and opposites retain original indexes across unrelated clauses", () => {
+  for (const [a, x, b, y, code] of [
+    ["eq", "A", "neq", "a", "opposite"],
+    ["eq", "A", "in", "B", "set"],
+    ["in", "A,B", "notIn", "a", null],
+    ["in", "A,B,a", "notIn", "a,B", "set"],
+    ["neq", "A", "notIn", "A,B", null],
+    ["contains", "A", "notContains", "a", "opposite"],
+    ["contains", "A", "notContains", "B", null],
+    ["eq", "A", "notContains", "A", null],
+    ["startsWith", "A", "endsWith", "B", null],
+  ]) {
+    assert.deepEqual(
+      warnings(tracking(a, x), weight("eq", "1"), tracking(b, y)),
+      code
+        ? [
+            {
+              field: "trackingCode",
+              code,
+              conditionIndexes: [0, 2],
+              preview: false,
+            },
+          ]
+        : [],
+      a + " + " + b,
+    );
+  }
+  const band = weight("between", "10", "15");
+  no(band, weight("between", "12", "18"));
+  assert.deepEqual(warnings(band, tracking("eq", "A"), weight("gt", "20")), [
+    {
+      field: "weightKg",
+      code: "range",
+      conditionIndexes: [0, 2],
+      preview: false,
+    },
+  ]);
+});

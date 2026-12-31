@@ -1,5 +1,6 @@
 import { isDecimalString, parseExactDecimal } from "@nexora/shared/numeric";
 import {
+  ShipmentSearchOperator as Op,
   LogisticsStage,
   ShipmentSearchLimits,
   ShipmentSearchOperators,
@@ -50,9 +51,11 @@ export const getOperators = (field: FilterField): readonly FilterOperator[] =>
 export const isDateField = (field: FilterField): field is DateField =>
   filterFields[field].group === "time";
 export const isPresence = (operator: FilterOperator) =>
-  operator === "isPresent" || operator === "isMissing";
+  operator === Op.IS_PRESENT || operator === Op.IS_MISSING;
 export const isSet = (operator: FilterOperator) =>
-  operator === "in" || operator === "notIn";
+  operator === Op.IN || operator === Op.NOT_IN;
+export const isEqualityOperator = (operator: FilterOperator) =>
+  operator === Op.EQ || operator === Op.NEQ;
 export const dateValue = (iso: string) => new Date(`${iso}T00:00:00Z`);
 export const displayDate = (value: string) =>
   value.split("-").reverse().join("/");
@@ -83,7 +86,7 @@ export function preserveTrackingBatch(
 ): { field: "trackingCode"; operator: "in" | "notIn"; value: string[] } | null {
   if (
     condition?.field !== "trackingCode" ||
-    (operator !== "in" && operator !== "notIn") ||
+    !isSet(operator) ||
     !Array.isArray(condition.value) ||
     !condition.value.some((value) => /[\n\r,\t]/u.test(value))
   )
@@ -213,7 +216,7 @@ function numericDraft(
   const start = numericValue(field, first, "first");
   const unit = ShipmentWeightUnit.KILOGRAM;
   const end =
-    operator === "between" ? numericValue(field, last, "last") : undefined;
+    operator === Op.BETWEEN ? numericValue(field, last, "last") : undefined;
   const issues: FilterIssue[] = [];
   if (!start.ok) issues.push(...start.issues);
   if (field === "freightUnitPrice" && !validCurrency(currency))
@@ -223,7 +226,7 @@ function numericDraft(
     });
   if (end && !end.ok) issues.push(...end.issues);
   if (!start.ok || issues.length) return { ok: false, issues };
-  if (operator === "between" && end?.ok) {
+  if (operator === Op.BETWEEN && end?.ok) {
     if (units(end.canonical) < units(start.canonical))
       return fail("order", "last");
     if (field === "weightKg")
@@ -235,12 +238,11 @@ function numericDraft(
     });
   }
   if (
-    operator !== "eq" &&
-    operator !== "neq" &&
-    operator !== "gt" &&
-    operator !== "gte" &&
-    operator !== "lt" &&
-    operator !== "lte"
+    !isEqualityOperator(operator) &&
+    operator !== Op.GT &&
+    operator !== Op.GTE &&
+    operator !== Op.LT &&
+    operator !== Op.LTE
   )
     return fail("operator", "operator");
   if (field === "weightKg")
@@ -304,8 +306,8 @@ export function validateDraft(
     return fail("field", "field");
   if (!getOperators(field).includes(operator))
     return fail("operator", "operator");
-  if (operator === "isPresent" || operator === "isMissing") {
-    if (field === "productName" && operator === "isPresent")
+  if (isPresence(operator)) {
+    if (field === "productName" && operator === Op.IS_PRESENT)
       return valid({ field, operator });
     if (
       isDateField(field) ||
@@ -316,17 +318,16 @@ export function validateDraft(
   }
   if (field === "hasCustomer") {
     if (first !== "true" && first !== "false") return fail("boolean", "first");
-    return valid({ field, operator: "eq", value: first === "true" });
+    return valid({ field, operator: Op.EQ, value: first === "true" });
   }
-  if (operator === "in" || operator === "notIn")
-    return setDraft(field, operator, first, selected);
+  if (isSet(operator)) return setDraft(field, operator, first, selected);
   if (isDateField(field)) {
-    if (operator === "preset")
+    if (operator === Op.PRESET)
       return isPreset(first)
         ? valid({ field, operator, value: first })
         : fail("preset", "first");
     const value = wireDate(first);
-    const end = operator === "between" ? wireDate(last) : undefined;
+    const end = operator === Op.BETWEEN ? wireDate(last) : undefined;
     const issues: FilterIssue[] = [];
     if (!value)
       issues.push({
@@ -336,17 +337,16 @@ export function validateDraft(
     if (end === null)
       issues.push({ code: last.trim() ? "date" : "required", target: "last" });
     if (!value || issues.length) return { ok: false, issues };
-    if (operator === "between" && end) {
+    if (operator === Op.BETWEEN && end) {
       if (end < value) return fail("order", "last");
       return valid({ field, operator, value: [value, end] });
     }
     if (
-      operator === "eq" ||
-      operator === "neq" ||
-      operator === "before" ||
-      operator === "after" ||
-      operator === "from" ||
-      operator === "until"
+      isEqualityOperator(operator) ||
+      operator === Op.BEFORE ||
+      operator === Op.AFTER ||
+      operator === Op.FROM ||
+      operator === Op.UNTIL
     )
       return valid({ field, operator, value });
   }
@@ -356,12 +356,11 @@ export function validateDraft(
     if (field === "productName" && !productKey(first))
       return fail("invalidText", "first");
     if (
-      operator === "eq" ||
-      operator === "neq" ||
-      operator === "contains" ||
-      operator === "notContains" ||
-      operator === "startsWith" ||
-      operator === "endsWith"
+      isEqualityOperator(operator) ||
+      operator === Op.CONTAINS ||
+      operator === Op.NOT_CONTAINS ||
+      operator === Op.STARTS_WITH ||
+      operator === Op.ENDS_WITH
     )
       return valid({ field, operator, value: first.trim() });
   }

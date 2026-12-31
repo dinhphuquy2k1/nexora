@@ -616,3 +616,97 @@ test("A5.1–3 editor defaults, preset boundaries and hidden range operands", ()
     currency: "VND",
   });
 });
+
+test("R11 context labels, transitions and unit text remain distinct", () => {
+  for (const [field, eq, neq] of [
+    ["trackingCode", "Khớp chính xác", "Không khớp chính xác"],
+    ["productName", "Khớp chính xác", "Không khớp chính xác"],
+    ["originReceivedAt", "Đúng ngày", "Khác ngày"],
+    ["weightKg", "Bằng", "Khác"],
+  ]) {
+    assert.equal(f.operatorLabel(field, "eq"), eq);
+    assert.equal(f.operatorLabel(field, "neq"), neq);
+  }
+  const batch = createEditorDraft(ok("trackingCode", "in", "A,B"));
+  const single = changeDraftOperator(batch, "eq");
+  assert.equal(single.draft.first, "");
+  assert.equal(changeDraftOperator(single, "notIn").draft.first, "");
+  const range = createEditorDraft(ok("weightKg", "between", "10", "15"));
+  assert.deepEqual(
+    changeDraftOperator(changeDraftOperator(range, "eq"), "between"),
+    range,
+  );
+  assert.equal(
+    f.filterSummary(ok("weightKg", "eq", "10")),
+    "Cân nặng · Bằng 10 kg",
+  );
+  for (const currency of ["VND", "EUR", "JPY"])
+    assert.equal(
+      f.filterSummary(
+        ok("freightUnitPrice", "between", "9.99", "10.00", [], currency),
+      ),
+      "Đơn giá vận chuyển · Trong khoảng 9.99 – 10.00 " + currency + "/kg",
+    );
+  const labels = new Map(
+    [1, 2].map((i) => [id(i), { id: id(i), name: "Mẫu", code: "A" + i }]),
+  );
+  assert.match(
+    chipLabel(ok("customerId", "notIn", "", "", [id(2), id(1)]), labels),
+    /Trừ 2 khách hàng/,
+  );
+});
+
+test("R11 Customer inclusion clears unlinked while exclusion requires resolving linkage", () => {
+  const current = {
+    ...initial,
+    quickFilter: "unlinked",
+    page: 3,
+    status: "delivered",
+    search: "FIXTURE",
+  };
+  const include = ok("customerId", "in", "", "", [id(1)]);
+  check(
+    previewFilter(current, { ...include, operator: "notIn" }, {}),
+    "linkage",
+  );
+  const result = previewFilter(current, include, {});
+  assert.deepEqual(result, {
+    ok: true,
+    confirm: false,
+    query: { ...current, page: 1, filters: [include], quickFilter: undefined },
+  });
+  assert.equal(current.quickFilter, "unlinked");
+  assert.equal(shipmentListQuery(result.query).q, "FIXTURE");
+  assert.equal(shipmentListQuery(result.query).stage, "DELIVERED");
+});
+
+test("R11 immediately below and at the independent Search limits", () => {
+  for (const delta of [-1, 0]) {
+    const str = "😀".repeat(99) + "a".repeat(2 + delta);
+    assert.equal(ok("trackingCode", "eq", str).value.length, 200 + delta);
+    assert.equal(
+      ok("trackingCode", "in", ids.slice(0, 100 + delta).join(",")).value
+        .length,
+      100 + delta,
+    );
+    assert.deepEqual(
+      ok(
+        "trackingCode",
+        "in",
+        Array(300 + delta)
+          .fill("A")
+          .join(","),
+      ).value,
+      ["A"],
+    );
+    assert.equal(f.filterLimitsError(full.slice(0, 24 + delta)), undefined);
+    assert.equal(
+      f.filterLimitsError([
+        codes("a", 100),
+        codes("b", 100),
+        codes("c", 100 + delta),
+      ]),
+      undefined,
+    );
+  }
+});

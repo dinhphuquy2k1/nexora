@@ -1,3 +1,4 @@
+import { ShipmentSearchOperator as Op } from "@nexora/shared/shipment";
 import {
   filterIdentity,
   filterLimitsError,
@@ -40,7 +41,7 @@ export function previewFilter(
   const previous = linkage ? { ...current, quickFilter: undefined } : current;
   if (
     condition.field === "customerId" &&
-    condition.operator === "notIn" &&
+    condition.operator === Op.NOT_IN &&
     previous.quickFilter === "unlinked"
   )
     return { ok: false, issue: { code: "linkage", target: "form" } };

@@ -174,6 +174,10 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
+Round 11 makes named Search operators available from the existing Shared
+shipment subpath. Reusable Components records the matrix and vocabulary
+owners. Testing records ordered parity and Retail compatibility checks.
+
 Round 10 restores keyboard focus after removing the last advanced chip,
 uses the applied warnings to guide an empty Search and stabilizes the
 compact Saved input for a single result. Frontend and Testing own the
@@ -276,6 +280,23 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 8 focused browser          | Local v9 candidate after toolbar padding adjustment. S01–05 and R8 presentation checks including the 375px customer Pager, native clear, keyboard cancel and repeated conflicts.                                                                                                                                           | 2026-12-30 | PASS   |
 | Round 8 independent review       | 8910228. Two P2 findings reproduced in RETAIL_R8_WARNING_SCOPE. Scoped the footer to Saved and distinguished a single impossible bound. Added same-name deselection and obsolete conflict read coverage.                                                                                                                   | 2026-12-30 | FAIL   |
 | Round 8 review recheck           | Candidate including review fixes. S01–05, R8 warning scope and R8 presentation passed in Chromium, including an epoch change while reading a conflicting rename. Full suite and hosted outcomes tracked separately.                                                                                                        | 2026-12-30 | PASS   |
+
+### Round 11 focused verification
+
+On 2026-12-31 UTC, before changing production code on the v12 plan, the
+extended four Retail suites passed 57/57 in UTC, including the new warning,
+draft, linkage and Saved cases. The counter fixture accepted the existing
+behavior. Shared passed the ordered matrix test and failed only the missing
+named export. After building Shared, 4/4 passed. On the working diff,
+the same Retail suites passed 57/57 in both time zones. Captured matrix,
+ordered menus, labels and sample payload matched 80f7707 byte for byte.
+
+The Web lint configuration does not enable the API vocabulary rule. It
+guards selected persisted vocabulary contexts in API production code.
+Keep operator parity checks independent of that rule. Final SHA, HTTP,
+browser, review and CI evidence belong to Draft #95 and its handoff.
+Keep the Round 10 cluster timeout history and Q7.4 local launcher result
+separate from hosted checks. WP4 stays pending with Q6.3, Q6.6 and Q8.5 open.
 
 ### Round 10 focused verification
 

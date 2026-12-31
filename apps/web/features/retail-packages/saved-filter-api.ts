@@ -3,6 +3,7 @@ import type { components } from "@nexora/sdk";
 import { createWorkspaceApiClient } from "../../lib/api/workspace-client.ts";
 import { ShipmentApiError } from "./errors.ts";
 import {
+  ShipmentSearchOperator as Op,
   ShipmentSearchQuickFilters,
   ShipmentWeightUnit,
 } from "@nexora/shared/shipment";
@@ -66,7 +67,7 @@ function readableCondition(condition: FilterCondition): boolean {
       typeof value.currency !== "string"
     )
       return false;
-    if (operator === "between") {
+    if (operator === Op.BETWEEN) {
       return (
         "min" in value &&
         typeof value.min === "string" &&
@@ -87,7 +88,7 @@ function readableCondition(condition: FilterCondition): boolean {
       !!createCondition(field, operator, value.amount, "", [], value.currency)
     );
   }
-  if (operator === "between") {
+  if (operator === Op.BETWEEN) {
     if (
       !Array.isArray(value) ||
       value.length !== 2 ||

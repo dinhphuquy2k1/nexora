@@ -1,3 +1,4 @@
+import { ShipmentSearchOperator as Op } from "@nexora/shared/shipment";
 import {
   displayDate,
   getOperators,
@@ -10,9 +11,9 @@ import {
 } from "./filter-values.ts";
 
 function defaultOperator(field: FilterField): FilterOperator {
-  if (isDateField(field)) return "preset";
-  if (field === "weightKg") return "gte";
-  if (field === "freightUnitPrice") return "between";
+  if (isDateField(field)) return Op.PRESET;
+  if (field === "weightKg") return Op.GTE;
+  if (field === "freightUnitPrice") return Op.BETWEEN;
   return getOperators(field)[0];
 }
 function draftValue(
@@ -21,14 +22,14 @@ function draftValue(
   operator: FilterOperator,
 ) {
   const raw = condition && "value" in condition ? condition.value : undefined;
-  let first = isDateField(field) && operator === "preset" ? "last7Days" : "";
+  let first = isDateField(field) && operator === Op.PRESET ? "last7Days" : "";
   if (field === "hasCustomer") first = "false";
   let last = "";
   let selected: string[] = [];
   let currency = "VND";
   if (typeof raw === "string")
     first =
-      isDateField(field) && operator !== "preset" ? displayDate(raw) : raw;
+      isDateField(field) && operator !== Op.PRESET ? displayDate(raw) : raw;
   else if (typeof raw === "boolean") first = String(raw);
   else if (Array.isArray(raw)) {
     if (field === "trackingCode") first = raw.join("\n");
@@ -69,7 +70,7 @@ export function changeDraftOperator(
   if (
     isPresence(operator) ||
     isPresence(previous) ||
-    (isDateField(field) && (previous === "preset" || operator === "preset"))
+    (isDateField(field) && (previous === Op.PRESET || operator === Op.PRESET))
   )
     return { field, operator, draft: draftValue(undefined, field, operator) };
   if (field === "trackingCode" && isSet(previous) && !isSet(operator))

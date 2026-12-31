@@ -1,3 +1,4 @@
+import { ShipmentSearchOperator as Op } from "@nexora/shared/shipment";
 import { chipLabel } from "./filter-display.ts";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, Overlay } from "@nexora/ui";
@@ -116,7 +117,7 @@ export function RetailAppliedFilters({
                     index: -1,
                     condition: {
                       field: "hasCustomer",
-                      operator: "eq",
+                      operator: Op.EQ,
                       value: linkage === "linked",
                     },
                     trigger: event.currentTarget,
@@ -142,7 +143,7 @@ export function RetailAppliedFilters({
             const showFullValue =
               condition.field === "weightKg" ||
               condition.field === "freightUnitPrice" ||
-              condition.operator === "between";
+              condition.operator === Op.BETWEEN;
             // Keep the action at this position mounted when its condition changes.
             return (
               <span className={styles.clause} key={index}>

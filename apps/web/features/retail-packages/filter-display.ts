@@ -1,3 +1,4 @@
+import { ShipmentSearchOperator as Op } from "@nexora/shared/shipment";
 import type { Summary } from "../customers/types.ts";
 import {
   filterFields,
@@ -45,12 +46,12 @@ export function customerName(id: string, labels: CustomerLabels) {
 }
 
 export function chipLabel(condition: FilterCondition, labels: CustomerLabels) {
-  if (condition.operator !== "in" && condition.operator !== "notIn")
+  if (condition.operator !== Op.IN && condition.operator !== Op.NOT_IN)
     return filterSummary(condition);
   const { field, operator, value } = condition;
   const count = filterSetKeys(field, value).size;
   const prefix =
-    filterFields[field].label + " · " + (operator === "notIn" ? "Trừ " : "");
+    filterFields[field].label + " · " + (operator === Op.NOT_IN ? "Trừ " : "");
   if (field === "customerId") {
     if (count === 1) return prefix + customerName(value[0]!, labels);
     return prefix + count + " khách hàng";

@@ -12,6 +12,8 @@ import {
 } from "./saved-filter-api.ts";
 import styles from "./retail-filters.module.css";
 
+const FILTER_NAME_MAX_LENGTH = 100;
+
 export type SavedPage = Awaited<ReturnType<typeof savedFilterApi.list>>;
 export type SavedIntent =
   | { kind: "create"; configuration: SavedConfiguration; name?: string }
@@ -139,8 +141,11 @@ export function SavedDialog({
   }, [deleting]);
   const title = titles[intent.kind];
   const trimmed = name.trim();
+  const nameLength = [...trimmed].length;
   const invalidName =
-    !trimmed || [...trimmed].length > 100 || /[\0\uD800-\uDFFF]/u.test(trimmed);
+    !trimmed ||
+    nameLength > FILTER_NAME_MAX_LENGTH ||
+    /[\0\uD800-\uDFFF]/u.test(trimmed);
   const blocked =
     busy || Boolean(failure?.reconcile) || (!deleting && invalidName);
 
@@ -291,7 +296,7 @@ export function SavedDialog({
                 {intent.kind === "create" &&
                   "Lưu từ khóa và điều kiện hiện tại thành bộ lọc mới. "}
                 <span className={styles.nameCount}>
-                  {[...trimmed].length}/100 ký tự
+                  {nameLength}/{FILTER_NAME_MAX_LENGTH} ký tự
                 </span>
               </p>
             </>

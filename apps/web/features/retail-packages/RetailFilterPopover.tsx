@@ -28,9 +28,11 @@ import {
   X,
 } from "lucide-react";
 import {
+  ShipmentSearchOperator as Op,
   LogisticsStage,
   ShipmentSearchLimits,
   ShipmentSearchPresets,
+  ShipmentWeightUnit,
 } from "@nexora/shared/shipment";
 import { FilterPopoverShell } from "../../components/filter-popover/FilterPopoverShell.tsx";
 import { type CustomerLabels } from "./filter-display.ts";
@@ -192,7 +194,7 @@ function issueMessage(
     case "required": {
       if (target === "currency") return "Nhập mã tiền tệ.";
       if (target === "selected") return "Chọn ít nhất một " + value + ".";
-      if (operator === "between")
+      if (operator === Op.BETWEEN)
         return (
           "Nhập " + value + (target === "last" ? " kết thúc." : " bắt đầu.")
         );
@@ -331,12 +333,12 @@ function ConditionEditor({
     field === "customerId"
       ? 500
       : (isDateField(field) &&
-            (operator === "preset" || operator === "between")) ||
+            (operator === Op.PRESET || operator === Op.BETWEEN)) ||
           (field === "trackingCode" && isSet(operator))
         ? 480
         : !present &&
             (field === "freightUnitPrice" ||
-              (field === "weightKg" && operator === "between"))
+              (field === "weightKg" && operator === Op.BETWEEN))
           ? 464
           : 440;
   useLayoutEffect(() => {
@@ -464,7 +466,7 @@ function ConditionEditor({
     if (field === "customerId")
       return (
         <FilterCustomerOptions
-          excluding={operator === "notIn"}
+          excluding={operator === Op.NOT_IN}
           known={known}
           setKnown={setKnown}
           selected={draft.selected}
@@ -535,7 +537,7 @@ function ConditionEditor({
         </div>
       );
     if (isDateField(field)) {
-      if (operator === "preset") {
+      if (operator === Op.PRESET) {
         const preset = ShipmentSearchPresets.find(
           (candidate) => candidate === draft.first,
         );
@@ -571,10 +573,10 @@ function ConditionEditor({
         );
       }
       const start = dateInput(
-        operator === "between" ? "Từ ngày" : "Ngày",
+        operator === Op.BETWEEN ? "Từ ngày" : "Ngày",
         "first",
       );
-      return operator === "between" ? (
+      return operator === Op.BETWEEN ? (
         <div className={styles.choiceGrid}>
           <div className={styles.field}>
             <span className={styles.fieldLabel}>Từ ngày</span>
@@ -592,12 +594,14 @@ function ConditionEditor({
     if (field === "weightKg" || field === "freightUnitPrice") {
       const price = field === "freightUnitPrice";
       const currency = validCurrency(draft.currency) ? draft.currency : "";
-      const priceSuffix = currency ? currency + "/kg" : undefined;
-      const suffix = price ? priceSuffix : "kg";
+      const priceSuffix = currency
+        ? currency + "/" + ShipmentWeightUnit.KILOGRAM
+        : undefined;
+      const suffix = price ? priceSuffix : ShipmentWeightUnit.KILOGRAM;
       const rangePreview =
         condition?.field === "freightUnitPrice" &&
-        condition.operator === "between"
-          ? `${condition.value.min} – ${condition.value.max}\u00a0${priceSuffix}`
+        condition.operator === Op.BETWEEN
+          ? `${condition.value.min} – ${condition.value.max}\u00a0${condition.value.currency}/${condition.value.unit}`
           : undefined;
       const feedback = (
         <div className={styles.amountFeedback}>
@@ -607,8 +611,8 @@ function ConditionEditor({
             </p>
           ) : condition ? (
             <strong>
-              {field === "weightKg" && operator === "gte"
-                ? `Cân nặng ≥ ${draft.first} kg`
+              {field === "weightKg" && operator === Op.GTE
+                ? `Cân nặng ≥ ${draft.first} ${ShipmentWeightUnit.KILOGRAM}`
                 : (rangePreview ?? filterSummary(condition))}
             </strong>
           ) : (
@@ -620,7 +624,7 @@ function ConditionEditor({
         </div>
       );
       const amount = textInput(
-        operator === "between" ? "Giá trị từ" : "Giá trị",
+        operator === Op.BETWEEN ? "Giá trị từ" : "Giá trị",
         price ? "Ví dụ: 12.50" : "Ví dụ: 10",
         "first",
         suffix,
@@ -628,7 +632,7 @@ function ConditionEditor({
         price,
       );
       const amounts =
-        operator === "between" ? (
+        operator === Op.BETWEEN ? (
           <div className={styles.choiceGrid}>
             <div className={styles.field}>
               <label htmlFor={`${id}-first`}>Giá trị từ</label>
@@ -672,7 +676,7 @@ function ConditionEditor({
       );
       return (
         <>
-          {operator === "between" ? (
+          {operator === Op.BETWEEN ? (
             <>
               {currencyControl}
               {amounts}
@@ -911,9 +915,9 @@ function ConditionEditor({
             field !== "customerId" &&
             field !== "hasCustomer" &&
             !(field === "trackingCode" && isSet(operator) && !preservedBatch) &&
-            operator !== "preset" && (
+            operator !== Op.PRESET && (
               <p className={styles.hint}>
-                {isDateField(field) && operator === "between"
+                {isDateField(field) && operator === Op.BETWEEN
                   ? `${draft.first} – hết ${draft.last}`
                   : filterSummary(condition)}
               </p>

@@ -1,3 +1,4 @@
+import { ShipmentSearchOperator as Op } from "@nexora/shared/shipment";
 import { isUuid, parsePagination } from "@nexora/shared/validation";
 import { PAGE_SIZE, PAGE_SIZE_OPTIONS, STATUS_TABS } from "./columns.ts";
 import {
@@ -111,7 +112,7 @@ export function applyFilter(
     status: condition.field === "logisticsStage" ? "all" : next.status,
     quickFilter:
       condition.field === "customerId" &&
-      condition.operator === "in" &&
+      condition.operator === Op.IN &&
       query.quickFilter === "unlinked"
         ? undefined
         : query.quickFilter,

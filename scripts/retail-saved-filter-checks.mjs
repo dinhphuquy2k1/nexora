@@ -1269,6 +1269,17 @@ export async function verifyRetailSavedFilters({
         assert.equal(await evaluate(submit + ".disabled"), n === 0 || n > 100);
       }
     }
+    // A browser keyboard cannot type NUL. Exercise the controlled input
+    // with a pasted/programmatic value that is short enough but malformed.
+    await setName("ABC");
+    assert.equal(await evaluate(submit + ".disabled"), false);
+    await evaluate(`(() => {
+      const field = ${input};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, "A\\0B");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await until(submit + ".disabled");
+    assert.equal(await evaluate(input + ".value"), "A\0B");
     await key("Escape");
     await closed();
     assert.deepEqual(await written(), []);

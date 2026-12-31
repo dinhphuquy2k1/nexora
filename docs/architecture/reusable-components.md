@@ -444,6 +444,14 @@ not import these business policies. Common isUuid and shared parsePagination rem
 the neutral primitives, not duplicated in Shipment. Extend vocabulary lint with new
 stored code contexts; migrations keep explicit SQL CHECK values and real PG parity.
 
+The same browser-safe shipment subpath exports ShipmentSearchOperator
+and its derived ShipmentSearchOperatorCode for the closed Search wire
+vocabulary. ShipmentSearchOperators remains the ordered field-specific
+matrix used by the API parser, OpenAPI generator and Retail editor. Use that
+matrix for admissibility and the generated SDK for condition shapes.
+Retail owns operator labels, editor defaults and warning predicates.
+Deploy the Web and API from the same revision. No storage change is involved.
+
 Retail Shipment integration uses the existing Pager with server totals; advanced
 filter disclosure remains disabled while its standalone consumer behavior is retained.
 TabBar tooltip passes an optional native button title for unavailable tabs without

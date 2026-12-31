@@ -1,5 +1,7 @@
 import {
+  ShipmentSearchOperator as Op,
   ShipmentSearchLimits,
+  ShipmentWeightUnit,
   type LogisticsStageCode,
 } from "@nexora/shared/shipment";
 import {
@@ -20,37 +22,37 @@ import {
 } from "./filter-values.ts";
 export * from "./filter-values.ts";
 const operatorLabels = {
-  contains: "Có chứa",
-  notContains: "Không chứa",
-  eq: "Bằng",
-  neq: "Khác",
-  startsWith: "Bắt đầu bằng",
-  endsWith: "Kết thúc bằng",
-  in: "Thuộc danh sách",
-  notIn: "Không thuộc danh sách",
-  before: "Trước ngày",
-  after: "Sau ngày",
-  from: "Từ ngày",
-  until: "Đến hết ngày",
-  between: "Trong khoảng",
-  gt: "Lớn hơn",
-  gte: "Lớn hơn hoặc bằng",
-  lt: "Nhỏ hơn",
-  lte: "Nhỏ hơn hoặc bằng",
-  isPresent: "Có dữ liệu",
-  isMissing: "Chưa có dữ liệu",
-  preset: "Khoảng ngày nhanh",
+  [Op.CONTAINS]: "Có chứa",
+  [Op.NOT_CONTAINS]: "Không chứa",
+  [Op.EQ]: "Bằng",
+  [Op.NEQ]: "Khác",
+  [Op.STARTS_WITH]: "Bắt đầu bằng",
+  [Op.ENDS_WITH]: "Kết thúc bằng",
+  [Op.IN]: "Thuộc danh sách",
+  [Op.NOT_IN]: "Không thuộc danh sách",
+  [Op.BEFORE]: "Trước ngày",
+  [Op.AFTER]: "Sau ngày",
+  [Op.FROM]: "Từ ngày",
+  [Op.UNTIL]: "Đến hết ngày",
+  [Op.BETWEEN]: "Trong khoảng",
+  [Op.GT]: "Lớn hơn",
+  [Op.GTE]: "Lớn hơn hoặc bằng",
+  [Op.LT]: "Nhỏ hơn",
+  [Op.LTE]: "Nhỏ hơn hoặc bằng",
+  [Op.IS_PRESENT]: "Có dữ liệu",
+  [Op.IS_MISSING]: "Chưa có dữ liệu",
+  [Op.PRESET]: "Khoảng ngày nhanh",
 } satisfies Record<FilterOperator, string>;
 export function operatorLabel(field: FilterField, operator: FilterOperator) {
   if (field === "hasCustomer") return "Là";
   if (isDateField(field)) {
-    if (operator === "eq") return "Đúng ngày";
-    if (operator === "neq") return "Khác ngày";
+    if (operator === Op.EQ) return "Đúng ngày";
+    if (operator === Op.NEQ) return "Khác ngày";
     if (isPresence(operator)) return `${operatorLabels[operator]} ngày`;
   }
   if (field === "trackingCode" || field === "productName") {
-    if (operator === "eq") return "Khớp chính xác";
-    if (operator === "neq") return "Không khớp chính xác";
+    if (operator === Op.EQ) return "Khớp chính xác";
+    if (operator === Op.NEQ) return "Không khớp chính xác";
   }
   return operatorLabels[operator];
 }
@@ -201,7 +203,7 @@ export function filterSummary(condition: FilterCondition): string {
   if (!("value" in condition)) return `${filterFields[field].label} · ${label}`;
   const value = condition.value;
   let display: string;
-  if (condition.operator === "preset") display = presetLabels[condition.value];
+  if (condition.operator === Op.PRESET) display = presetLabels[condition.value];
   else if (Array.isArray(value) && isSet(operator))
     display = `${value.length} giá trị`;
   else if (Array.isArray(value))
@@ -213,5 +215,5 @@ export function filterSummary(condition: FilterCondition): string {
   else if (typeof value === "boolean")
     display = value ? "Đã liên kết" : "Chưa liên kết";
   else display = isDateField(field) ? displayDate(value) : value;
-  return `${filterFields[field].label} · ${label} ${display}${field === "weightKg" ? " kg" : ""}`;
+  return `${filterFields[field].label} · ${label} ${display}${field === "weightKg" ? " " + ShipmentWeightUnit.KILOGRAM : ""}`;
 }
