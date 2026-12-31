@@ -9,10 +9,17 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-31-wp4-v12
-Reviewed baseline: 80f77071251237ad4a10182a6a1a18b0234482d7
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-31-wp4-v12.md
-Design SHA-256: a9b1ac7105b0b09d684f6c0c58df31d51b25c8c12ea5ce7866390230adb23057
+Plan revision: rev-2026-12-31-wp4-v13
+Reviewed baseline: 3d53fa27f9abc4c6135eb24eae67e639978de417
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-31-wp4-v13.md
+Design SHA-256: f356df6a51112c232fda1df011add40ae01933b6e031bc76d820c5d05ee4a444
+
+### Round 12 pre-code review
+
+The [v13 reuse audit](../design-reviews/NEXORA-100-rev-2026-12-31-wp4-v13.md)
+covers Customer status, the Web stage labels and strict nested Saved response
+values. The v12 binding reviewed 80f7707 with digest
+`a9b1ac7105b0b09d684f6c0c58df31d51b25c8c12ea5ce7866390230adb23057`.
 
 ### Round 11 pre-code review
 
