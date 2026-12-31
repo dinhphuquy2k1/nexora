@@ -60,6 +60,7 @@ import type {
 } from "../shipment-sharing/share-draft.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
+import { detectContradictions } from "./filter-contradictions.ts";
 import { retailListState } from "./list-state.ts";
 import { shipmentListQuery, tabToStage } from "./presentation.ts";
 import { RETAIL_SEARCH_LENGTH, tryRetailQueryString } from "./query.ts";
@@ -374,6 +375,7 @@ export function RetailPackageListPage({
     setSearchDraft(next.search);
     return true;
   }
+  const filterTriggerIcon = useRef<SVGSVGElement>(null);
   const filters = useRetailFilters(
     query,
     () => getLiveQuery().query,
@@ -866,7 +868,9 @@ export function RetailPackageListPage({
       return [tab.key, stage ? badgeStats.byStage[stage] : undefined];
     }),
   ) as Record<RetailTabKey, number | undefined>;
+  const warnings = detectContradictions(query.filters, new Date());
   const empty = retailListState({
+    hasContradictions: warnings.length > 0,
     query,
     invalid,
     status: read.status,
@@ -1034,6 +1038,7 @@ export function RetailPackageListPage({
             start={
               <div className={styles.searchGroup}>
                 <RetailFilterPopover
+                  triggerIconRef={filterTriggerIcon}
                   intent={filters.editor}
                   labels={filters.labels}
                   onIntent={filters.setEditor}
@@ -1104,6 +1109,10 @@ export function RetailPackageListPage({
           <RetailAppliedFilters
             query={query}
             controls={filters}
+            warnings={warnings}
+            focusFilter={() =>
+              filterTriggerIcon.current?.closest("button")?.focus()
+            }
             feedback={{
               count:
                 read.status === "ready" ? data?.pagination.total : undefined,

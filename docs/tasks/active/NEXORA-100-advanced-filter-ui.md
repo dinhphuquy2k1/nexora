@@ -166,6 +166,11 @@ Documentation Impact: REQUIRED
 
 ### Changed facts
 
+Round 10 restores keyboard focus after removing the last advanced chip,
+uses the applied warnings to guide an empty Search and stabilizes the
+compact Saved input for a single result. Frontend and Testing own the
+interaction contract and its checks.
+
 Round 9 groups the advanced join and clause, compacts the Customer
 overflow label and freight range preview, separates the name count and
 stabilizes first-page Saved feedback. Testing owns the regression checks.
@@ -263,6 +268,24 @@ and visual evidence. The API Contract remains authoritative for wire semantics.
 | Round 8 focused browser          | Local v9 candidate after toolbar padding adjustment. S01–05 and R8 presentation checks including the 375px customer Pager, native clear, keyboard cancel and repeated conflicts.                                                                                                                                           | 2026-12-30 | PASS   |
 | Round 8 independent review       | 8910228. Two P2 findings reproduced in RETAIL_R8_WARNING_SCOPE. Scoped the footer to Saved and distinguished a single impossible bound. Added same-name deselection and obsolete conflict read coverage.                                                                                                                   | 2026-12-30 | FAIL   |
 | Round 8 review recheck           | Candidate including review fixes. S01–05, R8 warning scope and R8 presentation passed in Chromium, including an epoch change while reading a conflicting rename. Full suite and hosted outcomes tracked separately.                                                                                                        | 2026-12-30 | PASS   |
+
+### Round 10 focused verification
+
+At 5e1637e on 2026-12-31 UTC, Chromium at 390×844 reproduced BODY focus
+on tail deletion and a 621 → 668.3125 input shift on one Saved row.
+The empty table offered keyword clearing despite a weight contradiction.
+With plan 628d232 and the working diff, the new assertions failed against
+the old behavior (01:22–01:23 UTC). At 01:24 UTC, the focused Retail
+fixture steps RETAIL_R10_REMOVE_FOCUS, RETAIL_R10_EMPTY and RETAIL_R9_LIST
+passed, including the case where the entire bar disappears.
+`node --test apps/web/test/retail-list-state.test.mjs` passed 2/2.
+The pagination recovery suite passed 21/21. The authenticated Search
+check, final SHA, independent review and hosted outcomes are tracked
+separately in Draft #95 and the external handoff.
+
+Keep Q6.3 for owner visual review and Q6.6 for physical phone testing.
+Keep the Q7.4 historical local failure and the external NEXORA-099 gate
+for Q8.5. WP4 remains VERIFICATION PENDING and NO-GO.
 
 ### Round 9 presentation and verification limits
 

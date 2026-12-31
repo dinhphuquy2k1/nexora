@@ -12,10 +12,7 @@ import {
 } from "lucide-react";
 import { STATUS_TABS } from "./columns.ts";
 import { filterFields, isSet } from "./filters.ts";
-import {
-  detectContradictions,
-  type FilterWarning,
-} from "./filter-contradictions.ts";
+import type { FilterWarning } from "./filter-contradictions.ts";
 import type { useRetailFilters } from "./useRetailFilters.ts";
 import type { RetailQuery } from "./types.ts";
 import styles from "./retail-filters.module.css";
@@ -49,12 +46,17 @@ function warningMessage({
 export function RetailAppliedFilters({
   query,
   controls,
+  warnings,
+  focusFilter,
   feedback,
 }: {
   query: RetailQuery;
   controls: Controls;
+  warnings: readonly FilterWarning[];
+  focusFilter: () => void;
   feedback: { count?: number; loading: boolean; failed: boolean };
 }) {
+  const previousEdit = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const visible = query.filters.slice(0, expanded ? query.filters.length : 3);
   const linkage = query.quickFilter;
@@ -155,6 +157,11 @@ export function RetailAppliedFilters({
                   <Button
                     presentation="compact"
                     compactSize="small"
+                    ref={
+                      index === query.filters.length - 2
+                        ? previousEdit
+                        : undefined
+                    }
                     aria-label={`Sửa ${description}`}
                     onClick={(event) =>
                       controls.setEditor({
@@ -170,7 +177,16 @@ export function RetailAppliedFilters({
                     presentation="compact"
                     compactSize="small"
                     aria-label={`Xóa ${description}`}
-                    onClick={() => controls.clearFilter(index)}
+                    onClick={() => {
+                      // Only the actual tail loses its position-keyed button.
+                      if (
+                        !controls.clearFilter(index) ||
+                        index !== query.filters.length - 1
+                      )
+                        return;
+                      if (previousEdit.current) previousEdit.current.focus();
+                      else focusFilter();
+                    }}
                   >
                     <X size={12} />
                   </Button>
@@ -242,7 +258,7 @@ export function RetailAppliedFilters({
           )}
         </div>
       )}
-      {detectContradictions(query.filters, new Date()).map((warning) => (
+      {warnings.map((warning) => (
         <p key={warning.field} className={styles.warning} role="status">
           <TriangleAlert size={16} aria-hidden="true" />
           <span>

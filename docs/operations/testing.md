@@ -2632,6 +2632,17 @@ or advanced criteria alone. Only badges may retain old statistics during
 that load. Verify timeout, same-request retry and authoritative zero.
 Separate Preference status mapping from Workspace UNAUTHORIZED handling.
 
+Round 10 adds RETAIL_R10_REMOVE_FOCUS for keyboard removal with a hidden
+successor, expanded tail, middle, first and sole clause. Check the actual
+focused button and one Search per deletion. RETAIL_R10_EMPTY applies a
+contradictory saved query with FIXTURE-EMPTY and checks the guidance
+before and after a pointer removal. The fixture keyword supplies zero.
+Verify the real intersection separately with the authenticated sequence
+below. retail-list-state.test.mjs covers warning precedence and recovery.
+RETAIL_R9_LIST also checks initial and retry success with a single match
+while typing. Compare input position, focus, query and caret and type
+another character after the response.
+
 Round 9 extends the same Retail browser fixture. RETAIL_R9_CUSTOMER
 checks compact and full Customer names, keyboard and pointer access,
 mixed page selection, Pager hit testing and unchanged Search counts.

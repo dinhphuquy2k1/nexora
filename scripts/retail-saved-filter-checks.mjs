@@ -1087,11 +1087,79 @@ export async function verifyRetailSavedFilters({
     }
     await send("Emulation.clearDeviceMetricsOverride", {});
   }
+  checks.step("RETAIL_R10_REMOVE_FOCUS");
+  {
+    await resize(390, 844);
+    const filters = Array.from({ length: 5 }, (_, i) => ({
+      field: "weightKg",
+      operator: "neq",
+      value: String(i + 1),
+    }));
+    async function remove(index, destination) {
+      const before = await count();
+      await evaluate(chipButton(index, "Xóa") + ".focus()");
+      await key("Enter");
+      await until(searches + ".length>" + before + "&&" + ready);
+      await focused(destination);
+      assert.equal(await count(), before + 1);
+    }
+    await start([row(84, "Remove", { q: "FIXTURE", filters })]);
+    await apply("Remove");
+    // The third visible slot survives when a hidden successor takes its place.
+    await remove(2, chipButton(2, "Xóa"));
+    assert.deepEqual(
+      (await lastSearch()).filters,
+      filters.filter((_, i) => i !== 2),
+    );
+    await click("+1 điều kiện");
+    await remove(3, chipButton(2));
+    await remove(1, chipButton(1, "Xóa"));
+    await remove(0, chipButton(0, "Xóa"));
+    await remove(0, editorTrigger);
+    assert.equal((await lastSearch()).q, "FIXTURE");
+
+    await start([], "");
+    await click("Bộ lọc");
+    await type("Mã vận đơn", "FIXTURE");
+    await oneSearch("Thêm điều kiện");
+    await remove(0, editorTrigger);
+    assert.equal(await evaluate("!!" + bar), false);
+    await send("Emulation.clearDeviceMetricsOverride", {});
+  }
+  checks.step("RETAIL_R10_EMPTY");
+  {
+    await start([
+      row(85, "Conflict", {
+        q: "FIXTURE-EMPTY",
+        filters: [
+          { field: "weightKg", operator: "between", value: ["10", "15"] },
+          { field: "weightKg", operator: "gt", value: "20" },
+        ],
+      }),
+    ]);
+    await apply("Conflict");
+    const results =
+      "document.querySelector('#retail-packages-results').innerText";
+    assert.ok(await evaluate("!!" + warning));
+    assert.match(
+      await evaluate(results),
+      /sửa hoặc xóa.*điều kiện.*mâu thuẫn/i,
+    );
+    assert.doesNotMatch(await evaluate(results), /xóa từ khóa/i);
+    const before = await count();
+    await mouse(chipButton(1, "Xóa"));
+    await until(searches + ".length>" + before + "&&" + ready);
+    await focused(chipButton(0));
+    assert.ok(await evaluate("!" + warning));
+    assert.match(await evaluate(results), /Xóa từ khóa tìm kiếm/);
+    assert.equal(await count(), before + 1);
+  }
   checks.step("RETAIL_R9_LIST");
   {
-    for (const fail of [false, true]) {
+    for (const outcome of ["one", "empty", "error"]) {
       await resize(390, 844);
-      await start(fail ? [a] : []);
+      const fail = outcome === "error";
+      await start(outcome === "empty" ? [] : [a]);
       await faults(fail ? "hold-fail" : "hold");
       await click("Bộ lọc đã lưu");
       await pending();
@@ -1109,12 +1177,14 @@ export async function verifyRetailSavedFilters({
       const initial = await position();
       assert.deepEqual(initial.slice(1), [true, "Al", 2]);
       await release();
-      await until(
-        dialog +
-          ".innerText.includes('" +
-          (fail ? "Chưa tải được danh sách" : "Chưa có bộ lọc đã lưu") +
-          "')",
-      );
+      if (outcome === "one") await until("!!" + action("Áp dụng Alpha"));
+      else
+        await until(
+          dialog +
+            ".innerText.includes('" +
+            (fail ? "Chưa tải được danh sách" : "Chưa có bộ lọc đã lưu") +
+            "')",
+        );
       assert.deepEqual(await position(), initial);
       if (fail) {
         await faults("hold");
@@ -1123,7 +1193,7 @@ export async function verifyRetailSavedFilters({
         assert.deepEqual(await position(), initial);
         await release();
         await until("!!" + action("Áp dụng Alpha"));
-        assert.deepEqual((await position()).slice(1), initial.slice(1));
+        assert.deepEqual(await position(), initial);
         assert.deepEqual(
           await evaluate(
             "window.__preferences.calls.map(c=>[c.method,c.query.page])",
@@ -1133,6 +1203,11 @@ export async function verifyRetailSavedFilters({
             ["GET", "1"],
           ],
         );
+      }
+      if (outcome !== "empty") {
+        await send("Input.insertText", { text: "p" });
+        assert.deepEqual(await position(), [initial[0], true, "Alp", 3]);
+        await fits();
       }
       await key("Escape");
     }

@@ -872,6 +872,12 @@ opener, Retail restores focus to its filter trigger after the DOM update.
 Linkage confirmation and saved actions use the existing native Overlay.
 Outside clicks retain their destination.
 
+Removing an advanced clause keeps the action at the same position when
+a successor takes its place, even when that successor was collapsed.
+After accepting removal of the last clause in order, Retail focuses the
+previous clause's Edit button or the Filter trigger if no clause remains.
+Quick search, status and Saved metadata do not count as advanced clauses.
+
 Field lookup uses `filter-field-search.ts` on the registry in declaration
 order. Compare the query independently with the original label and group
 after collapsing whitespace, lowercasing in Vietnamese, decomposing Unicode,
@@ -888,6 +894,10 @@ successful current response can show empty or no match. Reopening the list
 or refreshing after a mutation still starts a new version at page one.
 Detail errors leave the current list available. Recovery after an uncertain
 write remains explicit.
+
+On compact screens the Saved list reserves the first response space for
+a single row, accounting for the search hint shown with loaded records.
+The list can scroll and a long name or expanded actions can grow naturally.
 
 #### Editor validation and applied warnings
 
@@ -923,6 +933,12 @@ the editor. The server resolves the original preset codes. Warnings render
 in the status region without changing Search, the URL, saved state or
 selection. Duplicate, dirty and contradictory have distinct meanings even
 where they share canonical keys.
+
+The list page passes the same warning result to the applied bar and
+empty-state classifier. When the current Search settles at zero with a
+warning, direct the user to edit or remove conflicting conditions.
+The keyword clear action stays on its chip. Other zero-result states
+retain their usual recovery actions. An advisory never sets the total.
 
 #### Retail filter display and editing
 

@@ -158,7 +158,7 @@ export function useRetailFilters(
     },
     clearFilter: (index: number) => {
       const current = readQuery();
-      apply(
+      return apply(
         index === -1
           ? setLinkage(current, undefined)
           : {

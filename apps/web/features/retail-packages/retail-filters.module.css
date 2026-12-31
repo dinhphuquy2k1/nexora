@@ -482,7 +482,13 @@
 .savedName small {
   color: var(--color-text-muted);
 }
-/* Reserve the initial retry message inside the scrollable list only. */
+/* The loaded hint uses one line of the initial feedback space. */
+@media (width < 640px), (height < 600px) {
+  .savedList > .savedRow:only-child {
+    min-block-size: calc(8em - var(--font-size-sm) * var(--line-height-normal));
+    align-content: start;
+  }
+}
 .savedList[data-initial] > .listFeedback {
   margin: 0;
   padding-block: var(--space-2);

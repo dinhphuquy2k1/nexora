@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   Button,
@@ -82,12 +83,14 @@ const fieldIcons = {
 export function RetailFilterPopover({
   intent,
   labels = new Map(),
+  triggerIconRef,
   onIntent,
   count,
   onSubmit,
   validate,
 }: {
   labels?: CustomerLabels;
+  triggerIconRef?: RefObject<SVGSVGElement | null>;
   intent: FilterEditorIntent | null;
   onIntent: (intent: FilterEditorIntent | null) => void;
   count: number;
@@ -101,7 +104,8 @@ export function RetailFilterPopover({
     intent: FilterEditorIntent,
   ) => FilterIssue | undefined;
 }) {
-  const triggerIcon = useRef<SVGSVGElement>(null);
+  const localIcon = useRef<SVGSVGElement>(null);
+  const triggerIcon = triggerIconRef ?? localIcon;
   const submittedFrom = useRef<FilterEditorIntent | null>(null);
   useLayoutEffect(() => {
     // The shell restores focus before React removes a replaced chip.
@@ -117,7 +121,7 @@ export function RetailFilterPopover({
       )?.focus();
     }
     submittedFrom.current = null;
-  }, [intent]);
+  }, [intent, triggerIcon]);
   const [size, setSize] = useState<{
     intent: FilterEditorIntent;
     width: number;
