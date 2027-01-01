@@ -878,6 +878,29 @@ export async function verifyRetailSavedFilters({
     assert.deepEqual(await written(), []);
   }
   await send("Emulation.clearDeviceMetricsOverride", {});
+  {
+    await start();
+    const n = await count();
+    await click("Bộ lọc");
+    const op = "document.querySelector('[data-editor-operator]')";
+    await until("!!" + op);
+    const themed = "getComputedStyle(" + op + ").appearance==='base-select'";
+    if (await evaluate(themed)) {
+      await mouse(op);
+      await until(op + ".matches(':open')");
+      await key("Escape");
+      await until("!!" + op + "&&!" + op + ".matches(':open')");
+      await focused(op);
+      await mouse(op);
+      await until(op + ".matches(':open')");
+      await key("ArrowDown");
+      await key("Enter");
+      await until(op + ".value==='notContains'&&!" + op + ".matches(':open')");
+      assert.equal(await count(), n);
+    }
+    await key("Escape");
+    await until("!" + editor);
+  }
   checks.step("RETAIL_S01_S05");
   {
     await start();

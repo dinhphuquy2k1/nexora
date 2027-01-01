@@ -783,6 +783,15 @@ function ConditionEditor({
             event.stopPropagation();
             return;
           }
+          // Let the open native picker handle Escape before the outer shell.
+          if (
+            event.target instanceof Element &&
+            CSS.supports("selector(:open)") &&
+            event.target.closest("select[data-editor-operator]:open")
+          ) {
+            event.stopPropagation();
+            return;
+          }
           // A closed Base UI combobox consumes Escape to clear its selection.
           // This field is required. Dismiss only the topmost Retail layer.
           if (
