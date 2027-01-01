@@ -10,6 +10,7 @@ import {
 import {
   Button,
   Checkbox,
+  Radio,
   SearchableCombobox,
   Select,
   TextInput,
@@ -516,23 +517,22 @@ function ConditionEditor({
               description: "Kiện hàng đã được gắn khách hàng.",
             },
           ].map(({ value, label, icon: Icon, description }) => (
-            <label className={styles.radioChoice} key={value}>
-              <input
-                name={`${id}-linkage`}
-                type="radio"
-                data-filter-focus={value === draft.first || undefined}
-                aria-label={label}
-                checked={value === draft.first}
-                onChange={() => update({ first: value })}
-              />
-              <span>
-                <strong className={styles.iconLabel}>
-                  <Icon size={14} aria-hidden="true" />
-                  {label}
-                </strong>
-                <small>{description}</small>
-              </span>
-            </label>
+            <Radio
+              key={value}
+              className={styles.radioChoice}
+              name={`${id}-linkage`}
+              value={value}
+              data-filter-focus={value === draft.first || undefined}
+              aria-label={label}
+              checked={value === draft.first}
+              onChange={() => update({ first: value })}
+            >
+              <strong className={styles.iconLabel}>
+                <Icon size={14} aria-hidden="true" />
+                {label}
+              </strong>
+              <small>{description}</small>
+            </Radio>
           ))}
         </div>
       );
@@ -660,18 +660,12 @@ function ConditionEditor({
             aria-label="Tiền tệ ISO"
             {...description("currency")}
             onBlur={leave("currency")}
-            list={`${id}-currencies`}
             value={draft.currency}
             placeholder="VND"
             onChange={(event) =>
               update({ currency: event.target.value.toUpperCase() })
             }
           />
-          <datalist id={`${id}-currencies`}>
-            {["VND", "CNY", "USD"].map((code) => (
-              <option key={code} value={code} />
-            ))}
-          </datalist>
         </label>
       );
       return (
@@ -687,6 +681,23 @@ function ConditionEditor({
               {amounts}
             </div>
           )}
+          <div
+            className={styles.currencyChoices}
+            role="group"
+            aria-label="Gợi ý tiền tệ"
+          >
+            {["VND", "CNY", "USD"].map((code) => (
+              <Button
+                key={code}
+                variant="secondary"
+                aria-label={`Chọn tiền tệ ${code}`}
+                aria-pressed={draft.currency === code}
+                onClick={() => update({ currency: code })}
+              >
+                {code}
+              </Button>
+            ))}
+          </div>
           {feedback}
         </>
       );
@@ -865,6 +876,7 @@ function ConditionEditor({
                 <Select
                   id={`${id}-operator`}
                   data-filter-focus={present || undefined}
+                  picker="accent"
                   data-editor-operator
                   value={operator}
                   onChange={(event) => {

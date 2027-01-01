@@ -2502,6 +2502,13 @@ API checks separate from browser fixture checks and the prototype captures.
 Record comparison conditions, measurements and acceptance results in the
 [WP4 task](../tasks/active/NEXORA-100-advanced-filter-ui.md).
 
+Round 13 extends `scripts/retail-saved-filter-checks.mjs` for operator picker
+support, exclusive linkage radios and a CNY shortcut before free ISO input.
+Check the open picker with keyboard and pointer at narrow and desktop widths.
+Compare selected, hover and focus states. In forced colors verify the native
+fallback. Draft edits must not issue Search. Keep date entry and multi-select
+checks separate from the operator presentation.
+
 For Round 1, build Shared with `pnpm --filter @nexora/shared build`, then
 run `node --test test/retail-advanced-filter.test.mjs test/retail-saved-filter.test.mjs`
 from apps/web. The native suite covers ordered semantic comparison B01–B04,

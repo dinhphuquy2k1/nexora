@@ -240,6 +240,20 @@ export async function verifyRetailSavedFilters({
     await until("!document.querySelector('[role=option]')");
   }
   async function selectOperator(value) {
+    assert.ok(
+      await evaluate(
+        `(() => {
+          const op = document.querySelector('[data-editor-operator]');
+          if (!(op instanceof HTMLSelectElement) || op.multiple ||
+              op.dataset.picker !== "accent" || !op.labels.length) return false;
+          if (!CSS.supports("appearance", "base-select") ||
+              !CSS.supports("selector(select::picker(select))") ||
+              matchMedia("(forced-colors: active)").matches) return true;
+          return getComputedStyle(op).appearance === "base-select";
+        })()`,
+      ),
+      "operator retains its label and uses the shared picker",
+    );
     await evaluate(
       "(()=>{const op=document.querySelector('[data-editor-operator]');op.value=" +
         JSON.stringify(value) +
@@ -1704,6 +1718,11 @@ export async function verifyRetailSavedFilters({
     await click("Bộ lọc");
     await field("Trạng thái liên kết khách hàng");
     const radios = editor + ".querySelectorAll('input[type=radio]')";
+    assert.equal(await evaluate(radios + ".length"), 2);
+    await evaluate(radios + "[1].click()");
+    assert.ok(
+      await evaluate(radios + "[1].checked&&!" + radios + "[0].checked"),
+    );
     assert.ok(
       await evaluate(
         radios +
@@ -2737,6 +2756,10 @@ export async function verifyRetailSavedFilters({
   await type("Tiền tệ ISO", "V1D");
   assert.ok(await evaluate(submitDraft + ".disabled"));
   const currencyInput = control("Tiền tệ ISO");
+  assert.ok(await evaluate("!" + currencyInput + ".list"));
+  await click("Chọn tiền tệ CNY");
+  assert.equal(await evaluate(currencyInput + ".value"), "CNY");
+  assert.equal(await count(), moneyStart);
   await evaluate(currencyInput + ".select()");
   await send("Input.insertText", { text: "usd" });
   assert.equal(await evaluate(currencyInput + ".value"), "USD");

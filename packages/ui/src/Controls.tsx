@@ -54,7 +54,8 @@ export type ButtonProps =
 export type TextInputProps = Omit<ComponentPropsWithRef<"input">, "size"> &
   SizeProps;
 export type SelectProps = Omit<ComponentPropsWithRef<"select">, "size"> &
-  SizeProps;
+  SizeProps & { picker?: "native" | "accent" };
+export type RadioProps = Omit<TextInputProps, "type">;
 export type TextareaProps = ComponentPropsWithRef<"textarea"> & SizeProps;
 export type CheckboxProps = Omit<TextInputProps, "type"> & {
   appearance?: "default" | "accent" | "accent-strong";
@@ -163,7 +164,24 @@ export function Checkbox({
     </label>
   );
 }
+export function Radio({
+  children,
+  className = "",
+  size = "default",
+  ...props
+}: RadioProps) {
+  return (
+    <label
+      data-size={size}
+      className={`${styles.size} ${styles.radio} ${className}`}
+    >
+      <input {...props} type="radio" />
+      <span>{children}</span>
+    </label>
+  );
+}
 export function Select({
+  picker = "native",
   className = "",
   size = "default",
   ...props
@@ -171,6 +189,7 @@ export function Select({
   return (
     <select
       {...props}
+      data-picker={picker === "accent" && !props.multiple ? picker : undefined}
       data-size={size}
       className={`${styles.size} ${styles.input} ${props.multiple ? styles.multiple : ""} ${className}`}
     />

@@ -189,6 +189,8 @@ This registry catalogues canonical, reusable technical components and shared voc
 - **Native Select Contract (M2)**:
   - Standard established: `size="default"` → shared `--control-size-default` (`36px`), identical borders, radius (`8px`), background, and focus ring matching `TextInput`.
   - `Select` is exported from Controls.tsx and shares the input class/state tokens; actual consumers are Customer status/page-size/replacement filters. It is a native select, without a custom listbox or invented readonly state. Browser parity remains an executed acceptance gate.
+  - Retail operators opt into `picker="accent"` for a themed native single-select picker where base-select and the picker selector are supported. Multiple selects, forced colors and unsupported engines retain platform behavior. Field search still uses SearchableCombobox.
+  - `Radio` wraps one native radio in a label with size tokens. Supply one shared name for an exclusive group. Retail owns the linkage descriptions and card layout. Independent stage and Customer choices continue to use Checkbox.
 - **When to Reuse**:
   - Whenever rendering standard text inputs, textareas, primary buttons, or checkboxes across web features.
 - **When NOT to Reuse**:

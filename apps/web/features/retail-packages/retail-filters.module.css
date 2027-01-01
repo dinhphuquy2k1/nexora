@@ -110,7 +110,7 @@
 }
 .panel .preset[aria-pressed="true"],
 .panel .preset[aria-pressed="true"]:hover,
-.radioChoice:has(input:checked) {
+.currencyChoices > button[aria-pressed="true"] {
   border-color: var(--color-accent);
   background: var(--color-accent-light);
 }
@@ -131,9 +131,6 @@
 .choiceGrid > .radioChoice:has(input:checked) {
   border-color: var(--color-accent);
   background: var(--color-accent-light);
-}
-.radioChoice input {
-  accent-color: var(--color-accent-text);
 }
 .radioChoice small {
   display: block;
@@ -158,6 +155,11 @@
   grid-template-columns: minmax(0, 6rem) minmax(0, 1fr);
   gap: var(--space-2);
   align-items: end;
+}
+.currencyChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 .currency {
   display: grid;
