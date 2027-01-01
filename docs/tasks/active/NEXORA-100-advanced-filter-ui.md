@@ -9,10 +9,17 @@ Verification: PARTIALLY VERIFIED
 Task ID: NEXORA-100
 Task Reference: docs/tasks/active/NEXORA-100-advanced-filter-ui.md
 Classification: SIGNIFICANT
-Plan revision: rev-2026-12-31-wp4-v13
-Reviewed baseline: 3d53fa27f9abc4c6135eb24eae67e639978de417
-Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2026-12-31-wp4-v13.md
-Design SHA-256: a4d87c7809d9717fffe84f2da61608de06da9a79b6a60a971374f500fc5b7ee4
+Plan revision: rev-2027-01-01-wp4-v14
+Reviewed baseline: fd151386c80ec29677594d7c33b9fa24f4754e14
+Design Snapshot: docs/tasks/design-reviews/NEXORA-100-rev-2027-01-01-wp4-v14.md
+Design SHA-256: 3af4d567b0a05ffa9cdb8067c6cc5d78ceaf41edf7f2d40e12f38365ed963278
+
+### Round 13 pre-code review
+
+The [v14 reuse audit](../design-reviews/NEXORA-100-rev-2027-01-01-wp4-v14.md)
+covers shared control presentation and currency suggestions. Keep the
+[Round 12 snapshot](../design-reviews/NEXORA-100-rev-2026-12-31-wp4-v13.md)
+and its verification history. Owner visual and device checks remain open.
 
 ### Round 12 pre-code review
 
