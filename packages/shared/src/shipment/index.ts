@@ -49,45 +49,73 @@ export type ShipmentWeightUnitCode =
   (typeof ShipmentWeightUnit)[keyof typeof ShipmentWeightUnit];
 
 /** Closed Search contract shared by API validation and browser callers. */
+export const ShipmentSearchOperator = {
+  CONTAINS: "contains",
+  NOT_CONTAINS: "notContains",
+  EQ: "eq",
+  NEQ: "neq",
+  STARTS_WITH: "startsWith",
+  ENDS_WITH: "endsWith",
+  IN: "in",
+  NOT_IN: "notIn",
+  BEFORE: "before",
+  AFTER: "after",
+  FROM: "from",
+  UNTIL: "until",
+  BETWEEN: "between",
+  IS_PRESENT: "isPresent",
+  IS_MISSING: "isMissing",
+  PRESET: "preset",
+  GT: "gt",
+  GTE: "gte",
+  LT: "lt",
+  LTE: "lte",
+} as const;
+export type ShipmentSearchOperatorCode =
+  (typeof ShipmentSearchOperator)[keyof typeof ShipmentSearchOperator];
+
 const text = [
-  "contains",
-  "notContains",
-  "eq",
-  "neq",
-  "startsWith",
-  "endsWith",
+  ShipmentSearchOperator.CONTAINS,
+  ShipmentSearchOperator.NOT_CONTAINS,
+  ShipmentSearchOperator.EQ,
+  ShipmentSearchOperator.NEQ,
+  ShipmentSearchOperator.STARTS_WITH,
+  ShipmentSearchOperator.ENDS_WITH,
 ] as const;
 const dates = [
-  "eq",
-  "neq",
-  "before",
-  "after",
-  "from",
-  "until",
-  "between",
-  "isPresent",
-  "isMissing",
-  "preset",
+  ShipmentSearchOperator.EQ,
+  ShipmentSearchOperator.NEQ,
+  ShipmentSearchOperator.BEFORE,
+  ShipmentSearchOperator.AFTER,
+  ShipmentSearchOperator.FROM,
+  ShipmentSearchOperator.UNTIL,
+  ShipmentSearchOperator.BETWEEN,
+  ShipmentSearchOperator.IS_PRESENT,
+  ShipmentSearchOperator.IS_MISSING,
+  ShipmentSearchOperator.PRESET,
 ] as const;
 const numbers = [
-  "eq",
-  "neq",
-  "gt",
-  "gte",
-  "lt",
-  "lte",
-  "between",
-  "isPresent",
-  "isMissing",
+  ShipmentSearchOperator.EQ,
+  ShipmentSearchOperator.NEQ,
+  ShipmentSearchOperator.GT,
+  ShipmentSearchOperator.GTE,
+  ShipmentSearchOperator.LT,
+  ShipmentSearchOperator.LTE,
+  ShipmentSearchOperator.BETWEEN,
+  ShipmentSearchOperator.IS_PRESENT,
+  ShipmentSearchOperator.IS_MISSING,
 ] as const;
-const sets = ["in", "notIn"] as const;
+const sets = [
+  ShipmentSearchOperator.IN,
+  ShipmentSearchOperator.NOT_IN,
+] as const;
 
 export const ShipmentSearchOperators = {
   trackingCode: [...text, ...sets],
-  productName: [...text, "isPresent"],
+  productName: [...text, ShipmentSearchOperator.IS_PRESENT],
   logisticsStage: sets,
   customerId: sets,
-  hasCustomer: ["eq"],
+  hasCustomer: [ShipmentSearchOperator.EQ],
   originReceivedAt: dates,
   originDispatchedAt: dates,
   destReceivedAt: dates,

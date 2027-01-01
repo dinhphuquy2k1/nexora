@@ -19,12 +19,14 @@ type RetailListState = {
 /** Current-query presentation only. Retained badge statistics are never an input. */
 export function retailListState({
   query,
+  hasContradictions,
   invalid,
   status,
   data,
   error,
 }: {
   query: RetailQuery;
+  hasContradictions: boolean;
   invalid: boolean;
   status: "idle" | "loading" | "ready" | "error";
   data?: ShipmentPage;
@@ -68,12 +70,26 @@ export function retailListState({
       title: "Đang cập nhật trang",
       description: "Danh sách sẽ chuyển về trang còn dữ liệu.",
     };
+  if (hasContradictions && data.pagination.total === 0)
+    return {
+      kind: "filtered",
+      title: "Không tìm thấy kiện hàng phù hợp",
+      description:
+        "Hãy sửa hoặc xóa điều kiện mâu thuẫn trong bộ lọc đang áp dụng.",
+    };
   if (query.search.trim())
     return {
       kind: "filtered",
       title: "Không tìm thấy kiện hàng phù hợp",
       description: "Hãy thử thay đổi hoặc xóa từ khóa tìm kiếm.",
       action: "clearSearch",
+    };
+  if (query.quickFilter || query.filters.length)
+    return {
+      kind: "filtered",
+      title: "Không tìm thấy kiện hàng phù hợp",
+      description: "Hãy thử thay đổi hoặc xóa các điều kiện đang áp dụng.",
+      action: "reset",
     };
   if (data.stats.total === 0)
     return {

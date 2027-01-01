@@ -189,6 +189,8 @@ This registry catalogues canonical, reusable technical components and shared voc
 - **Native Select Contract (M2)**:
   - Standard established: `size="default"` → shared `--control-size-default` (`36px`), identical borders, radius (`8px`), background, and focus ring matching `TextInput`.
   - `Select` is exported from Controls.tsx and shares the input class/state tokens; actual consumers are Customer status/page-size/replacement filters. It is a native select, without a custom listbox or invented readonly state. Browser parity remains an executed acceptance gate.
+  - Retail operators opt into `picker="accent"` for a themed native single-select picker where base-select and the picker selector are supported. Multiple selects, forced colors and unsupported engines retain platform behavior. Field search still uses SearchableCombobox.
+  - `Radio` wraps one native radio in a label with size tokens. Supply one shared name for an exclusive group. Retail owns the linkage descriptions and card layout. Independent stage and Customer choices continue to use Checkbox.
 - **When to Reuse**:
   - Whenever rendering standard text inputs, textareas, primary buttons, or checkboxes across web features.
 - **When NOT to Reuse**:
@@ -347,7 +349,7 @@ Button primary(default)/secondary/ghost/ghost-on-dark variants share control siz
 
 ### v3 shared control API migration
 
-Controls export `ControlSize` (`default | medium | large`), typed native/ref props, `ButtonVariant` (`primary | secondary | ghost | ghost-on-dark | emphasis`) and `buttonClassName` for real navigation presentation. Input/Select omit numeric native size; Textarea honors explicit `rows={1}`/`rows={2}` while enforcing its 3-line minimum for `rows >= 3`, and native multiple Select retains auto-height. Private mappings belong only to `Controls.module.css`; feature sizing/state overrides are retired. [Design System](design-system.md) owns defaults/public runtime points and consumer migration: current modules use `default` (`36px`), with Login/MFA/Setup primary controls using `large` (`48px`) under `NEXORA-064` (historical 32px/44px/compact references remain only in completed `NEXORA-031` provenance).
+Controls export `ControlSize` (`default | medium | large`), typed native/ref props, `ButtonVariant` (`primary | secondary | ghost | ghost-on-dark | emphasis | navy`) and `buttonClassName` for real navigation presentation. The Retail filter disclosures and saved preference dialogs consume `navy`. Input and Select omit numeric native size. Textarea honors explicit `rows={1}` and `rows={2}` and enforces its three-line minimum for `rows >= 3`. Native multiple Select retains auto-height. `Controls.module.css` owns private mappings and control states. The [Design System](design-system.md) owns current defaults and public runtime points.
 
 ## Shared Toast and modal viewport
 
@@ -443,6 +445,20 @@ Shipment Domain owns DecimalValue and strict provider commands; other domains do
 not import these business policies. Common isUuid and shared parsePagination remain
 the neutral primitives, not duplicated in Shipment. Extend vocabulary lint with new
 stored code contexts; migrations keep explicit SQL CHECK values and real PG parity.
+
+The same browser-safe shipment subpath exports ShipmentSearchOperator
+and its derived ShipmentSearchOperatorCode for the closed Search wire
+vocabulary. ShipmentSearchOperators remains the ordered field-specific
+matrix used by the API parser, OpenAPI generator and Retail editor. Use that
+matrix for admissibility and the generated SDK for condition shapes.
+Retail owns operator labels, editor defaults and warning predicates.
+Use stageLabel in apps/web/features/retail-packages/presentation.ts for
+Shipment rows, history, filter options and single-stage chips. Keep the
+separate tab mapping and disputed captions. Retail checks incoming Saved
+stage and preset membership with the same filter-values.ts predicates as
+the editor and uses shared isUuid for Customer IDs. Preserve valid wire
+values and reject the entire unreadable response before applying it.
+Deploy the Web and API from the same revision. No storage change is involved.
 
 Retail Shipment integration uses the existing Pager with server totals; advanced
 filter disclosure remains disabled while its standalone consumer behavior is retained.

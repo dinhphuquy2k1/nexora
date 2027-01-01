@@ -37,23 +37,23 @@ const tabs = {
   disputed: null,
 } satisfies Record<RetailTabKey, LogisticsStageCode | null | undefined>;
 const stages = {
-  TO_ORIGIN_WAREHOUSE: "to_origin",
-  AT_ORIGIN_WAREHOUSE: "at_origin",
-  TO_DEST_WAREHOUSE: "in_transit",
-  AT_DEST_WAREHOUSE: "at_dest",
-  DELIVERED: "delivered",
-  UNKNOWN: null,
+  [ShipmentLogisticsStage.TO_ORIGIN_WAREHOUSE]: "to_origin",
+  [ShipmentLogisticsStage.AT_ORIGIN_WAREHOUSE]: "at_origin",
+  [ShipmentLogisticsStage.TO_DEST_WAREHOUSE]: "in_transit",
+  [ShipmentLogisticsStage.AT_DEST_WAREHOUSE]: "at_dest",
+  [ShipmentLogisticsStage.DELIVERED]: "delivered",
+  [ShipmentLogisticsStage.UNKNOWN]: null,
 } as const satisfies Record<
   LogisticsStageCode,
   Exclude<RetailTabKey, "all" | "disputed"> | null
 >;
 const labels = {
-  TO_ORIGIN_WAREHOUSE: STATUS_LABELS.to_origin,
-  AT_ORIGIN_WAREHOUSE: STATUS_LABELS.at_origin,
-  TO_DEST_WAREHOUSE: STATUS_LABELS.in_transit,
-  AT_DEST_WAREHOUSE: STATUS_LABELS.at_dest,
-  DELIVERED: STATUS_LABELS.delivered,
-  UNKNOWN: "Chưa xác định",
+  [ShipmentLogisticsStage.TO_ORIGIN_WAREHOUSE]: STATUS_LABELS.to_origin,
+  [ShipmentLogisticsStage.AT_ORIGIN_WAREHOUSE]: STATUS_LABELS.at_origin,
+  [ShipmentLogisticsStage.TO_DEST_WAREHOUSE]: STATUS_LABELS.in_transit,
+  [ShipmentLogisticsStage.AT_DEST_WAREHOUSE]: STATUS_LABELS.at_dest,
+  [ShipmentLogisticsStage.DELIVERED]: STATUS_LABELS.delivered,
+  [ShipmentLogisticsStage.UNKNOWN]: "Chưa xác định",
 } satisfies Record<LogisticsStageCode, string>;
 export const tabToStage = (tab: RetailTabKey) => tabs[tab];
 export const stageToTab = (stage: LogisticsStageCode) => stages[stage];
@@ -66,6 +66,10 @@ export function shipmentListQuery(
   return {
     ...(stage ? { stage } : {}),
     ...(query.search ? { q: query.search } : {}),
+    ...(query.customerId ? { customerId: query.customerId } : {}),
+    ...(!query.search && query.shipmentQ ? { shipmentQ: query.shipmentQ } : {}),
+    ...(query.quickFilter ? { quickFilter: query.quickFilter } : {}),
+    ...(query.filters.length ? { filters: [...query.filters] } : {}),
     page: query.page,
     pageSize: query.pageSize,
   };

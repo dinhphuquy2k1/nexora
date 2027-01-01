@@ -1,3 +1,4 @@
+import { verifyRetailSavedFilters } from "./retail-saved-filter-checks.mjs";
 import {
   verifyListPresentation,
   verifyEmptyViewport,
@@ -108,6 +109,7 @@ export async function verifyRetailBrowser({
   let fixtureOrigin = "",
     server;
   let verifyingOverlayRoute = false;
+  let observingFilterCases = false;
   let observingReceiptCases = false;
   const badRequests = [],
     errors = [];
@@ -124,9 +126,7 @@ export async function verifyRetailBrowser({
       if (
         (u.origin === baseUrl &&
           u.pathname.startsWith("/api/shipments") &&
-          (!validShipmentRead ||
-            u.searchParams.has("claim") ||
-            u.searchParams.has("filters"))) ||
+          (!validShipmentRead || u.searchParams.has("claim"))) ||
         (verifyingOverlayRoute &&
           u.origin === baseUrl &&
           u.pathname.startsWith("/api/customers") &&
@@ -140,11 +140,13 @@ export async function verifyRetailBrowser({
     if (fixtureOrigin && m.method === "Runtime.exceptionThrown")
       errors.push("BROWSER_EXCEPTION");
     if (
-      observingReceiptCases &&
+      (observingReceiptCases || observingFilterCases) &&
       m.method === "Runtime.consoleAPICalled" &&
       m.params.type === "error"
     )
-      errors.push("RECEIPT_CONSOLE_ERROR");
+      errors.push(
+        observingFilterCases ? "FILTER_CONSOLE_ERROR" : "RECEIPT_CONSOLE_ERROR",
+      );
   };
   socket.addEventListener("message", listener);
   async function until(expression) {
@@ -193,10 +195,12 @@ export async function verifyRetailBrowser({
   }
   async function key(key, shift = false) {
     const code = {
+      Backspace: 8,
       Escape: 27,
       Tab: 9,
       Enter: 13,
       " ": 32,
+      ArrowDown: 40,
       ArrowRight: 39,
       ArrowLeft: 37,
     }[key];
@@ -279,7 +283,14 @@ export async function verifyRetailBrowser({
         "document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))",
       );
       const geometry = await evaluate(
-        `(()=>{const list=document.querySelector('#retail-packages-list-page'),tabs=document.querySelector('[role=tablist]'),table=document.querySelector('table'),dialog=document.querySelector('dialog[open]');return{controlSizeDefault:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-size-default')),noOverflow:document.documentElement.scrollWidth<=innerWidth,tabs:tabs.querySelectorAll('[role=tab]').length,cols:table.querySelectorAll('colgroup col').length,availability:list.dataset.availability,dialog:!!dialog,dialogFits:!dialog||dialog.getBoundingClientRect().width<=innerWidth,panelsFit:Array.from(document.querySelectorAll('[role=dialog]')).filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}),controls:Array.from(document.querySelectorAll('button[data-size=default],input[data-size=default],select[data-size=default]')).filter(e=>e.getClientRects().length&&!e.closest('[inert]')).map(e=>e.getBoundingClientRect().height)};})()`,
+        `(()=>{const list=document.querySelector('#retail-packages-list-page'),tabs=document.querySelector('[role=tablist]'),table=document.querySelector('table'),dialog=document.querySelector('dialog[open]');return{controlSizeDefault:parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--control-size-default')),noOverflow:document.documentElement.scrollWidth<=innerWidth,tabs:tabs.querySelectorAll('[role=tab]').length,cols:table.querySelectorAll('colgroup col').length,availability:list.dataset.availability,dialog:!!dialog,dialogFits:!dialog||dialog.getBoundingClientRect().width<=innerWidth,panelsFit:Array.from(document.querySelectorAll('[role=dialog]')).filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}),controls:Array.from(document.querySelectorAll('button[data-size=default],input[data-size=default],select[data-size=default]')).filter(e=>e.getClientRects().length&&!e.closest('[inert]')).flatMap(e=>{
+          const height=e.getBoundingClientRect().height;
+          const group=e.closest('[data-selected-overlay]');
+          if(!group||!e.matches('button[aria-label="Mở Trường lọc"]'))return [height];
+          // The icon trigger fills the inside of the bordered combobox.
+          const style=getComputedStyle(group);
+          return [group.getBoundingClientRect().height,height+parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth)];
+        })};})()`,
       );
       geometry.columnPicker = await inspectRetailColumnPicker(evaluate);
       assert.equal(geometry.noOverflow, true);
@@ -856,6 +867,20 @@ export async function verifyRetailBrowser({
       server.listen(0, "127.0.0.1", yes);
     });
     fixtureOrigin = "http://127.0.0.1:" + server.address().port;
+    observingFilterCases = true;
+    await verifyRetailSavedFilters({
+      origin: fixtureOrigin,
+      navigate,
+      click,
+      type,
+      until,
+      evaluate,
+      key,
+      send,
+      snapshot,
+      checks,
+    });
+    observingFilterCases = false;
     await navigate(fixtureOrigin + "/fixture");
     await until(
       "!!document.querySelector('[data-retail-fixture]')&&document.querySelector('[data-retail-count]').textContent==='30 kiện lẻ'",
@@ -2051,15 +2076,42 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate(
-        "document.querySelector('button[aria-label=\"Bộ lọc nâng cao\"]').disabled",
+        `document.querySelector('button[aria-label="Bộ lọc"]').disabled`,
       ),
-      true,
+      false,
+    );
+    await click("Bộ lọc");
+    await until(
+      `!!document.querySelector('[role=dialog][aria-label="Thêm điều kiện lọc"]')`,
+    );
+    const beforeDraft = await evaluate(
+      "window.__retailFixture.events.filter(e=>e.method==='list').length",
+    );
+    await type("Mã vận đơn", "FIXTURE0001");
+    assert.equal(
+      await evaluate(
+        "window.__retailFixture.events.filter(e=>e.method==='list').length",
+      ),
+      beforeDraft,
+    );
+    await click("Thêm điều kiện");
+    await until(
+      `window.__retailFixture.events.some(e=>e.method==='list'&&e.query.filters?.[0]?.value==='FIXTURE0001')`,
     );
     assert.equal(
       await evaluate(
-        "document.querySelector('button[aria-label=\"Bộ lọc nâng cao\"]').title",
+        "window.__retailFixture.events.filter(e=>e.method==='list').length",
       ),
-      "Đang phát triển",
+      beforeDraft + 1,
+    );
+    assert.equal(
+      await evaluate("new URLSearchParams(location.search).has('filters')"),
+      false,
+    );
+    await snapshot("retail-wp4-active-filter");
+    await click("Đặt lại tất cả");
+    await until(
+      `window.__retailFixture.events.filter(e=>e.method==='list').length===${beforeDraft + 2}`,
     );
     assert.equal(
       await evaluate("document.querySelector('#retail-tab-disputed').disabled"),
@@ -2094,9 +2146,9 @@ export async function verifyRetailBrowser({
     );
     assert.equal(
       await evaluate(
-        "document.querySelectorAll('button[aria-label^=\"Xóa bộ lọc:\"]').length",
+        `document.querySelectorAll('button[aria-label^="Xóa Ngày"]').length`,
       ),
-      1,
+      0,
     );
     assert.equal(
       await evaluate(
@@ -2104,25 +2156,10 @@ export async function verifyRetailBrowser({
       ),
       true,
     );
-    await snapshot("legacy-filter-chips");
-    await click("Xóa tất cả");
-    await until(
-      "document.querySelectorAll('button[aria-label^=\"Xóa bộ lọc:\"]').length===0",
-    );
-    await evaluate(
-      "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))",
-    );
     assert.equal(
       await evaluate("new URLSearchParams(location.search).get('page')"),
       "2",
-      "legacy filter removal preserves page",
-    );
-    assert.equal(
-      await evaluate(
-        "window.__retailFixture.events.filter(e=>e.method==='list').length",
-      ),
-      1,
-      "legacy filter removal must not fetch",
+      "retired legacy filter preserves navigation",
     );
     checks.step("RETAIL_COLUMNS_PRESET_DEFAULT");
     await click("Tùy chỉnh cột hiển thị");
@@ -2717,9 +2754,9 @@ export async function verifyRetailBrowser({
       "!new URLSearchParams(location.search).has('search')&&new URLSearchParams(location.search).get('status')==='delivered'&&document.querySelector('[data-read-state]').dataset.readState==='ready'",
     );
     assert.equal(
-      await evaluate("new URLSearchParams(location.search).get('filters')"),
-      decodeURIComponent(dateFilter),
-      "clear search preserves other filters",
+      await evaluate("new URLSearchParams(location.search).has('filters')"),
+      false,
+      "Changing quick search retires the legacy filter parameter",
     );
     assert.equal(
       await evaluate(

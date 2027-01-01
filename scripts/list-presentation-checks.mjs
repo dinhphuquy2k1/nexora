@@ -252,7 +252,7 @@ export async function verifyEmptyViewport({ evaluate }) {
     const m = await evaluate(`(${emptyGeometry.toString()})()`);
     assert.ok(
       Math.abs(m.center - m.viewportCenter) < 2,
-      "state content centers in visible viewport, not whole table",
+      `state content centers in the visible viewport (${JSON.stringify(m)})`,
     );
     assert.ok(m.width <= m.viewportWidth + 1);
     assert.equal(m.noOverflow, true);

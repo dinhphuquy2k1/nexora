@@ -18,7 +18,6 @@ import {
   Search,
   Link2,
   FileSpreadsheet,
-  X,
   Layers,
   Truck,
   Building2,
@@ -26,7 +25,7 @@ import {
   Warehouse,
   CheckCircle2,
   AlertTriangle,
-  Filter,
+  Link2Off,
 } from "lucide-react";
 import {
   Button,
@@ -61,9 +60,18 @@ import type {
 } from "../shipment-sharing/share-draft.ts";
 import { useShipmentList } from "./useShipmentRead.ts";
 import { toRetailRow } from "./row.ts";
+import { detectContradictions } from "./filter-contradictions.ts";
 import { retailListState } from "./list-state.ts";
 import { shipmentListQuery, tabToStage } from "./presentation.ts";
-import { parseRetailQuery, tryRetailQueryString } from "./query.ts";
+import { RETAIL_SEARCH_LENGTH, tryRetailQueryString } from "./query.ts";
+import { RetailFilterPopover } from "./RetailFilterPopover.tsx";
+import {
+  RetailAppliedFilters,
+  RetailLinkageConfirmation,
+} from "./RetailAppliedFilters.tsx";
+import { useRetailFilters } from "./useRetailFilters.ts";
+import { RetailSavedFilters } from "./RetailSavedFilters.tsx";
+import type { RetailQuery } from "./types.ts";
 import { useRetailQuery } from "./useRetailQuery.ts";
 import { RetailColumnPicker } from "./RetailColumnPicker.tsx";
 import type { CustomerMenuAnchor } from "./CustomerCell.tsx";
@@ -133,7 +141,7 @@ export function RetailPackageListPage({
   renderShareSession,
   prepareShareSource,
 }: RetailPackageListPageProps) {
-  const { query, invalid, change, navigationError } =
+  const { query, invalid, change, navigationError, getLiveQuery } =
     useRetailQuery(initialSearch);
   const read = useShipmentList(query, api, !invalid);
   const data = read.data;
@@ -280,28 +288,26 @@ export function RetailPackageListPage({
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Sync searchDraft when query.search changes externally (popstate, direct URL changes)
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestSearchDraft.current = query.search;
     setSearchDraft(query.search);
-  }, [query.search]);
+  }, [query.search, currentEpoch]);
 
-  // Cancel pending debounce timer on popstate or unmount
+  // Cancel pending debounce on session change, popstate or unmount.
+  const cancelPendingSearch = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    isSearchSessionActive.current = false;
+  }, []);
+  useLayoutEffect(
+    () => cancelPendingSearch,
+    [currentEpoch, cancelPendingSearch],
+  );
   useEffect(() => {
-    const handlePopState = () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-      isSearchSessionActive.current = false;
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-        debounceTimerRef.current = null;
-      }
-    };
+    window.addEventListener("popstate", cancelPendingSearch);
+    return () => window.removeEventListener("popstate", cancelPendingSearch);
   }, []);
 
   const commitSearch = useCallback(
@@ -310,7 +316,7 @@ export function RetailPackageListPage({
         clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
       }
-      const clean = nextSearch.slice(0, 200);
+      const clean = nextSearch.slice(0, RETAIL_SEARCH_LENGTH);
       if (clean === query.search) {
         return;
       }
@@ -322,7 +328,7 @@ export function RetailPackageListPage({
   );
 
   const handleSearchChange = (value: string) => {
-    const val = value.slice(0, 200);
+    const val = value.slice(0, RETAIL_SEARCH_LENGTH);
     latestSearchDraft.current = val;
     setSearchDraft(val);
     if (debounceTimerRef.current) {
@@ -335,6 +341,7 @@ export function RetailPackageListPage({
       return;
     }
     debounceTimerRef.current = setTimeout(() => {
+      if (currentEpoch !== getCurrentSessionEpoch()) return;
       const shouldReplace = isSearchSessionActive.current;
       change({ search: val, page: 1 }, { replace: shouldReplace });
       isSearchSessionActive.current = true;
@@ -361,13 +368,29 @@ export function RetailPackageListPage({
     commitSearch(searchDraft);
     isSearchSessionActive.current = false;
   };
+  function applyRetailFilters(next: RetailQuery) {
+    if (!change(next)) return false;
+    cancelPendingSearch();
+    latestSearchDraft.current = next.search;
+    setSearchDraft(next.search);
+    return true;
+  }
+  const filterTriggerIcon = useRef<SVGSVGElement>(null);
+  const filters = useRetailFilters(
+    query,
+    () => getLiveQuery().query,
+    applyRetailFilters,
+  );
   const rows = useMemo(
     () =>
       data?.shipments.map((shipment) => toRetailRow(shipment, "integer")) ?? [],
     [data],
   );
   const rawListAccessDenied = Boolean(read.denied || read.error?.denied);
-  const canonicalQuery = useMemo(() => tryRetailQueryString(query), [query]);
+  const canonicalQuery = useMemo(
+    () => (tryRetailQueryString(query) === null ? null : JSON.stringify(query)),
+    [query],
+  );
   const hasAuthorizedReadyRead =
     !invalid &&
     canonicalQuery !== null &&
@@ -401,7 +424,15 @@ export function RetailPackageListPage({
   const selectionScope =
     invalid || listAccessDenied
       ? null
-      : JSON.stringify([currentEpoch, query.status, query.search]);
+      : JSON.stringify([
+          currentEpoch,
+          query.status,
+          query.search,
+          query.quickFilter,
+          query.filters,
+          query.customerId,
+          query.shipmentQ,
+        ]);
   const sameSelectionScope =
     selection.scope === selectionScope && selection.api === api;
   if (!sameSelectionScope) {
@@ -493,6 +524,7 @@ export function RetailPackageListPage({
   const shareAdmission = useMemo(
     () =>
       selectionAdmission &&
+      !filters.overlayOpen &&
       !assignment.isOpen &&
       !assignment.completion &&
       !detail
@@ -502,6 +534,7 @@ export function RetailPackageListPage({
       assignment.isOpen,
       assignment.completion,
       detail,
+      filters.overlayOpen,
       readShare,
       selection,
       selectionAdmission,
@@ -511,6 +544,7 @@ export function RetailPackageListPage({
   function canCompleteShare() {
     if (
       !selectionAdmission ||
+      filters.overlayOpen ||
       selectionAdmissionRef.current !== selectionAdmission ||
       latestSearchDraft.current !== query.search ||
       selectionAdmission.revision < requiredReadRevision.current ||
@@ -520,11 +554,8 @@ export function RetailPackageListPage({
     )
       return false;
     try {
-      return (
-        tryRetailQueryString(
-          parseRetailQuery(new URLSearchParams(window.location.search)),
-        ) === canonicalQuery
-      );
+      const live = getLiveQuery();
+      return !live.invalid && JSON.stringify(live.query) === canonicalQuery;
     } catch {
       return false;
     }
@@ -561,6 +592,7 @@ export function RetailPackageListPage({
 
   const canAcceptNewAssignment =
     !navigationError &&
+    !filters.overlayOpen &&
     hasAuthorizedReadyRead &&
     !listAccessDenied &&
     searchDraft === query.search &&
@@ -645,11 +677,10 @@ export function RetailPackageListPage({
       if (committedAdmissionRef.current !== renderAdmission) return;
       if (typeof window !== "undefined") {
         try {
-          const parsedLive = parseRetailQuery(
-            new URLSearchParams(window.location.search),
-          );
+          const live = getLiveQuery();
           if (
-            tryRetailQueryString(parsedLive) !== renderAdmission.queryCanonical
+            live.invalid ||
+            JSON.stringify(live.query) !== renderAdmission.queryCanonical
           )
             return;
         } catch {
@@ -698,6 +729,7 @@ export function RetailPackageListPage({
     },
     [
       renderAdmission,
+      getLiveQuery,
       query.search,
       assignment.isOpen,
       detail,
@@ -836,7 +868,9 @@ export function RetailPackageListPage({
       return [tab.key, stage ? badgeStats.byStage[stage] : undefined];
     }),
   ) as Record<RetailTabKey, number | undefined>;
+  const warnings = detectContradictions(query.filters, new Date());
   const empty = retailListState({
+    hasContradictions: warnings.length > 0,
     query,
     invalid,
     status: read.status,
@@ -858,7 +892,10 @@ export function RetailPackageListPage({
     );
   else if (empty.action === "reset")
     emptyAction = (
-      <Button variant="secondary" onClick={() => change({}, true)}>
+      <Button
+        variant="secondary"
+        onClick={invalid ? () => change({}, true) : filters.reset}
+      >
         Đặt lại bộ lọc
       </Button>
     );
@@ -958,7 +995,16 @@ export function RetailPackageListPage({
             items={RETAIL_TAB_ITEMS}
             value={query.status}
             onValueChange={(status) => {
-              change({ status, page: 1 });
+              change({
+                status,
+                page: 1,
+                filters:
+                  status === "all"
+                    ? query.filters
+                    : query.filters.filter(
+                        ({ field }) => field !== "logisticsStage",
+                      ),
+              });
             }}
             renderTrailing={(item, { active }) => (
               <TabCountBadge
@@ -988,29 +1034,37 @@ export function RetailPackageListPage({
         }
         toolbar={
           <ListToolbar
+            className={styles.retailToolbar}
             start={
               <div className={styles.searchGroup}>
-                <div className={styles.popoverAnchor}>
-                  <Button
-                    variant="secondary"
-                    disabled
-                    aria-label="Bộ lọc nâng cao"
-                    title="Đang phát triển"
-                  >
-                    <Filter size={16} aria-hidden="true" /> Thêm điều kiện lọc{" "}
-                    {query.filters.length > 0 && (
-                      <span>{query.filters.length}</span>
-                    )}
-                  </Button>
-                </div>
+                <RetailFilterPopover
+                  triggerIconRef={filterTriggerIcon}
+                  intent={filters.editor}
+                  labels={filters.labels}
+                  onIntent={filters.setEditor}
+                  count={
+                    query.filters.length + Number(Boolean(query.quickFilter))
+                  }
+                  onSubmit={filters.commitCondition}
+                  validate={filters.validateCondition}
+                />
+                <Button
+                  variant={
+                    query.quickFilter === "unlinked" ? "primary" : "secondary"
+                  }
+                  aria-pressed={query.quickFilter === "unlinked"}
+                  onClick={filters.toggleUnlinked}
+                >
+                  <Link2Off size={15} aria-hidden="true" /> Chưa liên kết
+                </Button>
 
                 <SearchInput
                   wrapperClassName={styles.searchWrapper}
                   leadingIcon={<Search />}
                   type="search"
-                  placeholder="Tìm mã vận đơn, tên sản phẩm…"
+                  placeholder="Tìm mã vận đơn, sản phẩm, khách hàng…"
                   aria-label="Tìm kiếm kiện lẻ"
-                  maxLength={200}
+                  maxLength={RETAIL_SEARCH_LENGTH}
                   value={searchDraft}
                   onChange={(e) => handleSearchChange(e.target.value)}
                   onKeyDown={handleSearchKeyDown}
@@ -1019,7 +1073,19 @@ export function RetailPackageListPage({
               </div>
             }
             end={
-              <>
+              <div className={styles.toolbarActions}>
+                <RetailSavedFilters
+                  key={currentEpoch}
+                  configuration={filters.configuration}
+                  active={filters.activeSaved}
+                  dirty={filters.dirty}
+                  onApply={filters.onApply}
+                  onSaved={filters.onSaved}
+                  onRemoved={filters.onRemoved}
+                  intent={filters.saved}
+                  setIntent={filters.setSaved}
+                  onDisclosure={filters.setSavedOpen}
+                />
                 <RetailColumnPicker
                   visibility={visibility}
                   onChange={(next) => {
@@ -1029,48 +1095,34 @@ export function RetailPackageListPage({
                 />
 
                 <RefreshButton
+                  className={styles.toolbarRefresh}
                   refreshing={manualRefreshing}
                   disabled={invalid || read.loading || read.status === "idle"}
                   onClick={handleManualRefresh}
                   ariaLabel="Làm mới dữ liệu"
                 />
-              </>
+              </div>
             }
           />
         }
         filters={
-          query.filters.length > 0 && (
-            <div
-              className={styles.filterChips}
-              role="group"
-              aria-label="Bộ lọc đang áp dụng"
-            >
-              {query.filters.map((f) => (
-                <span className={styles.filterChip} key={f.id}>
-                  {f.displayLabel}
-                  <Button
-                    icon
-                    variant="ghost"
-                    aria-label={`Xóa bộ lọc: ${f.displayLabel}`}
-                    onClick={() =>
-                      change({
-                        filters: query.filters.filter(
-                          (other) => other.id !== f.id,
-                        ),
-                      })
-                    }
-                  >
-                    <X size={12} />
-                  </Button>
-                </span>
-              ))}
-              <Button variant="ghost" onClick={() => change({ filters: [] })}>
-                Xóa tất cả
-              </Button>
-            </div>
-          )
+          <RetailAppliedFilters
+            query={query}
+            controls={filters}
+            warnings={warnings}
+            focusFilter={() =>
+              filterTriggerIcon.current?.closest("button")?.focus()
+            }
+            feedback={{
+              count:
+                read.status === "ready" ? data?.pagination.total : undefined,
+              loading: read.loading,
+              failed: read.status === "error",
+            }}
+          />
         }
       />
+      <RetailLinkageConfirmation controls={filters} />
       {navigationError && <p role="alert">{navigationError}</p>}
       {(invalid || (read.error && rows.length === 0)) && (
         <p className={styles.srOnly} role="alert">

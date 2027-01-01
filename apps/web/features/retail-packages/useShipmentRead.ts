@@ -125,7 +125,16 @@ export function useShipmentList(
   );
   // Rows remain full-key-bound; only badge presentation can cross search while loading.
   const scope =
-    enabled && request ? JSON.stringify([epoch, request.q ?? ""]) : null;
+    enabled && request
+      ? JSON.stringify([
+          epoch,
+          request.q ?? "",
+          request.customerId,
+          request.shipmentQ,
+          request.quickFilter,
+          request.filters,
+        ])
+      : null;
   const [statistics, setStatistics] = useState<{
     scope: string | null;
     epoch: number;

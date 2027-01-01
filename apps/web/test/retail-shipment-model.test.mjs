@@ -71,7 +71,7 @@ test("Retail exact string format preserves decimals and existing currency presen
   assert.equal(formatDate("2026-11-13T18:30:00Z"), "14/11/2026");
   assert.equal(formatDate(null), "—");
 });
-test("Retail stages and tabs are exhaustive and never send claim or legacy filters", async () => {
+test("Retail stages and tabs are exhaustive and send canonical filters and never send claim", async () => {
   const p = await feature("presentation");
   const pairs = {
     to_origin: "TO_ORIGIN_WAREHOUSE",
@@ -104,9 +104,14 @@ test("Retail stages and tabs are exhaustive and never send claim or legacy filte
       search: "x",
       page: 2,
       pageSize: 5,
-      filters: [{ field: "weightKg", operator: "greater_than", value: "5" }],
+      filters: [{ field: "weightKg", operator: "gt", value: "5" }],
     }),
-    { q: "x", page: 2, pageSize: 5 },
+    {
+      q: "x",
+      page: 2,
+      pageSize: 5,
+      filters: [{ field: "weightKg", operator: "gt", value: "5" }],
+    },
   );
   assert.equal(p.providerLabel("uniship"), "Uniship");
   assert.equal(p.providerLabel("other"), "other");

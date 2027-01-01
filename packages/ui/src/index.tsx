@@ -5,6 +5,7 @@ export {
   TextInput,
   Textarea,
   Checkbox,
+  Radio,
   Select,
   buttonClassName,
   type ControlSize,
@@ -21,6 +22,7 @@ export {
   type SelectProps,
   type TextareaProps,
   type CheckboxProps,
+  type RadioProps,
 } from "./Controls";
 export { Overlay } from "./Overlay";
 

@@ -669,13 +669,21 @@ export async function verifyRetailSelection({
     pageOneReads,
     "Selecting rows makes no list requests",
   );
-  await click("Xóa tất cả");
+  assert.equal(
+    await evaluate(
+      "!!document.querySelector('[aria-label=\"Bộ lọc đang áp dụng\"]')",
+    ),
+    false,
+    "Legacy URL clauses do not create applied chips",
+  );
+  await click("Bộ lọc");
+  await click("Hủy");
   await ready(1);
   assert.deepEqual(await selectedIds(), firstSelection);
   assert.equal(
     await listCalls(),
     pageOneReads,
-    "Presentation-only chips do not reload the API",
+    "Canceling a draft does not reload the API",
   );
   const firstTracking = await evaluate(
     `${node(rowInput(1))}.getAttribute("aria-label")`,

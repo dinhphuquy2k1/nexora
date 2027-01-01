@@ -157,8 +157,14 @@ test("both filters preserve accessible names and gain stable trigger/panel ID re
     [
       "retail-packages/RetailFilterPopover",
       "RetailFilterPopover",
-      { filters: [], onAdd: noop },
-      "Bộ lọc nâng cao",
+      {
+        intent: null,
+        count: 0,
+        onIntent: noop,
+        onSubmit: noop,
+        validate: noop,
+      },
+      "Bộ lọc",
     ],
     [
       "carrier-connections/CarrierFilterPopover",

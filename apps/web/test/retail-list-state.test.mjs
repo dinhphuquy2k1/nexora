@@ -59,3 +59,52 @@ test("Retail state classification uses authoritative current response, never ret
   );
   assert.deepEqual(data.stats, { total: 0, byStage: {}, claims: null });
 });
+
+test("Retail only prioritizes conflicting clauses for a settled empty result", () => {
+  const conflict = {
+    query: {
+      ...query,
+      search: "FIXTURE",
+      filters: [
+        { field: "weightKg", operator: "between", value: ["10", "15"] },
+        { field: "weightKg", operator: "gt", value: "20" },
+      ],
+    },
+    status: "ready",
+    data,
+    invalid: false,
+    hasContradictions: true,
+  };
+  for (const search of ["FIXTURE", ""]) {
+    const state = retailListState({
+      ...conflict,
+      query: { ...conflict.query, search },
+    });
+    assert.equal(state.kind, "filtered");
+    assert.match(state.description, /sửa hoặc xóa.*điều kiện.*mâu thuẫn/i);
+    assert.doesNotMatch(state.description, /từ khóa/);
+    assert.equal(state.action, undefined);
+  }
+  const ordinary = {
+    ...conflict,
+    hasContradictions: false,
+    query: { ...conflict.query, filters: conflict.query.filters.slice(0, 1) },
+  };
+  assert.equal(retailListState(ordinary).action, "clearSearch");
+  assert.equal(
+    retailListState({ ...ordinary, query: { ...ordinary.query, search: "" } })
+      .action,
+    "reset",
+  );
+  for (const [patch, expected] of [
+    [{ status: "loading" }, "loading"],
+    [{ status: "idle" }, "unavailable"],
+    [{ invalid: true }, "invalid"],
+    [{ error: "Unavailable", status: "error" }, "error"],
+    [
+      { data: { ...data, pagination: { ...data.pagination, total: 3 } } },
+      "page",
+    ],
+  ])
+    assert.equal(retailListState({ ...conflict, ...patch }).kind, expected);
+});

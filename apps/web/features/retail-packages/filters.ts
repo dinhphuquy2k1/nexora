@@ -1,202 +1,210 @@
-import { ShipmentWeightUnit } from "@nexora/shared/shipment";
-import { STATUS_TABS } from "./columns.ts";
-import type { FilterCondition } from "./types.ts";
-const option = (value: string, label: string) => ({ value, label });
-const equality = [
-  option("equals", "Là"),
-  option("not_equals", "Không phải là"),
-];
-const text = [
-  option("contains", "Chứa"),
-  option("not_contains", "Không chứa"),
-  ...equality,
-];
-const date = [
-  option("equals", "Là"),
-  option("before", "Trước ngày"),
-  option("after", "Sau ngày"),
-];
-const number = [
-  option("equals", "Bằng"),
-  option("greater_than", "Lớn hơn"),
-  option("less_than", "Nhỏ hơn"),
-];
-export const ORIGIN_WAREHOUSES = [
-  "Quảng Châu",
-  "Bằng Tường",
-  "Đông Hưng",
-] as const;
-export interface FilterField {
-  id: string;
-  label: string;
-  type: "select" | "text" | "date" | "number";
-  operators: readonly { value: string; label: string }[];
-  defaultValue: string;
-  options?: readonly { value: string; label: string }[];
-}
-export const FILTER_FIELDS: readonly FilterField[] = [
-  {
-    id: "status",
-    label: "Trạng thái kiện hàng",
-    type: "select",
-    operators: equality,
-    defaultValue: "to_origin",
-    options: STATUS_TABS.filter((t) => t.key !== "all").map((t) =>
-      option(t.key, t.label),
-    ),
-  },
-  {
-    id: "originWarehouse",
-    label: "Kho gửi Trung Quốc",
-    type: "select",
-    operators: equality,
-    defaultValue: "Quảng Châu",
-    options: ORIGIN_WAREHOUSES.map((v) =>
-      option(v, v === "Quảng Châu" ? "Kho TMĐT Quảng Châu" : `Kho ${v}`),
-    ),
-  },
-  {
-    id: "trackingCode",
-    label: "Mã vận đơn",
-    type: "text",
-    operators: text,
-    defaultValue: "",
-  },
-  {
-    id: "productName",
-    label: "Tên sản phẩm",
-    type: "text",
-    operators: text,
-    defaultValue: "",
-  },
-  {
-    id: "originWarehouseDate",
-    label: "Ngày nhập kho gửi",
-    type: "date",
-    operators: date,
-    defaultValue: "",
-  },
-  {
-    id: "originWarehouseExportDate",
-    label: "Ngày xuất kho gửi",
-    type: "date",
-    operators: date,
-    defaultValue: "",
-  },
-  {
-    id: "destWarehouseDate",
-    label: "Ngày nhập kho nhận",
-    type: "date",
-    operators: date,
-    defaultValue: "",
-  },
-  {
-    id: "weightKg",
-    label: "Cân nặng",
-    type: "number",
-    operators: number,
-    defaultValue: "",
-  },
-  {
-    id: "freightUnitPrice",
-    label: "Đơn giá",
-    type: "number",
-    operators: number,
-    defaultValue: "",
-  },
-];
-/** Calendar scalar, independent of local timezone or permissive Date rollover. */
-export function calendarDay(value: unknown): number | null {
-  if (typeof value !== "string") return null;
-  let y: number, m: number, d: number;
-  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (match) {
-    [, y, m, d] = match.map(Number);
-  } else {
-    match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
-    if (!match) return null;
-    [, d, m, y] = match.map(Number);
+import {
+  ShipmentSearchOperator as Op,
+  ShipmentSearchLimits,
+  ShipmentWeightUnit,
+} from "@nexora/shared/shipment";
+import {
+  filterFields,
+  isDateField,
+  isPresence,
+  isSet,
+  displayDate,
+  dateValue,
+  decimalKey,
+  trackingKey,
+  productKey,
+  type DatePreset,
+  type FilterCondition,
+  type FilterField,
+  type FilterOperator,
+  type FilterIssue,
+} from "./filter-values.ts";
+export * from "./filter-values.ts";
+const operatorLabels = {
+  [Op.CONTAINS]: "Có chứa",
+  [Op.NOT_CONTAINS]: "Không chứa",
+  [Op.EQ]: "Bằng",
+  [Op.NEQ]: "Khác",
+  [Op.STARTS_WITH]: "Bắt đầu bằng",
+  [Op.ENDS_WITH]: "Kết thúc bằng",
+  [Op.IN]: "Thuộc danh sách",
+  [Op.NOT_IN]: "Không thuộc danh sách",
+  [Op.BEFORE]: "Trước ngày",
+  [Op.AFTER]: "Sau ngày",
+  [Op.FROM]: "Từ ngày",
+  [Op.UNTIL]: "Đến hết ngày",
+  [Op.BETWEEN]: "Trong khoảng",
+  [Op.GT]: "Lớn hơn",
+  [Op.GTE]: "Lớn hơn hoặc bằng",
+  [Op.LT]: "Nhỏ hơn",
+  [Op.LTE]: "Nhỏ hơn hoặc bằng",
+  [Op.IS_PRESENT]: "Có dữ liệu",
+  [Op.IS_MISSING]: "Chưa có dữ liệu",
+  [Op.PRESET]: "Khoảng ngày nhanh",
+} satisfies Record<FilterOperator, string>;
+export function operatorLabel(field: FilterField, operator: FilterOperator) {
+  if (field === "hasCustomer") return "Là";
+  if (isDateField(field)) {
+    if (operator === Op.EQ) return "Đúng ngày";
+    if (operator === Op.NEQ) return "Khác ngày";
+    if (isPresence(operator)) return `${operatorLabels[operator]} ngày`;
   }
-  const leap = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
-  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > days[m - 1])
-    return null;
-  return y * 10000 + m * 100 + d;
-}
-function decimal(value: string): number | null {
-  if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return null;
-  const n = Number(value);
-  return Number.isFinite(n) && n <= 1e12 ? n : null;
-}
-export function makeFilter(
-  field: unknown,
-  operator: unknown,
-  value: unknown,
-): FilterCondition | null {
-  const cfg = FILTER_FIELDS.find((f) => f.id === field);
-  if (
-    !cfg ||
-    typeof operator !== "string" ||
-    !cfg.operators.some((o) => o.value === operator) ||
-    typeof value !== "string"
-  )
-    return null;
-  const clean = value.trim();
-  if (!clean || clean.length > 200) return null;
-  if (cfg.type === "select" && !cfg.options?.some((o) => o.value === clean))
-    return null;
-  if (cfg.type === "number" && decimal(clean) === null) return null;
-  if (
-    cfg.type === "date" &&
-    (!/^\d{4}-\d{2}-\d{2}$/.test(clean) || calendarDay(clean) === null)
-  )
-    return null;
-  const normalized = cfg.type === "number" ? String(Number(clean)) : clean;
-  const identity = JSON.stringify([
-    cfg.id,
-    operator,
-    normalized.toLocaleLowerCase("vi"),
-  ]);
-  const shown =
-    cfg.options?.find((o) => o.value === clean)?.label ?? normalized;
-  let prefix = cfg.label;
-  if (cfg.id === "status") prefix = "Trạng thái";
-  if (cfg.id === "originWarehouse") prefix = "Kho gửi TQ";
-  if (cfg.id === "productName") prefix = "Sản phẩm";
-  let label = `${prefix}: ${shown}`;
-  if (operator === "not_equals") label = `${prefix} ≠ ${shown}`;
-  if (operator === "contains") label = `${prefix} chứa "${shown}"`;
-  if (operator === "not_contains") label = `${prefix} không chứa "${shown}"`;
-  if (cfg.type === "number") {
-    const symbol = (
-      { greater_than: ">", less_than: "<", equals: "=" } as Record<
-        string,
-        string
-      >
-    )[operator];
-    label = `${prefix} ${symbol} ${normalized} ${cfg.id === "weightKg" ? ShipmentWeightUnit.KILOGRAM : "¥"}`;
+  if (field === "trackingCode" || field === "productName") {
+    if (operator === Op.EQ) return "Khớp chính xác";
+    if (operator === Op.NEQ) return "Không khớp chính xác";
   }
-  if (cfg.type === "date") {
-    const parts = normalized.split("-");
-    const formatted = `${parts[2]}/${parts[1]}/${parts[0]}`;
-    label = `${prefix}: ${formatted}`;
-    if (operator === "before") label = `${prefix} trước ${formatted}`;
-    if (operator === "after") label = `${prefix} sau ${formatted}`;
-  }
+  return operatorLabels[operator];
+}
+export const presetLabels = {
+  today: "Hôm nay",
+  yesterday: "Hôm qua",
+  last7Days: "7 ngày qua",
+  last30Days: "30 ngày qua",
+  thisWeek: "Tuần này",
+  lastWeek: "Tuần trước",
+  thisMonth: "Tháng này",
+  lastMonth: "Tháng trước",
+} satisfies Record<DatePreset, string>;
 
-  return {
-    id: identity,
-    field: cfg.id,
-    operator,
-    value: normalized,
-    displayLabel: label,
+const vietnamDate = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export const dayMs = 86_400_000;
+export function presetDays(preset: DatePreset, now: Date) {
+  const today = dateValue(vietnamDate.format(now));
+  const monday = today.getTime() - ((today.getUTCDay() + 6) % 7) * dayMs;
+  const month = (delta: number) =>
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + delta, 1);
+  const date = today.getTime();
+  const ranges: Record<DatePreset, [number, number]> = {
+    today: [date, date],
+    yesterday: [date - dayMs, date - dayMs],
+    last7Days: [date - 6 * dayMs, date],
+    last30Days: [date - 29 * dayMs, date],
+    thisWeek: [monday, monday + 6 * dayMs],
+    lastWeek: [monday - 7 * dayMs, monday - dayMs],
+    thisMonth: [month(0), month(1) - dayMs],
+    lastMonth: [month(-1), month(0) - dayMs],
   };
+  return ranges[preset];
 }
-export function addFilter(
-  filters: readonly FilterCondition[],
-  next: FilterCondition | null,
-): readonly FilterCondition[] {
-  if (!next || filters.some((f) => f.id === next.id) || filters.length >= 12)
-    return filters;
-  return [...filters, next];
+export function formatPresetRange(preset: DatePreset, now: Date) {
+  const [start, end] = presetDays(preset, now).map((day) =>
+    displayDate(new Date(day).toISOString().slice(0, 10)),
+  );
+  return start === end ? start : `${start} – ${end}`;
+}
+
+export function filterIdentity(condition: FilterCondition): string {
+  const { field, operator } = condition;
+  if (!("value" in condition)) return JSON.stringify([field, operator]);
+  return JSON.stringify([field, operator, filterOperandKey(condition)]);
+}
+// Count canonical members without splitting or rewriting stored literals.
+export function filterSetKeys(field: FilterField, values: readonly string[]) {
+  return new Set(
+    values.map(
+      field === "trackingCode" ? trackingKey : (item) => item.toLowerCase(),
+    ),
+  );
+}
+function filterOperandKey(
+  condition: Extract<FilterCondition, { value: unknown }>,
+) {
+  const { field, value } = condition;
+  let key: unknown = value;
+  if (field === "trackingCode")
+    key = Array.isArray(value)
+      ? [...filterSetKeys(field, value)].sort()
+      : trackingKey(String(value));
+  if (field === "productName" && typeof value === "string")
+    key = productKey(value);
+  if (
+    (field === "customerId" || field === "logisticsStage") &&
+    Array.isArray(value)
+  )
+    key = [...filterSetKeys(field, value)].sort();
+  if (field === "weightKg")
+    key = Array.isArray(value)
+      ? value.map((part) => decimalKey(part, false))
+      : decimalKey(String(value), false);
+  if (
+    field === "freightUnitPrice" &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+  )
+    key =
+      "amount" in value
+        ? [decimalKey(value.amount, true), value.currency, value.unit]
+        : [
+            decimalKey(value.min, true),
+            decimalKey(value.max, true),
+            value.currency,
+            value.unit,
+          ];
+  return key;
+}
+
+export function filterLimitsError(
+  conditions: readonly FilterCondition[],
+): FilterIssue | undefined {
+  if (conditions.length > ShipmentSearchLimits.conditions)
+    return {
+      code: "conditionLimit",
+      target: "form",
+      max: ShipmentSearchLimits.conditions,
+      actual: conditions.length,
+    };
+  const ids = new Set<string>();
+  let operands = 0;
+  for (const condition of conditions) {
+    const id = filterIdentity(condition);
+    if (ids.has(id)) return { code: "duplicate", target: "form" };
+    ids.add(id);
+    if (!("value" in condition)) continue;
+    const value = condition.value;
+    operands += Array.isArray(value)
+      ? value.length
+      : typeof value === "object"
+        ? Object.keys(value).length
+        : 1;
+  }
+  return operands > ShipmentSearchLimits.totalValues
+    ? {
+        code: "operandLimit",
+        target: "form",
+        max: ShipmentSearchLimits.totalValues,
+        actual: operands,
+      }
+    : undefined;
+}
+
+// Mirrors the documented API transport cap for client-side feedback before dispatch.
+export function shipmentJsonFits(body: object) {
+  return (
+    new TextEncoder().encode(JSON.stringify(body)).byteLength <= 100 * 1024
+  );
+}
+export function filterSummary(condition: FilterCondition): string {
+  const { field, operator } = condition;
+  const label = operatorLabel(field, operator);
+  if (!("value" in condition)) return `${filterFields[field].label} · ${label}`;
+  const value = condition.value;
+  let display: string;
+  if (condition.operator === Op.PRESET) display = presetLabels[condition.value];
+  else if (Array.isArray(value) && isSet(operator))
+    display = `${value.length} giá trị`;
+  else if (Array.isArray(value))
+    display = value
+      .map((item) => (isDateField(field) ? displayDate(item) : item))
+      .join(" – ");
+  else if (typeof value === "object")
+    display = `${"amount" in value ? value.amount : `${value.min} – ${value.max}`} ${value.currency}/${value.unit}`;
+  else if (typeof value === "boolean")
+    display = value ? "Đã liên kết" : "Chưa liên kết";
+  else display = isDateField(field) ? displayDate(value) : value;
+  return `${filterFields[field].label} · ${label} ${display}${field === "weightKg" ? " " + ShipmentWeightUnit.KILOGRAM : ""}`;
 }

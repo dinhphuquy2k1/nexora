@@ -2492,6 +2492,226 @@ forward upgrade with authentic prior migrations. Provisioning tests repeat
 grants, check denied writes and exercise worker denial. The disposable data
 smoke includes a preference with a dynamic preset across restart/down-up.
 
+For the Retail editor use `apps/web/test/retail-advanced-filter.test.mjs` for
+the registry, typed values, synchronization and UTF-8 envelope boundaries.
+The existing Pager and Retail Chromium runners cover drafts, field selection,
+validation, focus, query commits and the behavior of old navigation links.
+The shared SearchableCombobox acceptance runner verifies the other consumers
+when the editor changes nested popup or Escape handling. Keep authenticated
+API checks separate from browser fixture checks and the prototype captures.
+Record comparison conditions, measurements and acceptance results in the
+[WP4 task](../tasks/active/NEXORA-100-advanced-filter-ui.md).
+
+Round 13 extends `scripts/retail-saved-filter-checks.mjs` for operator picker
+support, exclusive linkage radios and a CNY shortcut before free ISO input.
+Check the open picker with keyboard and pointer at narrow and desktop widths.
+Compare selected, hover and focus states. In forced colors verify the native
+fallback. Draft edits must not issue Search. Keep date entry and multi-select
+checks separate from the operator presentation.
+
+For Round 1, build Shared with `pnpm --filter @nexora/shared build`, then
+run `node --test test/retail-advanced-filter.test.mjs test/retail-saved-filter.test.mjs`
+from apps/web. The native suite covers ordered semantic comparison B01–B04,
+navigation projection and injected SDK response, revision and byte guards.
+Build the current TSX with `node scripts/build-retail-fixture.mjs` from root.
+The existing Retail phase of browser-login-smoke runs
+`scripts/retail-saved-filter-checks.mjs` inside its loopback fixture.
+A01–A04 check identity and request counts. C01–C05 simulate concurrent
+changes, unavailable records, lost replies and read failures. D01–D05
+exercise draft isolation, navigation, budget, linkage and generation fences.
+Only the fixture intercepts Preference fetches. Shipment list calls use
+the existing synthetic adapter. The active, rename and uncertain-result
+captures use the Retail evidence directory. Treat this evidence separately
+from authenticated browser writes against disposable PostgreSQL.
+
+For Round 2 build Shared as above. From apps/web run the same native cases
+under both host time zones with fixed clocks in the date tests.
+
+```sh
+for zone in UTC Asia/Ho_Chi_Minh
+do
+  TZ="$zone" node --test test/retail-advanced-filter.test.mjs test/retail-filter-contradictions.test.mjs test/retail-filter-validation.test.mjs test/retail-saved-filter.test.mjs || exit 1
+done
+```
+
+W01–W12 exercise exact ranges, excluded points, Vietnam presets, set
+intersections, missing values and product opposites. VLD01–VLD12 cover
+typed errors, edit replacements, stale intents, distinct values versus
+wire operands and the 102400/102401 byte Search envelope. Registry
+enumeration checks 13 fields and 98 operator combinations at model level.
+M01–M03 check deterministic execution with frozen inputs, reuse of identity
+and bounded work at 24 conditions and 300 operands. Inspect the module
+imports and production call sites alongside the native suite.
+
+Rebuild the Retail fixture and run the same Retail browser phase as Round 1.
+UI01–UI04 check input-specific alerts, calendar focus, form submission,
+warning removal, request counts and editing at capacity. UI05 uses D02
+and D04 for stage, linkage, cancellation and confirmation. UI06 applies a
+dynamic saved preset. Count Preference List and Detail separately from
+Shipment Search and verify that edits send no preference write. Capture
+`retail-filter-error` and `retail-filter-warning` in the M3 evidence
+directory with the existing viewport matrix. These fixture checks exercise
+the mounted editor. Report authenticated HTTP, PostgreSQL and visual
+acceptance separately.
+
+Round 3 uses the same four native files in both time zones and the same
+Retail browser phase. Run the rebuilt fixture through
+`verifyRetailBrowser` in `scripts/browser-login-smoke.mjs`. The fixture
+build alone does not exercise the editor. In the saved-filter checks:
+
+- M07–M08 use synthetic paginated Customer List responses, delayed successes
+  and errors, mixed UUID casing, a session switch, removal on the last page
+  and two rejected page selections at the limit. Hold the response until
+  checking that old rows are unavailable. Inspect the native indeterminate
+  property as well as the selected count.
+- M09 and E05 verify original indexes, keyboard inspection, hidden warnings
+  and the 24-condition boundary. Include repeated saved literals in the
+  native formatter tests. The 98 registry pairs are model cases.
+- M10–M12 check real textarea input, preserved codes, date clear focus,
+  a controlled Vietnam midnight, and exact price strings. E01 and E03 cover
+  linkage and composite saved data. E02 uses D02. E04 combines the stale
+  editor, late lookup and D05 Search cases. E06 covers keyboard and outside
+  dismissal, linked errors and console exceptions.
+- Count Search separately from Customer List and Preference List, Detail
+  and writes. Draft-only interactions issue zero Search or preference writes.
+  A changed valid query issues one Search. Count explicit saves separately.
+
+Compare the same synthetic states in the reference and application using
+Chromium with Inter at 1440×900 and 390×844, DPR 1. Record zoom or reflow
+checks separately. Keep reference differences, authenticated HTTP evidence
+and fixture results distinct.
+
+Round 4 runs in the same fixture and native suite. Rebuild with
+`node scripts/build-retail-fixture.mjs` before the browser phase.
+
+- K01–06 check the native focus target after paint, first input, Tab,
+  Enter, composition, dismissal, chip replacement and linkage confirmation.
+  Run the Pager and Filter acceptance and SearchableCombobox checks as well.
+  The Retail editor starts at tracking input. Carrier keeps its select.
+- S01–05 combine native Vietnamese label and group matching with mouse,
+  keyboard and composition in the real combobox.
+- P01–06 require separate V01–20 reference and actual evidence. P04 also
+  drives the narrow Customer picker with a long synthetic name.
+  R01–03 and R05–06 cover edge placement, breakpoint and landscape changes,
+  hit tests, 24 conditions and refresh. Allow one CSS pixel for rounding.
+  For R04 use browser zoom at 100, 125, 150 and 200 percent. Record outer
+  and inner widths and visual viewport scale. Tab through Customer, date,
+  batch and a modal. Record physical keyboard testing separately from resize.
+- U01–06 and L01–07 use the existing Retail harness. Hold List, Detail and
+  Customer reads, check duplicate names by ID, dialog targets and focus,
+  and fail page three after two successes. Click retry twice and assert
+  List pages 1, 2, 3, 3 with no duplicate records. Check Shipment timeout,
+  service unavailability, retained criteria and disabled bulk actions.
+  Rerun C01–05 and D01–05 for revision, reconciliation, epoch and stale
+  result coverage. Separate fixture fault injection from HTTP verification.
+
+Round 5 adds characterization checks to the same WP4 commands. Run
+`node --test apps/web/test/retail-shipment-api.test.mjs apps/web/test/retail-pagination-recovery.test.mjs`
+for deferred A1 → B → A2 publication across API and session changes and
+the page VM. In both native time zones, VLD01 restores valid drafts for
+all 98 supported pairs. A5 checks defaults and operator transitions. D5.4
+checks frozen inputs, Map entries and a fixed clock. VLD12 and C05 measure
+Search, Create and Replace envelopes with injected transport.
+
+Run the rebuilt Retail phase of `scripts/browser-login-smoke.mjs`.
+The following steps in `scripts/retail-saved-filter-checks.mjs` use
+`verifyRetailBrowser` and its loopback synthetic data. Count dispatches
+after initial load and distinguish these from authenticated HTTP.
+
+- RETAIL_A5_G01_G04 checks blur priority, caret continuity, cancellation,
+  Apply, retired URL filters, history and reload.
+- RETAIL_B5_STALE_CONFIRMATION and RETAIL_B5_LABEL_ADMISSION check stale
+  intent, duplicate edits, shared IDs and metadata isolation.
+- RETAIL_C5_DETAIL_LIFETIME and RETAIL_E5_LIST_DETAIL hold concurrent reads,
+  release the stale Detail first and check ambiguous Delete reconciliation.
+- RETAIL_E5_BOUNDED_EDIT mounts 24 clauses and 300 operands and rejects a
+  301st operand without dispatch. RETAIL_C5_DRAFT_G06 checks a modal draft
+  across page navigation and applies independently sized Unicode requests
+  at the Search byte boundary through the live query guard.
+
+For final acceptance, RETAIL_C5_DETAIL_LIFETIME releases both success
+and 503 from an obsolete Detail while the replacement is pending. Check
+the busy state, absence of alerts and which record initiates Search.
+RETAIL_SAVED_D05 checks the complete dispatch sequence after the workspace
+change, including a new quick filter and browser Back and Forward. In the
+Shipment hook tests, Badge retention fences also changes the quick filter
+or advanced criteria alone. Only badges may retain old statistics during
+that load. Verify timeout, same-request retry and authoritative zero.
+Separate Preference status mapping from Workspace UNAUTHORIZED handling.
+
+Round 12 covers all six stages, labels and tab mappings in the Retail
+advanced filter tests. Run the Saved API tests against List, Detail, Create
+and Replace. Pair malformed stage, Customer UUID and preset values with valid
+controls using the same envelopes. Keep separate literal tracking values,
+decimal spelling, revision, metadata and HTTP status checks.
+RETAIL_R12_OPTIONS compares both Customer status presentations and the six
+stage choices, including UNKNOWN with both set operators. RETAIL_R12_READ
+verifies whole-response rejection, user retry and a late malformed Detail.
+RETAIL_R12_WRITE corrupts only a successful fixture response after the write.
+Check failed inspection, successful readback and no automatic replay or Search.
+Separate those synthetic failures from authenticated Search and revision
+conflicts. Compare immediate and delayed 409 focus and both directions of
+Saved result filtering after load separately from typing during loading.
+
+For Round 11 build Shared before testing its shipment subpath.
+`packages/shared/test/shipment-search.test.mjs` checks the independent
+ordered 13-field, 98-pair matrix, 20 named operators, presets, quick filters
+and limits. Compare field and menu order as well as API normalization.
+Run the Retail tests in UTC and Asia/Ho_Chi_Minh. Check exact intersections
+separately from substring opposites, warning indexes, inclusion versus
+exclusion under unlinked, draft transitions, currency and legacy Saved
+round trips. RETAIL_R9_COUNTER also checks rejection of an embedded NUL.
+Keep trim and code point counting separate from Search UTF-16 lengths
+and the serialized UTF-8 envelope. Run contracts:check for SDK parity.
+
+Round 10 adds RETAIL_R10_REMOVE_FOCUS for keyboard removal with a hidden
+successor, expanded tail, middle, first and sole clause. Check the actual
+focused button and one Search per deletion. RETAIL_R10_EMPTY applies a
+contradictory saved query with FIXTURE-EMPTY and checks the guidance
+before and after a pointer removal. The fixture keyword supplies zero.
+Verify the real intersection separately with the authenticated sequence
+below. retail-list-state.test.mjs covers warning precedence and recovery.
+RETAIL_R9_LIST also checks initial and retry success with a single match
+while typing. Compare input position, focus, query and caret and type
+another character after the response.
+
+Round 9 extends the same Retail browser fixture. RETAIL_R9_CUSTOMER
+checks compact and full Customer names, keyboard and pointer access,
+mixed page selection, Pager hit testing and unchanged Search counts.
+RETAIL_R9_JOINS checks visible conjunctions with keyword and quick
+criteria through 24 clauses. RETAIL_R9_LIST holds and releases page
+one to check the search position, caret and retry. RETAIL_R9_FREIGHT
+checks range previews without coercion. RETAIL_R9_COUNTER checks a
+single-line count, Unicode boundaries and Enter submission.
+
+Measure initial Saved responses within the same opening, keeping the
+viewport fixed. Check the last Customer page after scrolling at 768.
+Compare the 24 states against the Round 8 captures at both sizes.
+Capture authenticated Search rows and totals for 10–15 kg, adding
+a lower bound above 20 kg, removing that clause and then intersecting with 12–18 kg.
+Read back identical and trimmed Rename PUTs separately from two-session
+revision conflicts. Never treat fixture totals or a simulated keyboard
+as authenticated results or physical phone evidence.
+
+For Round 8, RETAIL_R8_WARNING_SCOPE checks a single impossible bound
+and isolation of the linkage footer. RETAIL_R8_PRESENTATION checks
+narrow toolbar alignment,
+native keyword clearing with linkage, literal tracking limits, decimal
+feedback, partial page selection, keyboard access to the inner Pager,
+cancel safety, name length, repeated rename conflicts and stale revision
+reads across a session change. S01, M08–M12,
+UI02–04 and Saved C01–03 also assert field navigation, linked range
+labels, clause separators, warning semantics and confirmation intent.
+Compare the ZIP, before and candidate pairs for all 24 states at 1440
+and 390. Add 375 before and after the revision read. Stress the right
+edge separately from initial focus. Check real browser zoom through 200%.
+Record authenticated Search payload, returned total and displayed count
+for incompatible and overlapping ranges. Verify persisted revisions by
+readback. Keep physical IME results separate from Chromium emulation.
+
+Keep the earlier WP4 checks. Compare screenshots at matching data, Inter,
+DPR and viewport, recording browser zoom independently from emulation.
+
 Use `node scripts/provision-cluster-smoke.mjs --suite=shipment-worker` for
 the signed Shipment and observation suites. The Shipment suite runs
 `node --test integration/shipment-integration.test.cjs` from `apps/api` with

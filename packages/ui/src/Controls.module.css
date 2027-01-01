@@ -370,6 +370,19 @@
   background-color: var(--color-action-emphasis-hover);
   color: var(--color-action-emphasis-text);
 }
+.navy {
+  background-color: var(--color-primary);
+  color: var(--color-text-on-dark);
+}
+.navy:hover:not(:disabled) {
+  background-color: var(--color-primary-hover);
+  color: var(--color-text-on-dark);
+}
+.navy:disabled {
+  background-color: var(--control-disabled-border);
+  color: var(--control-disabled-text);
+  opacity: 1;
+}
 @media (prefers-reduced-motion: reduce) {
   .button,
   .input,
@@ -568,4 +581,74 @@
 
 .compactAction:disabled {
   opacity: 0.45;
+}
+
+.radio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--_control-height);
+  cursor: pointer;
+}
+.radio input {
+  flex: none;
+  margin: 0;
+  width: var(--_control-indicator);
+  height: var(--_control-indicator);
+  cursor: pointer;
+  accent-color: var(--color-accent-text);
+}
+.radio input:focus-visible {
+  outline: 2px solid var(--focus-ring-on-light);
+  outline-offset: 2px;
+}
+
+/* Keep system pickers for forced colors and engines without base-select. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (forced-colors: none) {
+    .input[data-picker="accent"],
+    .input[data-picker="accent"]::picker(select) {
+      appearance: base-select;
+    }
+    .input[data-picker="accent"] {
+      align-items: center;
+      cursor: pointer;
+    }
+    .input[data-picker="accent"]::picker(select) {
+      padding: var(--space-1);
+      border: 1px solid var(--control-border);
+      border-radius: var(--control-radius);
+      background: var(--color-surface);
+      color: var(--color-text);
+      box-shadow: var(--shadow-lg);
+      max-height: min(50dvh, calc(9 * var(--_control-height)));
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    .input[data-picker="accent"] option {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: var(--_control-height);
+      padding: var(--space-1) var(--_control-padding-x);
+      border-radius: var(--radius-md);
+      font: inherit;
+      cursor: pointer;
+    }
+    .input[data-picker="accent"] option:hover {
+      background: var(--color-surface-muted);
+    }
+    .input[data-picker="accent"] option:checked {
+      background: var(--color-accent-light);
+      color: var(--color-accent-text);
+    }
+    .input[data-picker="accent"] option:focus-visible {
+      outline: 2px solid var(--focus-ring-on-light);
+      outline-offset: -2px;
+    }
+    .input[data-picker="accent"] option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+    }
+  }
 }

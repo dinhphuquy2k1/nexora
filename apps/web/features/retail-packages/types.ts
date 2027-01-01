@@ -1,4 +1,5 @@
 import type { components, paths } from "@nexora/sdk";
+import type { FilterCondition } from "./filters.ts";
 export type ShipmentSummary = components["schemas"]["ShipmentSummaryDto"];
 export type ShipmentDetail = components["schemas"]["ShipmentDetailDto"];
 export type ShipmentPage = components["schemas"]["ShipmentPageDto"];
@@ -9,7 +10,10 @@ type ApiQuery = NonNullable<
   paths["/api/shipments/search"]["post"]["requestBody"]["content"]["application/json"]
 >;
 export type ShipmentListQuery = Required<Pick<ApiQuery, "page" | "pageSize">> &
-  Pick<ApiQuery, "q" | "stage" | "customerId" | "shipmentQ">;
+  Pick<
+    ApiQuery,
+    "q" | "stage" | "customerId" | "shipmentQ" | "quickFilter" | "filters"
+  >;
 export type RetailTabKey =
   | "all"
   | "to_origin"
@@ -69,22 +73,16 @@ export interface ColumnConfig {
 /** Column visibility map keyed by column id. */
 export type ColumnVisibility = Record<string, boolean>;
 
-/** Active filter chip. */
-export interface FilterCondition {
-  readonly id: string;
-  readonly field: string;
-  readonly operator: string;
-  readonly value: string;
-  readonly displayLabel: string;
-}
-
-/** URL state for Retail; legacy filters are parsed but do not affect API results. */
+/** URL navigation composed with session-memory Search criteria. */
 export interface RetailQuery {
   readonly status: RetailTabKey;
   readonly search: string;
   readonly page: number;
   readonly pageSize: number;
   readonly filters: readonly FilterCondition[];
+  readonly quickFilter?: ApiQuery["quickFilter"];
+  readonly customerId?: string;
+  readonly shipmentQ?: string;
 }
 
 export type ShipmentCustomerAssignment =

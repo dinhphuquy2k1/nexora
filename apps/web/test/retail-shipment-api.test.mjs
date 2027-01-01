@@ -606,6 +606,10 @@ test("Shipment badges retain across changed search while scoped UNKNOWN never re
 });
 
 test("Badge retention fences API/session/invalid/disabled/error and retry without a second request owner", async () => {
+  const criteria = {
+    quickFilter: { quickFilter: "unlinked" },
+    filters: { filters: [{ field: "weightKg", operator: "gte", value: "10" }] },
+  };
   for (const unsafe of [
     "api",
     "session",
@@ -615,6 +619,8 @@ test("Badge retention fences API/session/invalid/disabled/error and retry withou
     "403",
     "malformed",
     "error",
+    "quickFilter",
+    "filters",
   ]) {
     const requests = [];
     const api = {
@@ -634,9 +640,19 @@ test("Badge retention fences API/session/invalid/disabled/error and retry withou
     await new Promise(setImmediate);
     h.render(q);
     assert.equal(h.render(q).badgeStats.total, 9, unsafe);
-    const next = { ...q, search: "different" };
-    assert.equal(h.render(next).badgeStats.total, 9, unsafe);
-    assert.equal(h.render(next).stats, undefined);
+    const patch = criteria[unsafe] ?? { search: "different" };
+    const next = { ...q, ...patch };
+    const pending = h.render(next);
+    assert.equal(pending.data, undefined, unsafe);
+    assert.equal(pending.badgeStats.total, 9, unsafe);
+    assert.equal(pending.stats, undefined, unsafe);
+    if (criteria[unsafe])
+      // Compare the request across the VM boundary with host-realm prototypes.
+      assert.deepEqual(globalThis.structuredClone(requests[1].query), {
+        page: 1,
+        pageSize: 10,
+        ...patch,
+      });
     let result;
     if (unsafe === "api") result = h.render(next, true, { ...api });
     else if (unsafe === "session") {
@@ -647,16 +663,19 @@ test("Badge retention fences API/session/invalid/disabled/error and retry withou
     else if (unsafe === "disabled") result = h.render(next, false);
     else {
       const { ShipmentApiError } = await import(new URL("errors.ts", root));
-      requests
-        .at(-1)
-        .reject(
-          unsafe === "401" || unsafe === "403"
-            ? new ShipmentApiError(Number(unsafe), { code: "DENIED" })
-            : Error(unsafe === "malformed" ? "MALFORMED_RESPONSE" : "failure"),
-        );
+      let error = Error(
+        unsafe === "malformed" ? "MALFORMED_RESPONSE" : "failure",
+      );
+      if (unsafe === "401" || unsafe === "403")
+        error = new ShipmentApiError(Number(unsafe), { code: "DENIED" });
+      if (criteria[unsafe])
+        error = new globalThis.DOMException("timeout", "TimeoutError");
+      requests.at(-1).reject(error);
       await new Promise(setImmediate);
       result = h.render(next);
       assert.equal(result.badgeStats, undefined, unsafe);
+      assert.equal(result.stats, undefined, unsafe);
+      assert.equal(result.data, undefined, unsafe);
       result.refresh();
       h.render(next);
       assert.equal(
@@ -664,6 +683,8 @@ test("Badge retention fences API/session/invalid/disabled/error and retry withou
         undefined,
         "retry cannot resurrect old counts",
       );
+      assert.equal(requests.length, 3, unsafe);
+      assert.deepEqual(requests[2].query, requests[1].query, unsafe);
       requests.at(-1).resolve({ ...data, stats: { ...data.stats, total: 0 } });
       await new Promise(setImmediate);
       h.render(next);
@@ -723,4 +744,51 @@ test("refresh exposes monotonic intent revision before effect while preserving c
   h.render({ ...q, page: 2 });
   assert.equal(h.render({ ...q, page: 2 }).data, undefined);
   h.unmount();
+});
+
+test("G07 only A2 can publish after A1 → B → A2, including epoch and API replacement", async () => {
+  for (const change of ["query", "epoch", "api"]) {
+    const requests = [];
+    const list = (query, signal) =>
+      new Promise((resolve, reject) =>
+        requests.push({ query, signal, resolve, reject }),
+      );
+    const api = { list };
+    const h = await hookHarness(api);
+    const first = {
+      status: "all",
+      search: "A",
+      page: 1,
+      pageSize: 10,
+      filters: [],
+    };
+    h.render(first);
+    h.render({ ...first, search: "B" });
+    if (change === "epoch") h.session(2);
+    const current = change === "api" ? { list } : api;
+    const render = () => h.render(first, true, current);
+    render();
+    assert.deepEqual(
+      requests.map((r) => r.query.q),
+      ["A", "B", "A"],
+    );
+    assert.deepEqual(
+      requests.map((r) => r.signal.aborted),
+      [true, true, false],
+    );
+    const fresh = { marker: "A2" };
+    requests[2].resolve(fresh);
+    await new Promise(setImmediate);
+    assert.equal(render().data, fresh);
+    requests[0].resolve({ marker: "A1" });
+    await new Promise(setImmediate);
+    assert.equal(render().data, fresh);
+    requests[1].reject(new Error("late B"));
+    await new Promise(setImmediate);
+    const final = render();
+    assert.equal(final.data, fresh);
+    assert.equal(final.status, "ready");
+    assert.equal(requests.length, 3);
+    h.unmount();
+  }
 });

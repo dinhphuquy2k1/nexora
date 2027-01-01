@@ -812,6 +812,198 @@ is absent from the list projection, so the Retail list has no authoritative
 account display name. [NEXORA-093](../tasks/active/NEXORA-093-shipment-carrier-account-projection.md)
 tracks the owner-scoped read contract.
 
+### Retail advanced filters and saved preferences
+
+In `apps/web/features/retail-packages/`, `RetailPackageListPage` calls
+`useRetailFilters.ts` once. Chips and linkage confirmation in
+`RetailAppliedFilters.tsx` share these controls. The hook re-reads the live
+query on commit, accepts labels only after Apply succeeds, retains them by
+the union of applied IDs, and confirms only against the same query reference.
+It derives dirty from the ordered saved projection. `useRetailQuery.ts`
+owns session memory and navigation. `useShipmentRead.ts` fences results.
+
+`ConditionEditor` in `RetailFilterPopover.tsx` owns a single editor state.
+`filter-editor-draft.ts` initializes it from a field or condition and
+transitions operators synchronously. UI feedback, known labels, replacement
+intent and focus stay in the editor. Preserve historical tracking literals
+before validation. A retained upper bound is only sent for a range.
+
+`RetailSavedFilters.tsx` owns disclosure, search, paging, List and Detail
+controllers and the dialog key. `RetailSavedFilterDialog.tsx` owns previews,
+name draft, revision conflict inspection and mutation lifetime. Abort of a
+read cannot resolve an uncertain write. Keep the existing explicit recovery
+actions and the `saved-filter-api.ts` transport.
+
+The Retail filter shell shares the command deck with Search, status tabs and
+the linkage shortcut. Each editor owns its draft until Apply. Retail retains
+applied clauses and linkage in workspace-session memory. Navigation holds the
+tab, quick search, pagination and compatible customer scope. Existing links
+that carry the retired `filters` parameter still open and retain navigation.
+
+Retail sends the complete request to Shipment Search through the Workspace
+SDK. Search determines rows, statistics and totals. Assignment and Sharing
+continue to require a settled result for the exact current request. The filter
+editor generation and the Search lifecycle guard superseded reads. The
+customer filter picker uses existing Customer search with both active and
+inactive results and retains selected IDs across pages and queries.
+
+The quick linkage button and advanced linkage editor share the same state.
+Selecting unlinked while customer conditions are applied opens a confirmation.
+Accepting it removes the customer conditions and applies unlinked atomically.
+Advanced stage conditions select the All tab. Choosing a specific tab clears
+those conditions. Reset clears quick search, linkage, conditions and tab and
+returns to page one, retaining the existing page size and column preferences.
+
+Saved preferences load on demand in pages of ten. Search by name applies to
+loaded records. Apply reads the selected record and replaces quick search,
+linkage and advanced clauses. Creating, copying, renaming, updating and
+deleting require explicit actions. Revision conflicts require reconciliation.
+An ambiguous mutation result requires checking the server before another
+attempt. The client measures the complete UTF-8 JSON request envelope for
+Search and each preference write before sending it.
+
+#### Retail filter keyboard and feedback
+
+Retail marks one native value control per editor for the existing shell.
+Presence uses the operator. Customer uses the search input. A focused
+combobox dismisses its list before the editor. Composition and multiline
+input keep their native editing behavior. If a committed edit removes the
+opener, Retail restores focus to its filter trigger after the DOM update.
+Linkage confirmation and saved actions use the existing native Overlay.
+Outside clicks retain their destination.
+
+Removing an advanced clause keeps the action at the same position when
+a successor takes its place, even when that successor was collapsed.
+After accepting removal of the last clause in order, Retail focuses the
+previous clause's Edit button or the Filter trigger if no clause remains.
+Quick search, status and Saved metadata do not count as advanced clauses.
+
+Field lookup uses `filter-field-search.ts` on the registry in declaration
+order. Compare the query independently with the original label and group
+after collapsing whitespace, lowercasing in Vietnamese, decomposing Unicode,
+removing combining marks and folding đ to d. This only affects the field
+picker. Product, tracking, customer and Shipment queries keep their own
+semantics. At narrow widths the Customer pager and badge can wrap and the
+remove action retains its width.
+
+Each saved row describes advanced count, keyword and linkage, revision and
+the existing active or edited state. The disclosure belongs to the row ID.
+A single Detail read owns the next intent. Loading more or retrying a List
+page preserves the current query and previously loaded records. Only a
+successful current response can show empty or no match. Reopening the list
+or refreshing after a mutation still starts a new version at page one.
+Detail errors leave the current list available. Recovery after an uncertain
+write remains explicit.
+
+On compact screens the Saved list reserves the first response space for
+a single row, accounting for the search hint shown with loaded records.
+The list can scroll and a long name or expanded actions can grow naturally.
+
+#### Editor validation and applied warnings
+
+Retail keeps the Shipment SDK condition union. The feature's
+`filter-values.ts` validates each draft against the shared operator registry,
+presets, UUID, stage and exact decimal rules. It returns a condition or typed
+issues with the affected control and parameters. The existing nullable
+constructor delegates to it. `filters.ts` retains the import surface, labels,
+identity, calendar and request limits. Count distinct canonical set values
+separately from the local paste guard and all operands left on the wire.
+Presence contributes zero. Freight contributes three for one amount and
+four for a range including currency and unit.
+
+`filter-validation.ts` checks the original edit target, including the
+linkage shortcut. It projects the replacement with `applyFilter`, checks
+duplicates and counts on that candidate and measures the full Search
+envelope. The editor previews this transition and repeats it against the
+latest query on submit. Customer removal still needs explicit confirmation.
+An invalid draft stays open. The editor maps issues to Vietnamese feedback,
+prioritizing the most recently blurred invalid control. Explicit limits
+can appear immediately. Moving within a date control keeps it untouched.
+The affected control references its alert. Configuration issues belong to
+the form. A pristine invalid draft disables submit without showing an error.
+
+`filter-contradictions.ts` groups all applied clauses by field and returns
+one advisory per conflicting group with original indexes. Exact integer
+ticks and calendar days handle open bounds and exclusions. Price comparisons
+require compatible currency and unit. Set intersections apply to single
+values. Separate product matches may refer to different items. The detector
+avoids uncertain Unicode case comparisons and does no row matching.
+Preset previews use one supplied clock and the same Vietnam calendar as
+the editor. The server resolves the original preset codes. Warnings render
+in the status region without changing Search, the URL, saved state or
+selection. Duplicate, dirty and contradictory have distinct meanings even
+where they share canonical keys.
+
+The list page passes the same warning result to the applied bar and
+empty-state classifier. When the current Search settles at zero with a
+warning, direct the user to edit or remove conflicting conditions.
+The keyword clear action stays on its chip. Other zero-result states
+retain their usual recovery actions. An advisory never sets the total.
+
+#### Retail filter display and editing
+
+Retail keeps Customer labels in memory for the current workspace session.
+The editor starts with the applied labels and refreshes selected IDs from
+the current Customer List page. A result row can display its supplied phone.
+Only ID, name, code and status enter the draft label map. The picker uses
+the existing server search and five-row pages across both statuses. An
+aborted lookup or an old session cannot publish results or errors. Page
+selection uses normalized UUIDs and rejects an oversized union as a whole.
+The preview shows two people. Its remaining count opens the selected list,
+where an unknown saved ID can be inspected in full or removed.
+
+Only an accepted condition change publishes draft labels. Retail retains
+labels for the union of all applied Customer clauses and hides them on the
+first render of another session. Cancel, validation and pending confirmation
+cannot publish draft labels. Neither lookup nor display data changes the
+Search body, URL, preference configuration or dirty comparison.
+
+Applied chips use `filter-display.ts` for Customer, stage and tracking sets.
+Count distinct members with the same keys as identity without splitting
+stored literals. The edit and remove names include the condition position
+for sets. Open the editor to inspect the list. Scalar chips continue to
+use the existing summary. Saved previews keep their original formatter.
+
+The tracking textarea reports entered, distinct and discarded duplicate
+counts from the draft parser. Validation still checks every nonempty token.
+A saved code containing a separator stays literal until explicit replacement.
+Date text and calendar share a draft. Clearing one endpoint returns focus
+to that text input and leaves the other endpoint intact. Preset previews
+use Vietnam time on render and only the code travels over the wire.
+Decimal inputs preserve the typed string. Both freight bounds use one
+editable currency and show a suffix only for a valid code.
+
+#### Active saved filter and recovery
+
+An accepted Apply selects the latest Detail as the baseline. Only q, linkage
+and conditions participate in comparison. Both sides use the same linkage
+projection, trimmed case-sensitive quick search and ordered filter identities.
+Set order within an operand is immaterial. Ranges retain endpoint order and
+decimal precision. An incompatible saved linkage cannot compare clean or
+replace the current query. The query admission check includes pagination
+and scope in its UTF-8 budget. A later Search failure retains the committed
+criteria and blocks bulk actions until the current read settles.
+
+Saving current criteria as a new record, including after an Update conflict,
+selects the POST response. Update selects the PUT response. Duplicate keeps
+the prior selection. Rename refreshes only a matching baseline and Delete
+clears only that baseline after 204. These actions leave Search alone.
+Dirty state reflects edits made even while a write is pending. Successful
+Reset clears active. Changing Workspace generation discards editor, dialog,
+confirmation and active state and cancels the prior quick search timer.
+
+The dialog separates the opening criteria, editable name and latest server
+record. A revision conflict requires Detail and a new confirmation before
+another PUT or DELETE. Update keeps local criteria and adopts an unedited
+server name. Rename keeps the typed name and latest server criteria. Delete
+never offers a copy. An unavailable record allows List refresh without
+inferring a successful deletion. After an uncertain write, including an
+unreadable response, the dialog keeps its draft. A known target requires a
+fresh Detail. For an unknown POST identity, staff inspect List pages and
+optional Detail in place. Only a deliberate action after the duplicate
+warning issues another POST. Neither read retries nor matching names or
+criteria acknowledge a write.
+
 ### Unified Shipment Sharing — NEXORA-095
 
 Retail and the Customer List mount one Sharing dialog owned by
